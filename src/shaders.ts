@@ -358,8 +358,10 @@ out vec3 smoothNormal;
 out vec3 restNormal;
 out vec2 at;
 out float open;
+out float lampLit;
 void main() {
   point = (placed(position) - centre) / size;
+  lampLit = bone < 0.5 ? 1.0 : 0.0;
   rest = (position - centre) / size;
   smoothNormal = turned(normal);
   restNormal = normal;
@@ -376,6 +378,7 @@ in vec3 smoothNormal;
 in vec3 restNormal;
 in vec2 at;
 in float open;
+in float lampLit;
 uniform sampler2D normalMap;
 uniform sampler2D skin;
 uniform sampler2D surface;
@@ -568,7 +571,7 @@ void main() {
   light += sheen(fresnel, roughness, normal, toEye, keyDirection) * SUN_LIGHT * key;
   light += surroundings(reflect(-toEye, normal), roughness) * around;
   light *= open;
-  if (pointCount > 0) light += pointLit(diffuse + fresnel, normal);
+  if (pointCount > 0) light += lampLit * pointLit(diffuse + fresnel, normal);
 
   float pulse = 0.78 + 0.22 * sin(time * 3.0 + hash(floor(rest * 70.0)) * 6.28);
   light += finish.a * pulse * glowColor;
