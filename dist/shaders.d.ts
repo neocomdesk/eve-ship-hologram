@@ -1,0 +1,18 @@
+export declare const MAX_LIGHTS = 64;
+type Shaders = readonly [vertex: string, fragment: string];
+export declare const nebulaShaders: Shaders;
+export declare const hullShaders: Shaders;
+export declare const shadowShaders: Shaders;
+export declare const lightShaders: Shaders;
+export declare const engineShaders: Shaders;
+export declare const gridShaders: Shaders;
+export declare const finishShaders: Shaders;
+export declare const MAX_DECALS = 16;
+export declare const skinShaders: Shaders;
+export declare const planeShaders: Shaders;
+export declare const glowShaders: Shaders;
+export declare const effectShaders: Shaders;
+export declare const flareShaders: Shaders;
+export declare const toneShaders: Shaders;
+export declare const copyShaders: Shaders;
+export {};

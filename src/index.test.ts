@@ -1,0 +1,142 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ShipSet } from './ships.ts';
+
+const showShip = vi.fn();
+vi.mock('./show.ts', () => ({ showShip }));
+
+const { createHologram, shipFiles } = await import('./index.ts');
+
+const BASE = 'https://ships.example/v3/';
+const SHIPS = {
+  types: { 587: 'mf4_t1' },
+  hulls: { mf4_t1: { mesh: 'mf4_t1.abcd1234', normalMaps: ['mf4_ngm.0011aabb'] } },
+};
+const SKINS = {
+  types: { 587: ['mf4_t1', 'minmatarbase'] },
+  hulls: { mf4_t1: [null, null] },
+  factions: { minmatarbase: { glow: [1, 0, 0], materials: [] } },
+};
+const fetchMock = vi.fn();
+const applySkin = vi.fn();
+const setStance = vi.fn();
+
+function answer(skins: unknown = SKINS, shipsOk = true) {
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url.endsWith('ships.json'))
+      return { ok: shipsOk, status: shipsOk ? 200 : 503, json: async () => SHIPS };
+    if (url.endsWith('skins.json'))
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => skins,
+      };
+    return { ok: false, status: 404 };
+  });
+}
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  showShip.mockReset();
+  applySkin.mockReset();
+  setStance.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  showShip.mockResolvedValue({ partCount: 2, applySkin, setStance });
+});
+
+describe('createHologram', () => {
+  it('reads ships.json once and finds each type’s hull under the base URL', async () => {
+    answer();
+    const hologram = createHologram({ baseUrl: 'https://ships.example/v3' });
+    expect(await hologram.hasShip(587)).toBe(true);
+    expect(await hologram.hasShip(1)).toBe(false);
+    const canvas = {} as HTMLCanvasElement;
+    await hologram.show(canvas, 587);
+    expect(fetchMock.mock.calls.filter(([url]) => url === `${BASE}ships.json`)).toHaveLength(1);
+    const ships = showShip.mock.calls[0]?.[1] as ShipSet;
+    expect(ships.ship(587)).toEqual({
+      mesh: `${BASE}hulls/mf4_t1.abcd1234.hull`,
+      normalMaps: [`${BASE}normals/mf4_ngm.0011aabb.webp`],
+    });
+    expect(ships.backdrop.grid).toBe(`${BASE}backdrop/grid.webp`);
+  });
+
+  it('takes the backdrop from its own folder when given one', async () => {
+    answer();
+    await createHologram({ baseUrl: BASE, backdropUrl: '/hologram' }).show(
+      {} as HTMLCanvasElement,
+      587
+    );
+    const ships = showShip.mock.calls[0]?.[1] as ShipSet;
+    expect(ships.backdrop.nebula[5]).toBe('/hologram/nebula-5.webp');
+  });
+
+  it('tries ships.json again after it failed', async () => {
+    answer(SKINS, false);
+    const hologram = createHologram({ baseUrl: BASE });
+    await expect(hologram.hasShip(587)).rejects.toThrow('ships.json: 503');
+    answer();
+    await expect(hologram.hasShip(587)).resolves.toBe(true);
+  });
+
+  it('passes the mode and options on, then fills in the skin, animated', async () => {
+    answer();
+    const signal = new AbortController().signal;
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
+      signal,
+      stance: 'defense',
+      glide: false,
+    });
+    const options = showShip.mock.calls[0]?.[3];
+    expect(options).toMatchObject({ signal, stance: 'defense', glide: false });
+    await expect(options.pose).resolves.toMatchObject({ spins: null, lights: [] });
+    await expect(options.stances).resolves.toBeNull();
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), true));
+    view.setStance('propulsion');
+    expect(setStance).toHaveBeenLastCalledWith('propulsion', true);
+  });
+
+  it('fills in at once when not animated, and keeps the bare hull without a skin', async () => {
+    answer();
+    await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
+      animate: false,
+    });
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), false));
+
+    applySkin.mockClear();
+    answer({ ...SKINS, types: {} });
+    await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(applySkin).not.toHaveBeenCalled();
+  });
+
+  it('shows the hull without its pose when skins.json cannot be read', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('ships.json')
+        ? { ok: true, status: 200, json: async () => SHIPS }
+        : { ok: false, status: 503 }
+    );
+    await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587);
+    await expect(showShip.mock.calls[0]?.[3].pose).resolves.toBeNull();
+  });
+
+  it('rejects when the ship cannot be shown, so the page can fall back', async () => {
+    answer();
+    showShip.mockRejectedValue(new Error('No hologram for type 1'));
+    await expect(
+      createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 1)
+    ).rejects.toThrow('No hologram for type 1');
+  });
+});
+
+describe('shipFiles', () => {
+  it('lists ships.json, the backdrop and every hull file once', () => {
+    expect(shipFiles(SHIPS, { baseUrl: BASE, backdropUrl: '/hologram/' })).toEqual([
+      `${BASE}ships.json`,
+      ...[0, 1, 2, 3, 4, 5].map((i) => `/hologram/nebula-${i}.webp`),
+      '/hologram/grid.webp',
+      `${BASE}hulls/mf4_t1.abcd1234.hull`,
+      `${BASE}normals/mf4_ngm.0011aabb.webp`,
+    ]);
+  });
+});

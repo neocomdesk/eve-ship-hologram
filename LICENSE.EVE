@@ -1,0 +1,17 @@
+EVE Online data and art belong to CCP hf.
+
+The code in this repository is under the MIT licence in LICENSE. No hull, texture, ship file or game
+file is committed here or shipped in the package; the one picture, docs/screenshot.png, is a screenshot
+of the viewer in Neocom Desk.
+
+The ship files the pipeline builds (pipeline/build.mjs) are converted from CCP's game client and
+static data. They are CCP's art and remain CCP's property. Their use is subject to CCP's EVE
+Developer License Agreement: https://developers.eveonline.com/license-agreement
+
+Each developer builds their own copy from the game client and hosts it for their own application. Do
+not commit the built files to a repository or redistribute them as a download.
+
+The notice CCP asks for on any work that uses its materials:
+
+  © CCP hf. All rights reserved. "EVE", "EVE Online", "CCP", and all related logos and images are
+  trademarks or registered trademarks of CCP hf.

@@ -1,0 +1,11 @@
+import { type ShownHull } from './floatingPieces.js';
+import { type Hull } from './hull.js';
+import type { ShipSet } from './ships.js';
+export interface Files {
+    hull: ShownHull;
+    whole: Hull;
+    normalMaps: ImageBitmap[];
+    nebula: ImageBitmap[];
+    grid: ImageBitmap;
+}
+export declare function loadFiles(hologram: ShipSet, typeId: number, signal: AbortSignal): Promise<Files>;

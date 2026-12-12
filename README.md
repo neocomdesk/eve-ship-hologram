@@ -1,0 +1,191 @@
+# eve-ship-hologram
+
+EVE Online's ships in 3D in the browser: CCP's own hulls, paint, decals, lights, engine glows, turning parts
+and the T3 destroyers' tactical-mode transformations, drawn with raw WebGL 2 against the nebula and grid of
+the game's fitting window. The user turns the ship by dragging and zooms with the wheel or two fingers.
+
+![A Dominix in the viewer](docs/screenshot.png)
+
+It is the 3D ship at the centre of [Neocom Desk](https://neocomdesk.com)'s Fitting Ring, split out so any
+EVE tool can use it. It has two parts:
+
+- **The viewer** (`src/`, built to `dist/`): a small ESM package with TypeScript types and no runtime
+  dependencies. It draws one ship on a `<canvas>`.
+- **The pipeline** (`pipeline/`): a Node and Python build that converts CCP's game client into the files the
+  viewer draws. **This repository ships none of those files.** They are CCP's art: you build your own copy
+  and host it yourself.
+
+What it shows: every published type that is a ship, a deployable or a structure, plus cargo, secure, audit
+log and freight containers, about 450 types on 390 hulls. A type without a hull in your build, or a browser
+without WebGL 2, gets a rejected promise so your page can show its own fallback.
+
+## 1. Install
+
+The package is not on npm. Install it from a tag of this repository:
+
+```sh
+npm install github:neocomdesk/eve-ship-hologram#v0.1.0
+```
+
+The tag carries the compiled `dist/`, so the install runs no build step and works with `ignore-scripts`.
+
+## 2. Build and host the ship files
+
+You need Node 22.18 or later, [uv](https://docs.astral.sh/uv/), about 2 GB of disk and some time. From a
+clone of this repository:
+
+```sh
+npm ci
+node pipeline/build.mjs --out out
+```
+
+Then put the `out/` folder on a static host with CORS for your site's origin, and long cache headers on
+everything but `ships.json` and `skins.json`. Rebuild when CCP adds or retextures a ship.
+
+- [docs/building.md](docs/building.md): requirements, options, timings, what the build writes, and what each
+  problem line it prints means.
+- [docs/hosting.md](docs/hosting.md): headers, cache rules, S3 commands, service workers and offline use,
+  mobile performance.
+
+## 3. Show a ship
+
+```js
+import { createHologram } from '@neocomdesk/eve-ship-hologram';
+
+const hologram = createHologram({ baseUrl: 'https://ships.your-app.example/v1/' });
+
+const canvas = document.querySelector('canvas');
+const controller = new AbortController();
+hologram
+  .show(canvas, 587, { signal: controller.signal })
+  .catch(() => {
+    canvas.replaceWith(Object.assign(new Image(), {
+      src: 'https://images.evetech.net/types/587/render?size=512',
+    }));
+  });
+
+// Later, to free the canvas's WebGL context, observers and listeners:
+controller.abort();
+```
+
+Give the canvas a size with CSS (it is square; the viewer sets its drawing size from its CSS width) and a
+dark background while it loads.
+
+### React
+
+```tsx
+import { useEffect, useRef, useState } from 'react';
+import { createHologram, type ShipView } from '@neocomdesk/eve-ship-hologram';
+
+const hologram = createHologram({ baseUrl: 'https://ships.your-app.example/v1/' });
+
+export function Ship({ typeId, stance }: { typeId: number; stance?: string }) {
+  const holder = useRef<HTMLDivElement>(null);
+  const view = useRef<ShipView | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'display: block; width: 100%; height: 100%';
+    holder.current!.append(canvas);
+    const controller = new AbortController();
+    hologram
+      .show(canvas, typeId, { signal: controller.signal, stance })
+      .then((shown) => (view.current = shown))
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => {
+      controller.abort();
+      view.current = null;
+      canvas.remove();
+    };
+  }, [typeId]);
+
+  useEffect(() => {
+    if (stance) view.current?.setStance(stance);
+  }, [stance]);
+
+  if (failed) return <img src={`https://images.evetech.net/types/${typeId}/render?size=512`} alt="" />;
+  return <div ref={holder} style={{ width: 400, height: 400 }} />;
+}
+```
+
+The effect makes a new `<canvas>` for each ship: once a signal aborts, that canvas's WebGL context is gone for
+good, and React's development mode runs every effect twice.
+
+## API
+
+### `createHologram({ baseUrl, backdropUrl? })`
+
+Returns a `Hologram` for one hosted build. Create it once and reuse it: it reads `ships.json` and
+`skins.json` once (and tries again on the next call after a failure).
+
+- `baseUrl`: the folder with `ships.json`, `skins.json` and the build's other folders.
+- `backdropUrl`: the folder with `nebula-0.webp` … `nebula-5.webp` and `grid.webp`. Defaults to
+  `${baseUrl}backdrop/`, where the build writes them.
+
+### `hologram.show(canvas, typeId, options?) → Promise<ShipView>`
+
+Draws the type's hull on the canvas and resolves once it is on screen; the paint, lights and effects load
+after and fade in. Rejects when the build has no hull for the type, the browser has no WebGL 2, or a hull
+file cannot be loaded. Options:
+
+| Option     | Default   | What it does                                                                                     |
+| ---------- | --------- | ------------------------------------------------------------------------------------------------ |
+| `signal`   | none      | abort it to stop drawing and free the WebGL context, observers and listeners                      |
+| `stance`   | none      | `'defense'`, `'propulsion'` or `'sharpshooter'`: the form of a T3 destroyer; other values do nothing |
+| `animate`  | `true`    | fade the skin in and run the idle animation; pass `false` for reduced motion                      |
+| `compact`  | `false`   | no idle animation (for small or secondary views); the ship still turns when dragged               |
+| `glide`    | `true`    | the camera glides in from a wider angle as the ship appears                                       |
+| `controls` | the canvas | the element that takes drag, wheel and pinch input; `null` for none                              |
+| `onLost`   | none      | called when the browser loses the WebGL context (a phone under memory pressure): show a fallback |
+
+### `ShipView`
+
+- `setStance(stance, animate = options.animate)`: move a T3 destroyer to another tactical mode. Animated, it
+  plays CCP's own 6.25 s transformation; a change asked for mid-clip waits for it to end.
+
+### `hologram.hasShip(typeId) → Promise<boolean>`
+
+Whether the build has a hull for the type, without drawing anything.
+
+### `shipFiles(index, { baseUrl, backdropUrl? })` from `@neocomdesk/eve-ship-hologram/files`
+
+Every URL of the hulls, their normal maps, the backdrop and `ships.json`, for a `ships.json` you have read:
+for a service worker or an offline download. See [docs/hosting.md](docs/hosting.md).
+
+## What happens when a file is missing
+
+Each layer degrades on its own:
+
+| Missing                                                    | What the viewer does                                           |
+| ---------------------------------------------------------- | -------------------------------------------------------------- |
+| `ships.json`, the type's hull, a normal map or the backdrop | `show()` rejects: show your fallback                           |
+| `skins.json`, or the type is not in it                      | the bare hull, in the hologram look, with no idle pose         |
+| a paint set (`sets/<set>.<hash>.webp`)                       | the whole skin is skipped: the bare hull                       |
+| a surface, normal, decal, plane, effect or recess-shading file | that piece is left out; the rest of the skin is drawn        |
+| a hull and skin from different builds                       | the skin is skipped (part counts differ) or painted in one material |
+| the WebGL context, later                                    | `onLost` is called                                             |
+
+## Develop
+
+```sh
+npm ci
+npm test            # vitest: the viewer and the pipeline
+npm run typecheck
+npm run build       # compiles src/ to dist/; commit dist/ with the change
+```
+
+CI fails when `dist/` does not match `src/`. The pipeline's design decisions, copied from Neocom Desk, are in
+[docs/decisions/](docs/decisions/).
+
+## Licence and credits
+
+- The code is MIT ([LICENSE](LICENSE)), © 2026 Shawn Dibble.
+- EVE Online and everything the pipeline converts from it belong to CCP hf. and are used under CCP's
+  [EVE Developer License Agreement](https://developers.eveonline.com/license-agreement). Never commit or
+  redistribute the built ship files; each developer builds their own. See [LICENSE.EVE](LICENSE.EVE).
+- The two client file unpackers (`pipeline/vendor/bitknit2.mjs`, `oodle1.mjs`), the BC6H decoder and the
+  backdrop readers are from [EVEShipFit/hologram](https://github.com/EVEShipFit/hologram) (MIT), whose viewer
+  this one started from. See `pipeline/vendor/LICENSE` and `pipeline/vendor/LICENSE.bc6h`.

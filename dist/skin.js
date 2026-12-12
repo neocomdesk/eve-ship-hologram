@@ -1,0 +1,208 @@
+import { readEffectDraws } from "./effects.js";
+export function skinBitmaps(skin) {
+    return [
+        ...skin.sets,
+        ...skin.surfaces,
+        ...skin.normals,
+        skin.decals?.atlas,
+        skin.occlusion?.map,
+        ...skin.planes.flatMap((set) => set.maps),
+        ...skin.glows.flatMap((set) => set.maps),
+        ...skinEffects(skin).flatMap((set) => set.layers.flatMap((layer) => layer.maps)),
+    ];
+}
+export function skinEffects(skin) {
+    return skin.smartLights ? [...skin.effects, skin.smartLights] : skin.effects;
+}
+export function recessShading(occlusion, vertices, tallest) {
+    if (occlusion === null || occlusion.vertices !== vertices)
+        return null;
+    const { map } = occlusion;
+    return map.height <= tallest && map.width * map.height >= vertices ? map : null;
+}
+async function readIndex(base) {
+    const response = await fetch(`${base}skins.json`);
+    if (response.status === 404)
+        return null;
+    if (!response.ok)
+        throw new Error(`skins.json: ${response.status}`);
+    const type = response.headers.get('content-type') ?? '';
+    return type.includes('json') ? (await response.json()) : null;
+}
+export function skinSource(base) {
+    let index = null;
+    return {
+        base,
+        index() {
+            index ??= readIndex(base).catch((error) => {
+                index = null;
+                throw error;
+            });
+            return index;
+        },
+    };
+}
+export async function loadIdlePose(source, typeId) {
+    const skins = await source.index();
+    const [hull] = skins?.types[typeId] ?? [];
+    if (hull === undefined)
+        return null;
+    return {
+        spins: skins?.spins?.[hull] ?? null,
+        moves: skins?.moves?.[hull] ?? null,
+        lights: skins?.lights?.[hull] ?? [],
+        engines: skins?.engines?.[hull] ?? [],
+        cones: skins?.cones?.[hull] ?? [],
+    };
+}
+export async function loadStances(source, typeId, signal) {
+    const skins = await source.index();
+    const [hull] = skins?.types[typeId] ?? [];
+    const file = hull === undefined ? undefined : skins?.stances?.[hull];
+    if (file === undefined)
+        return null;
+    const response = await fetch(`${source.base}stances/${file}.json`, { signal });
+    if (!response.ok)
+        throw new Error(`stances/${file}.json: ${response.status}`);
+    return (await response.json());
+}
+export async function loadSkin(source, typeId, partCount, signal) {
+    const skins = await source.index();
+    const [hull, faction] = skins?.types[typeId] ?? [];
+    const own = `${hull}__${faction}`;
+    const names = hull === undefined ? undefined : (skins?.hulls[own] ?? skins?.hulls[hull]);
+    const colors = faction === undefined ? undefined : skins?.factions[faction];
+    if (!names || !colors || names.length !== partCount)
+        return null;
+    const cache = new Map();
+    const image = (file, folder = 'sets') => {
+        let loaded = cache.get(`${folder}/${file}`);
+        if (!loaded) {
+            loaded = fetch(`${source.base}${folder}/${file}.webp`, { signal })
+                .then((response) => {
+                if (!response.ok)
+                    throw new Error(`${file}: ${response.status}`);
+                return response.blob();
+            })
+                .then((blob) => createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+            cache.set(`${folder}/${file}`, loaded);
+        }
+        return loaded;
+    };
+    const orNull = (loading) => loading.catch((error) => {
+        if (signal.aborted)
+            throw error;
+        return null;
+    });
+    const normalFiles = skins?.normals ?? {};
+    const wanted = names.map((name) => (name === null ? null : image(name)));
+    const optional = (files) => names.map((name) => {
+        const file = name === null ? undefined : files[name];
+        if (file === undefined)
+            return null;
+        return orNull(image(file));
+    });
+    const wantedNormals = optional(normalFiles);
+    const wantedSurfaces = optional(skins?.surfaces ?? {});
+    const decalEntry = skins?.decals?.[own];
+    const wantedDecals = decalEntry
+        ? orNull(fetch(`${source.base}decals/${decalEntry.file}.webp`, { signal })
+            .then((response) => (response.ok ? response.blob() : null))
+            .then((blob) => blob
+            ? createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+            : null))
+        : Promise.resolve(null);
+    const shading = skins?.occlusion?.[hull ?? ''];
+    const shadingFile = typeof shading?.file === 'string' ? shading.file : null;
+    const shadedVertices = typeof shading?.vertices === 'number' ? shading.vertices : null;
+    const wantedOcclusion = shadingFile !== null && shadedVertices !== null
+        ? orNull(image(shadingFile, 'occlusion'))
+        : Promise.resolve(null);
+    const planeTints = skins?.planeTints?.[own];
+    const planeSets = planeTints ? (skins?.planes?.[hull ?? ''] ?? []) : [];
+    const glowTints = skins?.glowTints?.[own];
+    const glowSets = glowTints ? (skins?.glows?.[hull ?? ''] ?? []) : [];
+    const planeFiles = [...new Set([...planeSets, ...glowSets].flatMap((set) => set.maps))];
+    const wantedPlanes = planeFiles.map((file) => orNull(image(file, 'planes')));
+    const shownGroups = skins?.effects?.groups[faction ?? ''] ?? [];
+    const smartLights = readEffectDraws(skins?.smartLights?.[hull ?? '']?.[faction ?? '']);
+    const effectSets = (skins?.effects?.hulls[hull ?? ''] ?? []).filter((set) => shownGroups.includes(set.group));
+    const effectFiles = [
+        ...new Set([...effectSets, ...(smartLights ? [smartLights] : [])].flatMap((set) => set.layers.flatMap((layer) => layer.maps))),
+    ];
+    const wantedEffects = effectFiles.map((file) => orNull(image(file, 'effects')));
+    const [settled, settledNormals, settledSurfaces, [settledAtlas], settledPlanes, settledEffects, [settledOcclusion],] = await Promise.all([
+        Promise.allSettled(wanted),
+        Promise.allSettled(wantedNormals),
+        Promise.allSettled(wantedSurfaces),
+        Promise.allSettled([wantedDecals]),
+        Promise.allSettled(wantedPlanes),
+        Promise.allSettled(wantedEffects),
+        Promise.allSettled([wantedOcclusion]),
+    ]);
+    const all = [
+        ...settled,
+        ...settledNormals,
+        ...settledSurfaces,
+        settledAtlas,
+        ...settledPlanes,
+        ...settledEffects,
+        settledOcclusion,
+    ];
+    const failed = all.find((result) => result.status === 'rejected');
+    if (failed) {
+        for (const result of all)
+            if (result.status === 'fulfilled')
+                result.value?.close();
+        throw failed.reason;
+    }
+    const bitmap = (result) => result.status === 'fulfilled' ? result.value : null;
+    const sets = settled.map(bitmap);
+    const normals = settledNormals.map(bitmap);
+    const surfaces = settledSurfaces.map(bitmap);
+    const atlas = bitmap(settledAtlas);
+    const shadingMap = bitmap(settledOcclusion);
+    const planeMaps = new Map(planeFiles.map((file, i) => [file, bitmap(settledPlanes[i])]));
+    const mapped = (sets) => sets.flatMap((set) => {
+        const maps = set.maps.flatMap((file) => planeMaps.get(file) ?? []);
+        return maps.length === set.maps.length ? [{ ...set, maps }] : [];
+    });
+    const planes = mapped(planeSets);
+    const glows = mapped(glowSets);
+    const shown = new Set([...planes, ...glows].flatMap((set) => set.maps));
+    for (const map of planeMaps.values())
+        if (map && !shown.has(map))
+            map.close();
+    const effectMaps = new Map(effectFiles.map((file, i) => [file, bitmap(settledEffects[i])]));
+    const drawn = (set) => set.layers.flatMap((layer) => {
+        const maps = layer.maps.flatMap((file) => effectMaps.get(file) ?? []);
+        return maps.length === layer.maps.length ? [{ ...layer, maps }] : [];
+    });
+    const effects = effectSets.map((set) => ({ ...set, layers: drawn(set) }));
+    const smart = smartLights ? { ...smartLights, layers: drawn(smartLights) } : null;
+    const lit = new Set([...effects, ...(smart ? [smart] : [])].flatMap((set) => set.layers.flatMap((layer) => layer.maps)));
+    for (const map of effectMaps.values())
+        if (map && !lit.has(map))
+            map.close();
+    return {
+        sets,
+        surfaces,
+        normals,
+        colors,
+        areaRuns: skins?.areas?.[hull ?? ''] ?? null,
+        spins: skins?.spins?.[hull ?? ''] ?? null,
+        moves: skins?.moves?.[hull ?? ''] ?? null,
+        engines: skins?.engines?.[hull ?? ''] ?? [],
+        lights: skins?.lights?.[hull ?? ''] ?? [],
+        cones: skins?.cones?.[hull ?? ''] ?? [],
+        decals: atlas && decalEntry ? { atlas, items: decalEntry.items } : null,
+        planes,
+        planeTints: planeTints ?? [],
+        glows,
+        glowTints: glowTints ?? [],
+        effects,
+        smartLights: smart,
+        pointLights: skins?.pointLights?.[hull ?? '']?.[faction ?? ''],
+        occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
+    };
+}

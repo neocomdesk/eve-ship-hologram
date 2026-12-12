@@ -1,0 +1,120 @@
+import { type EffectDraws, type EffectSet } from './effects.js';
+import type { GlowSet } from './glows.js';
+import type { MoveEntry } from './moves.js';
+import type { StanceEntry } from './stances.js';
+import type { SpinEntry } from './spins.js';
+type Rgb = [number, number, number];
+export interface SkinMaterial {
+    diffuse: Rgb;
+    fresnel: Rgb;
+    dust: Rgb;
+    gloss: number;
+}
+export interface AreaColors {
+    materials: [SkinMaterial, SkinMaterial, SkinMaterial, SkinMaterial];
+    glow: Rgb;
+}
+export interface SkinColors extends AreaColors {
+    areas?: Record<string, AreaColors>;
+    spotlight?: Rgb[];
+}
+export type Cone = [
+    x: number,
+    y: number,
+    z: number,
+    length: number,
+    width: number,
+    intensity: number,
+    tone: number
+];
+export type Light = [
+    x: number,
+    y: number,
+    z: number,
+    size: number,
+    kind: number,
+    rate: number,
+    phase: number
+];
+export interface SkinDecal {
+    rows: number[];
+    axis: number[];
+}
+export interface PlaneSet<Texture> {
+    maps: Texture[];
+    haze: number;
+    atlas: number;
+    items: number[][];
+}
+export declare function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[];
+export declare function skinEffects(skin: Skin): readonly EffectDraws<ImageBitmap>[];
+export declare function recessShading(occlusion: Skin['occlusion'], vertices: number, tallest: number): ImageBitmap | null;
+export interface Skin {
+    sets: (ImageBitmap | null)[];
+    surfaces: (ImageBitmap | null)[];
+    normals: (ImageBitmap | null)[];
+    colors: SkinColors;
+    areaRuns: number[][] | null;
+    spins: SpinEntry | null;
+    moves: MoveEntry | null;
+    engines: number[][];
+    lights: Light[];
+    cones: Cone[];
+    decals: {
+        atlas: ImageBitmap;
+        items: SkinDecal[];
+    } | null;
+    planes: PlaneSet<ImageBitmap>[];
+    planeTints: number[][];
+    glows: GlowSet<ImageBitmap>[];
+    glowTints: number[][];
+    effects: EffectSet<ImageBitmap>[];
+    smartLights: EffectDraws<ImageBitmap> | null;
+    pointLights: unknown;
+    occlusion: {
+        map: ImageBitmap;
+        vertices: number;
+    } | null;
+}
+interface SkinIndex {
+    types: Record<string, [hull: string, faction: string]>;
+    hulls: Record<string, (string | null)[]>;
+    engines?: Record<string, number[][]>;
+    lights?: Record<string, Light[]>;
+    cones?: Record<string, Cone[]>;
+    normals?: Record<string, string>;
+    surfaces?: Record<string, string>;
+    areas?: Record<string, number[][]>;
+    spins?: Record<string, SpinEntry>;
+    moves?: Record<string, MoveEntry>;
+    stances?: Record<string, string>;
+    decals?: Record<string, {
+        file: string;
+        items: SkinDecal[];
+    }>;
+    planes?: Record<string, PlaneSet<string>[]>;
+    planeTints?: Record<string, number[][]>;
+    glows?: Record<string, GlowSet<string>[]>;
+    glowTints?: Record<string, number[][]>;
+    effects?: {
+        hulls: Record<string, EffectSet<string>[]>;
+        groups: Record<string, string[]>;
+    };
+    pointLights?: Record<string, Record<string, unknown>>;
+    smartLights?: Record<string, Record<string, unknown>>;
+    occlusion?: Record<string, {
+        file?: unknown;
+        vertices?: unknown;
+    }>;
+    factions: Record<string, SkinColors>;
+}
+export interface SkinSource {
+    base: string;
+    index(): Promise<SkinIndex | null>;
+}
+export declare function skinSource(base: string): SkinSource;
+export type IdlePose = Pick<Skin, 'spins' | 'moves' | 'lights' | 'engines' | 'cones'>;
+export declare function loadIdlePose(source: SkinSource, typeId: number): Promise<IdlePose | null>;
+export declare function loadStances(source: SkinSource, typeId: number, signal: AbortSignal): Promise<StanceEntry | null>;
+export declare function loadSkin(source: SkinSource, typeId: number, partCount: number, signal: AbortSignal): Promise<Skin | null>;
+export {};
