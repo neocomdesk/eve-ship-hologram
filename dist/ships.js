@@ -1,5 +1,10 @@
 const NEBULA_FACES = 6;
-function backdropOf({ baseUrl, backdropUrl = `${baseUrl}backdrop/` }) {
+const folder = (url) => (url.endsWith('/') ? url : `${url}/`);
+export function folders({ baseUrl, backdropUrl }) {
+    const base = folder(baseUrl);
+    return { baseUrl: base, backdropUrl: folder(backdropUrl ?? `${base}backdrop/`) };
+}
+function backdropOf({ backdropUrl }) {
     return {
         nebula: Array.from({ length: NEBULA_FACES }, (_, i) => `${backdropUrl}nebula-${i}.webp`),
         grid: `${backdropUrl}grid.webp`,
@@ -11,7 +16,8 @@ function hullFiles(baseUrl, { mesh, normalMaps }) {
         normalMaps: normalMaps.map((file) => `${baseUrl}normals/${file}.webp`),
     };
 }
-export function readHologram(index, urls) {
+export function readHologram(index, given) {
+    const urls = folders(given);
     return {
         ship(typeId) {
             const name = index.types[typeId];
@@ -21,7 +27,8 @@ export function readHologram(index, urls) {
         backdrop: backdropOf(urls),
     };
 }
-export function shipFiles(index, urls) {
+export function shipFiles(index, given) {
+    const urls = folders(given);
     const backdrop = backdropOf(urls);
     return [
         ...new Set([

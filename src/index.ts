@@ -1,8 +1,8 @@
 import { showShip } from './show.ts';
-import { fetchShipIndex, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
+import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
 import { loadIdlePose, loadSkin, loadStances, skinSource } from './skin.ts';
 
-export { shipFiles, type HologramUrls, type ShipIndex } from './ships.ts';
+export type { HologramUrls } from './ships.ts';
 export { STANCE_KINDS, type StanceKind } from './stances.ts';
 
 export interface ShowOptions {
@@ -24,11 +24,9 @@ export interface Hologram {
   show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }
 
-const folder = (url: string) => (url.endsWith('/') ? url : `${url}/`);
-
 export function createHologram(urls: HologramUrls): Hologram {
-  const base = folder(urls.baseUrl);
-  const resolved = { baseUrl: base, backdropUrl: folder(urls.backdropUrl ?? `${base}backdrop/`) };
+  const resolved = folders(urls);
+  const base = resolved.baseUrl;
   const skins = skinSource(base);
   let ships: Promise<ShipSet> | null = null;
   const loadShips = () =>

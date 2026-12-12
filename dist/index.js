@@ -1,12 +1,10 @@
 import { showShip } from "./show.js";
-import { fetchShipIndex, readHologram } from "./ships.js";
+import { fetchShipIndex, folders, readHologram } from "./ships.js";
 import { loadIdlePose, loadSkin, loadStances, skinSource } from "./skin.js";
-export { shipFiles } from "./ships.js";
 export { STANCE_KINDS } from "./stances.js";
-const folder = (url) => (url.endsWith('/') ? url : `${url}/`);
 export function createHologram(urls) {
-    const base = folder(urls.baseUrl);
-    const resolved = { baseUrl: base, backdropUrl: folder(urls.backdropUrl ?? `${base}backdrop/`) };
+    const resolved = folders(urls);
+    const base = resolved.baseUrl;
     const skins = skinSource(base);
     let ships = null;
     const loadShips = () => (ships ??= fetchShipIndex(base).then((index) => readHologram(index, resolved), (error) => {

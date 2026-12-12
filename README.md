@@ -24,7 +24,7 @@ without WebGL 2, gets a rejected promise so your page can show its own fallback.
 The package is not on npm. Install it from a tag of this repository:
 
 ```sh
-npm install github:neocomdesk/eve-ship-hologram#v0.1.0
+npm install github:neocomdesk/eve-ship-hologram#v0.1.1
 ```
 
 The tag carries the compiled `dist/`, so the install runs no build step and works with `ignore-scripts`.

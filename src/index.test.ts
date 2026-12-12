@@ -4,7 +4,8 @@ import type { ShipSet } from './ships.ts';
 const showShip = vi.fn();
 vi.mock('./show.ts', () => ({ showShip }));
 
-const { createHologram, shipFiles } = await import('./index.ts');
+const { createHologram } = await import('./index.ts');
+const { shipFiles } = await import('./files.ts');
 
 const BASE = 'https://ships.example/v3/';
 const SHIPS = {
@@ -130,6 +131,12 @@ describe('createHologram', () => {
 });
 
 describe('shipFiles', () => {
+  it('adds the trailing slash a folder URL lacks', () => {
+    expect(shipFiles(SHIPS, { baseUrl: 'https://ships.example/v3' })).toContain(
+      `${BASE}backdrop/grid.webp`
+    );
+  });
+
   it('lists ships.json, the backdrop and every hull file once', () => {
     expect(shipFiles(SHIPS, { baseUrl: BASE, backdropUrl: '/hologram/' })).toEqual([
       `${BASE}ships.json`,

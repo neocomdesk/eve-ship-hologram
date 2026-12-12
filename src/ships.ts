@@ -25,7 +25,14 @@ export interface HologramUrls {
   backdropUrl?: string;
 }
 
-function backdropOf({ baseUrl, backdropUrl = `${baseUrl}backdrop/` }: HologramUrls): Backdrop {
+const folder = (url: string) => (url.endsWith('/') ? url : `${url}/`);
+
+export function folders({ baseUrl, backdropUrl }: HologramUrls): Required<HologramUrls> {
+  const base = folder(baseUrl);
+  return { baseUrl: base, backdropUrl: folder(backdropUrl ?? `${base}backdrop/`) };
+}
+
+function backdropOf({ backdropUrl }: Required<HologramUrls>): Backdrop {
   return {
     nebula: Array.from({ length: NEBULA_FACES }, (_, i) => `${backdropUrl}nebula-${i}.webp`),
     grid: `${backdropUrl}grid.webp`,
@@ -39,7 +46,8 @@ function hullFiles(baseUrl: string, { mesh, normalMaps }: ShipFiles): ShipFiles 
   };
 }
 
-export function readHologram(index: ShipIndex, urls: HologramUrls): ShipSet {
+export function readHologram(index: ShipIndex, given: HologramUrls): ShipSet {
+  const urls = folders(given);
   return {
     ship(typeId) {
       const name = index.types[typeId];
@@ -50,7 +58,8 @@ export function readHologram(index: ShipIndex, urls: HologramUrls): ShipSet {
   };
 }
 
-export function shipFiles(index: ShipIndex, urls: HologramUrls): string[] {
+export function shipFiles(index: ShipIndex, given: HologramUrls): string[] {
+  const urls = folders(given);
   const backdrop = backdropOf(urls);
   return [
     ...new Set([

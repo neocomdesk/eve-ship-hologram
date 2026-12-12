@@ -1,5 +1,5 @@
 import { type HologramUrls } from './ships.js';
-export { shipFiles, type HologramUrls, type ShipIndex } from './ships.js';
+export type { HologramUrls } from './ships.js';
 export { STANCE_KINDS, type StanceKind } from './stances.js';
 export interface ShowOptions {
     signal?: AbortSignal;

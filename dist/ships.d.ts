@@ -18,6 +18,7 @@ export interface HologramUrls {
     baseUrl: string;
     backdropUrl?: string;
 }
-export declare function readHologram(index: ShipIndex, urls: HologramUrls): ShipSet;
-export declare function shipFiles(index: ShipIndex, urls: HologramUrls): string[];
+export declare function folders({ baseUrl, backdropUrl }: HologramUrls): Required<HologramUrls>;
+export declare function readHologram(index: ShipIndex, given: HologramUrls): ShipSet;
+export declare function shipFiles(index: ShipIndex, given: HologramUrls): string[];
 export declare function fetchShipIndex(baseUrl: string): Promise<ShipIndex>;
