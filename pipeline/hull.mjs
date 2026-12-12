@@ -35,7 +35,7 @@ import {
 } from './lib/hologramSkins.mjs';
 import { pickPlanes } from './lib/hologramPlanes.mjs';
 import { pickGlows } from './lib/hologramGlows.mjs';
-import { vertexOcclusion } from './lib/hologramOcclusion.mjs';
+import { cachedShading } from './lib/shadingCache.mjs';
 import { restPlaced } from './lib/hologramMoves.mjs';
 import { dropFloatingPieces } from '../src/floatingPieces.ts';
 
@@ -217,7 +217,8 @@ async function readHull(hullName) {
     try {
       const whole = shown();
       const drawn = moves ? whole : dropFloatingPieces(whole);
-      found.occlusion = vertexOcclusion(
+      found.occlusion = await cachedShading(
+        join(cacheDir, 'shaded'),
         { ...drawn, vertexData: restPlaced(moves, whole.vertexData) },
         whole.step
       );

@@ -33,7 +33,7 @@ node pipeline/build.mjs --out out
 | Option              | Default                   | What it is                                                         |
 | ------------------- | ------------------------- | ------------------------------------------------------------------ |
 | `--out <dir>`       | `.cache/hologram-skins`   | where the ship files go; host this folder                          |
-| `--cache-dir <dir>` | `~/.cache/eve-ship-hologram/client` | the client files and converted textures kept between runs        |
+| `--cache-dir <dir>` | `~/.cache/eve-ship-hologram/client` | the client files, textures and shading kept between runs         |
 | `--only <hulls>`    | every hull                | comma-separated hull names, to try a few (for example `mf4_t1,cde3_t3,gb1_t1`) |
 | `SDE_CACHE_DIR`     | `~/.cache/eve-ship-hologram/sde` | environment variable: where CCP's static data zip is kept          |
 
@@ -49,7 +49,9 @@ the container groups (cargo containers, secure containers, audit log containers,
 ## What a rerun skips
 
 Every hull is read and packed again on each run, on one worker per core, or one per free GiB of memory when
-that is fewer. A texture is converted only when something that could change it has: the key in `client/converted/` is a hash of the input files, the job's settings,
+that is fewer. Recess shading, most of that work, is kept in `client/shaded/`: its key is a hash of the mesh as
+shaded, the bias, the shading code and the Node version. A texture is converted only when something that could
+change it has: the key in `client/converted/` is a hash of the input files, the job's settings,
 `pipeline/convert.py` itself and the versions of Pillow, its WebP library, numpy and `texture2ddecoder`.
 
 A change to the pipeline that is meant to keep the output as it was is checked by building into two empty

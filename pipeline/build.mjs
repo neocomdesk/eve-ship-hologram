@@ -61,7 +61,7 @@ import { occlusionRows } from './lib/hologramOcclusion.mjs';
 const USAGE = `Usage: node pipeline/build.mjs [options]
 
   --out <dir>        where the hulls and skins go (default: .cache/hologram-skins)
-  --cache-dir <dir>  the client files and converted textures kept between runs
+  --cache-dir <dir>  the client files, textures and shading kept between runs
                      (default: ~/.cache/eve-ship-hologram/client)
   --only <hulls>     comma-separated hull names, to try a few
 `;
