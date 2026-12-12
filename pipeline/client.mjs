@@ -1,18 +1,20 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
+import { threadId } from 'node:worker_threads';
+import { CACHE_ROOT } from './lib/cacheRoot.mjs';
 import { readCcpStaticDataFiles } from './lib/ccpStaticData.mjs';
 import { fetchBytes, fetchResfileIndex } from './lib/resfiles.mjs';
 
 const USER_AGENT = 'eve-ship-hologram (github.com/neocomdesk/eve-ship-hologram)';
-const SDE_CACHE_DIR = resolve(process.env.SDE_CACHE_DIR || '.cache/sde');
+const SDE_CACHE_DIR = resolve(process.env.SDE_CACHE_DIR || join(CACHE_ROOT, 'sde'));
 
 const RESOURCES_ORIGIN = 'https://resources.eveonline.com';
 const HULL_CATEGORIES = [6, 22, 65];
 const CONTAINER_GROUPS = [12, 340, 448, 649];
 
-export async function openClient(cacheDir) {
-  const { build, index } = await fetchResfileIndex(USER_AGENT);
+export async function openClient(cacheDir, client) {
+  const { build, index } = client ?? (await fetchResfileIndex(USER_AGENT));
   const open = async (resource) => {
     const entry = index.get(resource.toLowerCase());
     if (entry === undefined) throw new Error(`${resource}: not in the resource index`);
@@ -28,11 +30,12 @@ export async function openClient(cacheDir) {
     if (createHash('md5').update(bytes).digest('hex') !== entry.md5)
       throw new Error(`${resource}: checksum mismatch`);
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(`${file}.part`, bytes);
-    await rename(`${file}.part`, file);
+    const part = `${file}.${process.pid}-${threadId}.part`;
+    await writeFile(part, bytes);
+    await rename(part, file);
     return bytes;
   };
-  return { build, open, exists: (resource) => index.has(resource.toLowerCase()) };
+  return { build, index, open, exists: (resource) => index.has(resource.toLowerCase()) };
 }
 
 const rows = (text) =>

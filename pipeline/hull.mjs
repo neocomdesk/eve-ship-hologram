@@ -1,0 +1,233 @@
+import { createHash } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parentPort, workerData } from 'node:worker_threads';
+import { gunzipSync } from 'node:zlib';
+import {
+  parseHull,
+  readChildSets,
+  readHazeSets,
+  readLocatorSets,
+  readControllers,
+  readDecalSets,
+  readPlaneSets,
+  readSpotlightSets,
+  readSpriteSets,
+} from './blackLights.mjs';
+import { hullFrame, readEngines } from './boosters.mjs';
+import { createGr2Reader } from './gr2.mjs';
+import { openClient } from './client.mjs';
+import { readAreas, readMesh } from './mesh.mjs';
+import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
+import { unpackOodle1 } from './vendor/oodle1.mjs';
+import { packHull } from './lib/hologramHull.mjs';
+import { unpackHull } from '../src/hull.ts';
+import { createLoopReader, readSpins } from './spins.mjs';
+import {
+  pickCones,
+  coneBones,
+  pickLights,
+  lightBones,
+  triangleAreas,
+  hullTriangles,
+  areaRuns,
+  partSets,
+} from './lib/hologramSkins.mjs';
+import { pickPlanes } from './lib/hologramPlanes.mjs';
+import { pickGlows } from './lib/hologramGlows.mjs';
+import { vertexOcclusion } from './lib/hologramOcclusion.mjs';
+import { restPlaced } from './lib/hologramMoves.mjs';
+import { dropFloatingPieces } from '../src/floatingPieces.ts';
+
+const { cacheDir, out, client, pointLightsOff, glowDecalsOff } = workerData;
+const { open, exists } = await openClient(cacheDir, client);
+const readGr2 = createGr2Reader({ unpackBitKnit2, unpackOodle1 });
+const playedLoops = createLoopReader(open, exists);
+
+async function savedFile(folder, name, bytes, extension) {
+  const hash = createHash('md5').update(bytes).digest('hex').slice(0, 8);
+  await mkdir(join(out, folder), { recursive: true });
+  await writeFile(join(out, folder, `${name}.${hash}.${extension}`), bytes);
+  return `${name}.${hash}`;
+}
+
+const once = (read) => {
+  let value;
+  return () => (value ??= read());
+};
+
+function shownHull(packed) {
+  const zipped = gunzipSync(packed.bytes);
+  return unpackHull(zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength));
+}
+
+function hullAreaRuns(hull, file, show) {
+  const areas = [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])];
+  if (areas.every((area) => (area.areaType ?? 0) === 0)) return null;
+  const marked = areas.toReversed().flatMap((area) => {
+    const part = readMesh(file(), { ...hull, opaqueAreas: [area], transparentAreas: [] });
+    return [...part.parts.values()].flat().map((triangle) => ({
+      corners: triangle.map((vertex) => part.vertices[vertex].position),
+      type: area.areaType ?? 0,
+    }));
+  });
+  const shown = show();
+  const found = triangleAreas(marked, hullTriangles(shown), shown.step);
+  if (found.every((type) => type === 0)) return null;
+  return areaRuns(
+    found,
+    shown.parts.map((part) => part.triangles)
+  );
+}
+
+async function readHull(hullName) {
+  const problems = [];
+  const found = { problems };
+  try {
+    const hullBytes = await open(`res:/dx9/model/spaceobjectfactory/hulls/${hullName}.black`);
+    const hull = parseHull(hullBytes);
+    const geometry = await open(hull.geometryResFilePath);
+    const file = once(() => readGr2(geometry));
+    const mesh = readMesh(file(), hull);
+    const packed = packHull(mesh);
+    const shown = once(() => shownHull(packed));
+    found.shipHull = {
+      mesh: await savedFile('hulls', hullName, packed.bytes, 'hull'),
+      normalMaps: packed.normalMaps,
+    };
+    found.engines = readEngines(file, hull);
+    const { centre, size } = hullFrame(hull);
+    try {
+      const picked = pickCones(readSpotlightSets(hull), centre, size);
+      if (picked.length > 0) found.cones = picked;
+    } catch (error) {
+      problems.push(`${hullName}: its spotlights could not be read (${error.message})`);
+    }
+    try {
+      found.lights = pickLights(readSpriteSets(hull), centre, size);
+    } catch (error) {
+      found.lights = [];
+      problems.push(`${hullName}: its lights could not be read (${error.message})`);
+    }
+    try {
+      const picked = pickPlanes(readPlaneSets(hull), centre, size, hull.sof6 === true);
+      if (picked.sets.length > 0) found.planes = picked;
+      if (picked.unreadable > 0)
+        problems.push(`${hullName}: ${picked.unreadable} plane sets/items could not be read`);
+      if (picked.unmapped > 0)
+        problems.push(
+          `${hullName}: ${picked.unmapped} plane sets name no texture, so are not drawn`
+        );
+    } catch (error) {
+      problems.push(`${hullName}: its plane sets could not be read (${error.message})`);
+    }
+    try {
+      found.decals = { sets: readDecalSets(hull), centre, size };
+      if (!glowDecalsOff.includes(hullName)) {
+        const picked = pickGlows(found.decals.sets, centre, size);
+        if (picked.sets.length > 0) found.glows = picked;
+        if (picked.dropped > 0) found.glowsDropped = true;
+        if (picked.mirrored > 0) found.glowsMirrored = true;
+      }
+    } catch (error) {
+      problems.push(`${hullName}: its decals could not be read (${error.message})`);
+    }
+    const { sets: parts, ambiguous } = partSets(
+      packed.normalMaps,
+      readAreas(hull).map((area, i) => ({
+        normalMap: area.normalMap.toLowerCase(),
+        textures: [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])][i]?.textures,
+      }))
+    );
+    if (parts.length !== shown().parts.length)
+      problems.push(
+        `${hullName}: the skin lists ${parts.length} parts, the hull has ${shown().parts.length}`
+      );
+    if (ambiguous)
+      problems.push(`${hullName}: an area pair shares a normal map and differs in albedo`);
+    if (parts.some((set) => set === null)) {
+      problems.push(`${hullName}: a part has no albedo, so it stays unskinned`);
+    }
+    found.parts = parts;
+    try {
+      const runs = hullAreaRuns(hull, file, shown);
+      if (runs) found.areas = runs;
+    } catch (error) {
+      problems.push(`${hullName}: its areas could not be read (${error.message})`);
+    }
+    try {
+      const sets = readChildSets(hull);
+      if (sets.length > 0) {
+        found.effects = { sets, controllers: readControllers(hull), centre, size };
+        found.smart = { sets, locatorSets: readLocatorSets(hull), centre, size };
+      }
+    } catch (error) {
+      problems.push(`${hullName}: its effects could not be read (${error.message})`);
+    }
+    if (!pointLightsOff.includes(hullName)) {
+      try {
+        found.pointLights = {
+          sets: readChildSets(hull),
+          haze: readHazeSets(hullBytes),
+          controllers: readControllers(hull),
+          centre,
+          size,
+        };
+      } catch (error) {
+        problems.push(`${hullName}: its point lights could not be read (${error.message})`);
+      }
+    }
+    let moves = null;
+    try {
+      const played = await playedLoops(readControllers(hull));
+      for (const path of played.missing)
+        problems.push(`${hullName}: its controller ${path} is not among the client's files`);
+      const spins = readSpins({
+        file,
+        hull,
+        played,
+        mesh,
+        shown,
+        attached: coneBones(readSpotlightSets(hull)),
+        lights: lightBones(readSpriteSets(hull)),
+        engines: found.engines,
+      });
+      found.held = spins.held;
+      if (spins.entry) found.spins = spins.entry;
+      moves = spins.moves.entry;
+      if (moves) found.moves = moves;
+      if (moves && spins.moves.stances)
+        found.stances = await savedFile(
+          'stances',
+          hullName,
+          JSON.stringify(spins.moves.stances),
+          'json'
+        );
+      if (spins.moves.looped > 0) found.looped = true;
+      if (spins.refused && !spins.moves.entry) found.otherwiseMoving = true;
+      if (spins.problem)
+        problems.push(`${hullName}: its turning parts stay still (${spins.problem})`);
+      const unmoved = spins.moves.problem ?? spins.moves.refused;
+      if (unmoved)
+        problems.push(`${hullName}: its idle pose and moving parts stay as bound (${unmoved})`);
+      for (const note of spins.moves.notes) problems.push(`${hullName}: ${note}`);
+    } catch (error) {
+      problems.push(`${hullName}: its turning parts could not be read (${error.message})`);
+    }
+    try {
+      const whole = shown();
+      const drawn = moves ? whole : dropFloatingPieces(whole);
+      found.occlusion = vertexOcclusion(
+        { ...drawn, vertexData: restPlaced(moves, whole.vertexData) },
+        whole.step
+      );
+    } catch (error) {
+      problems.push(`${hullName}: its recesses could not be shaded (${error.message})`);
+    }
+  } catch (error) {
+    problems.push(`${hullName}: ${error.message}`);
+  }
+  return found;
+}
+
+parentPort.on('message', async (hullName) => parentPort.postMessage(await readHull(hullName)));

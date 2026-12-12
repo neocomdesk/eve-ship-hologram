@@ -1,0 +1,86 @@
+import { spawnSync } from 'node:child_process';
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+const CONVERT = fileURLToPath(new URL('./convert.py', import.meta.url));
+const PACKAGES = ['texture2ddecoder', 'pillow', 'numpy'].flatMap((name) => ['--with', name]);
+const FIRST_RUN_MS = 120_000;
+
+const uv = (args) =>
+  spawnSync('uv', ['run', '--quiet', ...PACKAGES, ...args], { encoding: 'utf8' });
+
+let dir;
+const at = (...parts) => join(dir, ...parts);
+
+function convert(entries, { script = CONVERT, out = 'out' } = {}) {
+  const pairs = ['sets', 'decals', 'planes', 'effects', 'occlusion'].flatMap((kind) => {
+    const manifest = at(`${kind}.json`);
+    writeFileSync(manifest, JSON.stringify(kind === 'occlusion' ? entries : []));
+    return [manifest, at(out, kind)];
+  });
+  const run = uv([script, at('cache'), ...pairs]);
+  expect(run.status, run.stderr).toBe(0);
+  return run;
+}
+
+function entry(name, pixels, wide = 2) {
+  const file = at(`${name}.bin`);
+  writeFileSync(file, Uint8Array.from(pixels));
+  return { name, file, wide, high: pixels.length / wide };
+}
+
+const made = (name, out = 'out') => readFileSync(at(out, 'occlusion', `${name}.webp`));
+
+beforeAll(() => {
+  uv(['python', '-c', '']);
+}, FIRST_RUN_MS);
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'convert-'));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe('convert.py', () => {
+  it('copies a texture it has already converted instead of converting it again', () => {
+    expect(convert([entry('hull', [0, 80, 160, 240])]).stdout).toContain('1 converted, 0 already');
+    const again = convert([entry('hull', [0, 80, 160, 240])], { out: 'second' });
+    expect(again.stdout).toContain('0 converted, 1 already');
+    expect(made('hull', 'second')).toEqual(made('hull'));
+  });
+
+  it('goes by the input bytes and settings, not by the name', () => {
+    convert([entry('hull', [0, 80, 160, 240])]);
+    expect(convert([entry('other', [0, 80, 160, 240])]).stdout).toContain('1 already');
+    expect(existsSync(at('out', 'occlusion', 'other.webp'))).toBe(true);
+    expect(convert([entry('hull', [0, 80, 160, 241])]).stdout).toContain('1 converted');
+    expect(convert([entry('hull', [0, 80, 160, 240], 4)]).stdout).toContain('1 converted');
+  });
+
+  it('converts again when the converter changes', () => {
+    mkdirSync(at('changed'));
+    const script = at('changed', 'convert.py');
+    copyFileSync(CONVERT, script);
+    convert([entry('hull', [0, 80, 160, 240])], { script });
+    appendFileSync(script, '\n');
+    expect(convert([entry('hull', [0, 80, 160, 240])], { script }).stdout).toContain('1 converted');
+  });
+
+  it('keeps nothing of a texture that failed, so the next run tries it again', () => {
+    const broken = { ...entry('hull', [0, 80, 160, 240]), wide: 3 };
+    expect(convert([broken]).stderr).toContain('occlusion hull:');
+    expect(readdirSync(at('cache'))).toEqual([]);
+    expect(convert([broken]).stderr).toContain('occlusion hull:');
+  });
+});

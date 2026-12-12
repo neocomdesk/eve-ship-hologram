@@ -2,26 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gunzipSync } from 'node:zlib';
-import {
-  parseHull,
-  readChildSets,
-  readHazeSets,
-  readLocatorSets,
-  readControllers,
-  readDecalSets,
-  readPlaneSets,
-  readSpotlightSets,
-  readSpriteSets,
-} from './blackLights.mjs';
-import { hullFrame, readEngines } from './boosters.mjs';
 import { createEffectReader } from './effects.mjs';
 import { createGr2Reader } from './gr2.mjs';
 import { hullTypes, openClient, readHullTables } from './client.mjs';
-import { readAreas, readMesh } from './mesh.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
 import { unpackOodle1 } from './vendor/oodle1.mjs';
 import {
@@ -33,33 +20,23 @@ import {
   NEBULA_SIZE,
   nebulaFaces,
 } from './vendor/backdrop.mjs';
-import { packHull } from './lib/hologramHull.mjs';
-import { unpackHull } from '../src/hull.ts';
-import { createLoopReader, readSpins } from './spins.mjs';
+import { CACHE_ROOT } from './lib/cacheRoot.mjs';
+import { mapOnWorkers } from './lib/workerPool.mjs';
 import {
   factionSet,
   parseResPathInsert,
   pickDecals,
-  pickCones,
-  coneBones,
-  pickLights,
-  lightBones,
   parseFactionColors,
   parseFactionLogos,
   SET_MAPS,
   spotlightColors,
   parseFactionAreas,
-  triangleAreas,
-  hullTriangles,
   areaTypesOf,
-  areaRuns,
   parseMaterial,
   UNKNOWN_SURFACE,
-  partSets,
 } from './lib/hologramSkins.mjs';
 import {
   parseFactionPlanes,
-  pickPlanes,
   planeEntries,
   planeFileName,
   planeTextures,
@@ -78,22 +55,21 @@ import {
   smartLightEntries,
   smartLightMeshes,
 } from './lib/hologramSmartLights.mjs';
-import { MAX_GLOW_PAIRS, MAX_GLOWS, pickGlows } from './lib/hologramGlows.mjs';
-import { occlusionRows, vertexOcclusion } from './lib/hologramOcclusion.mjs';
-import { restPlaced } from './lib/hologramMoves.mjs';
-import { dropFloatingPieces } from '../src/floatingPieces.ts';
+import { MAX_GLOW_PAIRS, MAX_GLOWS } from './lib/hologramGlows.mjs';
+import { occlusionRows } from './lib/hologramOcclusion.mjs';
 
 const USAGE = `Usage: node pipeline/build.mjs [options]
 
   --out <dir>        where the hulls and skins go (default: .cache/hologram-skins)
-  --cache-dir <dir>  the client files kept between runs (default: .cache/hologram-client)
+  --cache-dir <dir>  the client files and converted textures kept between runs
+                     (default: ~/.cache/eve-ship-hologram/client)
   --only <hulls>     comma-separated hull names, to try a few
 `;
 
 const { values } = parseArgs({
   options: {
     out: { type: 'string', default: '.cache/hologram-skins' },
-    'cache-dir': { type: 'string', default: '.cache/hologram-client' },
+    'cache-dir': { type: 'string', default: join(CACHE_ROOT, 'client') },
     only: { type: 'string' },
     help: { type: 'boolean', default: false },
   },
@@ -103,11 +79,11 @@ if (values.help) {
   process.exit(0);
 }
 
-const { build, open, exists } = await openClient(resolve(values['cache-dir']));
+const cacheDir = resolve(values['cache-dir']);
+const { build, index, open, exists } = await openClient(cacheDir);
 const tables = await readHullTables();
 const typeHulls = hullTypes(tables);
 const readGr2 = createGr2Reader({ unpackBitKnit2, unpackOodle1 });
-const playedLoops = createLoopReader(open, exists);
 const effectReader = createEffectReader(open, readGr2);
 
 const out = resolve(values.out);
@@ -117,13 +93,6 @@ await Promise.all(
   )
 );
 
-async function savedFile(folder, name, bytes, extension) {
-  const hash = createHash('md5').update(bytes).digest('hex').slice(0, 8);
-  await mkdir(join(out, folder), { recursive: true });
-  await writeFile(join(out, folder, `${name}.${hash}.${extension}`), bytes);
-  return `${name}.${hash}`;
-}
-
 const only = values.only ? new Set(values.only.split(',')) : null;
 const shipTypes = {};
 const types = {};
@@ -132,35 +101,6 @@ for (const [typeId, hullName] of typeHulls) {
   shipTypes[typeId] = hullName;
   const faction = tables.graphics.get(tables.types.get(typeId).graphicID ?? 0)?.sofFactionName;
   if (faction) types[typeId] = [hullName, faction];
-}
-
-const once = (read) => {
-  let value;
-  return () => (value ??= read());
-};
-
-function shownHull(packed) {
-  const zipped = gunzipSync(packed.bytes);
-  return unpackHull(zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength));
-}
-
-function hullAreaRuns(hull, file, show) {
-  const areas = [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])];
-  if (areas.every((area) => (area.areaType ?? 0) === 0)) return null;
-  const marked = areas.toReversed().flatMap((area) => {
-    const part = readMesh(file(), { ...hull, opaqueAreas: [area], transparentAreas: [] });
-    return [...part.parts.values()].flat().map((triangle) => ({
-      corners: triangle.map((vertex) => part.vertices[vertex].position),
-      type: area.areaType ?? 0,
-    }));
-  });
-  const shown = show();
-  const found = triangleAreas(marked, hullTriangles(shown), shown.step);
-  if (found.every((type) => type === 0)) return null;
-  return areaRuns(
-    found,
-    shown.parts.map((part) => part.triangles)
-  );
 }
 
 const hulls = {};
@@ -195,151 +135,47 @@ const glowsMirrored = [];
 const factionGroups = {};
 const sets = new Map();
 const problems = [];
-for (const hullName of new Set(Object.values(shipTypes))) {
-  try {
-    const hullBytes = await open(`res:/dx9/model/spaceobjectfactory/hulls/${hullName}.black`);
-    const hull = parseHull(hullBytes);
-    const geometry = await open(hull.geometryResFilePath);
-    const file = once(() => readGr2(geometry));
-    const mesh = readMesh(file(), hull);
-    const packed = packHull(mesh);
-    const shown = once(() => shownHull(packed));
-    shipHulls[hullName] = {
-      mesh: await savedFile('hulls', hullName, packed.bytes, 'hull'),
-      normalMaps: packed.normalMaps,
-    };
-    engines[hullName] = readEngines(file, hull);
-    const { centre, size } = hullFrame(hull);
-    try {
-      const picked = pickCones(readSpotlightSets(hull), centre, size);
-      if (picked.length > 0) cones[hullName] = picked;
-    } catch (error) {
-      problems.push(`${hullName}: its spotlights could not be read (${error.message})`);
-    }
-    try {
-      lights[hullName] = pickLights(readSpriteSets(hull), centre, size);
-    } catch (error) {
-      lights[hullName] = [];
-      problems.push(`${hullName}: its lights could not be read (${error.message})`);
-    }
-    try {
-      const picked = pickPlanes(readPlaneSets(hull), centre, size, hull.sof6 === true);
-      if (picked.sets.length > 0) planePicks[hullName] = picked;
-      if (picked.unreadable > 0)
-        problems.push(`${hullName}: ${picked.unreadable} plane sets/items could not be read`);
-      if (picked.unmapped > 0)
-        problems.push(
-          `${hullName}: ${picked.unmapped} plane sets name no texture, so are not drawn`
-        );
-    } catch (error) {
-      problems.push(`${hullName}: its plane sets could not be read (${error.message})`);
-    }
-    try {
-      hullDecals[hullName] = { sets: readDecalSets(hull), centre, size };
-      if (!GLOW_DECALS_OFF.includes(hullName)) {
-        const picked = pickGlows(hullDecals[hullName].sets, centre, size);
-        if (picked.sets.length > 0) glowPicks[hullName] = picked;
-        if (picked.dropped > 0) glowsDropped.push(hullName);
-        if (picked.mirrored > 0) glowsMirrored.push(hullName);
-      }
-    } catch (error) {
-      problems.push(`${hullName}: its decals could not be read (${error.message})`);
-    }
-    const { sets: parts, ambiguous } = partSets(
-      packed.normalMaps,
-      readAreas(hull).map((area, i) => ({
-        normalMap: area.normalMap.toLowerCase(),
-        textures: [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])][i]?.textures,
-      }))
-    );
-    if (parts.length !== shown().parts.length)
-      problems.push(
-        `${hullName}: the skin lists ${parts.length} parts, the hull has ${shown().parts.length}`
-      );
-    if (ambiguous)
-      problems.push(`${hullName}: an area pair shares a normal map and differs in albedo`);
-    if (parts.some((set) => set === null)) {
-      problems.push(`${hullName}: a part has no albedo, so it stays unskinned`);
-    }
-    hullParts[hullName] = parts;
-    try {
-      const runs = hullAreaRuns(hull, file, shown);
-      if (runs) hullAreas[hullName] = runs;
-    } catch (error) {
-      problems.push(`${hullName}: its areas could not be read (${error.message})`);
-    }
-    try {
-      const sets = readChildSets(hull);
-      if (sets.length > 0) {
-        effectPicks[hullName] = { sets, controllers: readControllers(hull), centre, size };
-        smartPicks[hullName] = { sets, locatorSets: readLocatorSets(hull), centre, size };
-      }
-    } catch (error) {
-      problems.push(`${hullName}: its effects could not be read (${error.message})`);
-    }
-    if (!POINT_LIGHTS_OFF.includes(hullName)) {
-      try {
-        lightPicks[hullName] = {
-          sets: readChildSets(hull),
-          haze: readHazeSets(hullBytes),
-          controllers: readControllers(hull),
-          centre,
-          size,
-        };
-      } catch (error) {
-        problems.push(`${hullName}: its point lights could not be read (${error.message})`);
-      }
-    }
-    let moves = null;
-    try {
-      const played = await playedLoops(readControllers(hull));
-      for (const path of played.missing)
-        problems.push(`${hullName}: its controller ${path} is not among the client's files`);
-      const spins = readSpins({
-        file,
-        hull,
-        played,
-        mesh,
-        shown,
-        attached: coneBones(readSpotlightSets(hull)),
-        lights: lightBones(readSpriteSets(hull)),
-        engines: engines[hullName],
-      });
-      heldBones += spins.held;
-      if (spins.entry) hullSpins[hullName] = spins.entry;
-      moves = spins.moves.entry;
-      if (moves) hullMoves[hullName] = moves;
-      if (moves && spins.moves.stances)
-        hullStances[hullName] = await savedFile(
-          'stances',
-          hullName,
-          JSON.stringify(spins.moves.stances),
-          'json'
-        );
-      if (spins.moves.looped > 0) loopedHulls += 1;
-      if (spins.refused && !spins.moves.entry) otherwiseMoving += 1;
-      if (spins.problem)
-        problems.push(`${hullName}: its turning parts stay still (${spins.problem})`);
-      const unmoved = spins.moves.problem ?? spins.moves.refused;
-      if (unmoved)
-        problems.push(`${hullName}: its idle pose and moving parts stay as bound (${unmoved})`);
-      for (const note of spins.moves.notes) problems.push(`${hullName}: ${note}`);
-    } catch (error) {
-      problems.push(`${hullName}: its turning parts could not be read (${error.message})`);
-    }
-    try {
-      const whole = shown();
-      const drawn = moves ? whole : dropFloatingPieces(whole);
-      hullOcclusion[hullName] = vertexOcclusion(
-        { ...drawn, vertexData: restPlaced(moves, whole.vertexData) },
-        whole.step
-      );
-    } catch (error) {
-      problems.push(`${hullName}: its recesses could not be shaded (${error.message})`);
-    }
-  } catch (error) {
-    problems.push(`${hullName}: ${error.message}`);
-  }
+const read = [...new Set(Object.values(shipTypes))];
+const found = await mapOnWorkers(
+  new URL('./hull.mjs', import.meta.url),
+  read,
+  {
+    cacheDir,
+    out,
+    client: { build, index },
+    pointLightsOff: POINT_LIGHTS_OFF,
+    glowDecalsOff: GLOW_DECALS_OFF,
+  },
+  availableParallelism()
+);
+const gathered = {
+  shipHull: shipHulls,
+  engines,
+  cones,
+  lights,
+  planes: planePicks,
+  decals: hullDecals,
+  glows: glowPicks,
+  parts: hullParts,
+  areas: hullAreas,
+  effects: effectPicks,
+  smart: smartPicks,
+  pointLights: lightPicks,
+  spins: hullSpins,
+  moves: hullMoves,
+  stances: hullStances,
+  occlusion: hullOcclusion,
+};
+for (const [i, hullName] of read.entries()) {
+  const hull = found[i];
+  for (const [key, into] of Object.entries(gathered))
+    if (hull[key] !== undefined) into[hullName] = hull[key];
+  if (hull.glowsDropped) glowsDropped.push(hullName);
+  if (hull.glowsMirrored) glowsMirrored.push(hullName);
+  if (hull.looped) loopedHulls += 1;
+  if (hull.otherwiseMoving) otherwiseMoving += 1;
+  heldBones += hull.held ?? 0;
+  problems.push(...hull.problems);
 }
 
 async function loadSurface(name) {
@@ -585,6 +421,7 @@ execFileSync(
     '--with',
     'numpy',
     join(dirname(fileURLToPath(import.meta.url)), 'convert.py'),
+    join(cacheDir, 'converted'),
     join(raw, 'manifest.json'),
     join(out, 'sets'),
     join(raw, 'decals.json'),
@@ -600,7 +437,7 @@ execFileSync(
     join(raw, 'backdrop.json'),
     join(out, 'backdrop'),
   ],
-  { stdio: ['ignore', 'ignore', 'inherit'], maxBuffer: 2 ** 28 }
+  { stdio: 'inherit' }
 );
 
 async function hashedFile(folder, name, suffix = '') {

@@ -12,12 +12,12 @@ Nothing here is downloaded from this repository: every developer builds their ow
 - **[uv](https://docs.astral.sh/uv/)**, which runs `pipeline/convert.py` (Python) with `texture2ddecoder`,
   `pillow` and `numpy`. uv fetches Python and those three packages on the first run; nothing to install by
   hand.
-- **About 2 GB of disk** for the client files the build downloads and keeps (`--cache-dir`), plus about
-  100 MB for CCP's static data export (`.cache/sde/`, or `SDE_CACHE_DIR`).
-- **Time.** A full build spends about 20 minutes converting textures, plus the recess shading at 0.15 to
-  0.25 ms a vertex (the largest hull alone takes about 28 s), which adds roughly as long again; a full run has
-  not been timed end to end. A three-hull build with the client files already cached took 66 s on an
-  Apple-silicon laptop, and wrote 11 MB.
+- **About 2 GB of disk** in the cache folder, `~/.cache/eve-ship-hologram/` (under `$XDG_CACHE_HOME` when that
+  is set). It is outside every clone and git worktree, so removing one does not throw it away:
+  `client/` holds the client files the build downloads (`--cache-dir`), `client/converted/` the textures already
+  converted, and `sde/` CCP's static data export (`SDE_CACHE_DIR`). It only grows; deleting it is safe and costs
+  a slow next build.
+- **Time.** TIMINGS
 - An internet connection. The build reads `binaries.eveonline.com` (which client build is live and its file
   index), `resources.eveonline.com` (the client files) and `developers.eveonline.com` (the static data).
 
@@ -33,9 +33,9 @@ node pipeline/build.mjs --out out
 | Option              | Default                   | What it is                                                         |
 | ------------------- | ------------------------- | ------------------------------------------------------------------ |
 | `--out <dir>`       | `.cache/hologram-skins`   | where the ship files go; host this folder                          |
-| `--cache-dir <dir>` | `.cache/hologram-client`  | the client files kept between runs, so only a new game build fetches them again |
+| `--cache-dir <dir>` | `~/.cache/eve-ship-hologram/client` | the client files and converted textures kept between runs        |
 | `--only <hulls>`    | every hull                | comma-separated hull names, to try a few (for example `mf4_t1,cde3_t3,gb1_t1`) |
-| `SDE_CACHE_DIR`     | `.cache/sde`              | environment variable: where CCP's static data zip is kept          |
+| `SDE_CACHE_DIR`     | `~/.cache/eve-ship-hologram/sde` | environment variable: where CCP's static data zip is kept          |
 
 Relative paths are from the folder you run the command in. `.cache/` and `out/` are in `.gitignore`.
 
@@ -45,6 +45,15 @@ them drops every other ship. It is for trying a hull or two.
 A hull name is CCP's `sofHullName` for the type's graphic (the Rifter is `mf4_t1`, the Dominix `gb1_t1`, the
 Jackdaw `cde3_t3`). A type is built when it is published and is a ship, a deployable or a structure, or one of
 the container groups (cargo containers, secure containers, audit log containers, freight containers).
+
+## What a rerun skips
+
+Every hull is read and packed again on each run, on all cores. A texture is converted only when something that
+could change it has: the key in `client/converted/` is a hash of the input files, the job's settings,
+`pipeline/convert.py` itself and the versions of Pillow, its WebP library, numpy and `texture2ddecoder`.
+
+A change to the pipeline that is meant to keep the output as it was is checked by building into two empty
+folders, before and after, and comparing a `sha256sum` of every file.
 
 ## What it writes
 
