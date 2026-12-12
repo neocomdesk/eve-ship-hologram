@@ -12,12 +12,15 @@ Nothing here is downloaded from this repository: every developer builds their ow
 - **[uv](https://docs.astral.sh/uv/)**, which runs `pipeline/convert.py` (Python) with `texture2ddecoder`,
   `pillow` and `numpy`. uv fetches Python and those three packages on the first run; nothing to install by
   hand.
-- **About 2 GB of disk** in the cache folder, `~/.cache/eve-ship-hologram/` (under `$XDG_CACHE_HOME` when that
+- **About 6 GB of disk** in the cache folder, `~/.cache/eve-ship-hologram/` (under `$XDG_CACHE_HOME` when that
   is set). It is outside every clone and git worktree, so removing one does not throw it away:
   `client/` holds the client files the build downloads (`--cache-dir`), `client/converted/` the textures already
   converted, and `sde/` CCP's static data export (`SDE_CACHE_DIR`). It only grows; deleting it is safe and costs
   a slow next build.
-- **Time.** TIMINGS
+- **Time.** On 16 logical cores and 15 GB of RAM (about 11 GB of it free), with the client files already
+  downloaded: a full build into an empty folder, with no kept textures or shading, takes about 27 minutes, and a
+  rerun with nothing changed about 3 minutes. On one core the same full build took 144 minutes. The very first
+  build also downloads the client files, which these figures leave out.
 - An internet connection. The build reads `binaries.eveonline.com` (which client build is live and its file
   index), `resources.eveonline.com` (the client files) and `developers.eveonline.com` (the static data).
 
@@ -30,12 +33,12 @@ node pipeline/build.mjs --out out
 
 `npm run ships -- --out out` is the same thing. Options:
 
-| Option              | Default                   | What it is                                                         |
-| ------------------- | ------------------------- | ------------------------------------------------------------------ |
-| `--out <dir>`       | `.cache/hologram-skins`   | where the ship files go; host this folder                          |
-| `--cache-dir <dir>` | `~/.cache/eve-ship-hologram/client` | the client files, textures and shading kept between runs         |
-| `--only <hulls>`    | every hull                | comma-separated hull names, to try a few (for example `mf4_t1,cde3_t3,gb1_t1`) |
-| `SDE_CACHE_DIR`     | `~/.cache/eve-ship-hologram/sde` | environment variable: where CCP's static data zip is kept          |
+| Option              | Default                             | What it is                                                                     |
+| ------------------- | ----------------------------------- | ------------------------------------------------------------------------------ |
+| `--out <dir>`       | `.cache/hologram-skins`             | where the ship files go; host this folder                                      |
+| `--cache-dir <dir>` | `~/.cache/eve-ship-hologram/client` | the client files, textures and shading kept between runs                       |
+| `--only <hulls>`    | every hull                          | comma-separated hull names, to try a few (for example `mf4_t1,cde3_t3,gb1_t1`) |
+| `SDE_CACHE_DIR`     | `~/.cache/eve-ship-hologram/sde`    | environment variable: where CCP's static data zip is kept                      |
 
 Relative paths are from the folder you run the command in. `.cache/` and `out/` are in `.gitignore`.
 
