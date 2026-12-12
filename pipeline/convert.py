@@ -238,7 +238,7 @@ def run(job):
         return False, f"{label} {entry['name']}: {error}"
 
 
-def main(cache_dir, *paths):
+def main(cache_dir, workers, *paths):
     cache = Path(cache_dir)
     cache.mkdir(parents=True, exist_ok=True)
     signed = signature()
@@ -249,7 +249,7 @@ def main(cache_dir, *paths):
         for entry in json.loads(Path(manifest_path).read_text()):
             jobs.append((convert, label, entry, out, cache, signed))
     converted = reused = 0
-    with ProcessPoolExecutor() as pool:
+    with ProcessPoolExecutor(int(workers)) as pool:
         for was_reused, problem in pool.map(run, jobs):
             if problem:
                 print(problem, file=sys.stderr, flush=True)

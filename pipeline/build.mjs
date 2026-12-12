@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { availableParallelism } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -21,6 +20,7 @@ import {
   nebulaFaces,
 } from './vendor/backdrop.mjs';
 import { CACHE_ROOT } from './lib/cacheRoot.mjs';
+import { jobCount } from './lib/jobCount.mjs';
 import { mapOnWorkers } from './lib/workerPool.mjs';
 import {
   factionSet,
@@ -146,7 +146,7 @@ const found = await mapOnWorkers(
     pointLightsOff: POINT_LIGHTS_OFF,
     glowDecalsOff: GLOW_DECALS_OFF,
   },
-  availableParallelism()
+  jobCount()
 );
 const gathered = {
   shipHull: shipHulls,
@@ -422,6 +422,7 @@ execFileSync(
     'numpy',
     join(dirname(fileURLToPath(import.meta.url)), 'convert.py'),
     join(cacheDir, 'converted'),
+    String(jobCount()),
     join(raw, 'manifest.json'),
     join(out, 'sets'),
     join(raw, 'decals.json'),

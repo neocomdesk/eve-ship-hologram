@@ -31,7 +31,7 @@ function convert(entries, { script = CONVERT, out = 'out' } = {}) {
     writeFileSync(manifest, JSON.stringify(kind === 'occlusion' ? entries : []));
     return [manifest, at(out, kind)];
   });
-  const run = uv([script, at('cache'), ...pairs]);
+  const run = uv([script, at('cache'), '2', ...pairs]);
   expect(run.status, run.stderr).toBe(0);
   return run;
 }

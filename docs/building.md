@@ -48,8 +48,8 @@ the container groups (cargo containers, secure containers, audit log containers,
 
 ## What a rerun skips
 
-Every hull is read and packed again on each run, on all cores. A texture is converted only when something that
-could change it has: the key in `client/converted/` is a hash of the input files, the job's settings,
+Every hull is read and packed again on each run, on one worker per core, or one per free GiB of memory when
+that is fewer. A texture is converted only when something that could change it has: the key in `client/converted/` is a hash of the input files, the job's settings,
 `pipeline/convert.py` itself and the versions of Pillow, its WebP library, numpy and `texture2ddecoder`.
 
 A change to the pipeline that is meant to keep the output as it was is checked by building into two empty
