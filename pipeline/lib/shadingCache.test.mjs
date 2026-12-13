@@ -1,8 +1,8 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cachedShading } from './shadingCache.mjs';
+import { SHADING_SOURCES, cachedShading } from './shadingCache.mjs';
 
 let dir;
 beforeEach(() => {
@@ -50,6 +50,23 @@ describe('cachedShading', () => {
     const next = shade();
     expect(await cachedShading(dir, hull(), 0.5, next)).toEqual(Uint8Array.of(10, 20, 30));
     expect(next).toHaveBeenCalledOnce();
+  });
+
+  it('still gives the shading when the cache cannot be used', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    writeFileSync(join(dir, 'taken'), '');
+    expect(await cachedShading(join(dir, 'taken'), hull(), 0.5, shade())).toEqual(
+      Uint8Array.of(10, 20, 30)
+    );
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('hashes every file the shading is made of', () => {
+    const imported = SHADING_SOURCES.flatMap((name) => [
+      ...readFileSync(new URL(name, import.meta.url), 'utf8').matchAll(/from '\.\/(.+?)'/g),
+    ]).map(([, name]) => name);
+    expect(SHADING_SOURCES).toEqual(expect.arrayContaining(imported));
   });
 
   it('keeps nothing when the shading fails', async () => {

@@ -230,7 +230,13 @@ def run(job):
             finally:
                 shutil.rmtree(fresh, ignore_errors=True)
         for made in stored.iterdir():
-            shutil.copyfile(made, out / (entry["name"] + made.name.removeprefix("out")))
+            target = out / (entry["name"] + made.name.removeprefix("out"))
+            part = target.with_name(f".{target.name}.{os.getpid()}")
+            try:
+                shutil.copyfile(made, part)
+                part.replace(target)
+            finally:
+                part.unlink(missing_ok=True)
         return reused, None
     except Exception as error:
         if label is None:
@@ -249,7 +255,7 @@ def main(cache_dir, workers, *paths):
         for entry in json.loads(Path(manifest_path).read_text()):
             jobs.append((convert, label, entry, out, cache, signed))
     converted = reused = 0
-    with ProcessPoolExecutor(int(workers)) as pool:
+    with ProcessPoolExecutor(min(int(workers), 61)) as pool:
         for was_reused, problem in pool.map(run, jobs):
             if problem:
                 print(problem, file=sys.stderr, flush=True)

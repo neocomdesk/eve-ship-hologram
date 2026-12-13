@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { stringTables } from './hologramBlack.mjs';
+import { HULL_STRIDE } from './hologramVectors.mjs';
 import { MAX_ENGINES } from '../../src/engines.ts';
 
 const COLOR_SET_CLASS = 'EveSOFDataFactionColorSet';
@@ -247,7 +248,7 @@ export function triangleAreas(marked, triangles, step) {
   });
 }
 
-export const HULL_STRIDE = 8;
+export { HULL_STRIDE };
 
 export function hullTriangles({ indices, vertexData }) {
   const corner = (i) => {

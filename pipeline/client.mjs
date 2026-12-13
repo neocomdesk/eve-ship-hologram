@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
-import { threadId } from 'node:worker_threads';
 import { CACHE_ROOT } from './lib/cacheRoot.mjs';
 import { readCcpStaticDataFiles } from './lib/ccpStaticData.mjs';
 import { fetchBytes, fetchResfileIndex } from './lib/resfiles.mjs';
+import { writeAtomic } from './lib/writeAtomic.mjs';
 
 const USER_AGENT = 'eve-ship-hologram (github.com/neocomdesk/eve-ship-hologram)';
 const SDE_CACHE_DIR = resolve(process.env.SDE_CACHE_DIR || join(CACHE_ROOT, 'sde'));
@@ -30,9 +30,7 @@ export async function openClient(cacheDir, client) {
     if (createHash('md5').update(bytes).digest('hex') !== entry.md5)
       throw new Error(`${resource}: checksum mismatch`);
     await mkdir(dirname(file), { recursive: true });
-    const part = `${file}.${process.pid}-${threadId}.part`;
-    await writeFile(part, bytes);
-    await rename(part, file);
+    await writeAtomic(file, bytes);
     return bytes;
   };
   return { build, index, open, exists: (resource) => index.has(resource.toLowerCase()) };

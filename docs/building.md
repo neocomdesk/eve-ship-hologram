@@ -49,6 +49,9 @@ A hull name is CCP's `sofHullName` for the type's graphic (the Rifter is `mf4_t1
 Jackdaw `cde3_t3`). A type is built when it is published and is a ship, a deployable or a structure, or one of
 the container groups (cargo containers, secure containers, audit log containers, freight containers).
 
+The cache folder used to be `.cache/` inside the clone. An old `.cache/hologram-client` or `.cache/sde` is no
+longer read and can be deleted.
+
 ## What a rerun skips
 
 Every hull is read and packed again on each run, on one worker per core, or one per free GiB of memory when

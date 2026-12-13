@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { threadId } from 'node:worker_threads';
 import { vertexOcclusion } from './hologramOcclusion.mjs';
+import { writeAtomic } from './writeAtomic.mjs';
 
-// the shading and everything it imports: a change to any of them, or to the maths of the engine, shades again
-const SHADING_SOURCES = ['hologramOcclusion.mjs', 'hologramSpins.mjs', 'hologramSkins.mjs'];
+export const SHADING_SOURCES = ['hologramOcclusion.mjs', 'hologramVectors.mjs'];
 const signature = Promise.all(
   SHADING_SOURCES.map((name) => readFile(new URL(name, import.meta.url)))
 ).then((sources) => {
@@ -23,13 +22,15 @@ export async function cachedShading(dir, hull, bias, shade = vertexOcclusion) {
     hash.update(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
   const file = join(dir, hash.digest('hex'));
   const kept = await readFile(file).catch((error) => {
-    if (error.code !== 'ENOENT') throw error;
+    if (error.code !== 'ENOENT') console.warn(`shading cache not read: ${error.message}`);
   });
   if (kept?.length === vertices) return new Uint8Array(kept);
   const open = shade(hull, bias);
-  await mkdir(dir, { recursive: true });
-  const part = `${file}.${process.pid}-${threadId}.part`;
-  await writeFile(part, open);
-  await rename(part, file);
+  try {
+    await mkdir(dir, { recursive: true });
+    await writeAtomic(file, open);
+  } catch (error) {
+    console.warn(`shading not kept: ${error.message}`);
+  }
   return open;
 }
