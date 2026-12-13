@@ -420,7 +420,7 @@ export function boosterEngines(items, centre, size) {
   return picked;
 }
 
-const MAX_LIGHTS = 64;
+export const MAX_LIGHTS = 1024;
 const MIN_LIGHT_SCALE = 0.4;
 
 const MAX_CONES = 8;
@@ -482,8 +482,8 @@ export function pickLights(sets, centre, size) {
     ...item.position.map((value, axis) => round4((value - centre[axis]) / size)),
     round4(item.maxScale[0] / size),
     item.colorType ?? 0,
-    item.blinkRate?.[0] ?? 0,
-    item.blinkPhase?.[0] ?? 0,
+    round4(item.blinkRate?.[0] ?? 0),
+    round4(item.blinkPhase?.[0] ?? 0),
   ]);
 }
 

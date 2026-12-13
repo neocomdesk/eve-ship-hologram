@@ -4,7 +4,6 @@ import { MAX_GLOWS } from './glows.ts';
 import { MAX_POINT_LIGHTS, POINT_KNEE, POINT_PEAK } from './pointLights.ts';
 import { MAX_BONES, MAX_LIGHT_BONES } from './pose.ts';
 
-export const MAX_LIGHTS = 64;
 const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
 const common = `#version 300 es
 precision highp float;
@@ -192,8 +191,8 @@ void main() {
 ];
 export const lightShaders: Shaders = [
   `${common}
-uniform vec4 spots[${MAX_LIGHTS}];
-uniform vec4 looks[${MAX_LIGHTS}];
+layout(location = 0) in vec4 place;
+layout(location = 1) in vec4 shine;
 uniform float time;
 uniform vec3 centre;
 uniform float size;
@@ -202,9 +201,9 @@ out vec2 at;
 out vec3 hue;
 out float level;
 void main() {
-  vec4 spot = spots[gl_InstanceID];
-  vec3 look = looks[gl_InstanceID].xyz;
-  int follows = int(looks[gl_InstanceID].w);
+  vec4 spot = place;
+  vec3 look = shine.xyz;
+  int follows = int(shine.w);
   if (follows > 0) spot.xyz = (placedBy(spot.xyz * size + centre, follows) - centre) / size;
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
   vec3 toEye = normalize(eye - spot.xyz);

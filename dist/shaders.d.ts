@@ -1,4 +1,3 @@
-export declare const MAX_LIGHTS = 64;
 type Shaders = readonly [vertex: string, fragment: string];
 export declare const nebulaShaders: Shaders;
 export declare const hullShaders: Shaders;
