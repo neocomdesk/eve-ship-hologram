@@ -152,6 +152,7 @@ export function readHazeSets(bytes) {
 export function readSpriteSets(hull) {
   return (hull?.spriteSets ?? []).map((set) => ({
     name: set.name,
+    visibilityGroup: set.visibilityGroup,
     skinned: set.skinned === true,
     items: set.items ?? [],
   }));

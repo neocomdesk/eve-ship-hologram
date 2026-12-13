@@ -65,7 +65,11 @@ function hullAreaRuns(hull, file, show) {
   const areas = [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])];
   if (areas.every((area) => (area.areaType ?? 0) === 0)) return null;
   const marked = areas.toReversed().flatMap((area) => {
-    const part = readMesh(file(), { ...hull, opaqueAreas: [area], transparentAreas: [] });
+    const part = readMesh(file(), {
+      ...hull,
+      opaqueAreas: [area],
+      transparentAreas: [],
+    });
     return [...part.parts.values()].flat().map((triangle) => ({
       corners: triangle.map((vertex) => part.vertices[vertex].position),
       type: area.areaType ?? 0,
@@ -132,13 +136,7 @@ async function readHull(hullName) {
     } catch (error) {
       problems.push(`${hullName}: its decals could not be read (${error.message})`);
     }
-    const { sets: parts, ambiguous } = partSets(
-      packed.normalMaps,
-      readAreas(hull).map((area, i) => ({
-        normalMap: area.normalMap.toLowerCase(),
-        textures: [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])][i]?.textures,
-      }))
-    );
+    const { sets: parts, ambiguous } = partSets(packed.partKeys, readAreas(hull));
     if (parts.length !== shown().parts.length)
       problems.push(
         `${hullName}: the skin lists ${parts.length} parts, the hull has ${shown().parts.length}`
@@ -158,8 +156,18 @@ async function readHull(hullName) {
     try {
       const sets = readChildSets(hull);
       if (sets.length > 0) {
-        found.effects = { sets, controllers: readControllers(hull), centre, size };
-        found.smart = { sets, locatorSets: readLocatorSets(hull), centre, size };
+        found.effects = {
+          sets,
+          controllers: readControllers(hull),
+          centre,
+          size,
+        };
+        found.smart = {
+          sets,
+          locatorSets: readLocatorSets(hull),
+          centre,
+          size,
+        };
       }
     } catch (error) {
       problems.push(`${hullName}: its effects could not be read (${error.message})`);

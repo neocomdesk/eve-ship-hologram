@@ -46,7 +46,7 @@ describe('pickGlows', () => {
     expect([MAX_GLOWS, GLOW_FLOATS]).toEqual([client.MAX_GLOWS, client.GLOW_FLOATS]);
   });
 
-  it('leaves out a mirrored box, whose lit side the ring would get wrong, and counts it', () => {
+  it('leaves out a mirrored flat box, whose lit side the ring would get wrong, and keeps a ring', () => {
     const picked = pickGlows(
       [
         {
@@ -57,8 +57,8 @@ describe('pickGlows', () => {
       [0, 0, 0],
       1
     );
-    expect(picked.mirrored).toBe(2);
-    expect(picked.sets.flatMap((set) => set.items)).toHaveLength(1);
+    expect(picked.mirrored).toBe(1);
+    expect(picked.sets.flatMap((set) => set.items)).toHaveLength(2);
   });
 
   it('writes a ring as its box, its kind, its repeats, its scroll and turn rates, its offset and its tint', () => {
@@ -116,7 +116,11 @@ describe('pickGlows', () => {
           ring({ textures: maps('cylinder').slice(0, 1) }),
         ],
       },
-      { name: 'glacial_2026', visibilityGroup: 'glacial_2026', items: [ring()] },
+      {
+        name: 'glacial_2026',
+        visibilityGroup: 'glacial_2026',
+        items: [ring()],
+      },
       { name: 'extras', items: [bar()] },
     ];
     const picked = pickGlows(sets, [0, 0, 0], 1);
@@ -217,7 +221,9 @@ describe('pickGlows', () => {
 });
 
 describe('glow decals through the plane entries', () => {
-  const picks = { oreba3_t2: pickGlows(primary([ring(), bar()]), [0, 0, 0], 1) };
+  const picks = {
+    oreba3_t2: pickGlows(primary([ring(), bar()]), [0, 0, 0], 1),
+  };
   const files = new Map([
     ['res:/cylinder_t.dds', 'cylinder_t-aa.11'],
     ['res:/cylinder_g.dds', 'cylinder_g-bb.22'],
@@ -225,7 +231,9 @@ describe('glow decals through the plane entries', () => {
     ['res:/gradient_g.dds', 'gradient_g-dd.44'],
   ]);
   const types = [['oreba3_t2', 'prospecting']];
-  const colors = { prospecting: { Hull: [0.4, 0.8, 1.2], Reactor: [0.2, 0.4, 0.6] } };
+  const colors = {
+    prospecting: { Hull: [0.4, 0.8, 1.2], Reactor: [0.2, 0.4, 0.6] },
+  };
 
   it('lists the four textures once', () => {
     expect(planeTextures(Object.values(picks))).toEqual([...files.keys()]);

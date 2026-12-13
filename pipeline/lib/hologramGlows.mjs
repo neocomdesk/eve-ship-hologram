@@ -11,8 +11,10 @@ export const GLOW_FLOATS = 20;
 const parameterOf = (item, name) =>
   item.parameters?.find((parameter) => parameter?.name === name)?.value ?? [];
 
-const litArea = ([deep, wide, high], cylindrical) =>
-  cylindrical ? Math.PI * Math.max(wide, high) * deep : wide * high;
+const litArea = (scaling, cylindrical) => {
+  const [deep, wide, high] = scaling.map(Math.abs);
+  return cylindrical ? Math.PI * Math.max(wide, high) * deep : wide * high;
+};
 
 function glowDecals(sets) {
   const found = [];
@@ -25,7 +27,7 @@ function glowDecals(sets) {
       if (item.unreadable || !isPlacedDecal(item)) continue;
       const maps = [decalTexture(item, 'DecalTransparencyMap'), decalTexture(item, 'DecalGlowMap')];
       if (!maps.every(Boolean)) continue;
-      if (item.scaling.some((value) => value < 0)) {
+      if (!cylindrical && item.scaling.some((value) => value < 0)) {
         mirrored++;
         continue;
       }

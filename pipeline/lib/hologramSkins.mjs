@@ -45,13 +45,26 @@ export function skinSetName(albedoPath) {
   return `${base}-${createHash('md5').update(albedoPath.toLowerCase()).digest('hex').slice(0, 6)}`;
 }
 
+const stem = (path) =>
+  path
+    .split('/')
+    .at(-1)
+    .replace(/(_[am])?\.dds$/i, '')
+    .toLowerCase();
+
+export function partKey({ normalMap, materialMap }) {
+  return (materialMap ? `${normalMap}\n${materialMap}` : normalMap).toLowerCase();
+}
+
 export function textureSetOf(textures) {
   const paths = Object.fromEntries(
     (textures ?? []).map(({ name, resFilePath }) => [name, resFilePath])
   );
   if (!paths.AlbedoMap) return null;
+  const { MaterialMap: material } = paths;
+  const own = material && stem(material) !== stem(paths.AlbedoMap);
   return {
-    name: skinSetName(paths.AlbedoMap),
+    name: own ? `${skinSetName(paths.AlbedoMap)}-${stem(material)}` : skinSetName(paths.AlbedoMap),
     albedo: paths.AlbedoMap,
     material: paths.MaterialMap ?? null,
     roughness: paths.RoughnessMap ?? null,
@@ -95,15 +108,16 @@ export function factionSet(set, insert, exists) {
 }
 
 export function partSets(partKeys, areas) {
-  const byNormalMap = new Map();
-  for (const { normalMap, textures } of areas) {
-    const set = textureSetOf(textures);
+  const byPart = new Map();
+  for (const area of areas) {
+    const set = textureSetOf(area.textures);
     if (!set) continue;
-    byNormalMap.set(normalMap, [...(byNormalMap.get(normalMap) ?? []), set]);
+    const key = partKey(area);
+    byPart.set(key, [...(byPart.get(key) ?? []), set]);
   }
-  const sets = partKeys.map((key) => byNormalMap.get(key)?.[0] ?? null);
+  const sets = partKeys.map((key) => byPart.get(key)?.[0] ?? null);
   const ambiguous = partKeys.some(
-    (key) => new Set((byNormalMap.get(key) ?? []).map((set) => set.name)).size > 1
+    (key) => new Set((byPart.get(key) ?? []).map((set) => set.name)).size > 1
   );
   return { sets, ambiguous };
 }
@@ -436,10 +450,16 @@ export function pickCones(sets, centre, size) {
   ]);
 }
 
-const primaryLights = (sets) => sets.find((set) => /^primary/.test(set.name));
-
 function shownLights(sets) {
-  const items = primaryLights(sets)?.items ?? [];
+  const items = sets
+    .filter((set) => !set.visibilityGroup && /^primary/.test(set.name))
+    .flatMap((set, index) =>
+      (set.items ?? []).map((item) => ({
+        ...item,
+        rank: Math.min(index, 1),
+        bone: set.skinned === true ? (item.boneIndex ?? 0) : null,
+      }))
+    );
   const seen = new Set();
   return items
     .filter((item) => item.position && (item.maxScale?.[0] ?? 0) >= MIN_LIGHT_SCALE)
@@ -449,13 +469,12 @@ function shownLights(sets) {
       seen.add(key);
       return true;
     })
-    .sort((a, b) => b.maxScale[0] - a.maxScale[0])
+    .sort((a, b) => a.rank - b.rank || b.maxScale[0] - a.maxScale[0])
     .slice(0, MAX_LIGHTS);
 }
 
 export function lightBones(sets) {
-  const skinned = primaryLights(sets)?.skinned === true;
-  return shownLights(sets).map((item) => (skinned ? (item.boneIndex ?? 0) : null));
+  return shownLights(sets).map((item) => item.bone);
 }
 
 export function pickLights(sets, centre, size) {
@@ -545,15 +564,20 @@ export function decalBox(item, centre, size) {
   return { rows, axis: toLocal[0].map(round5) };
 }
 
-export function pickDecals(sets, centre, size, logos = {}) {
-  const items = sets.find((set) => !set.visibilityGroup && /^primary/.test(set.name))?.items ?? [];
+export function pickDecals(sets, centre, size, logos = {}, groups = []) {
+  const primary = sets.find((set) => !set.visibilityGroup && /^primary/.test(set.name));
+  const extra = sets.filter((set) => set !== primary && groups.includes(set.visibilityGroup));
+  const items = [primary, ...extra].flatMap((set, rank) =>
+    (set?.items ?? []).map((item) => ({ item, rank: Math.min(rank, 1) }))
+  );
   return items
-    .filter(isPlacedDecal)
-    .map((item) => {
+    .filter(({ item }) => isPlacedDecal(item))
+    .map(({ item, rank }) => {
       const isLogo = item.usage === LOGO_USAGE;
       const logo = isLogo ? logos[LOGO_NAMES[item.logoType ?? 0]] : undefined;
       return {
         item,
+        rank,
         isLogo,
         albedo: logo?.albedo ?? decalTexture(item, 'DecalAlbedoMap'),
         mask: logo?.mask ?? decalTexture(item, 'DecalTransparencyMap'),
@@ -561,7 +585,7 @@ export function pickDecals(sets, centre, size, logos = {}) {
       };
     })
     .filter(({ albedo, mask }) => albedo && mask)
-    .sort((a, b) => Number(b.isLogo) - Number(a.isLogo))
+    .sort((a, b) => a.rank - b.rank || Number(b.isLogo) - Number(a.isLogo))
     .slice(0, MAX_DECALS)
     .map(({ item, albedo, mask, fresnel }) => ({
       albedo,
