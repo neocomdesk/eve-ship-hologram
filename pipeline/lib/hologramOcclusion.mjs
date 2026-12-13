@@ -1,5 +1,4 @@
-import { HULL_STRIDE } from './hologramSkins.mjs';
-import { add, dot, scale, subtract } from './hologramSpins.mjs';
+import { HULL_STRIDE, add, dot, scale, subtract } from './hologramVectors.mjs';
 
 export const OCCLUSION_WIDE = 256;
 const RAYS = 64;

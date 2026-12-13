@@ -1,5 +1,6 @@
 import { stringTables } from './hologramBlack.mjs';
 import { HULL_STRIDE, round4, round5, runLengths } from './hologramSkins.mjs';
+import { add, dot, scale, subtract } from './hologramVectors.mjs';
 
 const DEGREE = Math.PI / 180;
 
@@ -140,15 +141,12 @@ export function curveValue({ degree, knots, controls }, time) {
   return points[degree];
 }
 
-export const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
+export { add, dot, scale, subtract };
 export const cross = (a, b) => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
   a[0] * b[1] - a[1] * b[0],
 ];
-export const add = (a, b) => a.map((value, i) => value + b[i]);
-export const subtract = (a, b) => a.map((value, i) => value - b[i]);
-export const scale = (a, by) => a.map((value) => value * by);
 export const multiply = (a, b) => [
   a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
   a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],

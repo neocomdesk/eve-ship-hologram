@@ -1,12 +1,17 @@
+import hashlib
 import io
 import json
+import os
+import shutil
 import struct
 import sys
+from concurrent.futures import ProcessPoolExecutor
+from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
 import texture2ddecoder as decoder
-from PIL import Image
+from PIL import Image, features
 
 LIMIT = 2048
 DXGI = {71: "bc1", 72: "bc1", 74: "bc2", 75: "bc2", 77: "bc3", 78: "bc3", 80: "bc4", 81: "bc4", 83: "bc5", 84: "bc5", 98: "bc7", 99: "bc7"}
@@ -104,75 +109,6 @@ def red_plane(path, size):
     return resized(bgra[:, :, 2], size)
 
 
-def decals(manifest_path, out_dir):
-    manifest = json.loads(Path(manifest_path).read_text())
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    for entry in manifest:
-        try:
-            size = (CELL, CELL)
-            cells = [decal_cell(item, size) for item in entry["items"]]
-            Image.fromarray(np.vstack(cells), "RGBA").save(
-                out / f"{entry['name']}.webp", "WEBP", lossless=True, quality=80, method=4, exact=True
-            )
-        except Exception as error:
-            print(f"decals {entry['name']}: {error}", file=sys.stderr, flush=True)
-            continue
-        print(entry["name"], flush=True)
-
-
-def planes(manifest_path, out_dir, kind):
-    manifest = json.loads(Path(manifest_path).read_text())
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    for entry in manifest:
-        try:
-            layer = colour(entry["file"], sizeof(entry["file"]))
-            Image.fromarray(layer, "RGB").save(out / f"{entry['name']}.webp", "WEBP", lossless=True, quality=80, method=4)
-        except Exception as error:
-            print(f"{kind} {entry['name']}: {error}", file=sys.stderr, flush=True)
-            continue
-        print(entry["name"], flush=True)
-
-
-def main(manifest_path, out_dir):
-    manifest = json.loads(Path(manifest_path).read_text())
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    for entry in manifest:
-        first = next((entry[key] for key in ("albedo", "material", "roughness", "glow", "paint", "dirt", "normal") if entry.get(key)), None)
-        if first is None:
-            continue
-        size = sizeof(first)
-        paint = np.dstack([albedo(entry["albedo"], size), channel(entry["material"], 0, size)])
-        Image.fromarray(paint, "RGBA").save(out / f"{entry['name']}.webp", "WEBP", quality=82, method=6, exact=True)
-        surface = np.dstack([
-            channel(entry["roughness"], 200, size),
-            channel(entry["paint"], 0, size),
-            channel(entry["dirt"], 0, size),
-            channel(entry["glow"], 0, size),
-        ])
-        Image.fromarray(surface, "RGBA").save(out / f"{entry['name']}.s.webp", "WEBP", lossless=True, quality=80, method=4, exact=True)
-        flat = normal(entry["normal"], size) if entry.get("normal") else None
-        if flat is not None:
-            Image.fromarray(flat, "RGB").save(out / f"{entry['name']}.n.webp", "WEBP", lossless=True, quality=80, method=4)
-        print(entry["name"], flush=True)
-
-
-def occlusion(manifest_path, out_dir):
-    manifest = json.loads(Path(manifest_path).read_text())
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    for entry in manifest:
-        try:
-            rows = np.frombuffer(Path(entry["file"]).read_bytes(), dtype=np.uint8).reshape(entry["high"], entry["wide"])
-            Image.fromarray(np.dstack([rows] * 3), "RGB").save(out / f"{entry['name']}.webp", "WEBP", lossless=True, quality=80, method=4)
-        except Exception as error:
-            print(f"occlusion {entry['name']}: {error}", file=sys.stderr, flush=True)
-            continue
-        print(entry["name"], flush=True)
-
-
 HULL_NORMAL_LIMIT = 512
 BC5_FOURCC = {b"ATI2", b"BC5U"}
 BC5_DXGI = {83, 84}
@@ -196,46 +132,138 @@ def hull_normal(data):
     return np.ascontiguousarray(np.dstack([bgra[:, :, 2], bgra[:, :, 1], np.full((height, width), 255, dtype=np.uint8)]))
 
 
-def hull_normals(manifest_path, out_dir):
-    manifest = json.loads(Path(manifest_path).read_text())
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    for entry in manifest:
-        try:
-            rgb = hull_normal(Path(entry["file"]).read_bytes())
-            Image.fromarray(rgb, "RGB").save(out / f"{entry['name']}.webp", "WEBP", quality=75, method=6)
-        except Exception as error:
-            print(f"hull normal map {entry['name']}: {error}", file=sys.stderr, flush=True)
-            continue
-        print(entry["name"], flush=True)
+def saved(image, out, suffix="", **options):
+    image.save(out / f"out{suffix}.webp", "WEBP", **options)
 
 
-def backdrop(manifest_path, out_dir):
-    manifest = json.loads(Path(manifest_path).read_text())
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    for entry in manifest:
-        mode = "RGB" if entry["channels"] == 3 else "L"
-        size = (entry["size"], entry["size"])
-        image = Image.frombytes(mode, size, Path(entry["file"]).read_bytes()).convert("RGB")
-        if entry["resize"]:
-            image = image.resize((entry["resize"], entry["resize"]), Image.LANCZOS)
-            image.save(out / f"{entry['name']}.webp", "WEBP", quality=80, method=6)
-        else:
-            image.save(out / f"{entry['name']}.webp", "WEBP", lossless=True)
-        print(entry["name"], flush=True)
+def texture_set(entry, out):
+    first = next((entry[key] for key in ("albedo", "material", "roughness", "glow", "paint", "dirt", "normal") if entry.get(key)), None)
+    if first is None:
+        return
+    size = sizeof(first)
+    paint = np.dstack([albedo(entry["albedo"], size), channel(entry["material"], 0, size)])
+    saved(Image.fromarray(paint, "RGBA"), out, quality=82, method=6, exact=True)
+    surface = np.dstack([
+        channel(entry["roughness"], 200, size),
+        channel(entry["paint"], 0, size),
+        channel(entry["dirt"], 0, size),
+        channel(entry["glow"], 0, size),
+    ])
+    saved(Image.fromarray(surface, "RGBA"), out, ".s", lossless=True, quality=80, method=4, exact=True)
+    flat = normal(entry["normal"], size) if entry.get("normal") else None
+    if flat is not None:
+        saved(Image.fromarray(flat, "RGB"), out, ".n", lossless=True, quality=80, method=4)
 
 
-main(sys.argv[1], sys.argv[2])
-if len(sys.argv) > 4:
-    decals(sys.argv[3], sys.argv[4])
-if len(sys.argv) > 6:
-    planes(sys.argv[5], sys.argv[6], "plane")
-if len(sys.argv) > 8:
-    planes(sys.argv[7], sys.argv[8], "effect texture")
-if len(sys.argv) > 10:
-    occlusion(sys.argv[9], sys.argv[10])
-if len(sys.argv) > 12:
-    hull_normals(sys.argv[11], sys.argv[12])
-if len(sys.argv) > 14:
-    backdrop(sys.argv[13], sys.argv[14])
+def decal_atlas(entry, out):
+    cells = [decal_cell(item, (CELL, CELL)) for item in entry["items"]]
+    saved(Image.fromarray(np.vstack(cells), "RGBA"), out, lossless=True, quality=80, method=4, exact=True)
+
+
+def plane(entry, out):
+    layer = colour(entry["file"], sizeof(entry["file"]))
+    saved(Image.fromarray(layer, "RGB"), out, lossless=True, quality=80, method=4)
+
+
+def occlusion(entry, out):
+    rows = np.frombuffer(Path(entry["file"]).read_bytes(), dtype=np.uint8).reshape(entry["high"], entry["wide"])
+    saved(Image.fromarray(np.dstack([rows] * 3), "RGB"), out, lossless=True, quality=80, method=4)
+
+
+def hull_normal_map(entry, out):
+    saved(Image.fromarray(hull_normal(Path(entry["file"]).read_bytes()), "RGB"), out, quality=75, method=6)
+
+
+def backdrop(entry, out):
+    mode = "RGB" if entry["channels"] == 3 else "L"
+    size = (entry["size"], entry["size"])
+    image = Image.frombytes(mode, size, Path(entry["file"]).read_bytes()).convert("RGB")
+    if entry["resize"]:
+        saved(image.resize((entry["resize"], entry["resize"]), Image.LANCZOS), out, quality=80, method=6)
+    else:
+        saved(image, out, lossless=True)
+
+
+KINDS = (
+    (texture_set, None),
+    (decal_atlas, "decals"),
+    (plane, "plane"),
+    (plane, "effect texture"),
+    (occlusion, "occlusion"),
+    (hull_normal_map, "hull normal map"),
+    (backdrop, None),
+)
+
+
+def signature():
+    libraries = [version(name) for name in ("pillow", "numpy", "texture2ddecoder")]
+    return json.dumps([hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), libraries, features.version("webp")])
+
+
+def fingerprint(value):
+    if isinstance(value, str):
+        return hashlib.sha256(Path(value).read_bytes()).hexdigest()
+    if isinstance(value, list):
+        return [fingerprint(item) for item in value]
+    if isinstance(value, dict):
+        return {key: fingerprint(item) for key, item in value.items() if key not in ("name", "resPath")}
+    return value
+
+
+def run(job):
+    convert, label, entry, out, cache, signed = job
+    try:
+        content = json.dumps([signed, convert.__name__, fingerprint(entry)], sort_keys=True)
+        stored = cache / hashlib.sha256(content.encode()).hexdigest()
+        reused = stored.is_dir()
+        if not reused:
+            fresh = cache / f".{stored.name}.{os.getpid()}"
+            shutil.rmtree(fresh, ignore_errors=True)
+            fresh.mkdir(parents=True)
+            try:
+                convert(entry, fresh)
+                try:
+                    fresh.rename(stored)
+                except OSError:
+                    if not stored.is_dir():
+                        raise
+            finally:
+                shutil.rmtree(fresh, ignore_errors=True)
+        for made in stored.iterdir():
+            target = out / (entry["name"] + made.name.removeprefix("out"))
+            part = target.with_name(f".{target.name}.{os.getpid()}")
+            try:
+                shutil.copyfile(made, part)
+                part.replace(target)
+            finally:
+                part.unlink(missing_ok=True)
+        return reused, None
+    except Exception as error:
+        if label is None:
+            raise
+        return False, f"{label} {entry['name']}: {error}"
+
+
+def main(cache_dir, workers, *paths):
+    cache = Path(cache_dir)
+    cache.mkdir(parents=True, exist_ok=True)
+    signed = signature()
+    jobs = []
+    for (convert, label), manifest_path, out_dir in zip(KINDS, paths[::2], paths[1::2]):
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        for entry in json.loads(Path(manifest_path).read_text()):
+            jobs.append((convert, label, entry, out, cache, signed))
+    converted = reused = 0
+    with ProcessPoolExecutor(min(int(workers), 61)) as pool:
+        for was_reused, problem in pool.map(run, jobs):
+            if problem:
+                print(problem, file=sys.stderr, flush=True)
+                continue
+            reused += was_reused
+            converted += not was_reused
+    print(f"textures: {converted} converted, {reused} already converted", flush=True)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

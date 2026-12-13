@@ -31,7 +31,7 @@ The tag carries the compiled `dist/`, so the install runs no build step and work
 
 ## 2. Build and host the ship files
 
-You need Node 22.18 or later, [uv](https://docs.astral.sh/uv/), about 2 GB of disk and some time. From a
+You need Node 22.18 or later, [uv](https://docs.astral.sh/uv/), about 6 GB of disk and some time. From a
 clone of this repository:
 
 ```sh
@@ -172,7 +172,7 @@ Each layer degrades on its own:
 
 ```sh
 npm ci
-npm test            # vitest: the viewer and the pipeline
+npm test            # vitest: the viewer and the pipeline (needs uv)
 npm run typecheck
 npm run build       # compiles src/ to dist/; commit dist/ with the change
 ```
