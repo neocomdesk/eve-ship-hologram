@@ -1,7 +1,7 @@
 import { fillRuns } from "./areaDraws.js";
 export const MAX_BONES = 64;
 export const MAX_SPINS = 16;
-export const MAX_LIGHT_BONES = 16;
+export const MAX_LIGHT_BONES = MAX_BONES;
 const TURN_FIELDS = 4;
 const SHIFT_FIELDS = 3;
 export function stillPose(bones = MAX_BONES) {
