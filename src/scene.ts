@@ -11,6 +11,8 @@ import { MAX_ENGINES } from './engines.ts';
 import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
 import { createEffectLayer } from './effectLayer.ts';
 import { createGlowLayer } from './glowLayer.ts';
+import { createLightLayer } from './lightLayer.ts';
+import { MAX_LIGHTS } from './lights.ts';
 import type { Files } from './load.ts';
 import { createPlaneLayer } from './planeLayer.ts';
 import { packPointLights } from './pointLights.ts';
@@ -48,7 +50,6 @@ import {
   nebulaShaders,
   shadowShaders,
   MAX_DECALS,
-  MAX_LIGHTS,
   skinShaders,
   toneShaders,
 } from './shaders.ts';
@@ -95,6 +96,7 @@ export function createScene(
   const planes = createPlaneLayer(gl);
   const effects = createEffectLayer(gl);
   const glows = createGlowLayer(gl, hull);
+  const lights = createLightLayer(gl, programs.light);
   const textures = {
     nebula: createTexture(gl, nebula),
     normalMaps: normalMaps.map((image) => createTexture(gl, [image])),
@@ -279,9 +281,6 @@ export function createScene(
   let time = 0;
   let engines: number[][] = [];
   let cones: Cone[] = [];
-  let spots: number[] = [];
-  let looks: number[] = [];
-  let lightCount = 0;
   let space = 0;
   const drawLight = ({ program }: Program) => {
     gl.useProgram(program);
@@ -373,14 +372,7 @@ export function createScene(
       gl.uniform1f(programs.engine.uniform('mode'), 2);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cones.length);
     }
-    if (lightCount > 0) {
-      select(programs.light);
-      gl.uniform4fv(programs.light.uniform('spots'), spots);
-      gl.uniform4fv(programs.light.uniform('looks'), looks);
-      gl.uniform1f(programs.light.uniform('time'), time);
-      gl.uniform1f(programs.light.uniform('fill'), fill * fill);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lightCount);
-    }
+    lights.draw(select, time, fill * fill);
     gl.depthMask(true);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
@@ -550,16 +542,11 @@ export function createScene(
       decalAxes = decals?.items.flatMap(({ axis }) => axis) ?? [];
       engines = skin.engines.slice(0, MAX_ENGINES);
       cones = skin.cones.slice(0, 8);
-      const lights = skin.lights.slice(0, MAX_LIGHTS);
-      lightCount = lights.length;
-      spots = lights.flatMap(([x, y, z, size]) => [x, y, z, size]);
-      looks = lights.flatMap(([, , , , kind, rate, phase]) => [kind, rate, phase, 0]);
+      lights.set(skin.lights);
       const reach = setPose(skin);
       lookRiders();
       live = liveness(turns, spins);
-      follows.slice(0, lightCount).forEach((slot, light) => {
-        looks[light * 4 + 3] = slot;
-      });
+      lights.follow(follows);
       draws = areaDraws(partTriangles, skin.areaRuns, pieces.source);
       glowRuns = shownRuns(
         draws,

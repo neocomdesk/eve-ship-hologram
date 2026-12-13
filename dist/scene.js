@@ -3,6 +3,8 @@ import { MAX_ENGINES } from "./engines.js";
 import { areaDraws, shownRuns } from "./areaDraws.js";
 import { createEffectLayer } from "./effectLayer.js";
 import { createGlowLayer } from "./glowLayer.js";
+import { createLightLayer } from "./lightLayer.js";
+import { MAX_LIGHTS } from "./lights.js";
 import { createPlaneLayer } from "./planeLayer.js";
 import { packPointLights } from "./pointLights.js";
 import { recessShading, skinEffects } from "./skin.js";
@@ -11,7 +13,7 @@ import { unpackMoves } from "./moves.js";
 import { copyBones, lightSlots, liveness, loopTimes, MAX_LIGHT_BONES, placedVertices, posedReach, stillPose, } from "./pose.js";
 import { unpackSpins } from "./spins.js";
 import { isStanceKind, overlayParts, StanceDirector, unpackStances, } from "./stances.js";
-import { finishShaders, gridShaders, hullShaders, engineShaders, copyShaders, lightShaders, nebulaShaders, shadowShaders, MAX_DECALS, MAX_LIGHTS, skinShaders, toneShaders, } from "./shaders.js";
+import { finishShaders, gridShaders, hullShaders, engineShaders, copyShaders, lightShaders, nebulaShaders, shadowShaders, MAX_DECALS, skinShaders, toneShaders, } from "./shaders.js";
 const SHADOW_SIZE = 2048;
 const KEY = (() => {
     const raw = [0.539, 0.539, 0.647];
@@ -52,6 +54,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const planes = createPlaneLayer(gl);
     const effects = createEffectLayer(gl);
     const glows = createGlowLayer(gl, hull);
+    const lights = createLightLayer(gl, programs.light);
     const textures = {
         nebula: createTexture(gl, nebula),
         normalMaps: normalMaps.map((image) => createTexture(gl, [image])),
@@ -227,9 +230,6 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     let time = 0;
     let engines = [];
     let cones = [];
-    let spots = [];
-    let looks = [];
-    let lightCount = 0;
     let space = 0;
     const drawLight = ({ program }) => {
         gl.useProgram(program);
@@ -317,14 +317,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             gl.uniform1f(programs.engine.uniform('mode'), 2);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cones.length);
         }
-        if (lightCount > 0) {
-            select(programs.light);
-            gl.uniform4fv(programs.light.uniform('spots'), spots);
-            gl.uniform4fv(programs.light.uniform('looks'), looks);
-            gl.uniform1f(programs.light.uniform('time'), time);
-            gl.uniform1f(programs.light.uniform('fill'), fill * fill);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lightCount);
-        }
+        lights.draw(select, time, fill * fill);
         gl.depthMask(true);
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.disable(gl.BLEND);
@@ -492,16 +485,11 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             decalAxes = decals?.items.flatMap(({ axis }) => axis) ?? [];
             engines = skin.engines.slice(0, MAX_ENGINES);
             cones = skin.cones.slice(0, 8);
-            const lights = skin.lights.slice(0, MAX_LIGHTS);
-            lightCount = lights.length;
-            spots = lights.flatMap(([x, y, z, size]) => [x, y, z, size]);
-            looks = lights.flatMap(([, , , , kind, rate, phase]) => [kind, rate, phase, 0]);
+            lights.set(skin.lights);
             const reach = setPose(skin);
             lookRiders();
             live = liveness(turns, spins);
-            follows.slice(0, lightCount).forEach((slot, light) => {
-                looks[light * 4 + 3] = slot;
-            });
+            lights.follow(follows);
             draws = areaDraws(partTriangles, skin.areaRuns, pieces.source);
             glowRuns = shownRuns(draws, skinTextures.map((texture) => texture !== null));
             const pointLights = packPointLights(skin.pointLights);

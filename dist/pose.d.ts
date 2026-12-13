@@ -1,6 +1,6 @@
 export declare const MAX_BONES = 64;
 export declare const MAX_SPINS = 16;
-export declare const MAX_LIGHT_BONES = 16;
+export declare const MAX_LIGHT_BONES = 64;
 export interface Posed {
     bones: Uint8Array;
     lights: Uint8Array;

@@ -1,0 +1,44 @@
+import type { Program } from './gl.ts';
+import { LIGHT_VALUES, packLights } from './lights.ts';
+import type { Light } from './skin.ts';
+
+const BYTES = LIGHT_VALUES * 4;
+const FOLLOWS = 7;
+
+export function createLightLayer(gl: WebGL2RenderingContext, program: Program) {
+  const vertexArray = gl.createVertexArray();
+  const buffer = gl.createBuffer();
+  gl.bindVertexArray(vertexArray);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  for (const attribute of [0, 1]) {
+    gl.enableVertexAttribArray(attribute);
+    gl.vertexAttribPointer(attribute, 4, gl.FLOAT, false, BYTES, attribute * 16);
+    gl.vertexAttribDivisor(attribute, 1);
+  }
+  gl.bindVertexArray(null);
+  let packed: Float32Array = new Float32Array(0);
+  const count = () => packed.length / LIGHT_VALUES;
+  const upload = () => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, packed, gl.STATIC_DRAW);
+  };
+  return {
+    set(lights: readonly Light[]) {
+      packed = packLights(lights);
+      upload();
+    },
+    follow(slots: Uint8Array) {
+      for (let i = 0; i < count(); i++) packed[i * LIGHT_VALUES + FOLLOWS] = slots[i] ?? 0;
+      upload();
+    },
+    draw(select: (program: Program) => void, time: number, fill: number) {
+      if (count() === 0) return;
+      select(program);
+      gl.uniform1f(program.uniform('time'), time);
+      gl.uniform1f(program.uniform('fill'), fill);
+      gl.bindVertexArray(vertexArray);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count());
+      gl.bindVertexArray(null);
+    },
+  };
+}

@@ -108,6 +108,11 @@ describe('lightSlots', () => {
     expect([...bones]).toEqual([9, 4]);
   });
 
+  it('has a slot for every bone a hull may carry, so nothing riding one is left behind', () => {
+    const follows = Uint8Array.from({ length: MAX_BONES }, (_, i) => i + 1);
+    expect(lightSlots(follows).bones).toHaveLength(MAX_BONES);
+  });
+
   it('leaves a light still once the slots are used up', () => {
     const follows = Uint8Array.from({ length: MAX_LIGHT_BONES + 2 }, (_, i) => i + 1);
     const { slots, bones } = lightSlots(follows);

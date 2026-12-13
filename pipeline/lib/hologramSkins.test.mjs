@@ -16,6 +16,7 @@ import {
   UNKNOWN_SURFACE,
   findEngines,
   boosterEngines,
+  MAX_LIGHTS,
   pickLights,
   lightBones,
   coneBones,
@@ -28,6 +29,7 @@ import {
   skinSetName,
   textureSetOf,
 } from './hologramSkins.mjs';
+import { MAX_LIGHTS as VIEWER_MAX_LIGHTS } from '../../src/lights.ts';
 
 function table(strings, encoding) {
   const body = Buffer.from(strings.join('\0') + '\0', encoding);
@@ -615,12 +617,16 @@ describe('pickLights', () => {
   });
 
   it('never drops a light of the first primary set to make room for a later one', () => {
-    const first = Array.from({ length: 64 }, (_, i) => light(i, 1));
+    const first = Array.from({ length: MAX_LIGHTS }, (_, i) => light(i, 1));
     const sets = [
       { name: 'primary', items: first },
-      { name: 'primary', items: [light(100, 9)] },
+      { name: 'primary', items: [light(MAX_LIGHTS + 100, 9)] },
     ];
-    expect(pickLights(sets, [0, 0, 0], 1).map(([x]) => x)).not.toContain(100);
+    expect(pickLights(sets, [0, 0, 0], 1).map(([x]) => x)).not.toContain(MAX_LIGHTS + 100);
+  });
+
+  it('carries as many lights as the viewer draws', () => {
+    expect(MAX_LIGHTS).toBe(VIEWER_MAX_LIGHTS);
   });
 
   it('gives nothing without a primary set', () => {
