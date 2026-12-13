@@ -24,6 +24,7 @@ import {
   pickCones,
   parseFactionLogos,
   partSets,
+  partKey,
   skinSetName,
   textureSetOf,
 } from './hologramSkins.mjs';
@@ -88,12 +89,15 @@ describe('spotlightColors', () => {
 describe('textureSetOf', () => {
   it('names a set after its albedo and keeps the other maps', () => {
     const set = textureSetOf([
-      { name: 'AlbedoMap', resFilePath: 'res:/dx9/model/ship/minmatar/frigate/mf4/mf4_t1_a.dds' },
-      { name: 'MaterialMap', resFilePath: 'res:/m.dds' },
+      {
+        name: 'AlbedoMap',
+        resFilePath: 'res:/dx9/model/ship/minmatar/frigate/mf4/mf4_t1_a.dds',
+      },
+      { name: 'MaterialMap', resFilePath: 'res:/mf4_t1_m.dds' },
       { name: 'DirtMap', resFilePath: 'res:/d.dds' },
     ]);
     expect(set).toMatchObject({
-      material: 'res:/m.dds',
+      material: 'res:/mf4_t1_m.dds',
       roughness: null,
       glow: null,
       paint: null,
@@ -124,7 +128,11 @@ describe('factionSet', () => {
 
   it('swaps in the maps the faction has its own copy of, under a name of its own', () => {
     const worn = factionSet(set, 'ishukone', (path) => path === own);
-    expect(worn).toEqual({ ...set, name: 'cf3_t2-0b2075-ishukone', material: own });
+    expect(worn).toEqual({
+      ...set,
+      name: 'cf3_t2-0b2075-ishukone',
+      material: own,
+    });
   });
 
   it('is the same set for a faction without an insert, or without files of its own', () => {
@@ -189,6 +197,22 @@ describe('partSets', () => {
     expect(ambiguous).toBe(false);
   });
 
+  it('keeps areas that share a normal map and differ in material map apart', () => {
+    const textures = (material) => [
+      { name: 'AlbedoMap', resFilePath: 'res:/a_a.dds' },
+      { name: 'MaterialMap', resFilePath: material },
+    ];
+    const areas = ['res:/a_m.dds', 'res:/materialmap01_m.dds'].map((material) => ({
+      normalMap: 'n1',
+      materialMap: material,
+      textures: textures(material),
+    }));
+    const { sets } = partSets(areas.map(partKey), areas);
+    expect(sets.map((set) => set.material)).toEqual(['res:/a_m.dds', 'res:/materialmap01_m.dds']);
+    expect(new Set(sets.map((set) => set.name)).size).toBe(2);
+    expect(sets[0].name).toBe(skinSetName('res:/a_a.dds'));
+  });
+
   it('flags a normal map shared by areas with different albedos', () => {
     expect(
       partSets(['n1'], [area('n1', 'res:/a_a.dds'), area('n1', 'res:/b_a.dds')]).ambiguous
@@ -239,9 +263,17 @@ describe('parseMaterial', () => {
 
   it('reads a colour the file leaves out as black, and one brighter than white as it is', () => {
     const parsed = parseMaterial(
-      materialFile({ DiffuseColor: [1.73, 8.35, 10], FresnelColor: null, Gloss: null })
+      materialFile({
+        DiffuseColor: [1.73, 8.35, 10],
+        FresnelColor: null,
+        Gloss: null,
+      })
     );
-    expect(parsed).toMatchObject({ diffuse: [1.73, 8.35, 10], fresnel: [0, 0, 0], gloss: 0 });
+    expect(parsed).toMatchObject({
+      diffuse: [1.73, 8.35, 10],
+      fresnel: [0, 0, 0],
+      gloss: 0,
+    });
   });
 
   it('gives a material without a dust colour the usual dust', () => {
@@ -490,10 +522,17 @@ describe('boosterEngines', () => {
 });
 
 describe('coneBones', () => {
-  const cone = (extra = {}) => ({ transform: Array.from({ length: 16 }, () => 1), ...extra });
+  const cone = (extra = {}) => ({
+    transform: Array.from({ length: 16 }, () => 1),
+    ...extra,
+  });
 
   it('names the bone of each drawn spotlight of a skinned set, 0 where it names none', () => {
-    const drawn = { name: 'primary', skinned: true, items: [cone({ boneIndex: 3 }), {}, cone()] };
+    const drawn = {
+      name: 'primary',
+      skinned: true,
+      items: [cone({ boneIndex: 3 }), {}, cone()],
+    };
     expect(coneBones([drawn])).toEqual([3, 0]);
   });
 
@@ -530,7 +569,10 @@ describe('pickLights', () => {
   it('reads the primary set, in hull units, largest first', () => {
     const sets = [
       { name: 'police', items: [light(1, 9)] },
-      { name: 'primary skinned', items: [light(10, 2), light(20, 6, { colorType: 1 })] },
+      {
+        name: 'primary skinned',
+        items: [light(10, 2), light(20, 6, { colorType: 1 })],
+      },
     ];
     expect(pickLights(sets, [0, 0, 0], 10)).toEqual([
       [2, 0, 0, 0.6, 1, 0.25, 0.5],
@@ -554,8 +596,83 @@ describe('pickLights', () => {
     expect(lightBones([{ name: 'police', skinned: true, items: [light(1, 3)] }])).toEqual([]);
   });
 
+  it('reads every primary set, keeping the bones of the skinned one only', () => {
+    const sets = [
+      {
+        name: 'primary',
+        skinned: true,
+        items: [light(1, 6, { boneIndex: 3 })],
+      },
+      { name: 'primary', items: [light(5, 2, { boneIndex: 4 })] },
+      {
+        name: 'primary_event',
+        visibilityGroup: 'holiday_19',
+        items: [light(9, 9)],
+      },
+    ];
+    expect(pickLights(sets, [0, 0, 0], 1).map(([x]) => x)).toEqual([1, 5]);
+    expect(lightBones(sets)).toEqual([3, null]);
+  });
+
+  it('never drops a light of the first primary set to make room for a later one', () => {
+    const first = Array.from({ length: 64 }, (_, i) => light(i, 1));
+    const sets = [
+      { name: 'primary', items: first },
+      { name: 'primary', items: [light(100, 9)] },
+    ];
+    expect(pickLights(sets, [0, 0, 0], 1).map(([x]) => x)).not.toContain(100);
+  });
+
   it('gives nothing without a primary set', () => {
     expect(pickLights([{ name: 'police', items: [light(1, 3)] }], [0, 0, 0], 1)).toEqual([]);
+  });
+});
+
+describe('pickDecals groups', () => {
+  const textures = [
+    { name: 'DecalAlbedoMap', resFilePath: 'res:/a.dds' },
+    { name: 'DecalTransparencyMap', resFilePath: 'res:/t.dds' },
+  ];
+  const set = (name, visibilityGroup) => ({
+    name,
+    visibilityGroup,
+    items: [
+      {
+        position: [0, 0, 0],
+        rotation: [0, 0, 0, 1],
+        scaling: [1, 1, 1],
+        textures,
+      },
+    ],
+  });
+  const sets = [set('primary'), set('frostline', 'frostline'), set('holiday', 'holiday_19')];
+
+  it('adds the sets of the groups the faction shows, and no others', () => {
+    expect(pickDecals(sets, [0, 0, 0], 10, {}, ['primary', 'frostline'])).toHaveLength(2);
+    expect(pickDecals(sets, [0, 0, 0], 10)).toHaveLength(1);
+  });
+
+  it('never drops a primary decal to make room for a faction one', () => {
+    const many = (name, visibilityGroup, albedo, extra) => ({
+      name,
+      visibilityGroup,
+      items: Array.from({ length: 16 }, () => ({
+        ...set(name).items[0],
+        textures: [{ name: 'DecalAlbedoMap', resFilePath: albedo }, textures[1]],
+        ...extra,
+      })),
+    });
+    const picked = pickDecals(
+      [
+        many('faction', 'frostline', 'res:/f.dds', { usage: 6 }),
+        many('primary', undefined, 'res:/p.dds'),
+      ],
+      [0, 0, 0],
+      10,
+      {},
+      ['frostline']
+    );
+    expect(new Set(picked.map(({ albedo }) => albedo))).toEqual(new Set(['res:/p.dds']));
   });
 });
 
@@ -597,7 +714,12 @@ describe('pickDecals', () => {
   it('sends a point on the rotated box to its texture coordinates', () => {
     const half = Math.SQRT1_2;
     const [picked] = pickDecals(
-      [{ name: 'primary', items: [decal({ rotation: [0, 0, half, half], position: [0, 0, 0] })] }],
+      [
+        {
+          name: 'primary',
+          items: [decal({ rotation: [0, 0, half, half], position: [0, 0, 0] })],
+        },
+      ],
       [0, 0, 0],
       1
     );
@@ -614,13 +736,19 @@ describe('pickDecals', () => {
         name: 'primary',
         items: [decal(), decal({ position: undefined }), decal({ textures: [] })],
       },
-      { name: 'capsuleerday_24', visibilityGroup: 'capsuleerday_24', items: [decal()] },
+      {
+        name: 'capsuleerday_24',
+        visibilityGroup: 'capsuleerday_24',
+        items: [decal()],
+      },
     ];
     expect(pickDecals(sets, [0, 0, 0], 1)).toHaveLength(1);
   });
 
   it('takes a logo decal from the faction logo its logoType names', () => {
-    const logos = { Secondary: { albedo: 'res:/s_a.dds', mask: 'res:/s_t.dds' } };
+    const logos = {
+      Secondary: { albedo: 'res:/s_a.dds', mask: 'res:/s_t.dds' },
+    };
     const item = {
       name: 'secondary_logo_front',
       usage: 6,
@@ -645,9 +773,17 @@ describe('pickDecals', () => {
       textures: [...textures, { name: 'DecalFresnelMap', resFilePath: 'res:/f.dds' }],
     });
     const logos = {
-      Primary: { albedo: 'res:/p_a.dds', mask: 'res:/p_t.dds', fresnel: 'res:/p_f.dds' },
+      Primary: {
+        albedo: 'res:/p_a.dds',
+        mask: 'res:/p_t.dds',
+        fresnel: 'res:/p_f.dds',
+      },
     };
-    const base = { position: [0, 0, 0], rotation: [0, 0, 0, 1], scaling: [1, 1, 1] };
+    const base = {
+      position: [0, 0, 0],
+      rotation: [0, 0, 0, 1],
+      scaling: [1, 1, 1],
+    };
     const items = [marking, { name: 'primary_logo_right', usage: 6, ...base }];
     const picked = pickDecals([{ name: 'primary', items }], [0, 0, 0], 1, logos);
     expect(picked.map(({ fresnel }) => fresnel)).toEqual(['res:/p_f.dds', 'res:/f.dds']);
@@ -655,7 +791,11 @@ describe('pickDecals', () => {
 
   it('puts the logos before the markings', () => {
     const logos = { Primary: { albedo: 'res:/p_a.dds', mask: 'res:/p_t.dds' } };
-    const base = { position: [0, 0, 0], rotation: [0, 0, 0, 1], scaling: [1, 1, 1] };
+    const base = {
+      position: [0, 0, 0],
+      rotation: [0, 0, 0, 1],
+      scaling: [1, 1, 1],
+    };
     const items = [decal(), { name: 'primary_logo_right', usage: 6, ...base }];
     const picked = pickDecals([{ name: 'primary', items }], [0, 0, 0], 1, logos);
     expect(picked.map(({ albedo }) => albedo)).toEqual(['res:/p_a.dds', 'res:/a.dds']);
@@ -746,8 +886,13 @@ describe('readDecalSets', () => {
 
 describe('pickCones', () => {
   it('turns the spotlight colour type into an index into the faction spotlight colours', () => {
-    const base = { transform: [6, 0, 0, 0, 0, 6, 0, 0, 0, 0, 20, 0, 0, 0, 0, 1] };
-    const items = [37, 38, 36, undefined].map((colorType) => ({ ...base, colorType }));
+    const base = {
+      transform: [6, 0, 0, 0, 0, 6, 0, 0, 0, 0, 20, 0, 0, 0, 0, 1],
+    };
+    const items = [37, 38, 36, undefined].map((colorType) => ({
+      ...base,
+      colorType,
+    }));
     const picked = pickCones([{ name: 'primary', items }], [0, 0, 0], 100);
     expect(picked.map((cone) => cone[6])).toEqual([1, 2, 0, 0]);
   });
@@ -812,8 +957,14 @@ describe('parseFactionLogos', () => {
       logo('Marking_01', ['res:/decal/stripe_a.dds', 'res:/decal/stripe_t.dds']),
     ]);
     expect(parseFactionLogos(bytes)).toEqual({
-      Primary: { albedo: 'res:/decal/logo_a.dds', mask: 'res:/decal/logo_t.dds' },
-      Marking_01: { albedo: 'res:/decal/stripe_a.dds', mask: 'res:/decal/stripe_t.dds' },
+      Primary: {
+        albedo: 'res:/decal/logo_a.dds',
+        mask: 'res:/decal/logo_t.dds',
+      },
+      Marking_01: {
+        albedo: 'res:/decal/stripe_a.dds',
+        mask: 'res:/decal/stripe_t.dds',
+      },
     });
   });
 

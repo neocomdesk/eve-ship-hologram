@@ -41,7 +41,8 @@ export function packHull({ centre, size, vertices, parts }) {
   const corners = [];
   const packedParts = [];
   const normalMaps = [];
-  for (const [normalMap, all] of parts) {
+  const partKeys = [];
+  for (const [key, all] of parts) {
     const triangles = all.filter(([a, b, c]) => {
       const [first, second, third] = [positionIds[a], positionIds[b], positionIds[c]];
       return first !== second && second !== third && first !== third;
@@ -49,7 +50,8 @@ export function packHull({ centre, size, vertices, parts }) {
     if (triangles.length === 0) continue;
     for (const triangle of alongSurface(triangles, vertexIds)) corners.push(...triangle);
     packedParts.push({ triangles: triangles.length });
-    normalMaps.push(normalMap);
+    normalMaps.push(key.split('\n')[0]);
+    partKeys.push(key);
   }
 
   const vertex = number(corners.map((i) => vertexIds[i]));
@@ -87,7 +89,11 @@ export function packHull({ centre, size, vertices, parts }) {
   const planes = Array.from({ length: VALUE_BYTES }, (_, byte) =>
     Buffer.from(values.map((value) => (value >> (8 * byte)) & 255))
   );
-  return { bytes: gzipSync(Buffer.concat([length, json, ...planes]), { level: 9 }), normalMaps };
+  return {
+    bytes: gzipSync(Buffer.concat([length, json, ...planes]), { level: 9 }),
+    normalMaps,
+    partKeys,
+  };
 }
 
 function alongSurface(triangles, ids) {

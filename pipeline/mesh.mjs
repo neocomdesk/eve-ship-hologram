@@ -1,11 +1,13 @@
 import { detailedMesh, groupsOf, hullFrame, indicesOf } from './boosters.mjs';
+import { partKey } from './lib/hologramSkins.mjs';
 
 export function readAreas(hull) {
   return [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])].map(
     ({ index = 0, count = 1, textures }) => {
       const normalMap = textures?.find(({ name }) => name === 'NormalMap')?.resFilePath;
       if (normalMap === undefined) throw new Error('A part has no normal map');
-      return { index, count, normalMap };
+      const materialMap = textures.find(({ name }) => name === 'MaterialMap')?.resFilePath;
+      return { index, count, normalMap, materialMap, textures };
     }
   );
 }
@@ -18,7 +20,7 @@ export function readMesh(file, hull) {
   groupsOf(mesh).forEach(({ first, length }, i) => {
     const area = areas.findLast(({ index, count }) => i >= index && i < index + count);
     if (area === undefined) return;
-    const name = area.normalMap.toLowerCase();
+    const name = partKey(area);
     const part = parts.get(name) ?? [];
     for (let t = first; t < first + length; t++)
       part.push([indices[t * 3], indices[t * 3 + 1], indices[t * 3 + 2]]);
