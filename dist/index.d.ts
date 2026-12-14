@@ -26,6 +26,7 @@ export interface ShipView {
 export interface Hologram {
     hasShip(typeId: number): Promise<boolean>;
     hasWarp(typeId: number): Promise<boolean>;
+    hasWarpClip(typeId: number): Promise<boolean>;
     skinsFor(typeId: number): Promise<SkinChoice[]>;
     show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }
