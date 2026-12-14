@@ -204,6 +204,19 @@ describe('flameEntry', () => {
     expect(emitter[FOG_FLOATS - 1]).toBe(18);
   });
 
+  it('takes a colour the effect inherits from the faction, scaled by its binding', () => {
+    const inheriting = flame({
+      draws: [{ ...masked, inherits: { SpriteColor: ['Reactor', 0.2], Color2: ['PrimaryFx', 0] } }],
+    });
+    const colors = { Reactor: [1.5, 3, 4] };
+    const [mask] = flameEntry([inheriting], [0, 0, 0], 10, false, colors).masks;
+    expect(mask.colours.slice(12, 16)).toEqual([0.3, 0.6, 0.8, 1.5]);
+    expect(mask.colours.slice(4, 8)).toEqual([1, 1, 1, 1]);
+    expect(flameEntry([inheriting], [0, 0, 0], 10).masks[0].colours.slice(12, 16)).toEqual([
+      1.4, 2.1, 3, 1.5,
+    ]);
+  });
+
   it('draws a bursting motion vector flame with its burst, drag and second ramp', () => {
     const vent = {
       ...draw,
