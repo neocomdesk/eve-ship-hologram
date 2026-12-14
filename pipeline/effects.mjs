@@ -42,8 +42,10 @@ export function createEffectReader(open, readGr2) {
       const played = await playedAtRest(controllers);
       const root = parseEffectParts(await open(black(item.redFilePath)));
       assertDriversRead(root);
-      const { flickers } = restEffect(root, played, colors);
-      return { ...effectDraws(root, item), flickers };
+      const { flickers, lacking } = restEffect(root, played, colors);
+      const drawn = effectDraws(root, item);
+      const uncoloured = lacking.map((name) => `the faction colour ${name}, which a faction lacks`);
+      return { ...drawn, skipped: [...drawn.skipped, ...uncoloured], flickers };
     },
     async mesh(path) {
       const [mesh] = readGr2(await open(path)).get('Meshes');

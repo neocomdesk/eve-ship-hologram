@@ -383,15 +383,13 @@ describe('loadSkin', () => {
       flares: [[1]],
       layers: [layer(['a.11', 'a.11', 'm.22']), layer(['a.11', 'gone.33'])],
     };
-    const hidden = { group: 'event', meshes: [], flares: [], layers: [layer(['e.44'])] };
     const withEffects = {
       ...index,
-      effectSets: { mf4_t1: 'mf4_t1.77', gone: 'gone.88' },
-      effectGroups: { minmatarbase: ['primary', 'fx'] },
+      effectSets: { mf4_t1__minmatarbase: 'mf4_t1.77', gone__minmatarbase: 'gone.88' },
     };
     fetchMock.mockImplementation(async (url: string) => {
       if (url.endsWith('skins.json')) return json(withEffects);
-      if (url.endsWith('/effects/mf4_t1.77.json')) return json([shown, hidden]);
+      if (url.endsWith('/effects/mf4_t1.77.json')) return json([shown]);
       if (url.endsWith('gone.33.webp')) return { ok: false, status: 404 };
       return { ok: true, blob: async () => new Blob() };
     });
@@ -406,7 +404,6 @@ describe('loadSkin', () => {
     expect(skinBitmaps(skin!)).toContain(maps[2]);
     const urls = fetchMock.mock.calls.map(([url]) => url as string);
     expect(urls.filter((url) => url.endsWith('/effects/a.11.webp'))).toHaveLength(1);
-    expect(urls.some((url) => url.includes('e.44'))).toBe(false);
     expect(urls.some((url) => url.includes('gone.88'))).toBe(false);
   });
 
@@ -414,8 +411,7 @@ describe('loadSkin', () => {
     const lights = { meshes: [], flares: [[2]], layers: [smartLayer(['s.55'])] };
     const withLights = {
       ...index,
-      effectSets: { mf4_t1: 'mf4_t1.77' },
-      effectGroups: { minmatarbase: ['fx'] },
+      effectSets: { mf4_t1__minmatarbase: 'mf4_t1.77' },
       smartLights: {
         mf4_t1: { minmatarbase: lights, other: lights },
         gone: { minmatarbase: lights },
@@ -464,8 +460,8 @@ describe('loadSkin', () => {
   });
 
   it('has no effects for skins built before them, or a faction that shows none', async () => {
-    const unshown = { ...index, effectSets: { mf4_t1: 'mf4_t1.77' }, effectGroups: {} };
-    const missing = { ...unshown, effectGroups: { minmatarbase: ['fx'] } };
+    const unshown = { ...index, effectSets: { mf4_t1__other: 'mf4_t1.77' } };
+    const missing = { ...index, effectSets: { mf4_t1__minmatarbase: 'mf4_t1.77' } };
     for (const served of [index, unshown, missing]) {
       fetchMock.mockImplementation(async (url: string) => {
         if (url.endsWith('skins.json')) return json(served);

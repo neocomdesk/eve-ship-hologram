@@ -397,8 +397,8 @@ export function smartLightEntries(picked, meshes, files, carried = {}) {
   const smartLights = {};
   const problems = [];
   for (const [hull, { centre, size, factions }] of Object.entries(picked)) {
-    const room = EFFECT_VERTEX_CAP - (carried[hull] ?? 0);
     for (const [faction, found] of Object.entries(factions)) {
+      const room = EFFECT_VERTEX_CAP - (carried[`${hull}__${faction}`] ?? 0);
       const made = smartLightEntry(found, meshes, files, centre, size, room);
       const { entry, lost, dropped, crowded } = made;
       if (lost > 0)

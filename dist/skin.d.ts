@@ -97,7 +97,6 @@ interface SkinIndex {
     glows?: Record<string, GlowSet<string>[]>;
     glowTints?: Record<string, number[][]>;
     effectSets?: Record<string, string>;
-    effectGroups?: Record<string, string[]>;
     pointLights?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;
     occlusion?: Record<string, {

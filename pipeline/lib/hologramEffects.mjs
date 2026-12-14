@@ -217,6 +217,8 @@ export function restEffect(root, played = [], colors = {}) {
   const plays = [...played];
   for (const controller of nodes.flatMap((node) => node.controllers ?? [])) {
     for (const { action, variables } of restActions(controller)) {
+      if (action.unread && !QUIET_ACTIONS.includes(action.class))
+        throw new Error(`a controller's ${action.class} is not read`);
       if (action.class === 'Tr2ActionPlayCurveSet') plays.push(action);
       else if (action.class === 'Tr2ActionAnimateCurveSet') {
         if (action.curveSet)
@@ -245,9 +247,11 @@ export function restEffect(root, played = [], colors = {}) {
       .filter((binding) => binding.sourceObject && binding.destinationObject)
       .map((binding) => ({ binding, time }))
   );
+  const lacking = new Set();
   const settle = () =>
     bound.filter(({ binding, time }) => {
       const value = boundValue(binding, time, colors);
+      if (value === undefined) lacking.add(binding.sourceAttribute);
       return (
         value !== undefined &&
         write(
@@ -264,7 +268,7 @@ export function restEffect(root, played = [], colors = {}) {
     pass += 1;
     if (pass === MAX_PASSES) throw new Error('its bindings never settle');
   }
-  return { flickers };
+  return { flickers, lacking: [...lacking] };
 }
 
 export function compose(scaling = DEFAULTS.scaling, rotation = DEFAULTS.rotation, translation) {
@@ -410,18 +414,18 @@ function cardOf(node) {
 }
 
 export function assertDriversRead(root) {
-  const nodes = everyNode(root);
-  const sets = nodes.flatMap((node) => node.curveSets ?? []);
-  const bindings = sets.flatMap((set) => set.bindings ?? []);
-  const drivers = [
-    ...nodes.flatMap((node) => node.controllers ?? []),
-    ...sets,
-    ...sets.flatMap((set) => set.curves ?? []),
-    ...bindings,
-    ...bindings.map((binding) => binding.sourceObject),
-  ];
-  if (drivers.some((driver) => driver?.unread))
-    throw new Error('something that drives it that it could not read');
+  const seen = new Set();
+  const check = (driver) => {
+    if (typeof driver !== 'object' || driver === null || seen.has(driver)) return;
+    seen.add(driver);
+    if (driver.unread) throw new Error('something that drives it that it could not read');
+    for (const [key, part] of Object.entries(driver))
+      if (key !== 'destinationObject' && key !== 'actions') check(part);
+  };
+  for (const node of everyNode(root)) {
+    check(node.controllers);
+    check(node.curveSets);
+  }
 }
 
 export function effectDraws(root, placement = {}) {
@@ -566,22 +570,21 @@ export function parseFactionGroups(bytes) {
 export const entryVertices = (entry) =>
   entry.meshes.reduce((sum, mesh) => sum + mesh.vertices.length, 0) / VERTEX_NUMBERS;
 
-export function effectEntries(picked, meshes, files, types, factionGroups) {
-  const hulls = {};
+export function effectEntries(picked, meshes, files) {
+  const effects = {};
   const carriedBy = {};
-  const problems = [];
-  for (const [hull, { centre, size, sets }] of Object.entries(picked)) {
+  const problems = new Set();
+  for (const [key, { centre, size, sets }] of Object.entries(picked)) {
+    const [hull] = key.split('__');
     let carried = 0;
     const entries = sets
       .map(({ group, draws }) => {
         const { entry, lost } = effectEntry(draws, meshes, files, centre, size);
         if (lost > 0)
-          problems.push(
-            `${hull}: ${lost} effect layers lack a mesh or a texture, so are not drawn`
-          );
+          problems.add(`${hull}: ${lost} effect layers lack a mesh or a texture, so are not drawn`);
         const vertices = entryVertices(entry);
         if (carried + vertices > EFFECT_VERTEX_CAP) {
-          problems.push(
+          problems.add(
             `${hull}: an effect set of ${vertices} vertices is left out, past the ${EFFECT_VERTEX_CAP} a hull may carry`
           );
           return { group, layers: [], flares: [] };
@@ -590,17 +593,10 @@ export function effectEntries(picked, meshes, files, types, factionGroups) {
         return { group, ...entry };
       })
       .filter((entry) => entry.layers.length + entry.flares.length > 0);
-    if (entries.length > 0) hulls[hull] = entries;
-    carriedBy[hull] = carried;
+    if (entries.length > 0) effects[key] = entries;
+    carriedBy[key] = carried;
   }
-  const groups = {};
-  for (const [hull, faction] of types) {
-    if (!hulls[hull] || groups[faction]) continue;
-    groups[faction] = (factionGroups[faction] ?? []).filter((group) =>
-      Object.values(hulls).some((sets) => sets.some((set) => set.group === group))
-    );
-  }
-  return { effects: { hulls, groups }, carried: carriedBy, problems };
+  return { effects, carried: carriedBy, problems: [...problems] };
 }
 
 export const listed = (names) => `${names.length} hulls (${names.slice(0, 3).join(', ')})`;
@@ -618,36 +614,36 @@ export async function pickEffects({
   const refused = new Map();
   const note = (notes, what, hull) => notes.set(what, (notes.get(what) ?? new Set()).add(hull));
   for (const [hull, { sets, controllers, centre, size }] of Object.entries(picks)) {
-    const wearers = types.filter(([name]) => name === hull).map(([, faction]) => faction);
-    const groups = new Set(wearers.flatMap((faction) => factionGroups[faction] ?? []));
-    for (const set of sets) {
-      if (!groups.has(set.visibilityGroup)) continue;
-      if (set.unreadable) {
-        note(refused, 'a child set could not be read', hull);
-        continue;
-      }
-      const wearer = wearers.find((faction) =>
-        factionGroups[faction]?.includes(set.visibilityGroup)
-      );
-      for (const item of set.items) {
-        try {
-          const draws = await reader.draws(controllers, item, factionColors[wearer]);
-          for (const part of draws.skipped) note(left, part, hull);
-          if (draws.lights > 0 && !pointLit.includes(hull))
-            note(left, 'the light they cast on the hull', hull);
-          if (draws.flickers > 0) note(left, 'their flicker, held still', hull);
-          if (draws.layers.length + draws.flares.length === 0) continue;
-          picked[hull] ??= { centre, size, sets: [] };
-          picked[hull].sets.push({ group: set.visibilityGroup, draws });
-        } catch (error) {
-          note(refused, error.message, hull);
+    const wearers = new Set(types.filter(([name]) => name === hull).map(([, faction]) => faction));
+    for (const faction of wearers) {
+      const groups = factionGroups[faction] ?? [];
+      for (const set of sets) {
+        if (!groups.includes(set.visibilityGroup)) continue;
+        if (set.unreadable) {
+          note(refused, 'a child set could not be read', hull);
+          continue;
+        }
+        for (const item of set.items) {
+          try {
+            const draws = await reader.draws(controllers, item, factionColors[faction]);
+            for (const part of draws.skipped) note(left, part, hull);
+            if (draws.lights > 0 && !pointLit.includes(hull))
+              note(left, 'the light they cast on the hull', hull);
+            if (draws.flickers > 0) note(left, 'their flicker, held still', hull);
+            if (draws.layers.length + draws.flares.length === 0) continue;
+            picked[`${hull}__${faction}`] ??= { centre, size, sets: [] };
+            picked[`${hull}__${faction}`].sets.push({ group: set.visibilityGroup, draws });
+          } catch (error) {
+            note(refused, error.message, hull);
+          }
         }
       }
     }
   }
+  const drawnHulls = new Set(Object.keys(picked).map((key) => key.split('__')[0]));
   const lines = (notes, drawn, word) =>
     [...notes].flatMap(([what, hulls]) => {
-      const names = [...hulls].filter((hull) => Boolean(picked[hull]) === drawn);
+      const names = [...hulls].filter((hull) => drawnHulls.has(hull) === drawn);
       return names.length > 0 ? [word(listed(names), what)] : [];
     });
   const undrawn = (hulls, reason) => `effects not drawn on ${hulls}: ${reason}`;

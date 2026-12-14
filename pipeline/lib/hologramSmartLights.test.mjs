@@ -570,13 +570,13 @@ describe('pickSmartLights', () => {
       factionGroups: { navy: ['primary'] },
       factionColors: { navy: COLORS },
     });
-    const full = smartLightEntries(picked, MESHES, FILES, { lit: EFFECT_VERTEX_CAP - 3 });
+    const full = smartLightEntries(picked, MESHES, FILES, { lit__navy: EFFECT_VERTEX_CAP - 3 });
     expect(full.smartLights.lit.navy.layers).toEqual([]);
     expect(full.smartLights.lit.navy.flares).toHaveLength(1);
     expect(full.problems).toEqual([
       `lit: 1 light beams are left out, past the ${EFFECT_VERTEX_CAP} vertices a hull may carry`,
     ]);
-    const room = smartLightEntries(picked, MESHES, FILES, { lit: EFFECT_VERTEX_CAP - 4 });
+    const room = smartLightEntries(picked, MESHES, FILES, { lit__navy: EFFECT_VERTEX_CAP - 4 });
     expect(room.smartLights.lit.navy.layers).toHaveLength(1);
     expect(room.problems).toEqual([]);
   });

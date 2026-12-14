@@ -121,7 +121,6 @@ interface SkinIndex {
   glows?: Record<string, GlowSet<string>[]>;
   glowTints?: Record<string, number[][]>;
   effectSets?: Record<string, string>;
-  effectGroups?: Record<string, string[]>;
   pointLights?: Record<string, Record<string, unknown>>;
   smartLights?: Record<string, Record<string, unknown>>;
   occlusion?: Record<string, { file?: unknown; vertices?: unknown }>;
@@ -252,33 +251,35 @@ export async function loadSkin(
   const glowSets = glowTints ? (skins?.glows?.[hull ?? ''] ?? []) : [];
   const planeFiles = [...new Set([...planeSets, ...glowSets].flatMap((set) => set.maps))];
   const wantedPlanes = planeFiles.map((file) => orNull(image(file, 'planes')));
-  const shownGroups = skins?.effectGroups?.[faction ?? ''] ?? [];
-  const setsFile = shownGroups.length > 0 ? skins?.effectSets?.[hull ?? ''] : undefined;
+  const smartLights = readEffectDraws(skins?.smartLights?.[hull ?? '']?.[faction ?? '']);
+  const setsFile = skins?.effectSets?.[own];
   const hullSets =
     setsFile === undefined
-      ? null
-      : await orNull(
+      ? Promise.resolve(null)
+      : orNull(
           fetch(`${source.base}effects/${setsFile}.json`, { signal }).then((response) =>
             response.ok ? (response.json() as Promise<EffectSet<string>[]>) : null
           )
         );
-  const smartLights = readEffectDraws(skins?.smartLights?.[hull ?? '']?.[faction ?? '']);
-  const effectSets = (hullSets ?? []).filter((set) => shownGroups.includes(set.group));
-  const effectFiles = [
-    ...new Set(
-      [...effectSets, ...(smartLights ? [smartLights] : [])].flatMap((set) =>
-        set.layers.flatMap((layer) => layer.maps)
-      )
-    ),
-  ];
-  const wantedEffects = effectFiles.map((file) => orNull(image(file, 'effects')));
+  const wantedEffects = hullSets.then(async (loaded) => {
+    const sets = loaded ?? [];
+    const files = [
+      ...new Set(
+        [...sets, ...(smartLights ? [smartLights] : [])].flatMap((set) =>
+          set.layers.flatMap((layer) => layer.maps)
+        )
+      ),
+    ];
+    const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
+    return { sets, files, settled };
+  });
   const [
     settled,
     settledNormals,
     settledSurfaces,
     [settledAtlas],
     settledPlanes,
-    settledEffects,
+    [settledEffectSets],
     [settledOcclusion],
   ] = await Promise.all([
     Promise.allSettled(wanted),
@@ -286,19 +287,23 @@ export async function loadSkin(
     Promise.allSettled(wantedSurfaces),
     Promise.allSettled([wantedDecals]),
     Promise.allSettled(wantedPlanes),
-    Promise.allSettled(wantedEffects),
+    Promise.allSettled([wantedEffects]),
     Promise.allSettled([wantedOcclusion]),
   ]);
+  const effectLoad =
+    settledEffectSets.status === 'fulfilled'
+      ? settledEffectSets.value
+      : { sets: [], files: [], settled: [] };
   const all = [
     ...settled,
     ...settledNormals,
     ...settledSurfaces,
     settledAtlas,
     ...settledPlanes,
-    ...settledEffects,
+    ...effectLoad.settled,
     settledOcclusion,
   ];
-  const failed = all.find((result) => result.status === 'rejected');
+  const failed = [...all, settledEffectSets].find((result) => result.status === 'rejected');
   if (failed) {
     for (const result of all) if (result.status === 'fulfilled') result.value?.close();
     throw failed.reason;
@@ -320,13 +325,15 @@ export async function loadSkin(
   const glows = mapped(glowSets);
   const shown = new Set([...planes, ...glows].flatMap((set) => set.maps));
   for (const map of planeMaps.values()) if (map && !shown.has(map)) map.close();
-  const effectMaps = new Map(effectFiles.map((file, i) => [file, bitmap(settledEffects[i]!)]));
+  const effectMaps = new Map(
+    effectLoad.files.map((file, i) => [file, bitmap(effectLoad.settled[i]!)])
+  );
   const drawn = (set: EffectDraws<string>) =>
     set.layers.flatMap((layer) => {
       const maps = layer.maps.flatMap((file) => effectMaps.get(file) ?? []);
       return maps.length === layer.maps.length ? [{ ...layer, maps }] : [];
     });
-  const effects = effectSets.map((set) => ({ ...set, layers: drawn(set) }));
+  const effects = effectLoad.sets.map((set) => ({ ...set, layers: drawn(set) }));
   const smart = smartLights ? { ...smartLights, layers: drawn(smartLights) } : null;
   const lit = new Set(
     [...effects, ...(smart ? [smart] : [])].flatMap((set) =>

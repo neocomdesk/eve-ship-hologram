@@ -47,7 +47,7 @@ function shining(
 
 function sourceValue(binding, time, colors) {
   const source = binding.sourceObject;
-  if (source.unread) throw new Error(UNREAD_DRIVER);
+  if (source.unread || source.class === 'Tr2CurveColorMixer') throw new Error(UNREAD_DRIVER);
   if (source.class === INHERITS) {
     const color = colors[binding.sourceAttribute];
     if (!color)

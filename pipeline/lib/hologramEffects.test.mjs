@@ -242,7 +242,7 @@ describe('curveValue of an expression', () => {
 describe('restEffect', () => {
   it('lets a controller set the strength its looping curves are played at', () => {
     const { root, fresnel, quad, mesh } = drivenEffect();
-    expect(restEffect(root, NORMAL)).toEqual({ flickers: 1 });
+    expect(restEffect(root, NORMAL)).toEqual({ flickers: 1, lacking: [] });
     expect(fresnel.value).toEqual([1.625, 3, 0.5, 0]);
     expect(quad.brightness).toBeCloseTo(0.15);
     expect(quad.translation).toEqual([-6, 0, 0]);
@@ -308,7 +308,7 @@ describe('restEffect', () => {
       class: 'EveChildContainer',
       curveSets: [{ name: 'chain', curves: [one], bindings: links }],
     };
-    expect(restEffect(chained)).toEqual({ flickers: 0 });
+    expect(restEffect(chained)).toEqual({ flickers: 0, lacking: [] });
     expect(quad.brightness).toBe(2);
     const grows = {
       class: 'Tr2CurveScalar',
@@ -622,35 +622,25 @@ describe('effectEntry', () => {
 });
 
 describe('effectEntries', () => {
-  it('keys the sets by hull and tells each faction which groups it shows', () => {
+  it('keys the sets by hull and faction, and names a hull once per problem', () => {
     const draws = { layers: [layer()], flares: [] };
-    const lacking = {
-      layers: [layer({ maps: ['res:/gone.dds'] })],
-      flares: [],
-    };
-    const picked = {
-      frigate: { centre: [0, 0, 0], size: 1, sets: [{ group: 'fx', draws }] },
-      cruiser: {
-        centre: [0, 0, 0],
-        size: 1,
-        sets: [{ group: 'primary', draws: lacking }],
-      },
-    };
+    const lacking = { layers: [layer({ maps: ['res:/gone.dds'] })], flares: [] };
+    const entry = (group, of) => ({
+      centre: [0, 0, 0],
+      size: 1,
+      sets: [{ group, draws: of }],
+    });
     const { effects, problems } = effectEntries(
-      picked,
+      {
+        frigate__base: entry('fx', draws),
+        cruiser__base: entry('primary', lacking),
+        cruiser__navy: entry('primary', lacking),
+      },
       GEOMETRY,
-      FILES,
-      [
-        ['frigate', 'base'],
-        ['frigate', 'other'],
-        ['cruiser', 'base'],
-        ['shuttle', 'bare'],
-      ],
-      { base: ['primary', 'fx', 'unused'], other: ['primary'], bare: ['fx'] }
+      FILES
     );
-    expect(Object.keys(effects.hulls)).toEqual(['frigate']);
-    expect(effects.hulls.frigate[0]).toMatchObject({ group: 'fx', flares: [] });
-    expect(effects.groups).toEqual({ base: ['fx'], other: [] });
+    expect(Object.keys(effects)).toEqual(['frigate__base']);
+    expect(effects.frigate__base[0]).toMatchObject({ group: 'fx', flares: [] });
     expect(problems).toEqual([
       'cruiser: 1 effect layers lack a mesh or a texture, so are not drawn',
     ]);
@@ -676,20 +666,18 @@ describe('effectEntries', () => {
     });
     const { effects, carried, problems } = effectEntries(
       {
-        frigate: {
+        frigate__base: {
           centre: [0, 0, 0],
           size: 1,
           sets: [set('res:/a.gr2'), set('res:/b.gr2'), set('res:/c.gr2')],
         },
       },
       meshes,
-      FILES,
-      [['frigate', 'base']],
-      { base: ['fx'] }
+      FILES
     );
     expect(EFFECT_VERTEX_CAP).toBe(4096);
-    expect(carried).toEqual({ frigate: 3096 });
-    expect(effects.hulls.frigate.map((entry) => entry.meshes[0].vertices.length / 8)).toEqual([
+    expect(carried).toEqual({ frigate__base: 3096 });
+    expect(effects.frigate__base.map((entry) => entry.meshes[0].vertices.length / 8)).toEqual([
       3000, 96,
     ]);
     expect(problems).toEqual([
@@ -716,6 +704,27 @@ describe('pickEffects', () => {
   const items = (visibilityGroup, ...paths) => ({
     visibilityGroup,
     items: paths.map((redFilePath) => ({ redFilePath })),
+  });
+
+  it('draws a hull once for each faction, in that faction’s colours', async () => {
+    const reader = {
+      async draws(controllers, item, colors) {
+        return drawn({ tint: colors.Primary });
+      },
+    };
+    const { picked } = await pickEffects({
+      reader,
+      picks: { frigate: pick(items('fx', 'lit.red')) },
+      types: [
+        ['frigate', 'base'],
+        ['frigate', 'navy'],
+        ['frigate', 'base'],
+      ],
+      factionGroups: { base: ['fx'], navy: ['fx'] },
+      factionColors: { base: { Primary: 1 }, navy: { Primary: 2 } },
+    });
+    expect(Object.keys(picked)).toEqual(['frigate__base', 'frigate__navy']);
+    expect(picked.frigate__navy.sets[0].draws.tint).toBe(2);
   });
 
   it('picks what a faction shows, and says what was left out of what it draws', async () => {
@@ -763,9 +772,9 @@ describe('pickEffects', () => {
       'bad.red',
     ]);
     expect(asked[0][0]).toEqual(['res:/c.red']);
-    expect(Object.keys(picked)).toEqual(['frigate', 'cruiser']);
-    expect(picked.frigate.sets).toHaveLength(1);
-    expect(picked.frigate.sets[0].group).toBe('fx');
+    expect(Object.keys(picked)).toEqual(['frigate__base', 'cruiser__base']);
+    expect(picked.frigate__base.sets).toHaveLength(1);
+    expect(picked.frigate__base.sets[0].group).toBe('fx');
     expect(problems).toEqual([
       'effects drawn without a Spark on 2 hulls (frigate, cruiser)',
       'effects drawn without a turned flare on 2 hulls (frigate, cruiser)',
@@ -892,5 +901,57 @@ describe('write', () => {
     expect(() => write({ input1: 0.5 }, 'input1', [1, 2, 3], 1, [0, 0, 0, 0])).toThrow(
       'a vector in a number'
     );
+  });
+});
+
+describe('what a lenient read may not guess', () => {
+  it.each([
+    ['expression input', { curveSets: [{ curves: [{ inputs: [{ unread: true }] }] }] }],
+    ['channel', { curveSets: [{ bindings: [{ sourceObject: { x: { unread: true } } }] }] }],
+    ['state', { controllers: [{ stateMachines: [{ states: [{ unread: true }] }] }] }],
+  ])('refuses a file with an unread %s', (_, driven) => {
+    expect(() => assertDriversRead({ class: 'EveChildContainer', ...driven })).toThrow(
+      'could not read'
+    );
+  });
+
+  it('reads past a binding that writes into a part that is not drawn', () => {
+    const bindings = [{ sourceObject: {}, destinationObject: { unread: true } }];
+    expect(() =>
+      assertDriversRead({ class: 'EveChildContainer', curveSets: [{ bindings }] })
+    ).not.toThrow();
+  });
+
+  it('names a faction colour the faction lacks', () => {
+    const root = {
+      class: 'EveChildContainer',
+      curveSets: [
+        {
+          playOnLoad: true,
+          bindings: [
+            {
+              sourceObject: { class: 'EveChildInheritProperties' },
+              sourceAttribute: 'Primary',
+              destinationObject: {},
+              destinationAttribute: 'color',
+            },
+          ],
+        },
+      ],
+    };
+    expect(restEffect(root, [], {}).lacking).toEqual(['Primary']);
+  });
+});
+
+describe('a controller’s actions', () => {
+  const played = (action) => ({
+    class: 'EveChildContainer',
+    controllers: [{ stateMachines: [{ states: [state('start', [], [action])] }] }],
+  });
+
+  it('are refused at rest when not read, and ignored in the check of what drives the file', () => {
+    const root = played({ class: 'Tr2ActionPlayCurveSet', unread: true });
+    expect(() => assertDriversRead(root)).not.toThrow();
+    expect(() => restEffect(root)).toThrow('is not read');
   });
 });

@@ -501,7 +501,7 @@ const {
   effects,
   carried: effectVertices,
   problems: effectProblems,
-} = effectEntries(effectDraws, effectGeometry, effectFiles, Object.values(types), factionGroups);
+} = effectEntries(effectDraws, effectGeometry, effectFiles);
 problems.push(...effectProblems);
 const { smartLights, problems: smartLightProblems } = smartLightEntries(
   smartPicked,
@@ -512,11 +512,11 @@ const { smartLights, problems: smartLightProblems } = smartLightEntries(
 problems.push(...smartLightProblems);
 const effectSets = {};
 await mkdir(join(out, 'effects'), { recursive: true });
-for (const [hull, sets] of Object.entries(effects.hulls)) {
+for (const [key, sets] of Object.entries(effects)) {
   const text = JSON.stringify(sets);
-  const name = `${hull}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  const name = `${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
   await writeFile(join(out, 'effects', `${name}.json`), text);
-  effectSets[hull] = name;
+  effectSets[key] = name;
 }
 const occlusion = {};
 for (const { name } of occlusionManifest) {
@@ -570,7 +570,6 @@ await writeFile(
     glows,
     glowTints,
     effectSets,
-    effectGroups: effects.groups,
     pointLights,
     smartLights,
     occlusion,
