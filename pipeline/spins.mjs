@@ -107,12 +107,16 @@ export function readSpins({
   engines = [],
 }) {
   if (!hull.isSkinned || (!played.base && !played.layer))
-    return { ...NO_TURNING_PARTS, ...NO_MOVES, states: [] };
+    return {
+      ...NO_TURNING_PARTS,
+      ...NO_MOVES,
+      states: hull.isSkinned && played.stance ? undefined : [],
+    };
   const animations = file().get('Animations') ?? [];
   const base = played.base ? readLoop(animations, played.base) : null;
   const layer = played.layer ? readLoop(animations, played.layer) : null;
   const stances = played.stance ? STANCE_CLIPS.map(({ name }) => readLoop(animations, name)) : [];
-  if (!base && !layer) return { ...NO_TURNING_PARTS, ...NO_MOVES, states: [] };
+  if (!base && !layer) return { ...NO_TURNING_PARTS, ...NO_MOVES };
   const bones = file()
     .get('Skeletons')[0]
     .get('Bones')
@@ -150,6 +154,13 @@ export function readSpins({
     attached,
     lights,
   };
-  const states = bindingStates({ ...parts, size: mesh.size });
+  const lacking =
+    (played.base && !base) || (played.layer && !layer) || (played.stance && !stanced);
+  let states;
+  try {
+    if (!lacking) states = bindingStates({ ...parts, size: mesh.size });
+  } catch {
+    states = undefined;
+  }
   return { ...turningParts(parts), moves: movingParts(parts), states };
 }

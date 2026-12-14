@@ -10,6 +10,7 @@ import {
   dot,
   fitSpin,
   hullMotions,
+  hullSpins,
   IDENTITY,
   inverse,
   isStill,
@@ -280,9 +281,10 @@ export function bindingStates({ bones, bindings, base, layer, stances = [], size
     const found = clips.map((stance) =>
       hullMoves({ bones, base, layer, stance, drawn: new Set([index]), size })
     );
-    if (found.some((clip) => clip.refused)) return 'moving';
+    const spun = hullSpins({ bones, base, layer, drawn: new Set([index]), size });
+    if (spun.refused || found.some((clip) => clip.refused)) return 'moving';
     const tracks = found.map((clip) => JSON.stringify(clip.tracks[index]));
-    if (tracks.every((track) => track === 'null')) return 'still';
+    if (tracks.every((track) => track === 'null') && spun.spins[index] === null) return 'still';
     const held = found[0].tracks[index]?.duration === 0 && new Set(tracks).size === 1;
     return held ? 'posed' : 'moving';
   });

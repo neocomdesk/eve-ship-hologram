@@ -335,6 +335,11 @@ describe('bindingStates', () => {
     expect(states()).toEqual(['still', 'moving', 'posed', 'still', 'moving']);
   });
 
+  it('counts a bone the steady spins turn, though the keyed parts leave it, as moving', () => {
+    const masked = bones.map((each) => ({ ...each, masked: each.name === 'Fan' }));
+    expect(states({ bones: masked })[1]).toBe('moving');
+  });
+
   it('counts a bone a stance moves as moving', () => {
     const stanced = bones.map((each) => ({ ...each, stanced: each.name === 'Door' }));
     const rest = { duration: 4, tracks: new Map() };
