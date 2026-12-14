@@ -42,6 +42,7 @@ import { restPlaced } from './lib/hologramMoves.mjs';
 import { dropFloatingPieces } from '../src/floatingPieces.ts';
 import { DISTANCE } from '../src/camera.ts';
 import { turretMounts } from './lib/hologramTurrets.mjs';
+import { boosterRows } from './lib/hologramBoosters.mjs';
 
 const lightSets = (hull) => [
   ...readSpriteSets(hull),
@@ -110,6 +111,8 @@ async function readHull(hullName) {
     };
     found.engines = readEngines(file, hull);
     const { centre, size } = hullFrame(hull);
+    const boosters = boosterRows(hull.booster?.items, centre, size, found.engines);
+    if (boosters.length > 0) found.boosters = boosters;
     try {
       const sets = readSpotlightSets(hull);
       const picked = pickCones(sets, centre, size);

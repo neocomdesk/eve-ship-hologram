@@ -3,7 +3,7 @@ import { MAX_ENGINES } from "./engines.js";
 import { LIGHT_SAMPLES } from "./gl.js";
 import { GLOWS_PER_DRAW } from "./glows.js";
 import { MAX_LIGHT_PROFILES, MAX_POINT_LIGHTS, POINT_KNEE, POINT_PEAK, PROFILE_SAMPLES, } from "./pointLights.js";
-import { MAX_BONES, MAX_LIGHT_BONES } from "./pose.js";
+import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from "./pose.js";
 const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
 const common = `#version 300 es
 precision highp float;
@@ -44,10 +44,22 @@ vec3 placedBy(vec3 position, int index) {
 const mount = `
 layout(location = 4) in mat4 mount;
 layout(location = 8) in mat3 mountNormal;
+layout(location = 11) in float turretBone;
 uniform bool mounted;
+uniform vec4 turretTurns[${MAX_TURRET_BONES + 1}];
+uniform vec3 turretShifts[${MAX_TURRET_BONES + 1}];
+
+vec3 turretTurned(vec3 arm) {
+  vec4 turn = turretTurns[int(turretBone)];
+  return arm + 2.0 * cross(turn.xyz, cross(turn.xyz, arm) + turn.w * arm);
+}
+
+vec3 turretPlaced(vec3 position) {
+  return turretTurned(position) + turretShifts[int(turretBone)];
+}
 
 vec3 mounting(vec3 position) {
-  return mounted ? (mount * vec4(position, 1.0)).xyz : position;
+  return mounted ? (mount * vec4(turretPlaced(position), 1.0)).xyz : position;
 }
 `;
 const spin = `
@@ -443,14 +455,14 @@ out float lampLit;
 out float aboveBase;
 void main() {
   vec3 placing = mounting(position);
-  vec3 facing = mounted ? mountNormal * normal : normal;
+  vec3 facing = mounted ? mountNormal * turretTurned(normal) : normal;
   point = (placed(placing) - centre) / size;
   lampLit = bone < 0.5 ? 1.0 : 0.0;
   rest = (placing - centre) / size;
   smoothNormal = turned(facing);
   restNormal = facing;
   at = uv;
-  aboveBase = mounted ? position.y - baseClip : 1.0;
+  aboveBase = mounted ? turretPlaced(position).y - baseClip : 1.0;
   ivec2 shaded = textureSize(occlusionMap, 0);
   int spot = min(gl_VertexID, shaded.x * shaded.y - 1);
   open = mounted ? 1.0 : texelFetch(occlusionMap, ivec2(spot % shaded.x, spot / shaded.x), 0).r;
@@ -1048,5 +1060,188 @@ void main() {
   vec4 hue = texture(ramp, vec2(lived, 0.5));
   float cover = smoke.a * hue.a;
   colour = vec4(hue.rgb * smoke.rgb * hue.a * brightness * fill, cover > 0.004 ? ${PLANE_COVER} : 0.0);
+}`,
+];
+const boosterLight = `
+const float BOOSTER_ALWAYS_ON = 1.0;
+uniform vec3 centre;
+uniform float size;
+uniform float warp;
+uniform float time;
+uniform float fill;
+${spinOf(MAX_LIGHT_BONES)}
+float boosterIntensity() {
+  return BOOSTER_ALWAYS_ON + warp;
+}
+vec3 riding(vec3 point, int follows) {
+  return follows > 0 ? (placedBy(point * size + centre, follows) - centre) / size : point;
+}
+vec3 encoded(vec3 linear) {
+  linear = max(linear, vec3(1e-35));
+  return mix(pow(linear, vec3(1.0 / 2.4)) * 1.055 - 0.055, linear * 12.92, lessThan(linear, vec3(0.0031308)));
+}
+vec3 decoded(vec3 stored) {
+  return mix(pow((stored + 0.055) / 1.055, vec3(2.4)), stored / 12.92, lessThanEqual(stored, vec3(0.04045)));
+}
+`;
+export const boosterSpriteShaders = [
+    `${common}
+${boosterLight}
+layout(location = 0) in vec4 a0;
+layout(location = 1) in vec4 a1;
+uniform vec4 glowColor[2];
+uniform vec4 haloColor[2];
+uniform vec4 glowNoise[32];
+uniform sampler2D depth;
+uniform vec2 pixel;
+out vec2 at;
+out vec3 hue;
+float tap(vec2 uv, float far) {
+  return texture(depth, uv).r >= far ? 1.0 : 0.0;
+}
+float bytes(float value) {
+  return floor(clamp(value, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
+}
+vec4 bytes(vec4 value) {
+  return floor(clamp(value, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
+}
+float noiseAt(float u) {
+  float texel = fract(u) * 128.0 - 0.5;
+  int below = int(floor(texel));
+  float t = texel - float(below);
+  int a = (below + 128) % 128;
+  int b = (below + 129) % 128;
+  return mix(glowNoise[a / 4][a % 4], glowNoise[b / 4][b % 4], t);
+}
+void main() {
+  vec3 point = riding(a0.xyz, int(a1.w));
+  vec3 seen = view * (point - eye);
+  float gain = bytes(min(boosterIntensity(), 1.0));
+  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) - 0.5;
+  vec3 placed = seen + vec3(corner * vec2(a0.w, a1.x) * min(boosterIntensity(), 1.0), 0.0);
+  gl_Position = vec4(placed.xy * FOCAL * screenShape, placed.z - 0.1, placed.z);
+  at = corner + 0.5;
+  float halo = a1.z;
+  float facing = view[2][2];
+  float fade = a1.y < 1.0 ? 1.0 : facing * facing;
+  vec4 colour = halo > 0.5 ? haloColor[0] : glowColor[0];
+  vec4 warpColour = halo > 0.5 ? haloColor[1] : glowColor[1];
+  vec3 tint = mix(bytes(colour).rgb, bytes(warpColour).rgb, bytes(warp));
+  float flicker = noiseAt(time * 0.5 + a1.y) * 0.2 + 0.8;
+  vec4 middle = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
+  vec2 uv = middle.xy / middle.w * 0.5 + 0.5;
+  float far = (middle.z / middle.w) * 0.5 + 0.5;
+  float open = seen.z > 0.1
+    ? (3.0 * tap(uv, far) + tap(uv + vec2(-2.0, -2.0) * pixel, far) + tap(uv + vec2(2.0, -2.0) * pixel, far)
+      + tap(uv + vec2(-2.0, 2.0) * pixel, far) + tap(uv + vec2(2.0, 2.0) * pixel, far)) / 7.0
+    : 0.0;
+  hue = fade * tint * gain * flicker * open * 4.0;
+}`,
+    `${common}
+${boosterLight}
+in vec2 at;
+in vec3 hue;
+uniform sampler2D sprite;
+out vec4 colour;
+void main() {
+  vec3 shape = decoded(texture(sprite, at).rgb);
+  colour = vec4(encoded(shape * hue) * fill, 0.0);
+}`,
+];
+export const boosterFlameShaders = [
+    `${common}
+${boosterLight}
+layout(location = 0) in vec4 a0;
+layout(location = 1) in vec4 a1;
+layout(location = 2) in vec4 a2;
+layout(location = 3) in vec4 a3;
+uniform vec3 scale;
+const int BOX[36] = int[36](0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11,
+  12, 13, 14, 12, 14, 15, 16, 17, 18, 16, 18, 19, 20, 21, 22, 20, 22, 23);
+const vec3 CORNERS[24] = vec3[24](
+  vec3(-1, -1, 0), vec3(1, -1, 0), vec3(1, 1, 0), vec3(-1, 1, 0),
+  vec3(-1, -1, -1), vec3(-1, 1, -1), vec3(1, 1, -1), vec3(1, -1, -1),
+  vec3(-1, -1, 0), vec3(-1, 1, 0), vec3(-1, 1, -1), vec3(-1, -1, -1),
+  vec3(1, -1, 0), vec3(1, -1, -1), vec3(1, 1, -1), vec3(1, 1, 0),
+  vec3(-1, -1, 0), vec3(-1, -1, -1), vec3(1, -1, -1), vec3(1, -1, 0),
+  vec3(-1, 1, 0), vec3(1, 1, 0), vec3(1, 1, -1), vec3(-1, 1, -1));
+out vec3 inBox;
+flat out vec3 eyeInBox;
+flat out vec2 cell;
+void main() {
+  int follows = int(a3.z);
+  vec3 across = vec3(a0.w, a1.xy) * scale.x;
+  vec3 up = vec3(a1.zw, a2.x) * scale.y;
+  vec3 along = a2.yzw * scale.z * (0.5 + 0.5 * clamp(boosterIntensity(), 0.0, 1.0));
+  vec3 origin = a0.xyz;
+  if (follows > 0) {
+    origin = riding(origin, follows);
+    across = turnedBy(across, follows);
+    up = turnedBy(up, follows);
+    along = turnedBy(along, follows);
+  }
+  mat3 frame = mat3(across, up, along);
+  inBox = CORNERS[BOX[gl_VertexID]];
+  eyeInBox = inverse(frame) * (eye - origin);
+  cell = a3.xy;
+  gl_Position = project(origin + frame * inBox);
+}`,
+    `${common}
+${boosterLight}
+in vec3 inBox;
+flat in vec3 eyeInBox;
+flat in vec2 cell;
+uniform sampler2D shape;
+uniform sampler2D gradient;
+uniform vec4 colors[2];
+uniform vec2 noise[2];
+uniform vec3 scale;
+uniform vec2 atlas;
+uniform vec3 flameNoise[32];
+out vec4 colour;
+vec3 noiseAt(float w) {
+  float texel = fract(w) * 32.0 - 0.5;
+  int below = int(floor(texel));
+  float t = texel - float(below);
+  return mix(flameNoise[(below + 32) % 32], flameNoise[(below + 33) % 32], t);
+}
+void main() {
+  float intensity = boosterIntensity();
+  vec3 ray = inBox - eyeInBox;
+  vec3 wall = vec3(ray.x >= 0.0 ? 1.0 : -1.0, ray.y >= 0.0 ? 1.0 : -1.0, ray.z >= 0.0 ? 0.0 : -1.0);
+  vec3 reach = (wall - eyeInBox) / ray;
+  vec3 leaving = eyeInBox + ray * min(reach.x, min(reach.y, reach.z));
+  vec3 through = leaving - inBox;
+  if (dot(through, through) < 0.00001) discard;
+  int steps = max(int(min(length(through * vec3(1.0, 1.0, 2.0)), 1.0) * 16.0), 2);
+  vec3 stride = through / float(steps - 1);
+  float row = (warp > 0.0 ? 0.5625 : 0.0625) + 0.375 * clamp(intensity * 0.5, 0.0, 1.0);
+  vec4 tint = mix(colors[0], colors[1], warp);
+  vec2 cellScale = vec2(1.0, (atlas.x / atlas.y - 1.0) / atlas.x);
+  vec2 cellOffset = vec2(0.0, cell.x / atlas.y + 0.5 / atlas.x);
+  vec4 sum = vec4(0.0);
+  vec3 at = inBox;
+  for (int i = 0; i < 16; i++) {
+    if (i >= steps) break;
+    vec4 ramp = textureLod(gradient, vec2(-at.z, row), 0.0);
+    ramp.rgb = decoded(ramp.rgb);
+    if (ramp.a > 0.0 && (ramp.r > 0.0 || ramp.g > 0.0 || ramp.b > 0.0)) {
+      vec2 uv = at.xy / ramp.a * 0.5 + 0.5;
+      vec4 cut = vec4(0.0);
+      if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) {
+        cut = textureLod(shape, uv * cellScale + cellOffset, 0.1 / ramp.a / ramp.a);
+        cut.rgb = decoded(cut.rgb);
+      }
+      sum += ramp * cut * tint;
+    }
+    at += stride;
+  }
+  vec2 drift = mix(noise[0], noise[1], warp);
+  float w = drift.x * scale.z * 0.125 + drift.y * time + cell.y;
+  vec4 flicker = vec4(noiseAt(w), 1.0) * 1.2 + 0.3;
+  vec4 lit = flicker * sum * 2.0 * (length(through * scale) * 0.6666667 / float(steps));
+  float on = clamp((intensity - 0.01) * 50.0, 0.0, 1.0);
+  lit *= on * on * (3.0 - 2.0 * on);
+  colour = vec4(encoded(lit.rgb) * fill, 0.0);
 }`,
 ];

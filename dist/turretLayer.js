@@ -1,8 +1,12 @@
 import { createPlainTexture, createTexture } from "./gl.js";
-import { INSTANCE_FLOATS } from "./turrets.js";
+import { MAX_TURRET_BONES, stillPose } from "./pose.js";
+import { INSTANCE_FLOATS, turretPoser } from "./turrets.js";
 const STRIDE = INSTANCE_FLOATS * 4;
 const FLAT_NORMAL = [128, 128, 255, 255];
 const PLAIN_SURFACE = [200, 0, 0, 0];
+const STILL = stillPose(MAX_TURRET_BONES);
+const TURN_LENGTH = (MAX_TURRET_BONES + 1) * 4;
+const SHIFT_LENGTH = (MAX_TURRET_BONES + 1) * 3;
 export function createTurretLayer(gl, skin, shadow) {
     const flatNormal = createPlainTexture(gl, FLAT_NORMAL);
     const plainSurface = createPlainTexture(gl, PLAIN_SURFACE);
@@ -12,7 +16,20 @@ export function createTurretLayer(gl, skin, shadow) {
         decals: skin.uniform('decalCount'),
     };
     const shadowMounted = shadow.uniform('mounted');
+    const poseUniforms = (program) => ({
+        turns: program.uniform('turretTurns'),
+        shifts: program.uniform('turretShifts'),
+    });
+    const skinPose = poseUniforms(skin);
+    const shadowPose = poseUniforms(shadow);
+    const posed = ({ turns, shifts }, { poser }) => {
+        const { turns: turned, shifts: shifted } = poser ?? STILL;
+        gl.uniform4fv(turns, turned, 0, TURN_LENGTH);
+        gl.uniform3fv(shifts, shifted, 0, SHIFT_LENGTH);
+    };
+    let warp = 'rest';
     const paintTurret = ({ model }) => {
+        posed(skinPose, model);
         gl.uniform1f(skinUniforms.clip, model.clip);
         gl.activeTexture(gl.TEXTURE2);
         gl.bindTexture(gl.TEXTURE_2D, model.maps[1]);
@@ -21,7 +38,7 @@ export function createTurretLayer(gl, skin, shadow) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, model.maps[0]);
     };
-    const shadowTurret = () => undefined;
+    const shadowTurret = ({ model }) => posed(shadowPose, model);
     const models = new Map();
     const buffers = [];
     let draws = [];
@@ -44,7 +61,22 @@ export function createTurretLayer(gl, skin, shadow) {
         ];
         for (const map of turret.maps)
             map?.close();
-        return { vertices, indices, count: turret.mesh.indices.length, maps, clip: turret.clip };
+        const poser = turretPoser(turret.pose, turret.mesh.vertices, warp);
+        let bones = null;
+        if (poser) {
+            bones = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, bones);
+            gl.bufferData(gl.ARRAY_BUFFER, poser.bones, gl.STATIC_DRAW);
+        }
+        return {
+            vertices,
+            indices,
+            count: turret.mesh.indices.length,
+            maps,
+            clip: turret.clip,
+            poser,
+            bones,
+        };
     };
     const vertexArray = (model, instances, first) => {
         const array = gl.createVertexArray();
@@ -55,6 +87,11 @@ export function createTurretLayer(gl, skin, shadow) {
             gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, i * 12);
         });
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.indices);
+        if (model.bones) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, model.bones);
+            gl.enableVertexAttribArray(11);
+            gl.vertexAttribPointer(11, 1, gl.UNSIGNED_BYTE, false, 1, 0);
+        }
         gl.bindBuffer(gl.ARRAY_BUFFER, instances);
         const instanced = (location, size, offset) => {
             gl.enableVertexAttribArray(location);
@@ -128,6 +165,21 @@ export function createTurretLayer(gl, skin, shadow) {
         },
         get count() {
             return draws.length;
+        },
+        setWarp(kind, animate, seconds) {
+            warp = kind;
+            for (const { poser } of models.values())
+                poser?.request(kind, animate, seconds);
+        },
+        moving(seconds) {
+            let moving = false;
+            for (const { poser } of models.values())
+                moving = (poser?.moving(seconds) ?? false) || moving;
+            return moving;
+        },
+        pose(now, loop) {
+            for (const { poser } of models.values())
+                poser?.pose(now, loop);
         },
     };
 }

@@ -4,6 +4,11 @@ import { round4 } from './hologramSkins.mjs';
 
 const LOCATOR = /^(locator_[a-z]+_)(\d+)([a-z]?)$/;
 const MODULE_CATEGORY = 7;
+export const TURRET_CLIPS = [
+  { key: 'rest>warp', names: ['Pack'] },
+  { key: 'warp', names: ['Inactive'] },
+  { key: 'warp>rest', names: ['Deploy'] },
+];
 const TURRET_FILE = /^res:\/dx9\/model\/turret\/.+\.red$/i;
 
 export function turretMounts(locators, partOf = () => 0) {

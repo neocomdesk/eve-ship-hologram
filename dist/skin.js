@@ -1,6 +1,14 @@
 import { readEffectDraws } from "./effects.js";
+import { readBoosters } from "./boosters.js";
 import { readFog } from "./fog.js";
 import { readSpotlights } from "./spotlights.js";
+const isSlot = (slot) => Number.isInteger(slot) && slot >= 0 && slot <= 3;
+export function turretMaterials({ materials, turretUsage }) {
+    if (!Array.isArray(turretUsage) || turretUsage.length !== 4 || !turretUsage.every(isSlot))
+        return materials;
+    const [a, b, c, d] = turretUsage;
+    return [materials[a], materials[b], materials[c], materials[d]];
+}
 export function skinBitmaps(skin) {
     return [
         ...skin.sets,
@@ -12,6 +20,9 @@ export function skinBitmaps(skin) {
         ...skin.glows.flatMap((set) => set.maps),
         ...skinEffects(skin).flatMap((set) => set.layers.flatMap((layer) => layer.maps)),
         ...skin.fog.flatMap((draw) => draw.maps),
+        skin.boosters?.sprite,
+        skin.boosters?.shape,
+        skin.boosters?.gradient,
         ...skin.spotlights.flatMap((set) => [set.cone, set.glow]),
     ];
 }
@@ -137,6 +148,10 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const fogDraws = particles ? readFog(skins?.fog?.[hull ?? '']?.[faction ?? '']) : [];
     const fogFiles = [...new Set(fogDraws.flatMap((draw) => draw.maps))];
     const wantedFog = fogFiles.map((file) => orNull(image(file, 'effects')));
+    const boosterEntry = readBoosters(skins?.boosters?.[hull ?? ''], skins?.boosterLooks, faction);
+    const wantedBoosters = boosterEntry
+        ? [boosterEntry.sprite, boosterEntry.shape, boosterEntry.gradient].map((file) => orNull(image(file, 'effects')))
+        : [];
     const setsFile = skins?.effectSets?.[own];
     const hullSets = setsFile === undefined
         ? Promise.resolve(null)
@@ -158,7 +173,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
         return { sets, files, settled };
     });
-    const [settled, settledNormals, settledSurfaces, [settledAtlas], settledPlanes, [settledEffectSets], [settledOcclusion], settledFog, [settledSpotlightSets],] = await Promise.all([
+    const [settled, settledNormals, settledSurfaces, [settledAtlas], settledPlanes, [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets],] = await Promise.all([
         Promise.allSettled(wanted),
         Promise.allSettled(wantedNormals),
         Promise.allSettled(wantedSurfaces),
@@ -167,6 +182,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         Promise.allSettled([wantedEffects]),
         Promise.allSettled([wantedOcclusion]),
         Promise.allSettled(wantedFog),
+        Promise.allSettled(wantedBoosters),
         Promise.allSettled([wantedSpotlights]),
     ]);
     const effectLoad = settledEffectSets.status === 'fulfilled'
@@ -185,6 +201,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         ...effectLoad.settled,
         settledOcclusion,
         ...settledFog,
+        ...settledBoosters,
     ];
     const failed = [...all, settledEffectSets, settledSpotlightSets].find((result) => result.status === 'rejected');
     if (failed) {
@@ -242,6 +259,13 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     for (const map of fogMaps.values())
         if (map && !foggy.has(map))
             map.close();
+    const [sprite, shape, gradient] = settledBoosters.map(bitmap);
+    const boosters = boosterEntry && sprite && shape && gradient
+        ? { ...boosterEntry, sprite, shape, gradient }
+        : null;
+    if (!boosters)
+        for (const map of [sprite, shape, gradient])
+            map?.close();
     return {
         sets,
         surfaces,
@@ -251,6 +275,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         spins: skins?.spins?.[hull ?? ''] ?? null,
         moves: skins?.moves?.[hull ?? ''] ?? null,
         engines: skins?.engines?.[hull ?? ''] ?? [],
+        boosters,
         lights: skins?.lights?.[hull ?? ''] ?? [],
         lightTones: skins?.lightTones?.[hull ?? ''] ?? null,
         cones: skins?.cones?.[hull ?? ''] ?? [],
