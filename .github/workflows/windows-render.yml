@@ -1,0 +1,36 @@
+name: Windows render
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chrome-d3d11:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-save --no-package-lock playwright@1.62.1
+      - name: render on Chrome, ANGLE D3D11
+        env:
+          CHANNEL: chrome
+          ANGLE: d3d11
+          RENDERER: Direct3D11
+        run: node scripts/render-check/check.mjs dist out
+      - name: compile the translated shaders with fxc
+        if: failure()
+        shell: bash
+        run: node scripts/render-check/fxc.mjs out/*.hlsl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-render
+          path: out
