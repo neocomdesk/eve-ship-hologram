@@ -16,6 +16,7 @@ export declare const flareShaders: Shaders;
 export declare const toneShaders: Shaders;
 export declare const copyShaders: Shaders;
 export declare const fogShaders: Shaders;
+export declare const maskShaders: Shaders;
 export declare const boosterSpriteShaders: Shaders;
 export declare const boosterFlameShaders: Shaders;
 export {};

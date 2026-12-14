@@ -1,6 +1,6 @@
 import { type EffectDraws, type EffectSet } from './effects.js';
 import { type Boosters } from './boosters.js';
-import { type FogDraw } from './fog.js';
+import { type FogDraw, type Particles } from './fog.js';
 import type { GlowSet } from './glows.js';
 import type { MoveEntry } from './moves.js';
 import type { StanceEntry } from './stances.js';
@@ -81,6 +81,8 @@ export interface Skin {
     smartLights: EffectDraws<ImageBitmap> | null;
     fog: FogDraw<ImageBitmap>[];
     warpFog: FogDraw<ImageBitmap>[] | null;
+    flames: Particles<ImageBitmap>;
+    warpFlames: Particles<ImageBitmap> | null;
     pointLights: unknown;
     pointCones: unknown;
     occlusion: {
@@ -119,6 +121,8 @@ interface SkinIndex {
     smartLights?: Record<string, Record<string, unknown>>;
     fog?: Record<string, Record<string, unknown>>;
     fogInWarp?: Record<string, Record<string, unknown>>;
+    flames?: Record<string, Record<string, unknown>>;
+    flamesInWarp?: Record<string, Record<string, unknown>>;
     occlusion?: Record<string, {
         file?: unknown;
         vertices?: unknown;

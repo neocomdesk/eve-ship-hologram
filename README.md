@@ -141,7 +141,7 @@ file cannot be loaded. Options:
 | `glide`    | `true`    | the camera glides in from a wider angle as the ship appears                                       |
 | `controls` | the canvas | the element that takes drag, wheel and pinch input; `null` for none                              |
 | `onLost`   | none      | called when the browser loses the WebGL context (a phone under memory pressure): show a fallback |
-| `particles` | `true`   | draw the ship's fog; `false` skips it and its textures. The viewer also drops fog by itself when frames run slow |
+| `particles` | `true`   | draw the ship's fog and flames; `false` skips them and their textures. The viewer also drops them by itself when frames run slow |
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
 
 ### `ShipView`

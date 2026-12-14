@@ -88,7 +88,8 @@ Every file under a folder carries a hash of its content in its name, except `bac
 The spotlights (`spotlights` in `skins.json`) are `effects/spotlights-<hull>.<hash>.json`, one per hull and faction that
 draw differently, with their cone and glow textures beside them.
 
-The ship's fog (`fog` in `skins.json`) takes its flipbooks and colour ramps from `effects/`, named `fog-…`. To
+The ship's fog (`fog` in `skins.json`) and flames (`flames`, `flamesInWarp`) take their flipbooks, colour ramps,
+flow maps and flame layers from `effects/`, named `fog-…`. To
 see every particle system the game files carry, with its rest state, warp keying and settings:
 `node pipeline/surveyParticles.mjs --cache-dir <dir> [--only <hulls>] [--json <file>]`.
 

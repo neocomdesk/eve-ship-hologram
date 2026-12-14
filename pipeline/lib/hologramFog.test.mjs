@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { compose } from './hologramEffects.mjs';
 import {
+  BURST_SAMPLES,
   FOG_FLOATS,
   MAX_FOG_PARTICLES,
+  burstOf,
+  flameEntry,
   fogEntries,
   fogEntry,
   fogTextures,
@@ -41,15 +44,29 @@ const steam = (rate) => ({
 const draw = {
   area: 'transparentAreas',
   shader: 'res:/graphics/effect/managed/space/specialfx/particles/motionvector.fx',
-  parameters: { AtlasInfo: [11, 11, 1, 0], Colors: [0.2, 0.6, 8, 0.01] },
-  textures: { TextureMap: 'res:/smoke.dds', ColorRampMap: 'res:/ramp.dds' },
+  options: { COLOR_RAMP: 'COLOR_RAMP_ENABLED' },
+  parameters: { AtlasInfo: [11, 11, 1, 0], Colors: [0.2, 0.6, 8, 0.01], UseWorldScale: 1 },
+  textures: {
+    TextureMap: 'res:/smoke.dds',
+    ColorRampMap: 'res:/ramp.dds',
+    GradientMap: 'res:/smoke_flw.dds',
+  },
 };
 const row = (overrides = {}) => ({
   kind: 'fog',
   state: 'steady',
   rates: [0.5],
   frame: compose([2, 2, 2], [0, 0, 0, 1], [0, 0, 100]),
-  systems: [{ maxParticleCount: 32 }],
+  systems: [
+    {
+      maxParticleCount: 32,
+      customs: [
+        [0, 'sizeDynamic'],
+        [1, 'rotation'],
+        [2, 'rotationVelocity'],
+      ],
+    },
+  ],
   emitters: [steam(0.5)],
   draws: [draw],
   ...overrides,
@@ -72,7 +89,11 @@ describe('fogEntry', () => {
     expect(emitter[15]).toBeCloseTo(Math.PI / 2, 4);
     expect(emitter.slice(18, 23)).toEqual([4, 8, 0.5, 4, 8]);
     expect(emitter.slice(23, 27)).toEqual([4, 0.4, 32, 1.2]);
+    expect(emitter.slice(27, 31)).toEqual([-45, 45, 0.03, -0.03]);
     expect(emitter[FOG_FLOATS - 1]).toBe(4);
+    expect(only.look).toEqual([0.2, 0.6, 0.01, 1, 0]);
+    expect(only.flow).toBe('res:/smoke_flw.dds');
+    expect(only).not.toHaveProperty('bursts');
   });
 
   it('leaves out fog that does not emit at rest, flames, and emitters it cannot read', () => {
@@ -115,13 +136,136 @@ describe('fogEntry', () => {
   });
 });
 
+const fire = {
+  class: 'Tr2DynamicEmitter',
+  rate: 0,
+  generators: [
+    { ...steam(1).generators[0] },
+    uniform(0, [0, 4, 0, 0], [0, 4.5, 0, 0]),
+    uniform(4, [18, 27, 0, 0], [18, 36, 0, 0], 'size'),
+    uniform(4, [0, 0, 0, 0], [360, 0, 0, 0], 'spin'),
+    uniform(4, [-0.3, 0, 0, 0], [0.3, 0, 0, 0], 'spinVel'),
+  ],
+};
+const masked = {
+  area: 'additiveAreas',
+  shader: 'res:/graphics/effect/managed/space/specialfx/particles/dynamic/2layerdynmaskv2.fx',
+  options: {},
+  parameters: {
+    Color1: [0, 0, 0, 0],
+    Color2: [1, 1, 1, 1],
+    ColorMidpoint: [0.25, 0, 0, 0],
+    SpriteColor: [1.4, 2.1, 3, 1.5],
+    Layer1TexCoordSpeed: [0.02, -0.04, 0, 0],
+  },
+  textures: {
+    MaskMap: 'res:/fireshape.dds',
+    TexMapLayer1: 'res:/firetile.dds',
+    TexMapLayer2: 'res:/firetile.dds',
+  },
+};
+const flame = (overrides = {}) =>
+  row({
+    kind: 'flame',
+    rates: [4],
+    emitters: [fire],
+    systems: [
+      {
+        maxParticleCount: 24,
+        customs: [
+          [0, 'size'],
+          [1, 'spin'],
+          [2, 'spinVel'],
+        ],
+        forces: [],
+      },
+    ],
+    draws: [masked],
+    ...overrides,
+  });
+
+describe('flameEntry', () => {
+  it("draws a masked flame from its own size elements, in world units, with the shader's defaults", () => {
+    const { draws, masks, skipped } = flameEntry([flame(), row()], [0, 0, 0], 10);
+    expect(skipped).toEqual([]);
+    expect(draws).toEqual([]);
+    expect(masks).toHaveLength(1);
+    const [only] = masks;
+    expect(only.maps).toEqual(['res:/firetile.dds', 'res:/firetile.dds', 'res:/fireshape.dds']);
+    expect(only.colours).toHaveLength(32);
+    expect(only.colours.slice(8, 12)).toEqual([0, 0, 0, 0]);
+    expect(only.colours.slice(12, 16)).toEqual([1.4, 2.1, 3, 1.5]);
+    expect(only.colours.slice(16, 20)).toEqual([1, 1, 0, 0]);
+    expect(only.colours.slice(24, 28)).toEqual([0.02, -0.04, 0, 0]);
+    expect(only.colours.slice(28)).toEqual([0.25, 0, 0, 0]);
+    const [emitter] = only.emitters;
+    expect(emitter.slice(23, 27)).toEqual([1.8, 1.8, 2.7, 3.6]);
+    expect(emitter.slice(27, 31)).toEqual([0, 360, -0.3, 0.3]);
+    expect(emitter[FOG_FLOATS - 1]).toBe(18);
+  });
+
+  it('draws a bursting motion vector flame with its burst, drag and second ramp', () => {
+    const vent = {
+      ...draw,
+      options: { COLOR_RAMP: 'COLOR_RAMP_2_RAMPS' },
+      parameters: {
+        AtlasInfo: [6, 6, 1, 0],
+        Colors: [0, 1, 1, 0.035],
+        Colors2: [1, 1, 1, 0.9],
+        SelfIllumination: [0.31, 1.16, 6, 0],
+        UseWorldScale: [1, 0, 0, 0],
+      },
+      textures: { ...draw.textures, SelfIlluminationGradientMap: 'res:/glow.dds' },
+    };
+    const values = [0, 0, 5, 10, 10, 0, 0, 0, 0];
+    const { draws, masks } = flameEntry(
+      [
+        row({
+          kind: 'flame',
+          state: 'bursts',
+          rates: [[-0.04, 10]],
+          rateCurves: [{ period: 8, values }],
+          systems: [
+            { ...row().systems[0], forces: [{ class: 'Tr2ParticleDragForce', drag: 0.6 }] },
+          ],
+          draws: [vent],
+        }),
+      ],
+      [0, 0, 0],
+      1
+    );
+    expect(masks).toEqual([]);
+    const [only] = draws;
+    expect(only.look).toEqual([0, 1, 0.035, 0.9, 0]);
+    expect(only.glow).toBe('res:/glow.dds');
+    expect(only.glowLook).toEqual([0.31, 1.16, 6]);
+    expect(only.drag).toBe(0.6);
+    expect(only.emitters[0][20]).toBe(10);
+    expect(only.bursts).toEqual([burstOf({ period: 8, values })]);
+  });
+});
+
+describe('burstOf', () => {
+  it('keeps the window a burst fires in, as fractions of its peak', () => {
+    const burst = burstOf({ period: 8, values: [0, 0, 5, 10, 10, -1, 0, 0, 0] });
+    expect(burst).toHaveLength(2 + BURST_SAMPLES);
+    expect(burst.slice(0, 2)).toEqual([8, 4]);
+    expect(burst[2]).toBe(0);
+    expect(burst.at(-1)).toBe(0);
+    expect(Math.max(...burst.slice(2))).toBe(1);
+    expect(burstOf({ period: 8, values: [0, 0, 0] })).toEqual([]);
+    expect(burstOf(null)).toEqual([]);
+  });
+});
+
 describe('fogEntries', () => {
   it('names the converted files and keys fog by hull and faction', () => {
     const entry = fogEntry([row()], [0, 0, 0], 1);
-    expect(fogTextures([entry])).toEqual(['res:/smoke.dds', 'res:/ramp.dds']);
+    expect(fogTextures([entry])).toEqual(['res:/smoke.dds', 'res:/ramp.dds', 'res:/smoke_flw.dds']);
     const files = new Map([
       ['res:/smoke.dds', 'fog-smoke.1'],
       ['res:/ramp.dds', 'fog-ramp.2'],
+      ['res:/smoke_flw.dds', 'fog-smoke_flw.3'],
     ]);
     const { fog, problems } = fogEntries(
       { gc1_t1__gallente: entry, mc1_t1__minmatar: entry },
@@ -129,6 +273,7 @@ describe('fogEntries', () => {
     );
     expect(problems).toEqual([]);
     expect(fog.gc1_t1.gallente.draws[0].maps).toEqual(['fog-smoke.1', 'fog-ramp.2']);
+    expect(fog.gc1_t1.gallente.draws[0].flow).toBe('fog-smoke_flw.3');
     const missing = fogEntries({ gc1_t1__gallente: entry }, new Map());
     expect(missing.fog).toEqual({});
     expect(missing.problems).toHaveLength(1);

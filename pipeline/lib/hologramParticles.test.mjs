@@ -219,7 +219,13 @@ describe('surveyEffect', () => {
       ],
     };
     const played = [{ class: 'Tr2ActionPlayCurveSet', curveSetName: 'loop', rangeName: 'on' }];
-    expect(surveyEffect(root, { played })[0]).toMatchObject({ state: 'bursts', rates: [[0, 4]] });
+    const [row] = surveyEffect(root, { played });
+    expect(row).toMatchObject({ state: 'bursts', rates: [[0, 4]] });
+    expect(row.rateCurves[0].period).toBe(4);
+    expect(row.rateCurves[0].values).toHaveLength(257);
+    expect(row.rateCurves[0].values.filter((_, i) => i % 32 === 0)).toEqual([
+      0, 2, 4, 2, 0, 0, 0, 0, 0,
+    ]);
   });
 
   it('keeps the stored rate when its set is not played, applies rest set-values, and marks what warp stops', () => {

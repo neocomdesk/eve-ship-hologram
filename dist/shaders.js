@@ -971,8 +971,7 @@ void main() {
   colour = texelFetch(light, ivec2(gl_FragCoord.xy), 0);
 }`,
 ];
-export const fogShaders = [
-    `${common}
+const particleVertex = `${common}
 layout(location = 0) in vec4 a0;
 layout(location = 1) in vec4 a1;
 layout(location = 2) in vec4 a2;
@@ -982,8 +981,14 @@ layout(location = 5) in vec4 a5;
 layout(location = 6) in vec4 a6;
 layout(location = 7) in vec4 a7;
 layout(location = 8) in vec4 slot;
+layout(location = 9) in vec4 burst0;
+layout(location = 10) in vec4 burst1;
+layout(location = 11) in vec4 burst2;
 uniform float time;
 uniform vec2 atlas;
+uniform float loop;
+uniform float drag;
+uniform float turnBias;
 out vec2 at;
 out vec2 cells[2];
 out float blend;
@@ -1003,7 +1008,19 @@ float draw(inout uint state) {
 }
 
 vec2 cellOf(float frame) {
-  return vec2(mod(frame, atlas.x), floor(frame / atlas.x));
+  float row = min(atlas.y - 1.0, floor(frame / atlas.x));
+  return vec2(min(atlas.x - 1.0, floor(frame - row * atlas.x)), row);
+}
+
+float burstAt(float spawn) {
+  float period = burst0.x;
+  if (period <= 0.0) return 1.0;
+  float into = (mod(spawn, period) - (period - burst0.y)) / burst0.y;
+  if (into < 0.0) return 0.0;
+  float k = clamp(into, 0.0, 1.0) * 7.0;
+  float samples[8] = float[8](burst0.z, burst0.w, burst1.x, burst1.y, burst1.z, burst1.w, burst2.x, burst2.y);
+  int i = min(int(k), 6);
+  return mix(samples[i], samples[i + 1], k - float(i));
 }
 
 void main() {
@@ -1023,19 +1040,39 @@ void main() {
   float phi = mix(a3.z, a3.w, draw(state));
   float theta = mix(a4.x, a4.y, draw(state));
   vec3 aim = vec3(sin(phi) * cos(theta), -cos(phi), sin(phi) * sin(theta));
-  float reach = mix(a3.x, a3.y, draw(state)) + mix(a4.z, a4.w, draw(state)) * age;
+  float speed = mix(a4.z, a4.w, draw(state));
+  float travel = drag > 0.0 ? speed * (1.0 - exp(-drag * age)) / drag : speed * age;
+  float reach = mix(a3.x, a3.y, draw(state)) + travel;
   float size = mix(mix(a5.w, a6.x, draw(state)), mix(a6.y, a6.z, draw(state)), lived);
-  float turn = mix(a6.w, a7.x, draw(state)) + mix(a7.y, a7.z, draw(state)) * age;
+  float turn = mix(a6.w, a7.x, draw(state)) + mix(a7.y, a7.z, draw(state)) * age + turnBias;
+  if (draw(state) >= burstAt(time - age)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   mat3 basis = mat3(vec3(a0.w, a1.xy), vec3(a1.zw, a2.x), a2.yzw);
   vec3 seen = view * (a0.xyz + basis * (aim * reach) - eye);
-  seen.xy += mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * ((at - 0.5) * 2.0 * size);
-  gl_Position = vec4(seen.xy * FOCAL, seen.z - 0.1, seen.z);
+  seen.xy += mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * ((at - 0.5) * size);
+  gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
   float frames = atlas.x * atlas.y;
-  float frame = lived * (frames - 1.0);
+  float frame = lived * frames;
+  float first = floor(frame);
   blend = fract(frame);
-  cells[0] = cellOf(floor(frame));
-  cells[1] = cellOf(min(floor(frame) + 1.0, frames - 1.0));
-}`,
+  cells[0] = cellOf(first);
+  cells[1] = cellOf(loop > 0.0 ? mod(first + 1.0, frames) : min(first + 1.0, frames - 1.0));
+}`;
+const particleOut = `
+uniform float fill;
+uniform float darken;
+out vec4 colour;
+
+void shine(vec3 light, float alpha) {
+  colour = darken > 0.0
+    ? vec4(0.0, 0.0, 0.0, alpha * fill)
+    : vec4(light * fill, max(light.r, max(light.g, light.b)) > 0.004 ? ${PLANE_COVER} : 0.0);
+}
+`;
+export const fogShaders = [
+    particleVertex,
     `${common}
 in vec2 at;
 in vec2 cells[2];
@@ -1043,23 +1080,69 @@ in float blend;
 in float lived;
 uniform sampler2D flipbook;
 uniform sampler2D ramp;
+uniform sampler2D flow;
+uniform sampler2D glow;
 uniform vec2 atlas;
+uniform vec4 look;
+uniform vec3 glowLook;
 uniform float brightness;
-uniform float fill;
-out vec4 colour;
-
+${particleOut}
 const float CELL_EDGE = 0.02;
 
+vec2 inCell(vec2 uv, vec2 cell) {
+  return (cell + mix(vec2(CELL_EDGE), vec2(1.0 - CELL_EDGE), clamp(uv, 0.0, 1.0))) / atlas;
+}
+
+float remap(float value, float low, float high) {
+  float span = high - low;
+  return clamp((value - low) / (abs(span) < 1e-6 ? 1e-6 : span), 0.0, 1.0);
+}
+
 void main() {
-  vec2 inset = mix(vec2(CELL_EDGE), vec2(1.0 - CELL_EDGE), at);
-  vec4 smoke = mix(
-    texture(flipbook, (cells[0] + inset) / atlas),
-    texture(flipbook, (cells[1] + inset) / atlas),
+  vec2 uv = vec2(at.x, 1.0 - at.y);
+  vec2 shiftA = vec2(0.0);
+  vec2 shiftB = vec2(0.0);
+  if (look.z > 0.0) {
+    shiftA = (texture(flow, inCell(uv, cells[0])).xy * 2.0 - 1.0) * blend * look.z;
+    shiftB = (texture(flow, inCell(uv, cells[1])).xy * 2.0 - 1.0) * (1.0 - blend) * look.z;
+  }
+  vec2 heat = mix(
+    texture(flipbook, inCell(uv - shiftA, cells[0])).ra,
+    texture(flipbook, inCell(uv + shiftB, cells[1])).ra,
     blend
   );
-  vec4 hue = texture(ramp, vec2(lived, 0.5));
-  float cover = smoke.a * hue.a;
-  colour = vec4(hue.rgb * smoke.rgb * hue.a * brightness * fill, cover > 0.004 ? ${PLANE_COVER} : 0.0);
+  if (heat.y <= 0.0) discard;
+  vec4 hue = texture(ramp, vec2(remap(heat.x, look.x, look.y), lived));
+  vec3 light = hue.rgb * brightness;
+  if (glowLook.z > 0.0)
+    light += texture(glow, vec2(remap(heat.x, glowLook.x, glowLook.y), lived)).rgb * glowLook.z;
+  float alpha = clamp(heat.y * hue.a * look.w, 0.0, 1.0);
+  shine(light * alpha, alpha);
+}`,
+];
+export const maskShaders = [
+    particleVertex,
+    `${common}
+in vec2 at;
+in float lived;
+uniform sampler2D layer1;
+uniform sampler2D layer2;
+uniform sampler2D mask;
+uniform vec4 colours[8];
+uniform float time;
+${particleOut}
+void main() {
+  vec2 uv = vec2(at.x, 1.0 - at.y);
+  float midpoint = colours[7].x;
+  vec4 tint = lived > midpoint
+    ? mix(colours[1], colours[2], clamp((lived - midpoint) / (1.0 - midpoint), 0.0, 1.0))
+    : mix(colours[0], colours[1], clamp(lived / midpoint, 0.0, 1.0));
+  tint *= colours[3];
+  vec4 texel = texture(layer1, colours[4].xy * uv + colours[4].zw + time * colours[6].xy)
+    * texture(layer2, colours[5].xy * uv + colours[5].zw + time * colours[6].zw)
+    * texture(mask, uv);
+  float opacity = texel.a * tint.a;
+  shine(texel.rgb * tint.rgb * (colours[7].y * (opacity - 1.0) + 1.0), opacity * colours[7].z);
 }`,
 ];
 const boosterLight = `
