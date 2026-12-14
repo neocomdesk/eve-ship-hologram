@@ -18,7 +18,10 @@ export function createHologram(urls) {
         async hasShip(typeId) {
             return (await loadShips()).ship(typeId) !== undefined;
         },
-        hasWarp: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
+        async hasWarp(typeId) {
+            return (await loadShips()).ship(typeId) !== undefined;
+        },
+        hasWarpClip: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
         skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
         async show(canvas, typeId, options = {}) {
             const { signal = new AbortController().signal, animate = true, particles = true, skin, ...rest } = options;

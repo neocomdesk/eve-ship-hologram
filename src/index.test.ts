@@ -108,13 +108,17 @@ describe('createHologram', () => {
     expect(setWarp).toHaveBeenLastCalledWith(true, true);
   });
 
-  it('says a ship has a warp pose only when the index names a warp file for its hull', async () => {
+  it('offers warp for every ship it can draw, and names the warp pose separately', async () => {
     answer({ ...SKINS, warps: { mf4_t1: 'mf4_t1.ab' } });
     const hologram = createHologram({ baseUrl: BASE });
+    await expect(hologram.hasWarpClip(587)).resolves.toBe(true);
+    await expect(hologram.hasWarpClip(9)).resolves.toBe(false);
     await expect(hologram.hasWarp(587)).resolves.toBe(true);
     await expect(hologram.hasWarp(9)).resolves.toBe(false);
     answer();
-    await expect(createHologram({ baseUrl: BASE }).hasWarp(587)).resolves.toBe(false);
+    const bare = createHologram({ baseUrl: BASE });
+    await expect(bare.hasWarpClip(587)).resolves.toBe(false);
+    await expect(bare.hasWarp(587)).resolves.toBe(true);
   });
 
   it('fills in at once when not animated, and keeps the bare hull without a skin', async () => {
