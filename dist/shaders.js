@@ -439,7 +439,7 @@ vec3 detailedNormal() {
   vec3 u = across * dx.x + down * dy.x;
   vec3 v = across * dx.y + down * dy.y;
   float size = inversesqrt(max(max(dot(u, u), dot(v, v)), 1e-20));
-  vec2 tilt = (texture(normalMap, at).xy * 2.0 - 1.0) * 2.2;
+  vec2 tilt = texture(normalMap, at).xy * 2.0 - 1.0;
   return normalize((u * tilt.x - v * tilt.y) * size + normal * sqrt(max(0.0, 1.0 - min(dot(tilt, tilt), 0.95))));
 }
 
