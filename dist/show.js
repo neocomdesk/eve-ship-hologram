@@ -1,6 +1,7 @@
 import { Camera } from "./camera.js";
 import { addControls } from "./controls.js";
 import { loadFiles } from "./load.js";
+import { slowFrames } from "./fog.js";
 import { createScene } from "./scene.js";
 import { skinBitmaps } from "./skin.js";
 import { isStanceKind } from "./stances.js";
@@ -55,6 +56,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     let animated = false;
     let expanded = false;
     let visible = true;
+    const slow = slowFrames();
     const render = (now) => {
         const elapsed = now - (last ?? now);
         const moving = camera.move(elapsed);
@@ -67,6 +69,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 fillStart = undefined;
         }
         scene.draw(camera.eye, now / 1000);
+        if (alive && !moving && !filling && scene.foggy && slow(elapsed))
+            scene.dropFog();
         const again = moving || filling || (alive && visible) || scene.shifting(now / 1000);
         last = again ? now : undefined;
         frame = again ? requestAnimationFrame(render) : undefined;

@@ -1,4 +1,5 @@
 import { readEffectDraws } from "./effects.js";
+import { readFog } from "./fog.js";
 export function skinBitmaps(skin) {
     return [
         ...skin.sets,
@@ -9,6 +10,7 @@ export function skinBitmaps(skin) {
         ...skin.planes.flatMap((set) => set.maps),
         ...skin.glows.flatMap((set) => set.maps),
         ...skinEffects(skin).flatMap((set) => set.layers.flatMap((layer) => layer.maps)),
+        ...skin.fog.flatMap((draw) => draw.maps),
     ];
 }
 export function skinEffects(skin) {
@@ -71,7 +73,7 @@ export async function loadClips(source, typeId, signal, folder = 'stances') {
     return (await response.json());
 }
 export const loadStances = (source, typeId, signal) => loadClips(source, typeId, signal);
-export async function loadSkin(source, typeId, partCount, signal) {
+export async function loadSkin(source, typeId, partCount, signal, particles = true) {
     const skins = await source.index();
     const [hull, faction] = skins?.types[typeId] ?? [];
     const own = `${hull}__${faction}`;
@@ -130,6 +132,9 @@ export async function loadSkin(source, typeId, partCount, signal) {
     const planeFiles = [...new Set([...planeSets, ...glowSets].flatMap((set) => set.maps))];
     const wantedPlanes = planeFiles.map((file) => orNull(image(file, 'planes')));
     const smartLights = readEffectDraws(skins?.smartLights?.[hull ?? '']?.[faction ?? '']);
+    const fogDraws = particles ? readFog(skins?.fog?.[hull ?? '']?.[faction ?? '']) : [];
+    const fogFiles = [...new Set(fogDraws.flatMap((draw) => draw.maps))];
+    const wantedFog = fogFiles.map((file) => orNull(image(file, 'effects')));
     const setsFile = skins?.effectSets?.[own];
     const hullSets = setsFile === undefined
         ? Promise.resolve(null)
@@ -142,7 +147,7 @@ export async function loadSkin(source, typeId, partCount, signal) {
         const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
         return { sets, files, settled };
     });
-    const [settled, settledNormals, settledSurfaces, [settledAtlas], settledPlanes, [settledEffectSets], [settledOcclusion],] = await Promise.all([
+    const [settled, settledNormals, settledSurfaces, [settledAtlas], settledPlanes, [settledEffectSets], [settledOcclusion], settledFog,] = await Promise.all([
         Promise.allSettled(wanted),
         Promise.allSettled(wantedNormals),
         Promise.allSettled(wantedSurfaces),
@@ -150,6 +155,7 @@ export async function loadSkin(source, typeId, partCount, signal) {
         Promise.allSettled(wantedPlanes),
         Promise.allSettled([wantedEffects]),
         Promise.allSettled([wantedOcclusion]),
+        Promise.allSettled(wantedFog),
     ]);
     const effectLoad = settledEffectSets.status === 'fulfilled'
         ? settledEffectSets.value
@@ -162,6 +168,7 @@ export async function loadSkin(source, typeId, partCount, signal) {
         ...settledPlanes,
         ...effectLoad.settled,
         settledOcclusion,
+        ...settledFog,
     ];
     const failed = [...all, settledEffectSets].find((result) => result.status === 'rejected');
     if (failed) {
@@ -198,6 +205,17 @@ export async function loadSkin(source, typeId, partCount, signal) {
     for (const map of effectMaps.values())
         if (map && !lit.has(map))
             map.close();
+    const fogMaps = new Map(fogFiles.map((file, i) => [file, bitmap(settledFog[i])]));
+    const fog = fogDraws.flatMap((draw) => {
+        const [flipbook, ramp] = draw.maps.map((file) => fogMaps.get(file) ?? null);
+        return flipbook && ramp
+            ? [{ ...draw, maps: [flipbook, ramp] }]
+            : [];
+    });
+    const foggy = new Set(fog.flatMap((draw) => draw.maps));
+    for (const map of fogMaps.values())
+        if (map && !foggy.has(map))
+            map.close();
     return {
         sets,
         surfaces,
@@ -216,6 +234,7 @@ export async function loadSkin(source, typeId, partCount, signal) {
         glowTints: glowTints ?? [],
         effects,
         smartLights: smart,
+        fog,
         pointLights: skins?.pointLights?.[hull ?? '']?.[faction ?? ''],
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
     };

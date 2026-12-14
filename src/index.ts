@@ -14,6 +14,7 @@ export interface ShowOptions {
   glide?: boolean;
   controls?: HTMLElement | null;
   onLost?: () => void;
+  particles?: boolean;
 }
 
 export interface ShipView {
@@ -47,7 +48,12 @@ export function createHologram(urls: HologramUrls): Hologram {
     },
     hasWarp: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
     async show(canvas, typeId, options = {}) {
-      const { signal = new AbortController().signal, animate = true, ...rest } = options;
+      const {
+        signal = new AbortController().signal,
+        animate = true,
+        particles = true,
+        ...rest
+      } = options;
       const shown = await showShip(canvas, await loadShips(), typeId, {
         ...rest,
         signal,
@@ -55,7 +61,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         stances: loadClips(skins, typeId, signal).catch(() => null),
         warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
       });
-      void loadSkin(skins, typeId, shown.partCount, signal).then(
+      void loadSkin(skins, typeId, shown.partCount, signal, particles).then(
         (skin) => {
           if (skin) shown.applySkin(skin, animate);
         },
