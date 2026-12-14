@@ -53,6 +53,7 @@ const SHADOW_UP = [
 ];
 const PLAIN_SURFACE = [200, 0, 0, 0];
 const OPEN_EVERYWHERE = [255, 255, 255, 255];
+const PLAIN_DECAL_SURFACE = [128, 128, 102, 255];
 const BEHIND = 0.15;
 const CONE_LENGTH = 0.65;
 const CONE_WIDTH = 0.6;
@@ -114,6 +115,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     gl.uniform1i(programs.skin.uniform('nebula'), 3);
     gl.uniform1i(programs.skin.uniform('shadowMap'), 4);
     gl.uniform1i(programs.skin.uniform('decals'), 5);
+    gl.uniform1i(programs.skin.uniform('decalSurfaces'), 10);
     const decalBuffer = gl.createBuffer();
     const decalBlock = gl.getUniformBlockIndex(programs.skin.program, 'DecalBoxes');
     gl.uniformBlockBinding(programs.skin.program, decalBlock, 0);
@@ -285,6 +287,8 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const patterns = createPatterns(gl, programs.skin, openEverywhere);
     let occlusionTexture = null;
     let decalTexture = null;
+    let decalSurfaceTexture = null;
+    const plainDecalSurface = createPlainTexture(gl, PLAIN_DECAL_SURFACE);
     let decalCount = 0;
     let colors = null;
     let draws = areaDraws(partTriangles, null);
@@ -336,6 +340,8 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         gl.bindTexture(gl.TEXTURE_2D, shadowTexture);
         gl.activeTexture(gl.TEXTURE5);
         gl.bindTexture(gl.TEXTURE_2D, decalTexture);
+        gl.activeTexture(gl.TEXTURE10);
+        gl.bindTexture(gl.TEXTURE_2D, decalSurfaceTexture ?? plainDecalSurface);
         gl.activeTexture(gl.TEXTURE7);
         gl.bindTexture(gl.TEXTURE_2D, occlusionTexture ?? openEverywhere);
         gl.uniform1i(programs.skin.uniform('decalCount'), decalCount);
@@ -574,6 +580,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
                 ...skinNormals,
                 ...skinSurfaces,
                 decalTexture,
+                decalSurfaceTexture,
                 occlusionTexture,
             ])
                 gl.deleteTexture(texture);
@@ -589,9 +596,10 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
                 ? skin.decals
                 : null;
             decalTexture = decals ? createFlatTexture(gl, decals.atlas) : null;
+            decalSurfaceTexture = decals?.surface ? createFlatTexture(gl, decals.surface) : null;
             decalCount = decals?.items.length ?? 0;
             gl.bindBuffer(gl.UNIFORM_BUFFER, decalBuffer);
-            gl.bufferData(gl.UNIFORM_BUFFER, packDecalBoxes(decals?.items ?? []), gl.STATIC_DRAW);
+            gl.bufferData(gl.UNIFORM_BUFFER, packDecalBoxes(decals?.items ?? [], decals?.repeats), gl.STATIC_DRAW);
             engines = skin.engines.slice(0, MAX_ENGINES);
             boosters.set(skin.boosters);
             cones = skin.cones.slice(0, 8);

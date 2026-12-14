@@ -510,6 +510,7 @@ uniform vec3 slotDust[4];
 uniform float slotGloss[4];
 uniform vec3 glowColor;
 uniform sampler2D decals;
+uniform sampler2D decalSurfaces;
 uniform int decalCount;
 layout(std140) uniform DecalBoxes {
   vec4 decalRows[${MAX_DECALS * 3}];
@@ -563,6 +564,10 @@ vec3 detailedNormal() {
   float size = inversesqrt(max(max(dot(u, u), dot(v, v)), 1e-20));
   vec2 tilt = texture(normalMap, at).xy * 2.0 - 1.0;
   return normalize((u * tilt.x - v * tilt.y) * size + normal * sqrt(max(0.0, 1.0 - min(dot(tilt, tilt), 0.95))));
+}
+
+vec3 turnedAbout(vec3 v, vec3 axis, float angle) {
+  return v * cos(angle) + cross(axis, v) * sin(angle) + axis * dot(axis, v) * (1.0 - cos(angle));
 }
 
 vec3 toLinear(vec3 value) {
@@ -692,6 +697,7 @@ void main() {
   fresnel = fresnel * clean + DUST_FRESNEL * dirt;
   gloss = mix(gloss, PAINT_GLOSS * finish.r, dirt);
 
+  vec3 normal = detailedNormal();
   vec3 faceNormal = normalize(restNormal);
   int decalHigh = min(decalCount, ${DECAL_COLUMN});
   float decalWide = float((decalCount + ${DECAL_COLUMN - 1}) / ${DECAL_COLUMN});
@@ -700,17 +706,28 @@ void main() {
     vec4 at4 = vec4(rest, 1.0);
     vec3 box = vec3(dot(decalRows[i * 3], at4), dot(decalRows[i * 3 + 1], at4), dot(decalRows[i * 3 + 2], at4));
     if (any(lessThan(box, vec3(0.0))) || any(greaterThan(box, vec3(1.0)))) continue;
-    if (abs(dot(faceNormal, decalAxes[i].xyz)) < 0.35) continue;
-    vec2 cell = vec2(
-      (float(i / ${DECAL_COLUMN}) + clamp(box.y, 0.004, 0.996) * 0.5) / decalWide,
-      (float(i % ${DECAL_COLUMN}) + clamp(box.z, 0.004, 0.996)) / float(decalHigh));
+    float repeats = decalAxes[i].w;
+    vec2 place = box.yz;
+    if (repeats > 0.0) {
+      vec2 around = box.yz * 2.0 - 1.0;
+      place = vec2(fract((atan(around.y, around.x) / (2.0 * PI) + 0.5) * repeats), box.x);
+    } else if (abs(dot(faceNormal, decalAxes[i].xyz)) < 0.35) {
+      continue;
+    }
+    place = clamp(place, 0.004, 0.996);
+    float column = float(i / ${DECAL_COLUMN});
+    float row = (float(i % ${DECAL_COLUMN}) + place.y) / float(decalHigh);
+    vec2 cell = vec2((column + place.x * 0.5) / decalWide, row);
     vec4 mark = texture(decals, cell);
     diffuse = mix(diffuse, toLinear(mark.rgb), mark.a);
     fresnel = mix(fresnel, texture(decals, cell + vec2(0.5 / decalWide, 0.0)).rgb, mark.a);
-    gloss = mix(gloss, PAINT_GLOSS, mark.a);
+    vec3 bend = texture(decalSurfaces, vec2((column + place.x) / decalWide, row)).rgb;
+    gloss = mix(gloss, bend.b, mark.a);
+    vec3 bent = turnedAbout(normal, normalize(decalRows[i * 3 + 1].xyz), 0.5 - bend.g);
+    bent = turnedAbout(bent, normalize(decalRows[i * 3 + 2].xyz), 0.5 - bend.r);
+    normal = normalize(mix(normal, bent, mark.a));
   }
 
-  vec3 normal = detailedNormal();
   vec3 toEye = normalize(eye - point);
   float facing = max(dot(normal, toEye), 0.0);
   vec2 grid = vec2(textureSize(normalMap, 0));

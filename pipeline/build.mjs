@@ -367,11 +367,13 @@ const decalPath = async (resPath) => {
 for (const [hullName, picked] of Object.entries(decalPicks)) {
   try {
     const items = [];
-    for (const { albedo, mask, fresnel } of picked)
+    for (const { albedo, mask, fresnel, normal, roughness } of picked)
       items.push({
         albedo: await decalPath(albedo),
         mask: await decalPath(mask),
         fresnel: fresnel ? await decalPath(fresnel).catch(() => null) : null,
+        normal: normal ? await decalPath(normal).catch(() => null) : null,
+        roughness: roughness ? await decalPath(roughness).catch(() => null) : null,
       });
     decalManifest.push({ name: hullName, items });
   } catch (error) {
@@ -663,6 +665,7 @@ const turretText = JSON.stringify(turretIndex(turretFiles, turretModels));
 const turretIndexFile = `index.${createHash('md5').update(turretText).digest('hex').slice(0, 8)}`;
 await writeFile(join(out, 'turrets', `${turretIndexFile}.json`), turretText);
 const decalEntries = {};
+const decalSurfaces = {};
 for (const { name } of decalManifest) {
   if (!existsSync(join(out, 'decals', `${name}.webp`))) {
     problems.push(`${name}: its decal atlas could not be built`);
@@ -672,6 +675,11 @@ for (const { name } of decalManifest) {
     file: await hashedFile('decals', name),
     items: decalPicks[name].map(({ rows, axis }) => ({ rows, axis })),
   };
+  if (existsSync(join(out, 'decals', `${name}.s.webp`)))
+    decalSurfaces[name] = {
+      file: await hashedFile('decals', name, '.s'),
+      repeats: decalPicks[name].map(({ repeats }) => repeats),
+    };
 }
 const planeFiles = await textureFiles('plane', planeManifest);
 const {
@@ -819,6 +827,7 @@ await writeFile(
     stances: hullStances,
     warps: hullWarps,
     decals: decalEntries,
+    decalSurfaces,
     planes,
     planeTints: planeColors,
     glows,

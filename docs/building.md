@@ -290,6 +290,9 @@ Decals are a second kind of file: `decals/<hull>__<faction>.<hash>.webp`, one at
 listed under `decals` in `skins.json` with each decal's box transform. The faction's logos (`primary_logo` and the other `usage` 6 decals) take their textures from the faction file's
 `logoSet`, picked by the decal's `logoType`, which is why an atlas is per faction. A decal whose placement the reader
 cannot parse is left out; the build lists a hull whose decal textures cannot be read as a problem.
+Beside each atlas, `decals/<hull>__<faction>.<hash>.s.webp` holds each decal's normal map (red, green) and roughness map (blue) in
+256 px cells at the same rows and columns, listed under `decalSurfaces` in `skins.json` with each decal's repeats round a
+cylinder (`usage` 3; 0 for a flat decal).
 Glow decals (`usage` 4 cylindrical and 5 flat: the barges' dashed dome rings and drone bay light bar, 1,705 at rest across 364 hull files) are built for
 every hull not named in `GLOW_DECALS_OFF` (`pipeline/build.mjs`), about 175 hulls. They are not in `decals`:
 `glows.<hull>` lists sets of two plane textures (the `DecalTransparencyMap`, then the `DecalGlowMap`, both in `planes/`) with 20 numbers a decal (the box

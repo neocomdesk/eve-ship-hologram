@@ -105,3 +105,22 @@ describe('decal_grid', () => {
     expect(size(18)).toEqual([32, 8, 16, 0]);
   });
 });
+
+describe('decal_surface_cell', () => {
+  it('keeps the normal map red and green and the roughness map red, flat and as glossy as paint without them', () => {
+    const code = [
+      'import sys, numpy as np',
+      `sys.path.insert(0, ${JSON.stringify(dirname(CONVERT))})`,
+      'import convert',
+      'from PIL import Image',
+      `normal, rough = ${JSON.stringify(dir)} + '/n.png', ${JSON.stringify(dir)} + '/r.png'`,
+      "Image.new('RGB', (4, 4), (10, 20, 30)).save(normal)",
+      "Image.new('RGB', (4, 4), (200, 0, 0)).save(rough)",
+      "print(*convert.decal_surface_cell({'normal': normal, 'roughness': rough}, (2, 2))[0, 0])",
+      "print(*convert.decal_surface_cell({'normal': None}, (2, 2))[1, 1])",
+    ].join('\n');
+    const run = uv(['python', '-c', code]);
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout.trim().split('\n')).toEqual(['10 20 200', '128 128 102']);
+  });
+});

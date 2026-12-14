@@ -14,6 +14,11 @@ describe('packDecalBoxes', () => {
     expect([...packed.slice(MAX_DECALS * 12 + 4, MAX_DECALS * 12 + 8)]).toEqual([200, 2, 3, 0]);
   });
 
+  it('puts the repeats round a cylindrical decal after its axis', () => {
+    const packed = packDecalBoxes([item(100), item(200)], [0, 6]);
+    expect([...packed.slice(MAX_DECALS * 12, MAX_DECALS * 12 + 8)]).toEqual([100, 2, 3, 0, 200, 2, 3, 6]);
+  });
+
   it('wraps the atlas after a column the converter and the shader agree on', () => {
     expect(DECAL_COLUMN).toBe(16);
   });

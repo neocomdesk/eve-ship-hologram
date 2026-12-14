@@ -16,6 +16,7 @@ export function skinBitmaps(skin) {
         ...skin.surfaces,
         ...skin.normals,
         skin.decals?.atlas,
+        skin.decals?.surface,
         skin.occlusion?.map,
         ...skin.planes.flatMap((set) => set.maps),
         ...skin.glows.flatMap((set) => set.maps),
@@ -131,12 +132,15 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const wantedNormals = optional(normalFiles, paint?.normals);
     const wantedSurfaces = optional(skins?.surfaces ?? {}, paint?.surfaces);
     const decalEntry = skins?.decals?.[own];
-    const wantedDecals = decalEntry
-        ? orNull(fetch(`${source.base}decals/${decalEntry.file}.webp`, { signal })
-            .then((response) => (response.ok ? response.blob() : null))
-            .then((blob) => blob
-            ? createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
-            : null))
+    const decalSurface = skins?.decalSurfaces?.[own];
+    const decalImage = (file) => orNull(fetch(`${source.base}decals/${file}.webp`, { signal })
+        .then((response) => (response.ok ? response.blob() : null))
+        .then((blob) => blob
+        ? createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+        : null));
+    const wantedDecals = decalEntry ? decalImage(decalEntry.file) : Promise.resolve(null);
+    const wantedDecalSurface = decalEntry && decalSurface?.repeats.length === decalEntry.items.length
+        ? decalImage(decalSurface.file)
         : Promise.resolve(null);
     const shading = skins?.occlusion?.[hull ?? ''];
     const shadingFile = typeof shading?.file === 'string' ? shading.file : null;
@@ -193,11 +197,11 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         return { sets, files, settled };
     });
     const wantedPattern = (paint?.pattern ?? []).map((layer) => orNull(image(layer.mask, 'planes')));
-    const [settled, settledNormals, settledSurfaces, [settledAtlas], settledPlanes, [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets], settledPattern,] = await Promise.all([
+    const [settled, settledNormals, settledSurfaces, [settledAtlas, settledDecalSurface], settledPlanes, [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets], settledPattern,] = await Promise.all([
         Promise.allSettled(wanted),
         Promise.allSettled(wantedNormals),
         Promise.allSettled(wantedSurfaces),
-        Promise.allSettled([wantedDecals]),
+        Promise.allSettled([wantedDecals, wantedDecalSurface]),
         Promise.allSettled(wantedPlanes),
         Promise.allSettled([wantedEffects]),
         Promise.allSettled([wantedOcclusion]),
@@ -218,6 +222,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         ...settledNormals,
         ...settledSurfaces,
         settledAtlas,
+        settledDecalSurface,
         ...settledPlanes,
         ...effectLoad.settled,
         settledOcclusion,
@@ -237,6 +242,9 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const normals = settledNormals.map(bitmap);
     const surfaces = settledSurfaces.map(bitmap);
     const atlas = bitmap(settledAtlas);
+    const decalSurfaceMap = atlas ? bitmap(settledDecalSurface) : null;
+    if (!atlas)
+        bitmap(settledDecalSurface)?.close();
     const shadingMap = bitmap(settledOcclusion);
     const planeMaps = new Map(planeFiles.map((file, i) => [file, bitmap(settledPlanes[i])]));
     const mapped = (sets) => sets.flatMap((set) => {
@@ -323,7 +331,14 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         lightTones: skins?.lightTones?.[hull ?? ''] ?? null,
         cones: skins?.cones?.[hull ?? ''] ?? [],
         spotlights,
-        decals: atlas && decalEntry ? { atlas, items: decalEntry.items } : null,
+        decals: atlas && decalEntry
+            ? {
+                atlas,
+                items: decalEntry.items,
+                surface: decalSurfaceMap,
+                repeats: decalSurfaceMap ? decalSurface.repeats : [],
+            }
+            : null,
         planes,
         planeTints: planeTints ?? [],
         glows,
