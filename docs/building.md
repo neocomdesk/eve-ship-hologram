@@ -74,6 +74,7 @@ out/
   sets/           <set>.<hash>.webp, .s.webp, .n.webp   the paint
   decals/ planes/ effects/ occlusion/      more paint, all content-hashed
   stances/        <hull>.<hash>.json       the tactical-mode clips of the T3 destroyers
+  warps/          <hull>.<hash>.json       the way into warp, the warp pose and the way out
   backdrop/       nebula-0..5.webp, grid.webp   the scene behind and below the ship
 ```
 

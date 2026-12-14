@@ -211,6 +211,8 @@ async function readHull(hullName) {
           JSON.stringify(spins.moves.stances),
           'json'
         );
+      if (moves && spins.moves.warp)
+        found.warps = await savedFile('warps', hullName, JSON.stringify(spins.moves.warp), 'json');
       if (spins.moves.looped > 0) found.looped = true;
       if (spins.refused && !spins.moves.entry) found.otherwiseMoving = true;
       if (spins.problem)

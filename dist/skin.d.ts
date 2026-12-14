@@ -90,6 +90,7 @@ interface SkinIndex {
     spins?: Record<string, SpinEntry>;
     moves?: Record<string, MoveEntry>;
     stances?: Record<string, string>;
+    warps?: Record<string, string>;
     decals?: Record<string, {
         file: string;
         items: SkinDecal[];
@@ -115,6 +116,9 @@ export interface SkinSource {
 export declare function skinSource(base: string): SkinSource;
 export type IdlePose = Pick<Skin, 'spins' | 'moves' | 'lights' | 'engines' | 'cones'>;
 export declare function loadIdlePose(source: SkinSource, typeId: number): Promise<IdlePose | null>;
-export declare function loadStances(source: SkinSource, typeId: number, signal: AbortSignal): Promise<StanceEntry | null>;
+type ClipFolder = 'stances' | 'warps';
+export declare const hasClips: (source: SkinSource, typeId: number, folder: ClipFolder) => Promise<boolean>;
+export declare function loadClips(source: SkinSource, typeId: number, signal: AbortSignal, folder?: ClipFolder): Promise<StanceEntry | null>;
+export declare const loadStances: (source: SkinSource, typeId: number, signal: AbortSignal) => Promise<StanceEntry | null>;
 export declare function loadSkin(source: SkinSource, typeId: number, partCount: number, signal: AbortSignal, particles?: boolean): Promise<Skin | null>;
 export {};

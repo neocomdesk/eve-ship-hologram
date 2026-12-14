@@ -16,6 +16,7 @@ import {
   slerp,
   turnOnLine,
   unsized,
+  warpShows,
 } from './hologramMoves.mjs';
 import { about, angleBetween, inverse, rotate, STANCE_CLIPS } from './hologramSpins.mjs';
 
@@ -667,6 +668,150 @@ describe('movingParts', () => {
     const found = movingParts(ship);
     expect(found.stances).toBeUndefined();
     expect(found.entry.bones).toHaveLength(1);
+  });
+
+  describe('with warp clips', () => {
+    const warpHull = (rotorParent) => {
+      const bones = bound([
+        bone('Root', -1, [0, 0, 0]),
+        bone('Generator', 0, [1, 0, 0]),
+        bone('Rotor', rotorParent, rotorParent === 1 ? [0, 1, 0] : [1, 1, 0], { layered: true }),
+        bone('Rotor2', 0, [3, 0, 0], { layered: true }),
+      ]);
+      const places = [
+        [0, 0, 0],
+        [1, 0, 0],
+        [1, 2, 0],
+        [3, 1, 0],
+      ];
+      const generator = (from, to, duration) => ({
+        duration,
+        tracks: new Map([['Generator', track(parked, linear(from, to, duration))]]),
+      });
+      return {
+        bones,
+        bindings: bones.map((each) => each.name),
+        vertexBindings: [0, 1, 2, 3],
+        mesh: {
+          size: 50,
+          vertices: places.map((position) => ({ position, normal: up, uv: [0, 0] })),
+          parts: new Map([[0, [[0, 1, 2, 3]]]]),
+        },
+        shown: () => ({
+          origin: [0, 0, 0],
+          step: 0.5,
+          vertices: places.length,
+          vertexData: Float32Array.from(places.flatMap((place) => [...place, ...up, 0, 0])),
+        }),
+        base: { duration: 4, tracks: new Map() },
+        layer: {
+          duration: 4,
+          tracks: new Map([
+            ['Rotor', track(turning(up, 1, 4), constant(bones[2].position))],
+            ['Rotor2', track(turning(up, 1, 4), constant(bones[3].position))],
+          ]),
+        },
+        warps: [
+          generator([1, 0, 0], [1, 0, 5], 2),
+          generator([1, 0, 5], [1, 0, 5], 1),
+          generator([1, 0, 5], [1, 0, 0], 3),
+        ],
+      };
+    };
+
+    it('lists the parts warp moves, a rotor on another layer riding the part it sits on, and leaves out one no warp part carries', () => {
+      const found = movingParts(warpHull(1));
+      expect(found.problem).toBeNull();
+      expect(found.refused).toBeNull();
+      expect(found.notes).toEqual([]);
+      expect(found.entry.bones).toHaveLength(3);
+      expect(found.entry.bones[0].slice(3, 5)).toEqual([0, 0]);
+      expect(found.warp.bones).toEqual([1, 2]);
+      expect(found.warp.riders).toEqual([2]);
+      expect(found.warp['rest>warp'][0].slice(3, 5)).toEqual([2, 64]);
+      expect(found.warp['rest>warp'][0].at(-1)).toBe(10000);
+      expect(found.warp.warp[1].slice(3, 5)).toEqual([0, 0]);
+      expect(found.warp.warp[1].at(-1)).toBe(10000);
+      expect(found.warp['warp>rest'][1].slice(3, 5)).toEqual([3, 90]);
+    });
+
+    it('leaves the warp out, and says why, when a rotor rides a part another loop moves', () => {
+      const ship = warpHull(1);
+      ship.base = {
+        duration: 4,
+        tracks: new Map([['Generator', track(parked, sliding([1, 0, 0], [1, 0, 2], 4))]]),
+      };
+      const found = movingParts(ship);
+      expect(found.warp).toBeUndefined();
+      expect(found.entry.bones.length).toBeGreaterThan(0);
+      expect(found.notes).toEqual([
+        'its warp pose is left out (Rotor spins on a part that moves on another loop)',
+      ]);
+    });
+
+    it('leaves the warp out of a stance hull when warp moves a part a stance moves', () => {
+      const ship = warpHull(1);
+      ship.bones = bound([
+        bone('Root', -1, [0, 0, 0]),
+        bone('Generator', 0, [1, 0, 0], { stanced: true }),
+        bone('Rotor', 1, [0, 1, 0], { layered: true }),
+        bone('Arm', 1, [2, 0, 0]),
+      ]);
+      ship.bindings = ship.bones.map((each) => each.name);
+      const stanceClip = (position) => ({
+        duration: 4,
+        tracks: new Map([['Generator', track(parked, constant(position))]]),
+      });
+      ship.stances = STANCE_CLIPS.map(({ key }) =>
+        stanceClip(key === 'defense' ? [1, 0, 0] : [1, 0, 2])
+      );
+      ship.warps = ship.warps.map((warp) => ({
+        ...warp,
+        tracks: new Map([['Arm', track(parked, constant([2, 0, 3]))]]),
+      }));
+      const found = movingParts(ship);
+      expect(found.warp).toBeUndefined();
+      expect(found.stances.bones.length).toBeGreaterThan(0);
+      expect(found.notes.at(-1)).toBe(
+        'its warp pose is left out (warp moves parts its stances move too)'
+      );
+    });
+
+    it('leaves out a warp that moves no vertex a hundredth of the hull, keeping the idle entry as without warp', () => {
+      const ship = warpHull(1);
+      const tiny = (from, to, duration) => ({
+        duration,
+        tracks: new Map([['Generator', track(parked, linear(from, to, duration))]]),
+      });
+      ship.warps = [
+        tiny([1, 0, 0], [1, 0, 0.01], 2),
+        tiny([1, 0, 0.01], [1, 0, 0.01], 1),
+        tiny([1, 0, 0.01], [1, 0, 0], 3),
+      ];
+      const found = movingParts(ship);
+      expect(found.warp).toBeUndefined();
+      expect(found.entry).toEqual(movingParts({ ...ship, warps: [] }).entry);
+      expect(found.notes).toEqual([
+        'its warp pose is left out (it is too close to its idle pose to show)',
+      ]);
+    });
+
+    it('lets a light on a rotor ride with the rotor in warp', () => {
+      const ship = warpHull(1);
+      ship.lights = [2];
+      const found = movingParts(ship);
+      expect(found.warp.riders).toEqual([2]);
+      expect(found.entry.lights).toEqual([2, 1]);
+    });
+
+    it('shows a warp pose only when a vertex of it moves a hundredth of the hull or more', () => {
+      const ship = warpHull(1);
+      const found = movingParts(ship);
+      const data = ship.shown().vertexData;
+      expect(warpShows(found.entry, found.warp, data)).toBe(true);
+      const still = { ...found.warp, warp: found.warp.bones.map((n) => found.entry.bones[n - 1]) };
+      expect(warpShows(found.entry, still, data)).toBe(false);
+    });
   });
 
   it('has no entry for a hull slice 1 already shows whole', () => {
