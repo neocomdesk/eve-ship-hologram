@@ -89,6 +89,7 @@ export interface Skin {
     pointLights: unknown;
     pointCones: unknown;
     spotLights: unknown;
+    riderLamps: unknown;
     occlusion: {
         map: ImageBitmap;
         vertices: number;

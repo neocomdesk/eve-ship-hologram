@@ -4,10 +4,12 @@ import {
   MAX_LIGHT_PROFILES,
   MAX_POINT_LIGHTS,
   packPointLights,
+  placeRiderLamps,
   POINT_KNEE,
   POINT_PEAK,
   PROFILE_SAMPLES,
 } from './pointLights.ts';
+import { placeBone, stillPose } from './pose.ts';
 import { skinShaders } from './shaders.ts';
 
 const light = (x: number, level = 1) => [x, 0.1, 0.2, 0.5, level, level / 2, 0];
@@ -155,5 +157,64 @@ describe('cappedLight', () => {
   it('lights only the still hull, not the parts that move, as nothing shadows a light', () => {
     expect(skinShaders[0]).toContain('lampLit = bone < 0.5 ? 1.0 : 0.0;');
     expect(skinShaders[1]).toContain('light += lampLit * pointLit(diffuse + fresnel, normal);');
+  });
+});
+
+describe('packPointLights with lamps on moving parts', () => {
+  const rider = (x: number, part: number, level = 1) => [
+    x, 0, 0, 0.5, level, 0, 0, 1, 0, 0, 0.8, 0.9, part,
+  ];
+
+  it('packs a riding lamp like a spot and lists its slot and part', () => {
+    const packed = packPointLights(undefined, undefined, undefined, rider(1, 3));
+    expect(packed.count).toBe(1);
+    expect([...packed.spots.slice(0, 4)]).toEqual([1, 0, 0, 0.5]);
+    expect(packed.riders).toEqual([{ slot: 0, part: 3, spot: [1, 0, 0], aim: [1, 0, 0] }]);
+  });
+
+  it('drops a riding lamp with no part or a part that is not a whole number', () => {
+    for (const part of [0, -1, 1.5])
+      expect(packPointLights(undefined, undefined, undefined, rider(1, part)).count).toBe(0);
+    expect(packPointLights(undefined, undefined, undefined, rider(1, 2).slice(0, 12)).count).toBe(0);
+  });
+
+  it('lists only the riders the loop kept, at the slot they were sorted to', () => {
+    const points = Array.from({ length: MAX_POINT_LIGHTS }, (_, i) => light(i, 2)).flat();
+    const packed = packPointLights(points, undefined, undefined, [
+      ...rider(100, 4, 5),
+      ...rider(101, 5, 1),
+    ]);
+    expect(packed.riders).toEqual([{ slot: 0, part: 4, spot: [100, 0, 0], aim: [1, 0, 0] }]);
+  });
+});
+
+describe('placeRiderLamps', () => {
+  const half = Math.SQRT1_2;
+
+  it('moves each riding lamp and its aim with its part, in hull units', () => {
+    const packed = packPointLights(undefined, undefined, undefined, [
+      1, 0, 0, 0.5, 1, 0, 0, 1, 0, 0, 0.8, 0.9, 1,
+    ]);
+    const pose = stillPose(2);
+    placeBone(pose, 1, 0, 0, half, half, 0, 0, 0, 0, 0, 0);
+    placeRiderLamps(packed, pose, [10, 0, 0], 2);
+    expect([...packed.spots.slice(0, 4)].map((value) => Math.round(value * 1e5) / 1e5)).toEqual([
+      -5, 6, 0, 0.5,
+    ]);
+    expect([...packed.aims.slice(0, 4)].map((value) => Math.round(value * 1e5) / 1e5)).toEqual([
+      0, 1, 0, -1,
+    ]);
+  });
+
+  it('puts a lamp back where it was when its part is at rest', () => {
+    const packed = packPointLights(undefined, undefined, undefined, [
+      1, 2, 3, 0.5, 1, 0, 0, 0, 0, 1, 0.8, 0.9, 1,
+    ]);
+    const pose = stillPose(2);
+    placeBone(pose, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0);
+    placeRiderLamps(packed, pose, [1, 1, 1], 3);
+    placeRiderLamps(packed, stillPose(2), [1, 1, 1], 3);
+    expect([...packed.spots.slice(0, 3)]).toEqual([1, 2, 3]);
+    expect([...packed.aims.slice(0, 3)]).toEqual([0, 0, 1]);
   });
 });

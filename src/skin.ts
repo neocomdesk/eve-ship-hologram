@@ -140,6 +140,7 @@ export interface Skin {
   pointLights: unknown;
   pointCones: unknown;
   spotLights: unknown;
+  riderLamps: unknown;
   occlusion: { map: ImageBitmap; vertices: number } | null;
   pattern: PatternLayer<ImageBitmap>[];
 }
@@ -375,14 +376,15 @@ export async function loadSkin(
           )
         );
   const ridersFile = skins?.riderSets?.[own];
-  const riders =
+  const ridersEntry =
     ridersFile === undefined
       ? Promise.resolve(null)
       : orNull(
           fetch(`${source.base}effects/${ridersFile}.json`, { signal }).then((response) =>
             response.ok ? (response.json() as Promise<unknown>) : null
           )
-        ).then(readEffectDraws);
+        );
+  const riders = ridersEntry.then(readEffectDraws);
   const wantedEffects = Promise.all([hullSets, riders]).then(async ([loaded, ridden]) => {
     const sets: EffectSet<string>[] = [
       ...(loaded ?? []),
@@ -586,6 +588,7 @@ export async function loadSkin(
     pointLights: worn('pointLights', skins?.pointLights?.[hull ?? '']?.[faction ?? '']),
     pointCones: worn('pointCones', skins?.pointCones?.[hull ?? '']?.[faction ?? '']),
     spotLights: worn('spotLights', skins?.spotLights?.[hull ?? '']?.[faction ?? '']),
+    riderLamps: ((await ridersEntry) as { lamps?: unknown } | null)?.lamps ?? null,
     occlusion:
       shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
     pattern: (paint?.pattern ?? []).flatMap((layer, i) => {

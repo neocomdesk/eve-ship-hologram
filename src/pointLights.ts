@@ -1,3 +1,5 @@
+import type { Posed } from './pose.ts';
+
 export const MAX_POINT_LIGHTS = 32;
 export const MAX_LIGHT_PROFILES = 4;
 export const PROFILE_SAMPLES = 32;
@@ -5,6 +7,7 @@ export const POINT_KNEE = 0.55;
 export const POINT_PEAK = 0.8;
 const LIGHT_FLOATS = 7;
 const SPOT_FLOATS = 12;
+const RIDER_FLOATS = 13;
 const AIM_FLOATS = 4;
 const OMNI = [0, 0, 0, -1];
 const ROUND = [0, 0, 0, 0];
@@ -17,6 +20,14 @@ export interface PackedPointLights {
   aims: Float32Array;
   profiles: Float32Array;
   spreads: Float32Array;
+  riders: RiderLamp[];
+}
+
+export interface RiderLamp {
+  slot: number;
+  part: number;
+  spot: number[];
+  aim: number[];
 }
 
 interface Lit {
@@ -24,6 +35,7 @@ interface Lit {
   hue: number[];
   aim: number[];
   spread: number[];
+  part?: number;
 }
 
 const finite = (value: unknown): value is number => typeof value === 'number' && isFinite(value);
@@ -68,21 +80,24 @@ function pointLit(entry: unknown, cones: unknown, profiles: number): Lit[] {
   return lit;
 }
 
-function spotLit(entry: unknown): Lit[] {
-  if (!Array.isArray(entry) || entry.length % SPOT_FLOATS !== 0) return [];
+function spotLit(entry: unknown, floats = SPOT_FLOATS): Lit[] {
+  if (!Array.isArray(entry) || entry.length % floats !== 0) return [];
   const lit: Lit[] = [];
-  for (let at = 0; at < entry.length; at += SPOT_FLOATS) {
-    const light: unknown[] = entry.slice(at, at + SPOT_FLOATS);
+  for (let at = 0; at < entry.length; at += floats) {
+    const light: unknown[] = entry.slice(at, at + floats);
     if (!light.every(finite)) continue;
     const [x, y, z, radius = 0, r = 0, g = 0, b = 0, ax = 0, ay = 0, az = 0, outer = 0, inner = 0] =
       light;
+    const part = light[SPOT_FLOATS];
     const length = Math.hypot(ax, ay, az);
     if (!shedsLight(radius, [r, g, b]) || length < 0.5) continue;
+    if (part !== undefined && !(Number.isInteger(part) && part > 0)) continue;
     lit.push({
       spot: [x, y, z, radius],
       hue: [r, g, b],
       aim: [ax / length, ay / length, az / length, -1],
       spread: [outer, inner, 0, 0],
+      ...(part === undefined ? {} : { part }),
     });
   }
   return lit;
@@ -93,7 +108,8 @@ const brightest = (lit: Lit) => Math.max(...lit.hue);
 export function packPointLights(
   entry: unknown,
   cones?: unknown,
-  spotEntry?: unknown
+  spotEntry?: unknown,
+  riderEntry?: unknown
 ): PackedPointLights {
   const lights = MAX_POINT_LIGHTS * 4;
   const block = new Float32Array(lights * 4 + MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
@@ -104,18 +120,54 @@ export function packPointLights(
   const spreads = block.subarray(block.length - lights);
   const curves = readProfiles(cones) ?? [];
   curves.forEach((curve, i) => profiles.set(curve, i * PROFILE_SAMPLES));
-  const spotted = spotLit(spotEntry);
+  const spotted = [...spotLit(spotEntry), ...spotLit(riderEntry, RIDER_FLOATS)];
   const lit = [...pointLit(entry, cones, curves.length), ...spotted];
   const shown = (
     spotted.length > 0 ? lit.toSorted((a, b) => brightest(b) - brightest(a)) : lit
   ).slice(0, MAX_POINT_LIGHTS);
-  shown.forEach(({ spot, hue, aim, spread }, i) => {
+  const riders: RiderLamp[] = [];
+  shown.forEach(({ spot, hue, aim, spread, part }, i) => {
     spots.set(spot, i * 4);
     hues.set(hue, i * 4);
     aims.set(aim, i * 4);
     spreads.set(spread, i * 4);
+    if (part) riders.push({ slot: i, part, spot: spot.slice(0, 3), aim: aim.slice(0, 3) });
   });
-  return { count: shown.length, block, spots, hues, aims, profiles, spreads };
+  return { count: shown.length, block, spots, hues, aims, profiles, spreads, riders };
+}
+
+function turned(turns: Float32Array, part: number, [px, py, pz]: number[]): number[] {
+  const x = turns[part * 4]!;
+  const y = turns[part * 4 + 1]!;
+  const z = turns[part * 4 + 2]!;
+  const w = turns[part * 4 + 3]!;
+  const cx = y * pz! - z * py! + w * px!;
+  const cy = z * px! - x * pz! + w * py!;
+  const cz = x * py! - y * px! + w * pz!;
+  return [
+    px! + 2 * (y * cz - z * cy),
+    py! + 2 * (z * cx - x * cz),
+    pz! + 2 * (x * cy - y * cx),
+  ];
+}
+
+export function placeRiderLamps(
+  { spots, aims, riders }: PackedPointLights,
+  { turns, shifts }: Pick<Posed, 'turns' | 'shifts'>,
+  centre: ArrayLike<number>,
+  size: number
+): void {
+  for (const { slot, part, spot, aim } of riders) {
+    if (part * 4 + 3 >= turns.length) continue;
+    const placed = turned(
+      turns,
+      part,
+      spot.map((value, axis) => value * size + centre[axis]!)
+    );
+    for (let axis = 0; axis < 3; axis++)
+      spots[slot * 4 + axis] = (placed[axis]! + shifts[part * 3 + axis]! - centre[axis]!) / size;
+    aims.set(turned(turns, part, aim), slot * 4);
+  }
 }
 
 export function cappedLight(shed: readonly number[]): number[] {
