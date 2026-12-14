@@ -764,6 +764,7 @@ layout(location = 5) in vec4 layer2Transform;
 layout(location = 6) in vec4 layer1Scroll;
 layout(location = 7) in vec4 layer2Scroll;
 layout(location = 8) in vec4 scrolled;
+layout(location = 9) in float fade;
 uniform float atlas;
 out vec3 point;
 out vec3 facing;
@@ -775,7 +776,7 @@ void main() {
   vec4 local = vec4(corner - 0.5, 0.0, 1.0);
   point = vec3(dot(row0, local), dot(row1, local), dot(row2, local));
   facing = vec3(row0.z, row1.z, row2.z);
-  hue = tint.rgb;
+  hue = tint.rgb * fade;
   vec2 at = vec2(corner.x, 1.0 - corner.y);
   layerAt.xy = scrolled.xy + layer1Scroll.zw + at * layer1Transform.xy + layer1Transform.zw;
   layerAt.zw = scrolled.zw + layer2Scroll.zw + at * layer2Transform.xy + layer2Transform.zw;
