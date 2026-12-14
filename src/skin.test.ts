@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { turretMaterials, type SkinColors, type SkinMaterial } from './skin.ts';
 
 const colors = { glow: [1, 0, 0], materials: [] };
 const index = {
@@ -516,5 +517,29 @@ describe('loadSkin', () => {
     await expect(loadSkin(1, 2, signal)).rejects.toThrow('skins.json: 503');
     expect(await loadSkin(1, 2, signal)).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('turretMaterials', () => {
+  const material = (gloss: number): SkinMaterial => ({
+    diffuse: [gloss, 0, 0],
+    fresnel: [0, 0, 0],
+    dust: [0, 0, 0],
+    gloss,
+  });
+  const colors: SkinColors = {
+    materials: [material(1), material(2), material(3), material(4)],
+    glow: [0, 0, 0],
+  };
+  const glosses = (found: SkinColors['materials']) => found.map(({ gloss }) => gloss);
+
+  it("gives each turret slot the hull's primary material the faction names for it", () => {
+    expect(glosses(turretMaterials({ ...colors, turretUsage: [1, 0, 2, 2] }))).toEqual([2, 1, 3, 3]);
+  });
+
+  it("keeps the hull's own order without a usage, or with one that is not four slots", () => {
+    expect(turretMaterials(colors)).toBe(colors.materials);
+    expect(turretMaterials({ ...colors, turretUsage: [1, 0] })).toBe(colors.materials);
+    expect(turretMaterials({ ...colors, turretUsage: [1, 0, 2, 4] })).toBe(colors.materials);
   });
 });

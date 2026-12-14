@@ -108,6 +108,7 @@ export function readSpins({
   attached = [],
   lights = [],
   engines = [],
+  warpClips = WARP_CLIPS,
 }) {
   if (!hull.isSkinned || (!played.base && !played.layer))
     return {
@@ -120,7 +121,7 @@ export function readSpins({
   const layer = played.layer ? readLoop(animations, played.layer) : null;
   const stances = played.stance ? STANCE_CLIPS.map(({ name }) => readLoop(animations, name)) : [];
   const warps = played.warp
-    ? WARP_CLIPS.map(({ names }) => names.map((name) => readLoop(animations, name)).find(Boolean))
+    ? warpClips.map(({ names }) => names.map((name) => readLoop(animations, name)).find(Boolean))
     : [];
   if (!base && !layer) return { ...NO_TURNING_PARTS, ...NO_MOVES };
   const bones = file()

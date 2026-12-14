@@ -5,6 +5,7 @@ export interface LoadedTurret {
     mesh: Hull;
     maps: [skin: ImageBitmap, surface: ImageBitmap | null, normal: ImageBitmap | null];
     clip: number;
+    pose: unknown;
 }
 export interface PlacedTurrets {
     model: number;

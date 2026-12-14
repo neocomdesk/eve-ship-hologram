@@ -1,6 +1,17 @@
-import { MAX_BONES } from './pose.ts';
+import { unpackMoves, type MoveEntry } from './moves.ts';
+import { MAX_BONES, MAX_TURRET_BONES } from './pose.ts';
+import {
+  isShift,
+  overlayParts,
+  StanceDirector,
+  unpackClips,
+  WARP_CLIPS,
+  type StanceEntry,
+  type WarpKind,
+} from './stances.ts';
 
 export const TURRET_LOCATOR = 'locator_turret_';
+export { MAX_TURRET_BONES };
 export const INSTANCE_FLOATS = 26;
 const MOUNT_ROW = 18;
 
@@ -11,6 +22,12 @@ export interface TurretModel {
   surface?: string;
   clip: number | null;
   locator: string;
+  pose?: string;
+}
+
+export interface TurretPose {
+  moves: MoveEntry;
+  warp?: StanceEntry;
 }
 
 export interface TurretIndex {
@@ -107,5 +124,38 @@ export function packMounts(rows: number[][]): PackedMounts {
     data,
     count: ordered.length,
     mirrored: ordered.filter(({ mirrored }) => mirrored).length,
+  };
+}
+
+export type TurretPoser = NonNullable<ReturnType<typeof turretPoser>>;
+
+export function turretPoser(entry: unknown, vertices: number, kind: WarpKind) {
+  const { moves, warp } = (entry ?? {}) as Partial<TurretPose>;
+  if (!moves || !Array.isArray(moves.bones) || moves.bones.length > MAX_TURRET_BONES) return null;
+  const idle = unpackMoves(moves, vertices, 0);
+  if (!idle) return null;
+  const clips = warp
+    ? unpackClips(warp, WARP_CLIPS, moves, vertices, 0, { cones: 0, engines: 0 })
+    : null;
+  const director = clips
+    ? new StanceDirector<WarpKind>(kind, (clip) => clips.lengths.get(clip) ?? 0)
+    : null;
+  return {
+    bones: idle.bones,
+    turns: idle.turns,
+    shifts: idle.shifts,
+    request(to: WarpKind, animate: boolean, seconds: number) {
+      director?.request(to, seconds, animate);
+    },
+    moving: (seconds: number) => director?.moving(seconds) ?? false,
+    pose(now: number, loop: number | null) {
+      idle.pose(loop);
+      if (!clips || !director) return;
+      const frame = director.frame(now);
+      const clip = clips.clips.get(frame.clip);
+      if (!clip) return;
+      clip.pose(isShift(frame.clip) ? frame.seconds : loop);
+      overlayParts(idle, clip, clips.parts, clips.riders);
+    },
   };
 }

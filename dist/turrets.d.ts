@@ -1,4 +1,8 @@
+import { type MoveEntry } from './moves.js';
+import { MAX_TURRET_BONES } from './pose.js';
+import { type StanceEntry, type WarpKind } from './stances.js';
 export declare const TURRET_LOCATOR = "locator_turret_";
+export { MAX_TURRET_BONES };
 export declare const INSTANCE_FLOATS = 26;
 export interface TurretModel {
     mesh: string;
@@ -7,6 +11,11 @@ export interface TurretModel {
     surface?: string;
     clip: number | null;
     locator: string;
+    pose?: string;
+}
+export interface TurretPose {
+    moves: MoveEntry;
+    warp?: StanceEntry;
 }
 export interface TurretIndex {
     types: Record<string, number>;
@@ -24,3 +33,12 @@ export declare function turretPlacements(slots: HighSlots, index: TurretIndex, m
 export declare function determinant(m: ArrayLike<number>, at?: number): number;
 export declare function normalMatrix(m: ArrayLike<number>, out: Float32Array, at?: number): void;
 export declare function packMounts(rows: number[][]): PackedMounts;
+export type TurretPoser = NonNullable<ReturnType<typeof turretPoser>>;
+export declare function turretPoser(entry: unknown, vertices: number, kind: WarpKind): {
+    bones: Uint8Array<ArrayBufferLike>;
+    turns: Float32Array<ArrayBufferLike>;
+    shifts: Float32Array<ArrayBufferLike>;
+    request(to: WarpKind, animate: boolean, seconds: number): void;
+    moving: (seconds: number) => boolean;
+    pose(now: number, loop: number | null): void;
+} | null;

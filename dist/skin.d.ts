@@ -20,8 +20,10 @@ export interface AreaColors {
 export interface SkinColors extends AreaColors {
     areas?: Record<string, AreaColors>;
     spotlight?: Rgb[];
+    turretUsage?: number[];
     lightColors?: Rgb[];
 }
+export declare function turretMaterials({ materials, turretUsage }: SkinColors): AreaColors['materials'];
 export type Cone = [
     x: number,
     y: number,

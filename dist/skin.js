@@ -2,6 +2,13 @@ import { readEffectDraws } from "./effects.js";
 import { readBoosters } from "./boosters.js";
 import { readFog } from "./fog.js";
 import { readSpotlights } from "./spotlights.js";
+const isSlot = (slot) => Number.isInteger(slot) && slot >= 0 && slot <= 3;
+export function turretMaterials({ materials, turretUsage }) {
+    if (!Array.isArray(turretUsage) || turretUsage.length !== 4 || !turretUsage.every(isSlot))
+        return materials;
+    const [a, b, c, d] = turretUsage;
+    return [materials[a], materials[b], materials[c], materials[d]];
+}
 export function skinBitmaps(skin) {
     return [
         ...skin.sets,
