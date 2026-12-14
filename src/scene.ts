@@ -10,6 +10,7 @@ import {
 import { MAX_DECALS, packDecalBoxes } from './decals.ts';
 import { MAX_ENGINES } from './engines.ts';
 import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
+import { createBoosterLayer } from './boosterLayer.ts';
 import { createEffectLayer } from './effectLayer.ts';
 import { createFogLayer } from './fogLayer.ts';
 import { createGlowLayer } from './glowLayer.ts';
@@ -132,6 +133,7 @@ export function createScene(
   const planes = createPlaneLayer(gl);
   const effects = createEffectLayer(gl);
   const fog = createFogLayer(gl);
+  const boosters = createBoosterLayer(gl, hull);
   let foggy = false;
   const glows = createGlowLayer(gl, hull);
   const lights = createLightLayer(gl, programs.light);
@@ -220,7 +222,7 @@ export function createScene(
     shifts: spun.uniform('boneShifts'),
   });
   const spinPrograms = [programs.hull, programs.skin, programs.shadow, glows.program].map(posedBy);
-  const riderPrograms = [programs.light, programs.engine].map(posedBy);
+  const riderPrograms = [programs.light, programs.engine, ...boosters.programs].map(posedBy);
   const lightPose = stillPose(MAX_LIGHT_BONES);
   let lightBones = new Uint8Array(0);
   const setReach = (reach: number) => {
@@ -255,6 +257,14 @@ export function createScene(
   };
   let riderStart = { cones: 0, engines: 0 };
   let engineLooks: number[] = [];
+  let warpFrom = 0;
+  let warpTo = 0;
+  let warpSince = 0;
+  let warpLength = 0;
+  const warpAt = (seconds: number) =>
+    warpLength > 0
+      ? warpFrom + (warpTo - warpFrom) * Math.min(1, Math.max(0, (seconds - warpSince) / warpLength))
+      : warpTo;
   let coneLooks: number[] = [];
   const lookRiders = () => {
     engineLooks = engines.flatMap((_, i) => [0, 0, follows[riderStart.engines + i] ?? 0, 0]);
@@ -264,6 +274,7 @@ export function createScene(
       follows[riderStart.cones + i] ?? 0,
       0,
     ]);
+    boosters.place((engine) => (engine < 0 ? 0 : (follows[riderStart.engines + engine] ?? 0)));
   };
   const poseSpins = (posed: Posed, seconds: number | null, now: number | null = seconds) => {
     posed.pose(seconds);
@@ -408,7 +419,8 @@ export function createScene(
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     gl.depthMask(false);
-    if (engines.length > 0) {
+    boosters.draw(select, live.animating ? time : 0, fill * fill, warpAt(time));
+    if (engines.length > 0 && !boosters.shown) {
       select(programs.engine);
       gl.uniform4fv(programs.engine.uniform('engines'), engines.flat());
       gl.uniform4fv(programs.engine.uniform('cones'), engineLooks);
@@ -593,10 +605,16 @@ export function createScene(
     setWarps: (entry: StanceEntry | null) => setClips(warpLayer, entry),
     setStance: (kind: StanceKind, animate: boolean, seconds: number) =>
       requestClip(stanceLayer, kind, animate, seconds),
-    setWarp: (kind: WarpKind, animate: boolean, seconds: number) =>
-      requestClip(warpLayer, kind, animate, seconds),
+    setWarp: (kind: WarpKind, animate: boolean, seconds: number) => {
+      warpFrom = warpAt(seconds);
+      warpTo = kind === 'warp' ? 1 : 0;
+      warpSince = seconds;
+      const shift = kind === 'warp' ? 'rest>warp' : 'warp>rest';
+      warpLength = animate ? (warpLayer.clips?.lengths.get(shift) ?? 0) : 0;
+      requestClip(warpLayer, kind, animate, seconds);
+    },
     shifting(seconds: number) {
-      return clipsPending || layersMoving(seconds);
+      return clipsPending || layersMoving(seconds) || seconds - warpSince < warpLength;
     },
     setSkin(skin: Skin, turns: boolean) {
       for (const texture of [
@@ -624,6 +642,7 @@ export function createScene(
       gl.bindBuffer(gl.UNIFORM_BUFFER, decalBuffer);
       gl.bufferData(gl.UNIFORM_BUFFER, packDecalBoxes(decals?.items ?? []), gl.STATIC_DRAW);
       engines = skin.engines.slice(0, MAX_ENGINES);
+      boosters.set(skin.boosters);
       cones = skin.cones.slice(0, 8);
       lights.set(skin.lights);
       const reach = setPose(skin);

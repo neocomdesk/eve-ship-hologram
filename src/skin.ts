@@ -1,4 +1,5 @@
 import { readEffectDraws, type EffectDraws, type EffectSet } from './effects.ts';
+import { readBoosters, type Boosters } from './boosters.ts';
 import { readFog, type FogDraw } from './fog.ts';
 import type { GlowSet } from './glows.ts';
 import type { MoveEntry } from './moves.ts';
@@ -66,6 +67,9 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     ...skin.glows.flatMap((set) => set.maps),
     ...skinEffects(skin).flatMap((set) => set.layers.flatMap((layer) => layer.maps)),
     ...skin.fog.flatMap((draw) => draw.maps),
+    skin.boosters?.sprite,
+    skin.boosters?.shape,
+    skin.boosters?.gradient,
   ];
 }
 
@@ -92,6 +96,7 @@ export interface Skin {
   spins: SpinEntry | null;
   moves: MoveEntry | null;
   engines: number[][];
+  boosters: Boosters<ImageBitmap> | null;
   lights: Light[];
   cones: Cone[];
   decals: { atlas: ImageBitmap; items: SkinDecal[] } | null;
@@ -111,6 +116,8 @@ interface SkinIndex {
   types: Record<string, [hull: string, faction: string]>;
   hulls: Record<string, (string | null)[]>;
   engines?: Record<string, number[][]>;
+  boosters?: Record<string, unknown>;
+  boosterLooks?: unknown;
   lights?: Record<string, Light[]>;
   cones?: Record<string, Cone[]>;
   normals?: Record<string, string>;
@@ -278,6 +285,12 @@ export async function loadSkin(
   const fogDraws = particles ? readFog(skins?.fog?.[hull ?? '']?.[faction ?? '']) : [];
   const fogFiles = [...new Set(fogDraws.flatMap((draw) => draw.maps))];
   const wantedFog = fogFiles.map((file) => orNull(image(file, 'effects')));
+  const boosterEntry = readBoosters(skins?.boosters?.[hull ?? ''], skins?.boosterLooks, faction);
+  const wantedBoosters = boosterEntry
+    ? [boosterEntry.sprite, boosterEntry.shape, boosterEntry.gradient].map((file) =>
+        orNull(image(file, 'effects'))
+      )
+    : [];
   const setsFile = skins?.effectSets?.[own];
   const hullSets =
     setsFile === undefined
@@ -308,6 +321,7 @@ export async function loadSkin(
     [settledEffectSets],
     [settledOcclusion],
     settledFog,
+    settledBoosters,
   ] = await Promise.all([
     Promise.allSettled(wanted),
     Promise.allSettled(wantedNormals),
@@ -317,6 +331,7 @@ export async function loadSkin(
     Promise.allSettled([wantedEffects]),
     Promise.allSettled([wantedOcclusion]),
     Promise.allSettled(wantedFog),
+    Promise.allSettled(wantedBoosters),
   ]);
   const effectLoad =
     settledEffectSets.status === 'fulfilled'
@@ -331,6 +346,7 @@ export async function loadSkin(
     ...effectLoad.settled,
     settledOcclusion,
     ...settledFog,
+    ...settledBoosters,
   ];
   const failed = [...all, settledEffectSets].find((result) => result.status === 'rejected');
   if (failed) {
@@ -379,6 +395,12 @@ export async function loadSkin(
   });
   const foggy = new Set(fog.flatMap((draw) => draw.maps));
   for (const map of fogMaps.values()) if (map && !foggy.has(map)) map.close();
+  const [sprite, shape, gradient] = settledBoosters.map(bitmap);
+  const boosters =
+    boosterEntry && sprite && shape && gradient
+      ? { ...boosterEntry, sprite, shape, gradient }
+      : null;
+  if (!boosters) for (const map of [sprite, shape, gradient]) map?.close();
   return {
     sets,
     surfaces,
@@ -388,6 +410,7 @@ export async function loadSkin(
     spins: skins?.spins?.[hull ?? ''] ?? null,
     moves: skins?.moves?.[hull ?? ''] ?? null,
     engines: skins?.engines?.[hull ?? ''] ?? [],
+    boosters,
     lights: skins?.lights?.[hull ?? ''] ?? [],
     cones: skins?.cones?.[hull ?? ''] ?? [],
     decals: atlas && decalEntry ? { atlas, items: decalEntry.items } : null,
