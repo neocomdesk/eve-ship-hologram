@@ -361,7 +361,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             gl.useProgram(program);
             gl.uniform3fv(uniform('eye'), position);
             gl.uniformMatrix3fv(uniform('view'), false, view);
-            gl.uniform2f(uniform('frame'), short / width, short / height);
+            gl.uniform2f(uniform('screenShape'), short / width, short / height);
         };
         light.bind();
         gl.enable(gl.BLEND);
