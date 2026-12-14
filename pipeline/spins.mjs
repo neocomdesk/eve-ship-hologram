@@ -7,6 +7,7 @@ import {
   STANCE_CLIPS,
   STANCE_MASK,
   turningParts,
+  WARP_CLIPS,
 } from './lib/hologramSpins.mjs';
 import { bindingStates, movingParts, NO_MOVING_PARTS, rigidOf } from './lib/hologramMoves.mjs';
 
@@ -64,7 +65,7 @@ export function createLoopReader(open, exists) {
     return exists(file) ? controllerLoops(await open(file)) : null;
   };
   return async function playedLoops(paths) {
-    const played = { base: null, layer: null, stance: false, missing: [] };
+    const played = { base: null, layer: null, stance: false, warp: false, missing: [] };
     for (const path of paths) {
       if (!known.has(path)) known.set(path, loopsOf(path));
       const loops = await known.get(path);
@@ -72,6 +73,7 @@ export function createLoopReader(open, exists) {
       played.base ??= loops?.base ?? null;
       played.layer ??= loops?.layer ?? null;
       played.stance ||= loops?.stance ?? false;
+      played.warp ||= loops?.warp ?? false;
     }
     return played;
   };
@@ -116,6 +118,9 @@ export function readSpins({
   const base = played.base ? readLoop(animations, played.base) : null;
   const layer = played.layer ? readLoop(animations, played.layer) : null;
   const stances = played.stance ? STANCE_CLIPS.map(({ name }) => readLoop(animations, name)) : [];
+  const warps = played.warp
+    ? WARP_CLIPS.map(({ names }) => names.map((name) => readLoop(animations, name)).find(Boolean))
+    : [];
   if (!base && !layer) return { ...NO_TURNING_PARTS, ...NO_MOVES };
   const bones = file()
     .get('Skeletons')[0]
@@ -149,13 +154,13 @@ export function readSpins({
     base,
     layer,
     stances: stanced ? stances : [],
+    warps: warps.every(Boolean) ? warps : [],
     riders: stanced ? [...attached, ...engineBindings(engines, hull, detailed)] : [],
     riderCones: stanced ? attached.length : 0,
     attached,
     lights,
   };
-  const lacking =
-    (played.base && !base) || (played.layer && !layer) || (played.stance && !stanced);
+  const lacking = (played.base && !base) || (played.layer && !layer) || (played.stance && !stanced);
   let states;
   try {
     if (!lacking) states = bindingStates({ ...parts, size: mesh.size });

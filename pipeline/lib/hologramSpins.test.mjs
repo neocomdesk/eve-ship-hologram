@@ -601,12 +601,20 @@ describe('controllerLoops', () => {
   it('names the idle loop a controller plays, and the layer loop it plays on the layer mask', () => {
     expect(
       controllerLoops(controller(['Tr2Controller', 'Tr2ActionPlayMeshAnimation', 'NormalLoop']))
-    ).toEqual({ base: 'NormalLoop', layer: null, stance: false });
+    ).toEqual({ base: 'NormalLoop', layer: null, stance: false, warp: false });
     expect(
       controllerLoops(
         controller(['Tr2ActionPlayMeshAnimation', 'animation', 'Layer1Loop', 'TrackMaskLayer1'])
       )
-    ).toEqual({ base: null, layer: 'Layer1Loop', stance: false });
+    ).toEqual({ base: null, layer: 'Layer1Loop', stance: false, warp: false });
+  });
+
+  it('sees a warp controller when it plays the way in, a warp loop of either name, and the way out', () => {
+    const plays = ['Tr2ActionPlayMeshAnimation', 'Normal2Warp', 'Warp2Normal'];
+    expect(controllerLoops(controller([...plays, 'WarpLoop'])).warp).toBe(true);
+    expect(controllerLoops(controller([...plays, 'Warp'])).warp).toBe(true);
+    expect(controllerLoops(controller(plays)).warp).toBe(false);
+    expect(controllerLoops(controller(['Normal2Warp', 'Warp', 'Warp2Normal'])).warp).toBe(false);
   });
 
   it('sees a stance controller only when it plays every mode and every change between them', () => {
@@ -622,7 +630,7 @@ describe('controllerLoops', () => {
   it('names nothing for a controller that plays no mesh animation', () => {
     expect(
       controllerLoops(controller(['Tr2Controller', 'Tr2ActionPlaySound', 'NormalLoop']))
-    ).toEqual({ base: null, layer: null, stance: false });
+    ).toEqual({ base: null, layer: null, stance: false, warp: false });
   });
 });
 

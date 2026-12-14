@@ -90,7 +90,7 @@ const effectReader = createEffectReader(open, readGr2);
 
 const out = resolve(values.out);
 await Promise.all(
-  ['hulls', 'normals', 'stances', 'backdrop'].map((folder) =>
+  ['hulls', 'normals', 'stances', 'warps', 'backdrop'].map((folder) =>
     rm(join(out, folder), { recursive: true, force: true })
   )
 );
@@ -118,6 +118,7 @@ const hullOcclusion = {};
 const hullSpins = {};
 const hullMoves = {};
 const hullStances = {};
+const hullWarps = {};
 let loopedHulls = 0;
 let otherwiseMoving = 0;
 let heldBones = 0;
@@ -166,6 +167,7 @@ const gathered = {
   spins: hullSpins,
   moves: hullMoves,
   stances: hullStances,
+  warps: hullWarps,
   boneStates: hullBones,
   occlusion: hullOcclusion,
 };
@@ -600,6 +602,7 @@ await writeFile(
     spins: hullSpins,
     moves: hullMoves,
     stances: hullStances,
+    warps: hullWarps,
     decals: decalEntries,
     planes,
     planeTints: planeColors,

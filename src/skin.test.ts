@@ -104,6 +104,21 @@ describe('loadStances', () => {
     );
     expect(await loadStances(9, signal)).toBeNull();
   });
+
+  it('fetches the warp file from its own folder', async () => {
+    const entry = { bones: [1] };
+    fetchMock.mockImplementation(async (url: string) =>
+      json(url.endsWith('skins.json') ? { ...index, warps: { mf4_t1: 'mf4_t1.cd' } } : entry)
+    );
+    const skin = await freshSkin();
+    const source = skin.skinSource(BASE);
+    const signal = new AbortController().signal;
+    expect(await skin.loadClips(source, 587, signal, 'warps')).toEqual(entry);
+    expect(fetchMock).toHaveBeenLastCalledWith(expect.stringMatching(/warps\/mf4_t1\.cd\.json$/), {
+      signal,
+    });
+    expect(await skin.loadClips(source, 587, signal)).toBeNull();
+  });
 });
 
 describe('loadSkin', () => {
