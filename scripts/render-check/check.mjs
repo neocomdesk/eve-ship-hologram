@@ -9,6 +9,7 @@ const HULLS = (process.env.HULLS ?? '621,587,12021').split(',').map(Number);
 const ANGLE = process.env.ANGLE ?? 'd3d11';
 const RENDERER = process.env.RENDERER ?? '';
 const MIN_SHIP = Number(process.env.MIN_SHIP ?? 0.03);
+const MAX_SHIP = Number(process.env.MAX_SHIP ?? 0.6);
 const MIN_HULL = Number(process.env.MIN_HULL ?? 0.03);
 const STUB = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAdQhCKUof+BiOh/AAA=', 'base64');
 const BAD = /Error compiling|CONTEXT_LOST|context lost/i;
@@ -136,6 +137,7 @@ for (const type of HULLS) {
   if (log.some((line) => BAD.test(line))) problems.push(`${type}: console reports a shader or context failure`);
   shares.forEach((share, i) => {
     if (share.lit < MIN_SHIP) problems.push(`${type}: nothing drawn (shot ${i}, ${share.lit.toFixed(4)} lit)`);
+    else if (share.lit > MAX_SHIP) problems.push(`${type}: frame flooded (shot ${i}, ${share.lit.toFixed(4)} lit)`);
     else if (share.hull < MIN_HULL) problems.push(`${type}: lights drawn but no hull (shot ${i}, ${share.hull.toFixed(4)} of cells filled)`);
   });
   await page.close();
