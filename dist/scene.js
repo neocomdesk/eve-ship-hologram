@@ -73,6 +73,8 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const planes = createPlaneLayer(gl);
     const effects = createEffectLayer(gl);
     const fog = createFogLayer(gl);
+    const warpFog = createFogLayer(gl);
+    let warpFogged = false;
     const boosters = createBoosterLayer(gl, hull);
     let foggy = false;
     const glows = createGlowLayer(gl, hull);
@@ -390,7 +392,11 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         glows.draw(select, scroll, fill * fill, glowRuns);
         planes.draw(select, scroll, fill * fill);
         effects.draw(select, scroll, fill * fill);
-        fog.draw(select, scroll, fill * fill);
+        const warping = warpFogged ? warpAt(time) : 0;
+        if (warping < 1)
+            fog.draw(select, scroll, fill * fill * (1 - warping));
+        if (warping > 0)
+            warpFog.draw(select, scroll, fill * fill * warping);
         light.resolve();
         gl.disable(gl.DEPTH_TEST);
         drawLight(programs.tone);
@@ -581,7 +587,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             glows.set(skin.glows, skin.glowTints);
             effects.set(skinEffects(skin));
             fog.set(skin.fog);
-            foggy = skin.fog.length > 0;
+            warpFog.set(skin.warpFog ?? []);
+            warpFogged = skin.warpFog !== null;
+            foggy = skin.fog.length > 0 || (skin.warpFog?.length ?? 0) > 0;
             renderShadow();
             return reach;
         },
@@ -606,6 +614,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         },
         dropFog() {
             fog.clear();
+            warpFog.clear();
             foggy = false;
         },
     };

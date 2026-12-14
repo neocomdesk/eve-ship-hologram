@@ -78,6 +78,67 @@ describe('surveyEffect', () => {
       { name: 'loose', state: 'unsteered', rates: [3], warp: null },
       { name: 'hidden', state: 'hidden', rates: [9], warp: null },
     ]);
+    expect(rows.map(({ warpRates }) => warpRates)).toEqual([[5], [20], [3], [9]]);
+  });
+
+  it('takes the rate in warp from the warp loop, not the way into it', () => {
+    const vent = emitter(0);
+    const root = {
+      class: 'EveChildContainer',
+      objects: [system('vent', vent)],
+      curveSets: [
+        {
+          class: 'TriCurveSet',
+          name: 'FxStandAlone',
+          playOnLoad: false,
+          ranges: [
+            { name: 'NormalLoop', startTime: 0, endTime: 4 },
+            { name: 'Normal2Warp', startTime: 4, endTime: 10 },
+            { name: 'WarpLoop', startTime: 10, endTime: 20 },
+          ],
+          bindings: [bind(scalar([0, 3], [4, 3], [10, 0], [20, 0]), vent)],
+        },
+      ],
+    };
+    const play = (...names) =>
+      names.map((rangeName) => ({
+        class: 'Tr2ActionPlayCurveSet',
+        curveSetName: 'FxStandAlone',
+        rangeName,
+      }));
+    const [row] = surveyEffect(root, {
+      played: play('NormalLoop'),
+      warpPlayed: play('Normal2Warp', 'WarpLoop'),
+    });
+    expect([row.rates, row.warpRates]).toEqual([[3], [0]]);
+  });
+
+  it('marks a system whose container warp hides', () => {
+    const box = { class: 'EveChildContainer', name: 'Box', objects: [system('steam', emitter(2))] };
+    const root = {
+      class: 'EveChildContainer',
+      objects: [box, system('open', emitter(1))],
+      curveSets: [
+        {
+          class: 'TriCurveSet',
+          name: 'ShipStandard',
+          playOnLoad: false,
+          ranges: [
+            { name: 'NormalLoop', startTime: 0, endTime: 8 },
+            { name: 'Warp', startTime: 10, endTime: 20, looped: true },
+          ],
+          bindings: [bind(scalar([0, 1], [8, 1], [10, 0], [20, 0]), box, 'display')],
+        },
+      ],
+    };
+    const play = (rangeName) => [
+      { class: 'Tr2ActionPlayCurveSet', curveSetName: 'ShipStandard', rangeName },
+    ];
+    const rows = surveyEffect(root, { played: play('NormalLoop'), warpPlayed: play('Warp') });
+    expect(rows.map(({ name, state, hiddenInWarp }) => [name, state, hiddenInWarp])).toEqual([
+      ['steam', 'unsteered', true],
+      ['open', 'unsteered', false],
+    ]);
   });
 
   it('reads a looped range as bursts', () => {
@@ -165,6 +226,7 @@ describe('surveyEffect', () => {
       { name: 'vent', state: 'steady', warpOff: 'ShipStandard stops in warp' },
       { name: 'd', state: 'hidden', warpOff: null },
     ]);
+    expect(rows.map(({ warpRates }) => warpRates)).toEqual([[2], [0], [5]]);
   });
 });
 
