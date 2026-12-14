@@ -13,6 +13,16 @@ const STUB = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAdQhCKUof+BiOh/AAA=',
 const BAD = /Error compiling|CONTEXT_LOST|context lost/i;
 const types = { '.js': 'text/javascript', '.html': 'text/html' };
 
+async function fetched(url, tries = 3) {
+  try {
+    const response = await fetch(url);
+    if (response.status < 500 || tries <= 1) return response;
+  } catch (error) {
+    if (tries <= 1) throw error;
+  }
+  return fetched(url, tries - 1);
+}
+
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
   try {
@@ -21,7 +31,8 @@ const server = createServer(async (req, res) => {
       return res.end(STUB);
     }
     if (path.startsWith('/data/')) {
-      const r = await fetch(DATA + path.slice(6));
+      const r = await fetched(DATA + path.slice(6));
+      if (!r.ok) console.log(`data ${r.status} ${path}`);
       res.writeHead(r.status, { 'content-type': r.headers.get('content-type') ?? 'application/octet-stream' });
       return res.end(Buffer.from(await r.arrayBuffer()));
     }
@@ -29,7 +40,8 @@ const server = createServer(async (req, res) => {
     const body = await readFile(file);
     res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
     res.end(body);
-  } catch {
+  } catch (error) {
+    console.log(`serve ${path}: ${error.message}`);
     res.writeHead(404);
     res.end();
   }
@@ -44,10 +56,8 @@ const browser = await chromium.launch({
     `--use-angle=${ANGLE}`,
     '--use-gl=angle',
     '--enable-gpu',
-    '--disable-gpu-sandbox',
     '--ignore-gpu-blocklist',
     '--enable-logging=stderr',
-    '--v=1',
   ],
   logger: {
     isEnabled: (name) => name === 'browser',
@@ -73,6 +83,7 @@ async function shipShare(page, path) {
   }, png);
 }
 
+let switched = 0;
 for (const type of HULLS) {
   const page = await browser.newPage({ viewport: { width: 720, height: 720 } });
   const log = [];
@@ -104,6 +115,7 @@ for (const type of HULLS) {
     await page.evaluate((id) => window.view.setSkin(id), skin.materialSetId);
     await page.waitForTimeout(6000);
     shares.push(await shipShare(page, `${out}/${type}-skin.png`));
+    switched++;
   }
   const state = await page.evaluate(() => ({ failed: window.failed ?? null, lost: !!window.lost, hlsl: window.hlsl }));
   for (const [i, text] of state.hlsl.entries()) await writeFile(`${out}/${type}-${i}.hlsl`, text);
@@ -119,6 +131,7 @@ for (const type of HULLS) {
 await browser.close();
 server.close();
 for (const line of browserLog) console.log(`browser: ${line}`);
+if (!switched) problems.push('no hull switched SKIN');
 if (browserLog.some((line) => BAD.test(line))) problems.push('browser log reports a shader or context failure');
 if (problems.length) {
   console.error(`FAIL\n${problems.join('\n')}`);

@@ -2,48 +2,35 @@ name: Windows render
 
 on:
   push:
-    branches: [fix/win-d3d11]
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  probe:
+  chrome-d3d11:
     runs-on: windows-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        dist: [HEAD, v0.1.16, v0.1.17, v0.1.20]
-    name: ${{ matrix.dist }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm i --no-save --no-package-lock playwright@1.62.1
-      - name: dist from ${{ matrix.dist }}
-        shell: bash
-        run: |
-          mkdir -p tagged
-          git archive ${{ matrix.dist }} dist | tar -x -C tagged
-      - name: render
-        shell: bash
+      - name: render on Chrome, ANGLE D3D11
         env:
-          DEBUG: pw:browser
           CHANNEL: chrome
           ANGLE: d3d11
           RENDERER: Direct3D11
-        run: node scripts/render-check/check.mjs tagged/dist out
-      - name: fxc
-        if: always()
+        run: node scripts/render-check/check.mjs dist out
+      - name: compile the translated shaders with fxc
+        if: failure()
         shell: bash
         run: node scripts/render-check/fxc.mjs out/*.hlsl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: render-${{ matrix.dist }}
+          name: windows-render
           path: out
