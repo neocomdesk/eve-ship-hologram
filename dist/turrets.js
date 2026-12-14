@@ -1,7 +1,7 @@
 import { unpackMoves } from "./moves.js";
 import { MAX_BONES, MAX_TURRET_BONES } from "./pose.js";
 import { isShift, overlayParts, StanceDirector, unpackClips, WARP_CLIPS, } from "./stances.js";
-export const TURRET_LOCATOR = 'locator_turret_';
+export const TURRET_LOCATOR = "locator_turret_";
 export { MAX_TURRET_BONES };
 export const INSTANCE_FLOATS = 26;
 const MOUNT_ROW = 18;
@@ -23,7 +23,7 @@ export function fittedMounts(hull, fitted, entries) {
         for (const [prefix, rows] of Object.entries(entry.mounts))
             for (const row of rows)
                 (placed[prefix] ??= []).push(isMount(row)
-                    ? row.map((value, i) => (i >= 14 && i <= 16 ? value + offset[i - 14] : value))
+                    ? row.map((value, i) => i >= 14 && i <= 16 ? value + offset[i - 14] : value)
                     : row);
         entry.next?.forEach((value, axis) => (offset[axis] = offset[axis] + value));
     }
@@ -31,26 +31,34 @@ export function fittedMounts(hull, fitted, entries) {
 }
 export const isMount = (row) => Array.isArray(row) &&
     row.length === MOUNT_ROW &&
-    row.every((value) => typeof value === 'number' && Number.isFinite(value));
+    row.every((value) => typeof value === "number" && Number.isFinite(value));
 function groupOf(mounts, prefix, group) {
     const rows = mounts[prefix];
-    return Array.isArray(rows) ? rows.filter((row) => isMount(row) && row[0] === group) : [];
+    return Array.isArray(rows)
+        ? rows.filter((row) => isMount(row) && row[0] === group)
+        : [];
 }
-export function mountRows(mounts, locator, slot) {
-    const group = slot + 1;
-    const own = locator === TURRET_LOCATOR ? [] : groupOf(mounts, locator, group);
-    return own.length > 0 ? own : groupOf(mounts, TURRET_LOCATOR, group);
+export function mountRows(mounts, locator, slot, nth = slot) {
+    if (locator === TURRET_LOCATOR)
+        return groupOf(mounts, locator, nth + 1);
+    const own = mounts[locator];
+    if (Array.isArray(own) && own.some(isMount))
+        return groupOf(mounts, locator, nth + 1);
+    return groupOf(mounts, TURRET_LOCATOR, slot + 1);
 }
 export function turretPlacements(slots, index, mounts) {
     const placed = new Map();
+    const seen = new Map();
     slots.forEach((typeId, slot) => {
         if (typeId === null || typeId === undefined)
             return;
         const model = index.types[typeId];
         const found = model === undefined ? undefined : index.models[model];
-        if (model === undefined || !found || typeof found.locator !== 'string')
+        if (model === undefined || !found || typeof found.locator !== "string")
             return;
-        const rows = mountRows(mounts, found.locator, slot);
+        const nth = seen.get(found.locator) ?? 0;
+        seen.set(found.locator, nth + 1);
+        const rows = mountRows(mounts, found.locator, slot, nth);
         if (rows.length > 0)
             placed.set(model, [...(placed.get(model) ?? []), ...rows]);
     });
@@ -89,7 +97,8 @@ export function packMounts(rows) {
         data.set(matrix, at);
         normalMatrix(matrix, data, at + 16);
         const bone = row[1];
-        data[at + 25] = Number.isInteger(bone) && bone > 0 && bone <= MAX_BONES ? bone : 0;
+        data[at + 25] =
+            Number.isInteger(bone) && bone > 0 && bone <= MAX_BONES ? bone : 0;
     });
     return {
         data,
@@ -99,13 +108,18 @@ export function packMounts(rows) {
 }
 export function turretPoser(entry, vertices, kind) {
     const { moves, warp } = (entry ?? {});
-    if (!moves || !Array.isArray(moves.bones) || moves.bones.length > MAX_TURRET_BONES)
+    if (!moves ||
+        !Array.isArray(moves.bones) ||
+        moves.bones.length > MAX_TURRET_BONES)
         return null;
     const idle = unpackMoves(moves, vertices, 0);
     if (!idle)
         return null;
     const clips = warp
-        ? unpackClips(warp, WARP_CLIPS, moves, vertices, 0, { cones: 0, engines: 0 })
+        ? unpackClips(warp, WARP_CLIPS, moves, vertices, 0, {
+            cones: 0,
+            engines: 0,
+        })
         : null;
     const director = clips
         ? new StanceDirector(kind, (clip) => clips.lengths.get(clip) ?? 0)

@@ -87,10 +87,10 @@ describe('turretLoader', () => {
 
   it("places a module on its slot's mounts, with its model, maps and base clip", async () => {
     const load = turretLoader(skinSource(BASE), 587, signal);
-    const [placed, ...more] = await load([null, 486]);
+    const [placed, ...more] = await load([null, 486, 486]);
     expect(more).toEqual([]);
     expect(placed?.model).toBe(0);
-    expect(placed?.mounts.count).toBe(2);
+    expect(placed?.mounts.count).toBe(3);
     expect(placed?.turret.clip).toBe(-0.5);
     expect(placed?.turret.mesh.indices).toHaveLength(3);
     expect(
