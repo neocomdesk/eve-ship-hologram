@@ -93,7 +93,7 @@ export async function showShip(
   signal.addEventListener('abort', free, { once: true });
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
-    onLost?.();
+    if (!signal.aborted) onLost?.();
   });
 
   let scene: ReturnType<typeof createScene>;
