@@ -43,6 +43,23 @@ describe('turretMounts', () => {
     ).toBeNull();
   });
 
+  it('takes a mount from the bone of its name at its bind pose, as the game prefers the joint', () => {
+    const turned = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, -13, -86, -47, 1];
+    const joints = new Map([
+      ['locator_turret_1a', turned],
+      ['locator_turret_2a', at(0, 0, 0)],
+    ]);
+    const mounts = turretMounts(
+      [{ name: 'Locator_Turret_1a', transform: at(9, 9, 9).with(0, 9.77) }],
+      () => 0,
+      joints
+    );
+    expect(mounts.locator_turret_).toEqual([
+      [1, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 86, -13, 47, 1],
+      [2, 0, ...at(0, 0, 0)],
+    ]);
+  });
+
   it('keeps a mirrored or scaled matrix as CCP wrote it, rounded', () => {
     const mirrored = [-1.3, 0, 0, 0, 0, 1.3, 0, 0, 0, 0, 1.3, 0, 1.234567, 0, 0, 1];
     const [[, , ...matrix]] = turretMounts([{ name: 'locator_turret_1a', transform: mirrored }])
