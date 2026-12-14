@@ -192,6 +192,7 @@ async function readHull(hullName) {
         found.pointLights = {
           sets: readChildSets(hull),
           haze: readHazeSets(hullBytes),
+          sprites: hull.sof6 === true ? readSpriteSets(hull) : [],
           controllers: readControllers(hull),
           centre,
           size,
