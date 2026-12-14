@@ -188,6 +188,11 @@ describe('factionSet', () => {
     });
   });
 
+  it('names the set in lower case, as two spellings of one insert are one file on disk', () => {
+    const worn = factionSet(set, 'Ishukone', (path) => path.toLowerCase() === own);
+    expect(worn.name).toBe('cf3_t2-0b2075-ishukone');
+  });
+
   it('is the same set for a faction without an insert, or without files of its own', () => {
     expect(factionSet(set, null, () => true)).toBe(set);
     expect(factionSet(set, 'ishukone', () => false)).toBe(set);

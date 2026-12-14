@@ -124,7 +124,7 @@ export function factionSet(set, insert, exists) {
     if (path && exists(path)) swapped[map] = path;
   }
   if (SET_MAPS.every((map) => swapped[map] === set[map])) return set;
-  return { ...swapped, name: `${set.name}-${insert}` };
+  return { ...swapped, name: `${set.name}-${insert.toLowerCase()}` };
 }
 
 export function partSets(partKeys, areas) {
