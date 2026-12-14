@@ -1,6 +1,6 @@
 import { clamp } from "./math.js";
 const REST_ZOOM = 1.475;
-const DISTANCE = 2.7 / REST_ZOOM;
+export const DISTANCE = 2.7 / REST_ZOOM;
 const [NEAREST, FARTHEST] = [0.34 * 1.35, 1.96 * 1.35];
 const [YAW, PITCH] = [0.628, 0.5];
 const STEEPEST = 1.5;
