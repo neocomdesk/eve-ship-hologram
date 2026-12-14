@@ -527,6 +527,7 @@ layout(std140) uniform DecalBoxes {
   vec4 decalAxes[${MAX_DECALS}];
 };
 uniform float fill;
+uniform float before;
 uniform float reach;
 uniform float shadowReach;
 uniform int pointCount;
@@ -667,7 +668,7 @@ void main() {
   float local = height * 0.84 + hash(floor(rest * 24.0)) * 0.16;
   float front = mix(-0.08, 1.16, fill);
   float behind = front - local;
-  if (behind < 0.0) discard;
+  if (before > 0.5 ? behind >= 0.0 : behind < 0.0) discard;
 
   vec4 paint = texture(skin, at);
   vec4 finish = texture(surface, at);
@@ -771,9 +772,9 @@ void main() {
   float pulse = 0.78 + 0.22 * sin(time * 3.0 + hash(floor(rest * 70.0)) * 6.28);
   light += finish.a * pulse * glowColor;
   float rim = pow(1.0 - facing, 3.0);
-  float edge = smoothstep(0.035, 0.0, behind);
+  float edge = smoothstep(0.035, 0.0, behind) * (1.0 - before);
   light += SCAN * edge * 1.1;
-  light += SCAN * rim * 0.5 * smoothstep(0.85, 1.0, fill) * smoothstep(1.0, 0.9, fill);
+  light += SCAN * rim * 0.5 * smoothstep(0.85, 1.0, fill) * smoothstep(1.0, 0.9, fill) * (1.0 - before);
   colour = vec4(light, 1.0);
 }`,
 ];
