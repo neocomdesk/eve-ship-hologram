@@ -126,7 +126,7 @@ export function scalarAt(curve, time) {
 const MIXER = 'Tr2CurveColorMixer';
 const LUMA = [0.2126, 0.7152, 0.0722];
 
-function mixed({ color1 = [1, 1, 1, 1], color2, lerpValue = 0, saturation = 1, brightness = 1 }) {
+export function mixed({ color1 = [1, 1, 1, 1], color2, lerpValue = 0, saturation = 1, brightness = 1 }) {
   const color = color1.map((value, i) => value + ((color2?.[i] ?? value) - value) * lerpValue);
   const grey = LUMA.reduce((sum, weight, i) => sum + weight * color[i], 0);
   return [

@@ -1,4 +1,4 @@
-import { compose, multiply, reachOf, rowOf } from './hologramEffects.mjs';
+import { compose, mixed, multiply, reachOf, rowOf } from './hologramEffects.mjs';
 import { withDefaults } from './hologramParticles.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 
@@ -163,10 +163,20 @@ const dragOf = (row) =>
   (row.systems ?? []).flatMap((system) => system.forces ?? []).find((f) => f.class === DRAG)
     ?.drag ?? 0;
 
+function factionColour(source, colors) {
+  if (typeof source === 'string') return colors[source];
+  const { color1, color2 } = source;
+  if ([color1, color2].some((value) => typeof value === 'string' && !colors[value]))
+    return undefined;
+  const named = (value) =>
+    typeof value === 'string' ? [...colors[value], 1] : (value ?? undefined);
+  return mixed({ ...source, color1: named(color1), color2: named(color2) }).slice(0, 3);
+}
+
 function coloured(draw, colors) {
   const parameters = { ...draw.parameters };
-  for (const [name, [colour, scale]] of Object.entries(draw.inherits ?? {})) {
-    const rgb = colors[colour];
+  for (const [name, [source, scale]] of Object.entries(draw.inherits ?? {})) {
+    const rgb = factionColour(source, colors);
     if (rgb) parameters[name] = [...rgb.map((value) => value * scale), parameters[name]?.[3] ?? 1];
   }
   return { ...draw, parameters };

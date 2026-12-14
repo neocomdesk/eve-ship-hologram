@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { factionSet, parseResPathInsert } from './lib/hologramSkins.mjs';
 import {
+  factionPatternMaterial,
   materialSetLook,
   parsePattern,
   patternLayers,
@@ -12,6 +13,7 @@ import {
 } from './lib/hologramPaints.mjs';
 
 const SOF = 'res:/dx9/model/spaceobjectfactory';
+const UNNAMED_MATERIAL = { diffuse: [0, 0, 0], fresnel: [0, 0, 0], dust: [0, 0, 0], gloss: 0 };
 const hashOf = (text) => createHash('md5').update(text).digest('hex').slice(0, 8);
 
 export async function planPaints({
@@ -22,6 +24,7 @@ export async function planPaints({
   factions,
   open,
   exists,
+  recordFile,
   factionPaint,
   readSurface,
   problems,
@@ -50,8 +53,8 @@ export async function planPaints({
   const paints = new Map();
   const notes = [];
   for (const [faction, hulls] of skinFactions) {
-    const file = `${SOF}/factions/${faction}.black`;
-    if (!exists(file)) {
+    const file = recordFile('factions', faction);
+    if (!file) {
       problems.push(`SKIN faction ${faction}: no faction file, so its SKINs are not listed`);
       continue;
     }
@@ -88,9 +91,9 @@ export async function planPaints({
   const patterns = new Map();
   const readPatternFile = async (name) => {
     if (patterns.has(name)) return patterns.get(name);
-    const file = `${SOF}/patterns/${name}.black`;
+    const file = recordFile('patterns', name);
     let pattern = null;
-    if (!exists(file)) problems.push(`SKIN pattern ${name}: no pattern file, so it is not drawn`);
+    if (!file) problems.push(`SKIN pattern ${name}: no pattern file, so it is not drawn`);
     else {
       try {
         pattern = parsePattern(await open(file));
@@ -103,7 +106,21 @@ export async function planPaints({
     return pattern;
   };
 
+  const defaults = new Map();
+  const patternDefault = async (faction) => {
+    if (!defaults.has(faction)) {
+      const file = recordFile('factions', faction);
+      defaults.set(faction, file ? factionPatternMaterial(await open(file)) : null);
+    }
+    const name = defaults.get(faction);
+    return name ? surface(name, `SKIN faction ${faction}`) : null;
+  };
+  const unnamedMaterial = async (layer, faction) =>
+    (layer.source === 4 && faction && (await patternDefault(faction))) || UNNAMED_MATERIAL;
+  const missingMasks = new Set();
   const sets = [];
+  const skinPairs = new Map();
+  const lookKeys = new Map();
   const masks = new Set();
   const entries = new Map();
   for (const [set, typeIds] of covered) {
@@ -129,20 +146,50 @@ export async function planPaints({
         if (rows) hulls[hull] = rows;
       }
       if (Object.keys(hulls).length > 0) {
+        const hullMaterials = {};
         const drawnLayers = await Promise.all(
-          layers.map(async (layer) => {
-            if (!layer) return null;
-            const material = layer.material ? await surface(layer.material, what) : null;
+          layers.map(async (drawn, i) => {
+            if (!drawn) return null;
+            const { unnamed, ...layer } = drawn;
+            if (!exists(layer.mask)) {
+              if (!missingMasks.has(layer.mask))
+                problems.push(
+                  `SKIN pattern ${look.pattern.name}: its mask ${layer.mask} is not in the client, so that layer is not drawn`
+                );
+              missingMasks.add(layer.mask);
+              return null;
+            }
+            let material = layer.material ? await surface(layer.material, what) : null;
             if (layer.material && !material) return null;
+            if (unnamed) {
+              material = await unnamedMaterial(layer, look.faction);
+              if (!look.faction)
+                for (const type of kept) {
+                  const [hull, faction] = types[type];
+                  const own = await unnamedMaterial(layer, faction);
+                  if (own !== material && hulls[hull]) (hullMaterials[hull] ??= [null, null])[i] = own;
+                }
+            }
             masks.add(layer.mask);
             return { ...layer, material };
           })
         );
-        entry.pattern = { layers: drawnLayers, hulls };
+        entry.pattern = {
+          layers: drawnLayers,
+          hulls,
+          ...(Object.keys(hullMaterials).length > 0 ? { hullMaterials } : {}),
+        };
       }
     }
     for (const type of kept) {
       const [hull, typeFaction] = types[type];
+      if (look.faction && look.faction !== typeFaction) {
+        skinPairs.set(`${hull}__${look.faction}`, [hull, look.faction]);
+        lookKeys.set(set, {
+          ...lookKeys.get(set),
+          [`${hull}__${typeFaction}`]: `${hull}__${look.faction}`,
+        });
+      }
       const parts = hullParts[hull];
       if (!parts) continue;
       const faction = look.faction ?? typeFaction;
@@ -156,10 +203,11 @@ export async function planPaints({
     }
     entries.set(set, entry);
   }
-  return { choices, entries, sets, masks: [...masks] };
+  return { choices, entries, sets, masks: [...masks], skinPairs: [...skinPairs.values()], lookKeys };
 }
 
 export async function writePaints({
+  looks,
   out,
   plan,
   shipTypes,
@@ -189,7 +237,7 @@ export async function writePaints({
   await mkdir(folder, { recursive: true });
   const files = {};
   for (const [set, entry] of plan.entries) {
-    const written = { ...entry };
+    const written = { ...entry, ...(looks.has(set) ? { looks: looks.get(set) } : {}) };
     if (entry.pattern) {
       const layers = entry.pattern.layers.map((layer) => {
         if (!layer) return null;

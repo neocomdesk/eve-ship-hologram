@@ -2,11 +2,13 @@ const PATTERN_ROWS = 9;
 const isNumbers = (value, length) => Array.isArray(value) && value.length === length && value.every(Number.isFinite);
 export function patternLayers(file, hull) {
     const places = file?.hulls?.[hull] ?? [];
+    const own = file?.hullMaterials?.[hull] ?? [];
     return (file?.layers ?? []).flatMap((entry, i) => {
         const rows = places[i];
         if (!entry || typeof entry !== 'object' || !isNumbers(rows, PATTERN_ROWS))
             return [];
-        const { mask, modes, source, targets, material } = entry;
+        const { mask, modes, source, targets, material: shared } = entry;
+        const material = own[i] ?? shared;
         const valid = typeof mask === 'string' &&
             isNumbers(modes, 2) &&
             Number.isInteger(source) &&
@@ -78,6 +80,7 @@ export function paintSource(skins) {
                 normals: worn.normals ?? {},
                 surfaces: worn.surfaces ?? {},
                 pattern: patternLayers(worn.pattern, hull),
+                look: worn.looks?.[`${hull}__${faction}`] ?? null,
             };
         },
     };

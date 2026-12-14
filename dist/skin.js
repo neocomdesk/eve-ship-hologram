@@ -97,6 +97,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const [hull, faction] = skins?.types[typeId] ?? [];
     const own = `${hull}__${faction}`;
     const names = hull === undefined ? undefined : (paint?.parts ?? skins?.hulls[own] ?? skins?.hulls[hull]);
+    const look = paint?.look ?? null;
+    const worn = (field, plain) => look !== null && field in look ? (look[field] ?? undefined) : plain;
     const ownColors = faction === undefined ? undefined : skins?.factions[faction];
     const colors = ownColors && wornColors(paint?.colors ?? ownColors, paint?.materials ?? null);
     if (!names || !colors || names.length !== partCount)
@@ -131,8 +133,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     });
     const wantedNormals = optional(normalFiles, paint?.normals);
     const wantedSurfaces = optional(skins?.surfaces ?? {}, paint?.surfaces);
-    const decalEntry = skins?.decals?.[own];
-    const decalSurface = skins?.decalSurfaces?.[own];
+    const decalEntry = worn('decals', skins?.decals?.[own]);
+    const decalSurface = worn('decalSurfaces', skins?.decalSurfaces?.[own]);
     const decalImage = (file) => orNull(fetch(`${source.base}decals/${file}.webp`, { signal })
         .then((response) => (response.ok ? response.blob() : null))
         .then((blob) => blob
@@ -148,13 +150,13 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const wantedOcclusion = shadingFile !== null && shadedVertices !== null
         ? orNull(image(shadingFile, 'occlusion'))
         : Promise.resolve(null);
-    const planeTints = skins?.planeTints?.[own];
+    const planeTints = worn('planeTints', skins?.planeTints?.[own]);
     const planeSets = planeTints ? (skins?.planes?.[hull ?? ''] ?? []) : [];
-    const glowTints = skins?.glowTints?.[own];
+    const glowTints = worn('glowTints', skins?.glowTints?.[own]);
     const glowSets = glowTints ? (skins?.glows?.[hull ?? ''] ?? []) : [];
     const planeFiles = [...new Set([...planeSets, ...glowSets].flatMap((set) => set.maps))];
     const wantedPlanes = planeFiles.map((file) => orNull(image(file, 'planes')));
-    const smartLights = readEffectDraws(skins?.smartLights?.[hull ?? '']?.[faction ?? '']);
+    const smartLights = readEffectDraws(worn('smartLights', skins?.smartLights?.[hull ?? '']?.[faction ?? '']));
     const fogDraws = particles ? readFog(skins?.fog?.[hull ?? '']?.[faction ?? '']) : [];
     const warpFogEntry = particles ? skins?.fogInWarp?.[hull ?? '']?.[faction ?? ''] : undefined;
     const warpFogDraws = warpFogEntry === undefined ? null : readFog(warpFogEntry);
@@ -175,7 +177,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const wantedBoosters = boosterEntry
         ? [boosterEntry.sprite, boosterEntry.shape, boosterEntry.gradient].map((file) => orNull(image(file, 'effects')))
         : [];
-    const setsFile = skins?.effectSets?.[own];
+    const setsFile = worn('effectSets', skins?.effectSets?.[own]);
     const hullSets = setsFile === undefined
         ? Promise.resolve(null)
         : orNull(fetch(`${source.base}effects/${setsFile}.json`, { signal }).then((response) => response.ok ? response.json() : null));
@@ -194,7 +196,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
         return { sets, files, settled };
     });
-    const spotlightFile = skins?.spotlights?.[own];
+    const spotlightFile = worn('spotlights', skins?.spotlights?.[own]);
     const spotlightSets = spotlightFile === undefined
         ? Promise.resolve([])
         : orNull(fetch(`${source.base}effects/${spotlightFile}.json`, { signal }).then((response) => response.ok ? response.json() : null)).then(readSpotlights);
@@ -356,9 +358,9 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         warpFog,
         flames,
         warpFlames,
-        pointLights: skins?.pointLights?.[hull ?? '']?.[faction ?? ''],
-        pointCones: skins?.pointCones?.[hull ?? '']?.[faction ?? ''],
-        spotLights: skins?.spotLights?.[hull ?? '']?.[faction ?? ''],
+        pointLights: worn('pointLights', skins?.pointLights?.[hull ?? '']?.[faction ?? '']),
+        pointCones: worn('pointCones', skins?.pointCones?.[hull ?? '']?.[faction ?? '']),
+        spotLights: worn('spotLights', skins?.spotLights?.[hull ?? '']?.[faction ?? '']),
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
         pattern: (paint?.pattern ?? []).flatMap((layer, i) => {
             const mask = bitmap(settledPattern[i]);

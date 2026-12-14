@@ -217,6 +217,17 @@ describe('flameEntry', () => {
     ]);
   });
 
+  it('takes a faction colour that reaches it through a colour mixer', () => {
+    const mixer = { color1: 'PrimaryFx', color2: [0, 0, 0, 1], saturation: 0.9, brightness: 0.9 };
+    const inheriting = flame({ draws: [{ ...masked, inherits: { SpriteColor: [mixer, 0.9] } }] });
+    const colors = { PrimaryFx: [0.473, 0.727, 0.9] };
+    const [mask] = flameEntry([inheriting], [0, 0, 0], 10, false, colors).masks;
+    expect(mask.colours.slice(12, 16)).toEqual([0.4003, 0.5855, 0.7116, 1.5]);
+    expect(flameEntry([inheriting], [0, 0, 0], 10).masks[0].colours.slice(12, 15)).toEqual([
+      1.4, 2.1, 3,
+    ]);
+  });
+
   it('draws a bursting motion vector flame with its burst, drag and second ramp', () => {
     const vent = {
       ...draw,

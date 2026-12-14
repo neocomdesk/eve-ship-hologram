@@ -19,6 +19,7 @@ export interface Paint {
     normals: Record<string, string>;
     surfaces: Record<string, string>;
     pattern: PatternLayer<string>[];
+    look: Record<string, unknown> | null;
 }
 interface PaintFile {
     colors?: SkinColors;
@@ -26,9 +27,11 @@ interface PaintFile {
     parts?: Record<string, (string | null)[]>;
     normals?: Record<string, string>;
     surfaces?: Record<string, string>;
+    looks?: Record<string, Record<string, unknown>>;
     pattern?: {
         layers?: unknown[];
         hulls?: Record<string, (number[] | null)[]>;
+        hullMaterials?: Record<string, (SkinMaterial | null)[]>;
     };
 }
 export declare function patternLayers(file: PaintFile['pattern'], hull: string): PatternLayer<string>[];

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  factionPatternMaterial,
   materialSetLook,
+  recordName,
+  wornLooks,
   parsePattern,
   patternLayers,
   patternPlaces,
@@ -221,8 +224,15 @@ describe('patternLayers', () => {
     ]);
   });
 
-  it('drops a layer whose pattern material is missing or that targets no slot', () => {
-    expect(patternLayers(pattern, [null, 'gold_metal'])?.[0]).toBeNull();
+  it('marks a layer whose pattern material the set does not name, for the fallback', () => {
+    expect(patternLayers(pattern, [null, 'gold_metal'])?.[0]).toEqual({
+      ...pattern.layers[0],
+      material: null,
+      unnamed: true,
+    });
+  });
+
+  it('drops a layer that targets no slot', () => {
     const untargeted = { ...pattern, layers: [{ ...pattern.layers[0], targets: [0, 0, 0, 0] }, null] };
     expect(patternLayers(untargeted, ['red_enamel', null])).toBeNull();
   });
@@ -241,5 +251,46 @@ describe('patternPlaces', () => {
   it('is null for a hull the pattern does not place', () => {
     expect(patternPlaces(pattern, [layers[0], null], 'cb1_t1')).toBeNull();
     expect(patternPlaces(pattern, layers, 'gb2_t1')).toBeNull();
+  });
+});
+
+describe('recordName', () => {
+  it("reads the record's own name, which Carbon keys it by", () => {
+    expect(recordName(patternBytes)).toBe('x_caldari');
+    expect(recordName(blackFile({ class: 'EveSOFDataFaction', name: 'Halloween_19_Duvolle' }))).toBe(
+      'halloween_19_duvolle'
+    );
+  });
+
+  it('answers null for a record with no name', () => {
+    expect(recordName(blackFile({ class: 'EveSOFDataFaction', description: 'x' }))).toBeNull();
+  });
+});
+
+describe('factionPatternMaterial', () => {
+  it("reads the faction's default material for the first pattern layer, or null", () => {
+    const faction = (members) => blackFile({ class: 'EveSOFDataFaction', name: 'sanshabase', ...members });
+    expect(factionPatternMaterial(faction({ defaultPatternLayer1MaterialName: 'blend_02' }))).toBe(
+      'blend_02'
+    );
+    expect(factionPatternMaterial(faction({ description: 'sansha' }))).toBeNull();
+    expect(factionPatternMaterial(faction({ defaultPatternLayer1MaterialName: '' }))).toBeNull();
+  });
+});
+
+describe('wornLooks', () => {
+  it("keeps only what the SKIN faction's look changes, with null where it has none", () => {
+    const shown = {
+      gb2_t1__gallentebase: { decals: 'federation', planeTints: [[0, 0, 1]], pointLights: 'lit' },
+      gb2_t1__quafe: { decals: 'quafe', planeTints: [[0, 0, 1]], pointLights: undefined },
+    };
+    const looks = wornLooks(new Map([[3, { gb2_t1__gallentebase: 'gb2_t1__quafe' }]]), (key) => shown[key]);
+    expect(looks.get(3)).toEqual({ gb2_t1__gallentebase: { decals: 'quafe', pointLights: null } });
+  });
+
+  it('gives an empty look where the SKIN faction changes nothing, so the type keeps its own', () => {
+    const same = { decals: 'x' };
+    const looks = wornLooks(new Map([[3, { a__b: 'a__c' }]]), () => same);
+    expect(looks.get(3)).toEqual({ a__b: {} });
   });
 });

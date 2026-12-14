@@ -18,6 +18,8 @@ const CURVE_SAMPLES = 256;
 const MAX_PASSES = 16;
 const CYCLE = 3;
 const INHERITED = 'EveChildInheritProperties';
+const MIXER = 'Tr2CurveColorMixer';
+const MIXER_COLOURS = ['color1', 'color2'];
 const STEADY = 1e-3;
 const WARP_STATE = /warp/i;
 const WARP_TERM = /^IsWarping(\s*!=\s*0|\s*==\s*1)?$/;
@@ -518,18 +520,32 @@ export function surveyEffect(
   for (const { target, attribute, value } of control.assigned)
     if (typeof value === 'number') write(target, attribute, value, 1, [0, 0, 0, 0]);
   settle(bindings, control);
+  const atRest = bindings.filter(({ set }) => playsAtRest(set, control));
+  const mixerColours = new Map();
+  for (const { binding } of atRest) {
+    const { sourceObject, destinationObject, destinationAttribute = '' } = binding;
+    if (sourceObject?.class !== INHERITED || destinationObject?.class !== MIXER) continue;
+    if (!MIXER_COLOURS.includes(destinationAttribute)) continue;
+    mixerColours.set(destinationObject, {
+      ...mixerColours.get(destinationObject),
+      [destinationAttribute]: binding.sourceAttribute,
+    });
+  }
+  const colourSource = (source) => {
+    if (source?.class === INHERITED) return null;
+    const named = mixerColours.get(source);
+    if (!named) return undefined;
+    const { color1, color2, lerpValue, saturation, brightness } = source;
+    return { color1, color2, lerpValue, saturation, brightness, ...named };
+  };
   const inherited = new Map(
-    bindings
-      .filter(
-        ({ binding, set }) =>
-          binding.sourceObject?.class === INHERITED &&
-          binding.destinationAttribute === 'value' &&
-          playsAtRest(set, control)
-      )
-      .map(({ binding }) => [
-        binding.destinationObject,
-        [binding.sourceAttribute, binding.scale ?? 1],
-      ])
+    atRest.flatMap(({ binding }) => {
+      if (binding.destinationAttribute !== 'value') return [];
+      const mixer = colourSource(binding.sourceObject);
+      if (mixer === undefined) return [];
+      const colour = mixer ?? binding.sourceAttribute;
+      return [[binding.destinationObject, [colour, binding.scale ?? 1]]];
+    })
   );
   return found.map(({ system, path, world }) => {
     const emitters = system.particleEmitters ?? [];

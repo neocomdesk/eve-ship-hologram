@@ -20,6 +20,16 @@ describe('patternLayers', () => {
     expect(patternLayers(undefined, 'gb2_t1')).toEqual([]);
   });
 
+  it("takes the hull's own material for a layer where the paint names one", () => {
+    const file = {
+      layers: [{ ...layer, material: material(0) }],
+      hulls: { gb2_t1: [rows], sc1_t1: [rows] },
+      hullMaterials: { sc1_t1: [material(7), null] },
+    };
+    expect(patternLayers(file, 'sc1_t1')[0]?.material).toEqual(material(7));
+    expect(patternLayers(file, 'gb2_t1')[0]?.material).toEqual(material(0));
+  });
+
   it('drops a malformed layer, or a pattern-sourced one with no material', () => {
     const hulls = { gb2_t1: [rows, rows] };
     expect(patternLayers({ layers: [{ ...layer, mask: 3 }, { ...layer, material: null }], hulls }, 'gb2_t1')).toEqual(
@@ -89,6 +99,7 @@ describe('paintSource', () => {
         colors: { glow: [1, 1, 1], materials: [] },
         parts: { gb2_t1__gallentebase: ['set-quafe.1'] },
         pattern: { layers: [layer], hulls: { gb2_t1: [rows] } },
+        looks: { gb2_t1__gallentebase: { decals: null }, gb2_t1__other: { decals: 'x' } },
       },
     });
     const paints = paintSource(skinSource(BASE));
@@ -102,6 +113,7 @@ describe('paintSource', () => {
       normals: {},
       surfaces: {},
       pattern: [{ ...layer, rows }],
+      look: { decals: null },
     });
     expect(await paints.paint(641, 99, signal)).toBeNull();
   });
@@ -143,6 +155,7 @@ describe('loadSkin with a SKIN', () => {
       normals: { 'quafe.2': 'quafe.3.n' },
       surfaces: {},
       pattern: [{ ...layer, rows } as never],
+      look: null,
     });
     expect(skin?.sets).toEqual([{ url: 'sets/quafe.2.webp', close: expect.any(Function) }]);
     expect(skin?.normals).toEqual([{ url: 'sets/quafe.3.n.webp', close: expect.any(Function) }]);
@@ -151,5 +164,43 @@ describe('loadSkin with a SKIN', () => {
     expect(skin?.pattern.map((shown) => shown.mask)).toEqual([
       { url: 'planes/gradient.ab12.webp', close: expect.any(Function) },
     ]);
+  });
+
+  it("wears the SKIN faction's own decals, tints and lights where its look names them, and the type's where not", async () => {
+    const { loadSkin } = await import('./skin.ts');
+    fetchMock.mockImplementation(async (url: string) => {
+      const path = url.slice(BASE.length);
+      if (path === 'skins.json')
+        return json({
+          types: { 641: ['gb2_t1', 'gallentebase'] },
+          hulls: { gb2_t1: ['plain.1'] },
+          factions: { gallentebase: { glow: [0, 0, 1], materials: [1, 2, 3, 4].map(material) } },
+          decals: { gb2_t1__gallentebase: { file: 'federation.1', items: [{ rows: [], axis: [] }] } },
+          planeTints: { gb2_t1__gallentebase: [[0, 0, 1]] },
+          glowTints: { gb2_t1__gallentebase: [[0, 1, 0]] },
+          pointLights: { gb2_t1: { gallentebase: 'federation lights' } },
+          spotLights: { gb2_t1: { gallentebase: 'federation spots' } },
+        });
+      return { ok: true, status: 200, blob: async () => ({ url: path }) };
+    });
+    const skin = await loadSkin(skinSource(BASE), 641, 1, new AbortController().signal, true, {
+      colors: null,
+      materials: null,
+      parts: null,
+      normals: {},
+      surfaces: {},
+      pattern: [],
+      look: {
+        decals: { file: 'quafe.1', items: [{ rows: [], axis: [] }] },
+        planeTints: [[1, 0, 0]],
+        pointLights: 'quafe lights',
+        spotLights: null,
+      },
+    });
+    expect(skin?.decals?.atlas).toEqual({ url: 'decals/quafe.1.webp', close: expect.any(Function) });
+    expect(skin?.planeTints).toEqual([[1, 0, 0]]);
+    expect(skin?.glowTints).toEqual([[0, 1, 0]]);
+    expect(skin?.pointLights).toBe('quafe lights');
+    expect(skin?.spotLights).toBeUndefined();
   });
 });
