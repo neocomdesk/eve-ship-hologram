@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -82,5 +82,26 @@ describe('convert.py', () => {
     expect(convert([broken]).stderr).toContain('occlusion hull:');
     expect(readdirSync(at('cache'))).toEqual([]);
     expect(convert([broken]).stderr).toContain('occlusion hull:');
+  });
+});
+
+describe('decal_grid', () => {
+  const size = (count) => {
+    const code = [
+      'import sys, numpy as np',
+      `sys.path.insert(0, ${JSON.stringify(dirname(CONVERT))})`,
+      'import convert',
+      `cells = [np.full((2, 4, 4), i, np.uint8) for i in range(${count})]`,
+      'grid = convert.decal_grid(cells)',
+      'print(grid.shape[0], grid.shape[1], grid[0, -1, 0], grid[-1, -1, 0])',
+    ].join('\n');
+    const run = uv(['python', '-c', code]);
+    expect(run.status, run.stderr).toBe(0);
+    return run.stdout.trim().split(' ').map(Number);
+  };
+
+  it('keeps up to a column of decals in one, and pads the last of several', () => {
+    expect(size(3)).toEqual([6, 4, 0, 2]);
+    expect(size(18)).toEqual([32, 8, 16, 0]);
   });
 });

@@ -1,4 +1,5 @@
 import { createFlatTexture, createLightBuffer, createPlainTexture, createProgram, createTexture, } from "./gl.js";
+import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
 import { areaDraws, shownRuns } from "./areaDraws.js";
 import { createEffectLayer } from "./effectLayer.js";
@@ -13,7 +14,7 @@ import { unpackMoves } from "./moves.js";
 import { copyBones, lightSlots, liveness, loopTimes, MAX_LIGHT_BONES, placedVertices, posedReach, stillPose, } from "./pose.js";
 import { unpackSpins } from "./spins.js";
 import { isStanceKind, overlayParts, StanceDirector, unpackStances, } from "./stances.js";
-import { finishShaders, gridShaders, hullShaders, engineShaders, copyShaders, lightShaders, nebulaShaders, shadowShaders, MAX_DECALS, skinShaders, toneShaders, } from "./shaders.js";
+import { finishShaders, gridShaders, hullShaders, engineShaders, copyShaders, lightShaders, nebulaShaders, shadowShaders, skinShaders, toneShaders, } from "./shaders.js";
 const SHADOW_SIZE = 2048;
 const KEY = (() => {
     const raw = [0.539, 0.539, 0.647];
@@ -83,6 +84,11 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     gl.uniform1i(programs.skin.uniform('nebula'), 3);
     gl.uniform1i(programs.skin.uniform('shadowMap'), 4);
     gl.uniform1i(programs.skin.uniform('decals'), 5);
+    const decalBuffer = gl.createBuffer();
+    const decalBlock = gl.getUniformBlockIndex(programs.skin.program, 'DecalBoxes');
+    gl.uniformBlockBinding(programs.skin.program, decalBlock, 0);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, decalBuffer);
+    gl.bufferData(gl.UNIFORM_BUFFER, packDecalBoxes([]), gl.STATIC_DRAW);
     gl.uniform1i(programs.skin.uniform('surface'), 6);
     gl.uniform1i(programs.skin.uniform('occlusionMap'), 7);
     gl.uniform3fv(programs.skin.uniform('shadowRight'), SHADOW_RIGHT);
@@ -219,8 +225,6 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const openEverywhere = createPlainTexture(gl, OPEN_EVERYWHERE);
     let occlusionTexture = null;
     let decalTexture = null;
-    let decalRows = [];
-    let decalAxes = [];
     let decalCount = 0;
     let colors = null;
     let draws = areaDraws(partTriangles, null);
@@ -272,10 +276,6 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         gl.activeTexture(gl.TEXTURE7);
         gl.bindTexture(gl.TEXTURE_2D, occlusionTexture ?? openEverywhere);
         gl.uniform1i(programs.skin.uniform('decalCount'), decalCount);
-        if (decalCount > 0) {
-            gl.uniform4fv(programs.skin.uniform('decalRows'), decalRows);
-            gl.uniform3fv(programs.skin.uniform('decalAxes'), decalAxes);
-        }
         gl.activeTexture(gl.TEXTURE0);
         draws.forEach((ranges, i) => {
             const texture = skinTextures[i];
@@ -481,8 +481,8 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
                 : null;
             decalTexture = decals ? createFlatTexture(gl, decals.atlas) : null;
             decalCount = decals?.items.length ?? 0;
-            decalRows = decals?.items.flatMap(({ rows }) => rows) ?? [];
-            decalAxes = decals?.items.flatMap(({ axis }) => axis) ?? [];
+            gl.bindBuffer(gl.UNIFORM_BUFFER, decalBuffer);
+            gl.bufferData(gl.UNIFORM_BUFFER, packDecalBoxes(decals?.items ?? []), gl.STATIC_DRAW);
             engines = skin.engines.slice(0, MAX_ENGINES);
             cones = skin.cones.slice(0, 8);
             lights.set(skin.lights);

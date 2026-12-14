@@ -487,7 +487,7 @@ export function pickLights(sets, centre, size) {
   ]);
 }
 
-const MAX_DECALS = 16;
+export const MAX_DECALS = 48;
 export const round5 = (value) => Math.round(value * 100000) / 100000 || 0;
 
 function rotationRows([x, y, z, w]) {
