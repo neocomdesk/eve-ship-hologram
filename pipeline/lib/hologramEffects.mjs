@@ -127,7 +127,13 @@ export function scalarAt(curve, time) {
 const MIXER = 'Tr2CurveColorMixer';
 const LUMA = [0.2126, 0.7152, 0.0722];
 
-export function mixed({ color1 = [1, 1, 1, 1], color2, lerpValue = 0, saturation = 1, brightness = 1 }) {
+export function mixed({
+  color1 = [1, 1, 1, 1],
+  color2,
+  lerpValue = 0,
+  saturation = 1,
+  brightness = 1,
+}) {
   const color = color1.map((value, i) => value + ((color2?.[i] ?? value) - value) * lerpValue);
   const grey = LUMA.reduce((sum, weight, i) => sum + weight * color[i], 0);
   return [
@@ -389,7 +395,39 @@ export function uberLayer(area, effect, drawn = DRAWN_OPTIONS) {
   };
 }
 
-const OTHER_AREAS = MESH_AREAS.filter((list) => list !== 'additiveAreas');
+const OTHER_AREAS = MESH_AREAS.filter((list) => list !== 'additiveAreas' && list !== 'opaqueAreas');
+const QUADS = [
+  'res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx',
+  'res:/graphics/effect/managed/space/spaceobject/v5/quad/unpacked_quadv5.fx',
+];
+
+function meshOpaques(mesh, skipped) {
+  return (mesh.opaqueAreas ?? []).flatMap((area) => {
+    const options = Object.fromEntries(area.effect?.options ?? []);
+    if (
+      hidden(area) ||
+      area.reversed ||
+      !QUADS.includes(area.effect?.effectFilePath) ||
+      options.SPACE_OBJECT_TRANSPARENCY !== 'SOT_OPAQUE'
+    ) {
+      if (!hidden(area)) skipped.push("a mesh's opaqueAreas");
+      return [];
+    }
+    return [
+      {
+        mesh: mesh.geometryResPath,
+        first: area.index ?? 0,
+        count: area.count ?? 1,
+        textures: (area.effect.resources ?? [])
+          .filter((resource) => resource?.name && resource.resourcePath)
+          .map(({ name, resourcePath }) => ({
+            name,
+            resFilePath: resourcePath,
+          })),
+      },
+    ];
+  });
+}
 
 function meshLayers(mesh, skipped) {
   if (hidden(mesh)) return [];
@@ -435,6 +473,7 @@ export function assertDriversRead(root) {
 export function effectDraws(root, placement = {}, states, parts) {
   const layers = [];
   const flares = [];
+  const opaques = [];
   const skipped = [];
   let lights = 0;
   const placed = {
@@ -483,6 +522,9 @@ export function effectDraws(root, placement = {}, states, parts) {
     }
     lights += (node.lights ?? []).length;
     if (node.class === 'EveChildMesh') {
+      if (!hidden(node.mesh ?? {}) && volume(world) !== 0)
+        for (const opaque of meshOpaques(node.mesh ?? {}, skipped))
+          opaques.push({ ...opaque, frame: world, ...riding });
       for (const layer of meshLayers(node.mesh ?? {}, skipped)) {
         if (volume(world) !== 0)
           layers.push({
@@ -518,7 +560,7 @@ export function effectDraws(root, placement = {}, states, parts) {
     for (const child of node.objects ?? []) walk(child, world, part);
   };
   walk(placed, IDENTITY);
-  return { layers, flares, skipped: [...new Set(skipped)], lights };
+  return { layers, flares, opaques, skipped: [...new Set(skipped)], lights };
 }
 
 export function effectTextures(draws) {
@@ -629,7 +671,13 @@ export function effectEntries(picked, meshes, files) {
     carriedBy[key] = carried;
     carriedMore[key] = extra;
   }
-  return { effects, more, carried: carriedBy, carriedMore, problems: [...problems] };
+  return {
+    effects,
+    more,
+    carried: carriedBy,
+    carriedMore,
+    problems: [...problems],
+  };
 }
 
 export const listed = (names) => `${names.length} hulls (${names.slice(0, 3).join(', ')})`;
@@ -646,6 +694,7 @@ export async function pickEffects({
 }) {
   const picked = {};
   const riders = {};
+  const opaques = {};
   const left = new Map();
   const refused = new Map();
   const note = (notes, what, hull) => notes.set(what, (notes.get(what) ?? new Set()).add(hull));
@@ -673,6 +722,10 @@ export async function pickEffects({
               note(left, 'the light they cast on the hull', hull);
             if (found.flickers > 0) note(left, 'their flicker, held still', hull);
             const key = `${hull}__${faction}`;
+            if (found.opaques?.length > 0)
+              (opaques[key] ??= []).push(
+                ...found.opaques.map((opaque) => ({ ...opaque, group: set.visibilityGroup }))
+              );
             const riding = { layers: [], flares: [] };
             const draws = { ...found, layers: [], flares: [] };
             for (const list of ['layers', 'flares'])
@@ -693,7 +746,9 @@ export async function pickEffects({
     }
   }
   const drawnHulls = new Set(
-    [...Object.keys(picked), ...Object.keys(riders)].map((key) => key.split('__')[0])
+    [...Object.keys(picked), ...Object.keys(riders), ...Object.keys(opaques)].map(
+      (key) => key.split('__')[0]
+    )
   );
   const lines = (notes, drawn, word) =>
     [...notes].flatMap(([what, hulls]) => {
@@ -704,6 +759,7 @@ export async function pickEffects({
   return {
     picked,
     riders,
+    opaques,
     problems: [
       ...lines(left, true, (hulls, part) => `effects drawn without ${part} on ${hulls}`),
       ...lines(refused, true, (hulls, reason) => `effects drawn in part on ${hulls}: ${reason}`),

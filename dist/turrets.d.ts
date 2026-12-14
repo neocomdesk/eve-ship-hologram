@@ -28,6 +28,7 @@ export interface PackedMounts {
     count: number;
     mirrored: number;
 }
+export declare const isMount: (row: unknown) => row is number[];
 export declare function mountRows(mounts: TurretMounts, locator: string, slot: number): number[][];
 export declare function turretPlacements(slots: HighSlots, index: TurretIndex, mounts: TurretMounts): Map<number, number[][]>;
 export declare function determinant(m: ArrayLike<number>, at?: number): number;

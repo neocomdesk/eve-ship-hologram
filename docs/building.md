@@ -353,6 +353,14 @@ names. `turret <file>: ..., so it is not drawn` in the problems is a model the b
 clone bay today). A client from before these keys ignores them. See
 `decisions/20261214-090000-the-ring-ship-draws-the-fits-turrets.md`.
 
+`opaqueParts.<hull>.<faction>` names `turrets/opaque-<hash>.json`: the solid meshes of the hull's child effect files
+that its faction shows (`opaqueAreas` of an `EveChildMesh`, drawn with the quad shader). A list of
+`{ mesh, set, normal, surface, mounts }`: the mesh (`turrets/<mesh>.hull`, the same format as a turret's) and its
+paint in `sets/` as a turret model has them, and `mounts` in the turret mount form (`0`, the moving part it rides,
+then the 4×4 matrix of the child in the hull's units). The client draws them as turrets are drawn, painted with the
+hull's own materials. A SKIN's look may carry `opaqueParts` like the other per-faction keys. A client from before
+this key ignores it. See `decisions/20261215-120000-solid-child-meshes-are-drawn-like-turrets.md`.
+
 `paints` names `paints/index.<hash>.json`: `types` maps a type ID to its CCP SKINs, `[skinId, name, materialSetId]`
 sorted by English name (published on Tranquility only, one entry a material set, and only a SKIN whose faction file
 the build could read), and `files` maps a material set to `paints/<set>.<hash>.json`. That file is the SKIN's look, every

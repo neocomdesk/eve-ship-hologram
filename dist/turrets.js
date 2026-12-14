@@ -5,7 +5,7 @@ export const TURRET_LOCATOR = 'locator_turret_';
 export { MAX_TURRET_BONES };
 export const INSTANCE_FLOATS = 26;
 const MOUNT_ROW = 18;
-const isMount = (row) => Array.isArray(row) &&
+export const isMount = (row) => Array.isArray(row) &&
     row.length === MOUNT_ROW &&
     row.every((value) => typeof value === 'number' && Number.isFinite(value));
 function groupOf(mounts, prefix, group) {

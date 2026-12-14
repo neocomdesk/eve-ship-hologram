@@ -7,6 +7,7 @@ import type { StanceEntry } from './stances.ts';
 import type { SpinEntry } from './spins.ts';
 import { readSpotlights, type SpotlightSet } from './spotlights.ts';
 import { wornColors, type Paint, type PatternLayer } from './paints.ts';
+import { loadOpaques, type PlacedTurrets } from './turretLoad.ts';
 type Rgb = [number, number, number];
 
 export interface SkinMaterial {
@@ -90,6 +91,7 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     skin.boosters?.gradient,
     ...skin.spotlights.flatMap((set) => [set.cone, set.glow]),
     ...skin.pattern.map((layer) => layer.mask),
+    ...skin.opaques.flatMap((placed) => placed.turret.maps),
   ];
 }
 
@@ -153,6 +155,7 @@ export interface Skin {
   riderLamps: unknown;
   occlusion: { map: ImageBitmap; vertices: number } | null;
   pattern: PatternLayer<ImageBitmap>[];
+  opaques: PlacedTurrets[];
 }
 
 interface SkinIndex {
@@ -194,6 +197,7 @@ interface SkinIndex {
   factions: Record<string, SkinColors>;
   turrets?: Record<string, string>;
   turretIndex?: string;
+  opaqueParts?: Record<string, Record<string, string>>;
   paints?: string;
   blockedMaterials?: Record<string, Record<string, number>>;
 }
@@ -347,6 +351,11 @@ export async function loadSkin(
     shadingFile !== null && shadedVertices !== null
       ? orNull(image(shadingFile, 'occlusion'))
       : Promise.resolve(null);
+  const wantedOpaques = loadOpaques(
+    source.base,
+    worn('opaqueParts', skins?.opaqueParts?.[hull ?? '']?.[faction ?? '']),
+    signal
+  );
   const planeTints = worn('planeTints', skins?.planeTints?.[own]);
   const planeSets = planeTints ? (skins?.planes?.[hull ?? ''] ?? []) : [];
   const glowTints = worn('glowTints', skins?.glowTints?.[own]);
@@ -610,6 +619,7 @@ export async function loadSkin(
     pointCones: worn('pointCones', skins?.pointCones?.[hull ?? '']?.[faction ?? '']),
     spotLights: worn('spotLights', skins?.spotLights?.[hull ?? '']?.[faction ?? '']),
     riderLamps: ((await ridersEntry) as { lamps?: unknown } | null)?.lamps ?? null,
+    opaques: await wantedOpaques,
     occlusion:
       shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
     pattern: (paint?.pattern ?? []).flatMap((layer, i) => {
