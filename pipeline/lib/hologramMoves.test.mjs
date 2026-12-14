@@ -352,6 +352,11 @@ describe('bindingStates', () => {
     const rest = { duration: 4, tracks: new Map() };
     expect(states({ bones: stanced, stances: [rest, stance, rest] })[0]).toBe('moving');
   });
+
+  it('counts a bone only a warp clip moves as moving', () => {
+    expect(states()[0]).toBe('still');
+    expect(states({ warps: [stance] })[0]).toBe('moving');
+  });
 });
 
 describe('hullMoves', () => {

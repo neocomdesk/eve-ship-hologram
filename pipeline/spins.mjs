@@ -165,10 +165,13 @@ export function readSpins({
     lights,
   };
   let states;
+  let flownStates;
   try {
-    states = bindingStates({ ...parts, size: mesh.size });
+    states = bindingStates({ ...parts, warps: [], size: mesh.size });
+    flownStates = parts.warps.length > 0 ? bindingStates({ ...parts, size: mesh.size }) : states;
   } catch {
     states = undefined;
+    flownStates = undefined;
   }
   const turning = turningParts(parts);
   const moves = movingParts(parts);
@@ -177,6 +180,7 @@ export function readSpins({
     ...turning,
     moves,
     states,
+    flownStates,
     boneParts: numbers ? bindingParts(bones, parts.bindings, numbers) : undefined,
     partOf: numbers ? (name) => locatorPart(bones, numbers, name) : undefined,
   };

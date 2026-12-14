@@ -1,6 +1,6 @@
 import { MESH_AREAS, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
-import { ridden, rideOf } from './hologramPointLights.mjs';
+import { localOf, ridden, rideOf } from './hologramPointLights.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 
 export const SHADERS = 'res:/graphics/effect/managed/space/specialfx/';
@@ -489,10 +489,7 @@ export function effectDraws(root, placement = {}, states, parts) {
       skipped.push(`a ${node.class} it could not read`);
       return;
     }
-    const local =
-      node.useSRT === false
-        ? (node.localTransform ?? IDENTITY)
-        : compose(node.scaling, node.rotation, node.translation);
+    const local = localOf(node);
     const world = multiply(local, parent);
     const { part, why } = rideOf(node, states, parts, carried, world);
     if (part === null) {

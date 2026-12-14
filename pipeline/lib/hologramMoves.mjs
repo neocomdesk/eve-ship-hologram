@@ -310,8 +310,8 @@ const clipsOf = (stances, warps) => {
   ];
 };
 
-export function bindingStates({ bones, bindings, base, layer, stances = [], size }) {
-  const clips = clipsOf(stances, []);
+export function bindingStates({ bones, bindings, base, layer, stances = [], warps = [], size }) {
+  const clips = clipsOf(stances, warps);
   return bindings.map((name) => {
     const index = bones.findIndex((bone) => bone.name === name);
     if (index < 0) return 'moving';
