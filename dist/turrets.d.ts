@@ -22,6 +22,16 @@ export interface TurretIndex {
     models: TurretModel[];
 }
 export type TurretMounts = Record<string, number[][]>;
+export interface SubsystemEntry {
+    next: number[] | null;
+    mounts: TurretMounts;
+}
+export interface Subsystems {
+    types: Record<string, string>;
+    hulls: Record<string, string>;
+}
+export declare const isSubsystemOf: (hull: string, name: string) => boolean;
+export declare function fittedMounts(hull: string, fitted: ReadonlyArray<string>, entries: ReadonlyMap<string, SubsystemEntry>): TurretMounts;
 export type HighSlots = ReadonlyArray<number | null | undefined>;
 export interface PackedMounts {
     data: Float32Array<ArrayBuffer>;

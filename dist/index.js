@@ -61,6 +61,7 @@ export function createHologram(urls) {
                 setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
                 setExpanded: (expanded) => shown.setExpanded(expanded),
                 setHighSlots: (slots) => shown.setHighSlots(slots),
+                setSubsystems: (ids) => shown.setSubsystems(ids),
                 setSkin: (materialSetId) => {
                     if (!signal.aborted)
                         wear(materialSetId);

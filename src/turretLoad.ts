@@ -1,11 +1,14 @@
 import { unpackHull, type Hull } from './hull.ts';
 import type { SkinSource } from './skin.ts';
 import {
+  fittedMounts,
   isMount,
+  isSubsystemOf,
   packMounts,
   turretPlacements,
   type HighSlots,
   type PackedMounts,
+  type SubsystemEntry,
   type TurretIndex,
   type TurretModel,
   type TurretMounts,
@@ -95,20 +98,57 @@ export async function loadModel(
 
 export function turretLoader(source: SkinSource, typeId: number, signal: AbortSignal) {
   let mounts: Promise<TurretMounts | null> | null = null;
+  const entries = new Map<string, Promise<SubsystemEntry | null>>();
   const models = new Map<number, Promise<LoadedTurret | null>>();
-  const hullMounts = async () => {
+  const hullOf = async () => {
     const skins = await source.index();
     const [hull] = skins?.types[typeId] ?? [];
+    return { skins, hull };
+  };
+  const hullMounts = async () => {
+    const { skins, hull } = await hullOf();
     const file = hull === undefined ? undefined : skins?.turrets?.[hull];
     return typeof file === 'string'
       ? json<TurretMounts>(`${source.base}turrets/${file}.json`, signal)
       : null;
   };
-  return async (slots: HighSlots): Promise<PlacedTurrets[]> => {
+  const subsystemMounts = async (fitted: ReadonlyArray<number>) => {
+    const { skins, hull } = await hullOf();
+    const known = skins?.subsystems;
+    if (hull === undefined || !known || typeof known.types !== 'object') return undefined;
+    if (
+      !Object.values(known.types).some(
+        (name) => typeof name === 'string' && isSubsystemOf(hull, name)
+      )
+    )
+      return undefined;
+    const names = fitted.flatMap((id) => known.types[id] ?? []);
+    const loaded = new Map<string, SubsystemEntry>();
+    await Promise.all(
+      names.map(async (name) => {
+        const file = known.hulls?.[name];
+        if (typeof file !== 'string') return;
+        let entry = entries.get(name);
+        if (!entry) {
+          entry = json<SubsystemEntry>(`${source.base}turrets/${file}.json`, signal).catch(
+            () => null
+          );
+          entries.set(name, entry);
+        }
+        const found = await entry;
+        if (found && typeof found.mounts === 'object') loaded.set(name, found);
+      })
+    );
+    return fittedMounts(hull, names, loaded);
+  };
+  return async (
+    slots: HighSlots,
+    subsystems: ReadonlyArray<number> = []
+  ): Promise<PlacedTurrets[]> => {
     if (!slots.some((slot) => typeof slot === 'number')) return [];
     const index = await turretIndex(source);
     mounts ??= hullMounts().catch(() => null);
-    const found = await mounts;
+    const found = (await subsystemMounts(subsystems).catch(() => null)) ?? (await mounts);
     if (!index || !found) return [];
     const placed = turretPlacements(slots, index, found);
     const loaded = await Promise.all(

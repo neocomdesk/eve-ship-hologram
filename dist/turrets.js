@@ -5,6 +5,30 @@ export const TURRET_LOCATOR = 'locator_turret_';
 export { MAX_TURRET_BONES };
 export const INSTANCE_FLOATS = 26;
 const MOUNT_ROW = 18;
+const SUBSYSTEM = /^(.+)_s(\d+)v\d+$/;
+export const isSubsystemOf = (hull, name) => SUBSYSTEM.exec(name)?.[1] === hull;
+export function fittedMounts(hull, fitted, entries) {
+    const bySlot = new Map();
+    for (const name of fitted) {
+        const match = SUBSYSTEM.exec(name);
+        if (match?.[1] === hull && !bySlot.has(Number(match[2])))
+            bySlot.set(Number(match[2]), name);
+    }
+    const placed = {};
+    const offset = [0, 0, 0];
+    for (const [, name] of [...bySlot].sort(([a], [b]) => a - b)) {
+        const entry = entries.get(name);
+        if (!entry)
+            continue;
+        for (const [prefix, rows] of Object.entries(entry.mounts))
+            for (const row of rows)
+                (placed[prefix] ??= []).push(isMount(row)
+                    ? row.map((value, i) => (i >= 14 && i <= 16 ? value + offset[i - 14] : value))
+                    : row);
+        entry.next?.forEach((value, axis) => (offset[axis] = offset[axis] + value));
+    }
+    return placed;
+}
 export const isMount = (row) => Array.isArray(row) &&
     row.length === MOUNT_ROW &&
     row.every((value) => typeof value === 'number' && Number.isFinite(value));
