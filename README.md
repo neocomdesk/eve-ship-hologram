@@ -135,6 +135,7 @@ file cannot be loaded. Options:
 | ---------- | --------- | ------------------------------------------------------------------------------------------------ |
 | `signal`   | none      | abort it to stop drawing and free the WebGL context, observers and listeners                      |
 | `stance`   | none      | `'defense'`, `'propulsion'` or `'sharpshooter'`: the form of a T3 destroyer; other values do nothing |
+| `warp`     | `false`   | start in the warp pose, for a ship that has one (see `hasWarp`)                                  |
 | `animate`  | `true`    | fade the skin in and run the idle animation; pass `false` for reduced motion                      |
 | `compact`  | `false`   | no idle animation (for small or secondary views); the ship still turns when dragged               |
 | `glide`    | `true`    | the camera glides in from a wider angle as the ship appears                                       |
@@ -145,6 +146,14 @@ file cannot be loaded. Options:
 
 - `setStance(stance, animate = options.animate)`: move a T3 destroyer to another tactical mode. Animated, it
   plays CCP's own 6.25 s transformation; a change asked for mid-clip waits for it to end.
+- `setWarp(warp, animate = options.animate)`: move the ship's parts to their warp pose (`true`) or back to rest.
+  Animated, it plays CCP's own way in or way out; a change asked for mid-clip waits for it to end. Only the
+  moving parts change: no warp flames, lights or glows. A T3 destroyer keeps its tactical mode.
+
+### `hologram.hasWarp(typeId) → Promise<boolean>`
+
+Whether the build has a warp pose for the type's hull: only hulls whose parts sit somewhere else in warp. Use it to
+show a warp control only where it does something. False with a build that predates warp poses.
 
 ### `hologram.hasShip(typeId) → Promise<boolean>`
 

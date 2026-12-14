@@ -265,6 +265,12 @@ export const STANCE_CLIPS = [
   ),
 ];
 
+export const WARP_CLIPS = [
+  { key: 'rest>warp', names: ['Normal2Warp'] },
+  { key: 'warp', names: ['WarpLoop', 'Warp'] },
+  { key: 'warp>rest', names: ['Warp2Normal'] },
+];
+
 export function controllerLoops(bytes) {
   const strings = new Set(stringTables(bytes).strings);
   const plays = strings.has(PLAY_ACTION);
@@ -273,19 +279,20 @@ export function controllerLoops(bytes) {
     layer: plays && strings.has(LAYER_LOOP) && strings.has(LAYER_MASK) ? LAYER_LOOP : null,
     stance:
       plays && strings.has(STANCE_MASK) && STANCE_CLIPS.every(({ name }) => strings.has(name)),
+    warp: plays && WARP_CLIPS.every(({ names }) => names.some((name) => strings.has(name))),
   };
 }
 
 export const STILL = { still: true };
 
-export function skeletonPoses({ bones, base, layer, stance, masks = false, sized = false }) {
+export function skeletonPoses({ bones, base, layer, stance, warp, masks = false, sized = false }) {
   bones.forEach((bone, index) => {
     if (bone.parent >= index || bone.parent < -1)
       throw new Error(`the bone ${bone.name} comes before the bone that carries it`);
   });
   const loopOf = (bone) => {
     if (bone.stanced && stance) return stance;
-    return bone.layered && layer?.tracks.has(bone.name) ? layer : base;
+    return bone.layered && layer?.tracks.has(bone.name) ? layer : (warp ?? base);
   };
   const trackOf = (bone) =>
     masks && (bone.masked || (bone.stanced && !stance))
@@ -314,6 +321,7 @@ export function skeletonPoses({ bones, base, layer, stance, masks = false, sized
     chain.reduceRight((outer, bone) => compose(outer, pose(bone)), IDENTITY);
   return {
     chainOf,
+    loopOf,
     trackOf,
     bind: (chain) => world(chain, bound),
     posed: (chain, time) => world(chain, (link) => local(link, time)),
@@ -333,7 +341,7 @@ export function skeletonPoses({ bones, base, layer, stance, masks = false, sized
   };
 }
 
-const sampleCount = (duration) =>
+export const sampleCount = (duration) =>
   Math.max(MIN_SAMPLES, Math.min(MAX_SAMPLES, Math.ceil(duration * SAMPLES_A_SECOND)));
 
 export function loopSamples(poses, chain, duration) {

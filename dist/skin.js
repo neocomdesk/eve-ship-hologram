@@ -55,17 +55,22 @@ export async function loadIdlePose(source, typeId) {
         cones: skins?.cones?.[hull] ?? [],
     };
 }
-export async function loadStances(source, typeId, signal) {
+async function clipFile(source, typeId, folder) {
     const skins = await source.index();
     const [hull] = skins?.types[typeId] ?? [];
-    const file = hull === undefined ? undefined : skins?.stances?.[hull];
+    return hull === undefined ? undefined : skins?.[folder]?.[hull];
+}
+export const hasClips = async (source, typeId, folder) => (await clipFile(source, typeId, folder)) !== undefined;
+export async function loadClips(source, typeId, signal, folder = 'stances') {
+    const file = await clipFile(source, typeId, folder);
     if (file === undefined)
         return null;
-    const response = await fetch(`${source.base}stances/${file}.json`, { signal });
+    const response = await fetch(`${source.base}${folder}/${file}.json`, { signal });
     if (!response.ok)
-        throw new Error(`stances/${file}.json: ${response.status}`);
+        throw new Error(`${folder}/${file}.json: ${response.status}`);
     return (await response.json());
 }
+export const loadStances = (source, typeId, signal) => loadClips(source, typeId, signal);
 export async function loadSkin(source, typeId, partCount, signal) {
     const skins = await source.index();
     const [hull, faction] = skins?.types[typeId] ?? [];

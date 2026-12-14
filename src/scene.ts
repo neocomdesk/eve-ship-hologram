@@ -19,7 +19,7 @@ import { createPlaneLayer } from './planeLayer.ts';
 import { packPointLights } from './pointLights.ts';
 import { recessShading, skinEffects, type Cone, type IdlePose, type Skin } from './skin.ts';
 import { dropFloatingPieces, type ShownHull } from './floatingPieces.ts';
-import { unpackMoves } from './moves.ts';
+import { unpackMoves, type MoveEntry, type Riders } from './moves.ts';
 import {
   copyBones,
   lightSlots,
@@ -33,14 +33,47 @@ import {
 } from './pose.ts';
 import { unpackSpins } from './spins.ts';
 import {
-  isStanceKind,
+  isShift,
   overlayParts,
+  STANCE_CLIPS,
   StanceDirector,
-  unpackStances,
+  unpackClips,
+  WARP_CLIPS,
   type StanceEntry,
   type StanceKind,
   type Stances,
+  type WarpKind,
 } from './stances.ts';
+
+interface ClipLayer<K extends string> {
+  names: readonly string[];
+  entry: StanceEntry | null;
+  clips: Stances | null;
+  director: StanceDirector<K> | null;
+  kind: K;
+}
+
+const clipLayer = <K extends string>(names: readonly string[], kind: K): ClipLayer<K> => ({
+  names,
+  entry: null,
+  clips: null,
+  director: null,
+  kind,
+});
+
+function unpackLayer<K extends string>(
+  layer: ClipLayer<K>,
+  moves: MoveEntry | null | undefined,
+  vertices: number,
+  lights: number,
+  riders: Riders
+): void {
+  layer.clips = unpackClips(layer.entry, layer.names, moves, vertices, lights, riders);
+  const lengths = layer.clips?.lengths;
+  layer.director = lengths
+    ? new StanceDirector<K>(layer.director?.kind ?? layer.kind, (clip) => lengths.get(clip) ?? 0)
+    : null;
+}
 import {
   finishShaders,
   gridShaders,
@@ -195,14 +228,20 @@ export function createScene(
     spins: unknown;
     lights: number;
     stances: unknown;
+    warps: unknown;
     reach: number;
   } | null = null;
   let lastIdle: IdlePose | null = null;
-  let stanceEntry: StanceEntry | null = null;
-  let stances: Stances | null = null;
-  let director: StanceDirector | null = null;
-  let stanceKind: StanceKind = 'defense';
-  let stancePending = false;
+  const stanceLayer = clipLayer<StanceKind>(STANCE_CLIPS, 'defense');
+  const warpLayer = clipLayer<WarpKind>(WARP_CLIPS, 'rest');
+  const layers: ClipLayer<string>[] = [stanceLayer, warpLayer];
+  let clipsPending = false;
+  const layersMoving = (seconds: number) => {
+    let moving = false;
+    for (let i = 0; i < layers.length; i++)
+      moving = (layers[i]!.director?.moving(seconds) ?? false) || moving;
+    return moving;
+  };
   let riderStart = { cones: 0, engines: 0 };
   let engineLooks: number[] = [];
   let coneLooks: number[] = [];
@@ -217,13 +256,14 @@ export function createScene(
   };
   const poseSpins = (posed: Posed, seconds: number | null, now: number | null = seconds) => {
     posed.pose(seconds);
-    if (stances !== null && director !== null) {
+    for (let i = 0; i < layers.length; i++) {
+      const { clips, director } = layers[i]!;
+      if (clips === null || director === null) continue;
       const frame = director.frame(now ?? time);
-      const clip = stances.clips.get(frame.clip);
-      if (clip) {
-        clip.pose(isStanceKind(frame.clip) ? seconds : frame.seconds);
-        overlayParts(posed, clip, stances.parts);
-      }
+      const clip = clips.clips.get(frame.clip);
+      if (!clip) continue;
+      clip.pose(isShift(frame.clip) ? frame.seconds : seconds);
+      overlayParts(posed, clip, clips.parts, clips.riders);
     }
     for (let i = 0; i < spinPrograms.length; i++) {
       const spun = spinPrograms[i]!;
@@ -278,7 +318,13 @@ export function createScene(
   let glowRuns: TriangleRun[] = [];
   const paints = new Map<
     number,
-    { diffuse: number[]; fresnel: number[]; dust: number[]; gloss: number[]; glow: number[] }
+    {
+      diffuse: number[];
+      fresnel: number[];
+      dust: number[];
+      gloss: number[];
+      glow: number[];
+    }
   >();
   let fill = 0;
   let time = 0;
@@ -401,12 +447,12 @@ export function createScene(
   };
   const draw = ({ position, view }: Eye, seconds = 0) => {
     time = seconds;
-    const shifting = director?.moving(seconds) ?? false;
-    if (spins !== null && (live.posing || shifting || stancePending)) {
+    const shifting = layersMoving(seconds);
+    if (spins !== null && (live.posing || shifting || clipsPending)) {
       poseSpins(spins, live.posing ? seconds : null, seconds);
       if (colors !== null) renderShadow();
     }
-    stancePending = shifting;
+    clipsPending = shifting;
     const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
     const short = Math.min(width, height);
     const select = ({ program, uniform }: Program) => {
@@ -452,7 +498,8 @@ export function createScene(
       posedFrom?.moves === idle.moves &&
       posedFrom.spins === idle.spins &&
       posedFrom.lights === lit &&
-      posedFrom.stances === stanceEntry
+      posedFrom.stances === stanceLayer.entry &&
+      posedFrom.warps === warpLayer.entry
     ) {
       if (spins !== null) poseSpins(spins, null);
       return posedFrom.reach;
@@ -461,16 +508,15 @@ export function createScene(
     riderStart = { cones: lit, engines: lit + riders.cones };
     const moves = unpackMoves(idle.moves, hull.vertices, lit, riders);
     spins = moves ?? unpackSpins(idle.spins, hull.vertices, lit);
-    stances = unpackStances(stanceEntry, idle.moves, hull.vertices, lit, riders);
-    const lengths = stances?.lengths;
-    director = lengths
-      ? new StanceDirector(director?.kind ?? stanceKind, (clip) => lengths.get(clip) ?? 0)
-      : null;
-    const stanceTimes = [...(stances?.clips ?? [])].map(
-      ([clip, posed]) => [posed, isStanceKind(clip) ? null : (lengths?.get(clip) ?? 0) / 2] as const
+    for (const layer of layers) unpackLayer(layer, idle.moves, hull.vertices, lit, riders);
+    const clipTimes = layers.flatMap(({ clips }) =>
+      [...(clips?.clips ?? [])].map(
+        ([clip, posed]) =>
+          [posed, isShift(clip) ? (clips?.lengths.get(clip) ?? 0) / 2 : null] as const
+      )
     );
     const placings = moves
-      ? [...loopTimes(moves).map((seconds) => [moves, seconds] as const), ...stanceTimes].map(
+      ? [...loopTimes(moves).map((seconds) => [moves, seconds] as const), ...clipTimes].map(
           ([posed, seconds]) => {
             posed.pose(seconds);
             return placedVertices(posed, whole.vertexData, 8);
@@ -495,27 +541,45 @@ export function createScene(
       gl.vertexAttribPointer(3, 1, gl.UNSIGNED_BYTE, false, 1, 0);
       poseSpins(spins, null);
     }
-    posedFrom = { moves: idle.moves, spins: idle.spins, lights: lit, stances: stanceEntry, reach };
+    posedFrom = {
+      moves: idle.moves,
+      spins: idle.spins,
+      lights: lit,
+      stances: stanceLayer.entry,
+      warps: warpLayer.entry,
+      reach,
+    };
     lookRiders();
     return reach;
+  };
+  const setClips = <K extends string>(layer: ClipLayer<K>, entry: StanceEntry | null) => {
+    layer.entry = entry;
+    if (lastIdle === null) return null;
+    const reach = setPose(lastIdle);
+    if (colors !== null) renderShadow();
+    return reach;
+  };
+  const requestClip = <K extends string>(
+    layer: ClipLayer<K>,
+    kind: K,
+    animate: boolean,
+    seconds: number
+  ) => {
+    layer.kind = kind;
+    layer.director?.request(kind, seconds, animate);
+    clipsPending = true;
   };
   return {
     draw,
     setPose,
-    setStances(entry: StanceEntry | null): number | null {
-      stanceEntry = entry;
-      if (lastIdle === null) return null;
-      const reach = setPose(lastIdle);
-      if (colors !== null) renderShadow();
-      return reach;
-    },
-    setStance(kind: StanceKind, animate: boolean, seconds: number) {
-      stanceKind = kind;
-      director?.request(kind, seconds, animate);
-      stancePending = true;
-    },
+    setStances: (entry: StanceEntry | null) => setClips(stanceLayer, entry),
+    setWarps: (entry: StanceEntry | null) => setClips(warpLayer, entry),
+    setStance: (kind: StanceKind, animate: boolean, seconds: number) =>
+      requestClip(stanceLayer, kind, animate, seconds),
+    setWarp: (kind: WarpKind, animate: boolean, seconds: number) =>
+      requestClip(warpLayer, kind, animate, seconds),
     shifting(seconds: number) {
-      return stancePending || (director?.moving(seconds) ?? false);
+      return clipsPending || layersMoving(seconds);
     },
     setSkin(skin: Skin, turns: boolean) {
       for (const texture of [

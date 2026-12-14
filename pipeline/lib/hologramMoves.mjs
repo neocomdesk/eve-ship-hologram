@@ -20,12 +20,14 @@ import {
   placedSize,
   rotate,
   round6,
+  sampleCount,
   scale,
   skeletonPoses,
   STANCE_CLIPS,
   STILL,
   subtract,
   unit,
+  WARP_CLIPS,
 } from './hologramSpins.mjs';
 
 const DEGREE = Math.PI / 180;
@@ -195,17 +197,45 @@ export function hullMoves({
   base,
   layer,
   stance,
+  warp,
   drawn,
   size,
   attached = [],
   lights = [],
   loose = 1,
 }) {
-  const poses = skeletonPoses({ bones, base, layer, stance, masks: true, sized: true });
+  const poses = skeletonPoses({ bones, base, layer, stance, warp, masks: true, sized: true });
+  const idle = warp
+    ? skeletonPoses({ bones, base, layer, stance, masks: true, sized: true })
+    : null;
   const resized = new Set();
+  const ridden = (bone, chain) => {
+    const above = chain.slice(1);
+    const lengths = poses.lengths(above);
+    if (idle.lengths(above).length > 0 || lengths.length > 1)
+      return { refused: `${bone.name} spins on a part that moves on another loop` };
+    const origin = poses.bind(chain).position;
+    const duration = lengths[0] ?? 0;
+    const count = duration > 0 ? sampleCount(duration) : 0;
+    const rest = inverse(idle.posed(above, 0));
+    const samples = Array.from({ length: count + 1 }, (_, i) =>
+      unsized(compose(poses.posed(above, count ? (duration * i) / count : 0), rest), origin)
+    );
+    return {
+      value: {
+        ...keyedTrack(samples, origin, duration, size, loose),
+        plain: false,
+        seam: false,
+        carry: null,
+        rider: true,
+        still: isStill(samples, origin, size),
+      },
+    };
+  };
   const measure = (index) => {
     const bone = bones[index];
     const chain = poses.chainOf(index);
+    if (warp && poses.loopOf(bone) !== warp && poses.trackOf(bone)) return ridden(bone, chain);
     const lengths = poses.lengths(chain);
     if (lengths.length > 1) return { refused: `${bone.name} follows loops of two lengths` };
     const bind = poses.bind(chain);
@@ -273,13 +303,21 @@ export function hullMoves({
   };
 }
 
-export function bindingStates({ bones, bindings, base, layer, stances = [], size }) {
-  const clips = stances.length > 0 ? stances : [undefined];
+const clipsOf = (stances, warps) => {
+  const kept = stances.length > 0 ? stances : [undefined];
+  return [
+    ...kept.map((stance) => ({ stance })),
+    ...warps.map((warp) => ({ stance: kept[0], warp })),
+  ];
+};
+
+export function bindingStates({ bones, bindings, base, layer, stances = [], warps = [], size }) {
+  const clips = clipsOf(stances, warps);
   return bindings.map((name) => {
     const index = bones.findIndex((bone) => bone.name === name);
     if (index < 0) return 'moving';
-    const found = clips.map((stance) =>
-      hullMoves({ bones, base, layer, stance, drawn: new Set([index]), size })
+    const found = clips.map((clip) =>
+      hullMoves({ bones, base, layer, ...clip, drawn: new Set([index]), size })
     );
     const spun = hullSpins({ bones, base, layer, drawn: new Set([index]), size });
     if (spun.refused || found.some((clip) => clip.refused)) return 'moving';
@@ -344,6 +382,30 @@ export function restPlaced(entry, vertexData) {
   return vertex === count ? placed : vertexData;
 }
 
+export const WARP_SHOWN = 0.01;
+
+export function warpShows(entry, warp, vertexData) {
+  const riders = new Set(warp.riders);
+  const bones = entry.bones.slice();
+  warp.bones.forEach((number, i) => {
+    if (!riders.has(number)) bones[number - 1] = warp.warp[i];
+  });
+  const from = restPlaced(entry, vertexData);
+  const to = restPlaced({ ...entry, bones }, vertexData);
+  const low = [Infinity, Infinity, Infinity];
+  const high = [-Infinity, -Infinity, -Infinity];
+  for (let at = 0; at < from.length; at += HULL_STRIDE)
+    for (let axis = 0; axis < 3; axis++) {
+      low[axis] = Math.min(low[axis], from[at + axis]);
+      high[axis] = Math.max(high[axis], from[at + axis]);
+    }
+  const reach = WARP_SHOWN * Math.max(...high.map((value, axis) => value - low[axis]));
+  for (let at = 0; at < from.length; at += HULL_STRIDE)
+    if (Math.hypot(to[at] - from[at], to[at + 1] - from[at + 1], to[at + 2] - from[at + 2]) > reach)
+      return true;
+  return false;
+}
+
 export const NO_MOVING_PARTS = Object.freeze({
   entry: null,
   refused: null,
@@ -380,6 +442,28 @@ function stanceEntry(rows) {
   };
 }
 
+function warpEntry(rows, tracks, numbers, from) {
+  const riders = new Set();
+  const quiet = new Set();
+  tracks.forEach((clips, i) => {
+    const warped = clips?.slice(from) ?? [];
+    if (numbers[i] > 0 && warped.some((track) => track?.rider)) riders.add(numbers[i]);
+    if (numbers[i] > 0 && warped.every((track) => track?.rider && track.still))
+      quiet.add(numbers[i]);
+  });
+  const parts = rows.flatMap((clips, i) =>
+    !quiet.has(i + 1) && clips.slice(from).some((row) => !sameRow(row, clips[0])) ? [i + 1] : []
+  );
+  if (parts.length === 0) return null;
+  return {
+    bones: parts,
+    riders: parts.filter((number) => riders.has(number)),
+    ...Object.fromEntries(
+      WARP_CLIPS.map(({ key }, clip) => [key, parts.map((number) => rows[number - 1][from + clip])])
+    ),
+  };
+}
+
 function riderRuns(followed, lights, cones) {
   const runs = {};
   const add = (key, numbers) => {
@@ -392,14 +476,15 @@ function riderRuns(followed, lights, cones) {
 }
 
 function fittedMoves(parts, bound, loose) {
-  const { bones, mesh, base, layer, stances = [], riderCones = 0 } = parts;
+  const { bones, mesh, base, layer, stances = [], warps = [], riderCones = 0 } = parts;
   const riding = stances.length > 0;
-  const measured = (stances.length > 0 ? stances : [undefined]).map((stance) =>
+  const clips = clipsOf(stances, warps);
+  const measured = clips.map((clip) =>
     hullMoves({
       bones,
       base,
       layer,
-      stance,
+      ...clip,
       drawn: bound.drawn,
       size: mesh.size,
       attached: riding ? [] : bound.attached,
@@ -459,11 +544,25 @@ function fittedMoves(parts, bound, loose) {
   const carries = [...turns]
     .sort(([a], [b]) => a - b)
     .flatMap(([number, turn]) => carriedTurn(number, turn));
-  const stance = stances.length > 0 ? stanceEntry(listed.entry.bones) : null;
+  const stance =
+    stances.length > 0
+      ? stanceEntry(listed.entry.bones.map((rows) => rows.slice(0, stances.length)))
+      : null;
+  const warp =
+    warps.length > 0
+      ? warpEntry(listed.entry.bones, tracks, numbers, clips.length - warps.length)
+      : null;
+  if (
+    warp &&
+    stance &&
+    warp.bones.some((n) => stance.bones.includes(n) && !warp.riders.includes(n))
+  )
+    return { fit: { ...none, problem: 'warp moves parts its stances move too' }, crowded: false };
   const fit = {
     ...NO_MOVING_PARTS,
     entry: { unit, ...entry, ...(carries.length > 0 ? { carries } : {}) },
     ...(stance ? { stances: stance } : {}),
+    ...(warp ? { warp } : {}),
     notes: [
       ...noted(idle.seams, 'ends its loop away from where it starts'),
       ...noted(
@@ -482,15 +581,23 @@ function fittedMoves(parts, bound, loose) {
   return { fit, crowded: false };
 }
 
-function readMoves(parts) {
-  const bound = boundParts(parts);
-  if (bound === null) return NO_MOVING_PARTS;
+function fitted(parts, bound) {
   let found = null;
   for (const loose of LOOSER) {
     found = fittedMoves(parts, bound, loose);
     if (!found.crowded) break;
   }
   return found.fit;
+}
+
+function readMoves(parts) {
+  const bound = boundParts(parts);
+  if (bound === null) return NO_MOVING_PARTS;
+  const fit = fitted(parts, bound);
+  if (!parts.warps?.length || (!fit.refused && !fit.problem)) return fit;
+  const rest = fitted({ ...parts, warps: [] }, bound);
+  const left = `its warp pose is left out (${fit.refused ?? fit.problem})`;
+  return { ...rest, notes: [...rest.notes, left] };
 }
 
 export function movingParts(parts) {

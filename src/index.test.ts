@@ -20,6 +20,7 @@ const SKINS = {
 const fetchMock = vi.fn();
 const applySkin = vi.fn();
 const setStance = vi.fn();
+const setWarp = vi.fn();
 
 function answer(skins: unknown = SKINS, shipsOk = true) {
   fetchMock.mockImplementation(async (url: string) => {
@@ -42,7 +43,14 @@ beforeEach(() => {
   applySkin.mockReset();
   setStance.mockReset();
   vi.stubGlobal('fetch', fetchMock);
-  showShip.mockResolvedValue({ partCount: 2, applySkin, setStance, setExpanded: vi.fn() });
+  setWarp.mockReset();
+  showShip.mockResolvedValue({
+    partCount: 2,
+    applySkin,
+    setStance,
+    setWarp,
+    setExpanded: vi.fn(),
+  });
 });
 
 describe('createHologram', () => {
@@ -95,6 +103,18 @@ describe('createHologram', () => {
     await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), true));
     view.setStance('propulsion');
     expect(setStance).toHaveBeenLastCalledWith('propulsion', true);
+    await expect(options.warps).resolves.toBeNull();
+    view.setWarp(true);
+    expect(setWarp).toHaveBeenLastCalledWith(true, true);
+  });
+
+  it('says a ship has a warp pose only when the index names a warp file for its hull', async () => {
+    answer({ ...SKINS, warps: { mf4_t1: 'mf4_t1.ab' } });
+    const hologram = createHologram({ baseUrl: BASE });
+    await expect(hologram.hasWarp(587)).resolves.toBe(true);
+    await expect(hologram.hasWarp(9)).resolves.toBe(false);
+    answer();
+    await expect(createHologram({ baseUrl: BASE }).hasWarp(587)).resolves.toBe(false);
   });
 
   it('fills in at once when not animated, and keeps the bare hull without a skin', async () => {

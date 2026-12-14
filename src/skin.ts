@@ -115,6 +115,7 @@ interface SkinIndex {
   spins?: Record<string, SpinEntry>;
   moves?: Record<string, MoveEntry>;
   stances?: Record<string, string>;
+  warps?: Record<string, string>;
   decals?: Record<string, { file: string; items: SkinDecal[] }>;
   planes?: Record<string, PlaneSet<string>[]>;
   planeTints?: Record<string, number[][]>;
@@ -169,19 +170,32 @@ export async function loadIdlePose(source: SkinSource, typeId: number): Promise<
   };
 }
 
-export async function loadStances(
-  source: SkinSource,
-  typeId: number,
-  signal: AbortSignal
-): Promise<StanceEntry | null> {
+type ClipFolder = 'stances' | 'warps';
+
+async function clipFile(source: SkinSource, typeId: number, folder: ClipFolder) {
   const skins = await source.index();
   const [hull] = skins?.types[typeId] ?? [];
-  const file = hull === undefined ? undefined : skins?.stances?.[hull];
+  return hull === undefined ? undefined : skins?.[folder]?.[hull];
+}
+
+export const hasClips = async (source: SkinSource, typeId: number, folder: ClipFolder) =>
+  (await clipFile(source, typeId, folder)) !== undefined;
+
+export async function loadClips(
+  source: SkinSource,
+  typeId: number,
+  signal: AbortSignal,
+  folder: ClipFolder = 'stances'
+): Promise<StanceEntry | null> {
+  const file = await clipFile(source, typeId, folder);
   if (file === undefined) return null;
-  const response = await fetch(`${source.base}stances/${file}.json`, { signal });
-  if (!response.ok) throw new Error(`stances/${file}.json: ${response.status}`);
+  const response = await fetch(`${source.base}${folder}/${file}.json`, { signal });
+  if (!response.ok) throw new Error(`${folder}/${file}.json: ${response.status}`);
   return (await response.json()) as StanceEntry;
 }
+
+export const loadStances = (source: SkinSource, typeId: number, signal: AbortSignal) =>
+  loadClips(source, typeId, signal);
 
 export async function loadSkin(
   source: SkinSource,

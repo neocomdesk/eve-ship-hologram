@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { MoveEntry } from './moves.ts';
-import { STANCE_CLIPS, StanceDirector, overlayParts, unpackStances } from './stances.ts';
+import {
+  STANCE_CLIPS,
+  StanceDirector,
+  WARP_CLIPS,
+  overlayParts,
+  unpackClips,
+  unpackStances,
+} from './stances.ts';
 
 const HALF = Math.SQRT1_2;
 const held = (x: number, y: number, z: number, w: number) => [
@@ -72,7 +79,50 @@ describe('overlayParts', () => {
   });
 });
 
+describe('warp clips', () => {
+  const lifted = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 100, 0, 0];
+  const warp = Object.fromEntries([
+    ['bones', [1, 2]],
+    ['riders', [1]],
+    ...WARP_CLIPS.map((clip) => [clip, [lifted, lifted]]),
+  ]);
+
+  it('unpacks the warp clips, and refuses a rider that is not one of its parts', () => {
+    const clips = unpackClips(warp, WARP_CLIPS, moves, 4, 0, riders)!;
+    expect([...clips.clips.keys()]).toEqual(WARP_CLIPS);
+    expect(clips.riders).toEqual([1]);
+    expect(unpackClips({ ...warp, riders: [3] }, WARP_CLIPS, moves, 4, 0, riders)).toBeNull();
+    expect(unpackClips({ ...warp, riders: 1 }, WARP_CLIPS, moves, 4, 0, riders)).toBeNull();
+  });
+
+  it('carries a rider by its clip on top of its own idle motion, and replaces the other parts', () => {
+    const clips = unpackClips(warp, WARP_CLIPS, moves, 4, 0, riders)!;
+    const idle = unpackStances(entry, moves, 4, 0, riders)!.clips.get('defense')!;
+    const lift = clips.clips.get('warp')!;
+    idle.pose(1);
+    lift.pose(1);
+    const spun = [...idle.turns.slice(4, 8)];
+    const shifted = [...idle.shifts.slice(3, 6)];
+    overlayParts(idle, lift, clips.parts, clips.riders);
+    [...idle.turns.slice(4, 8)].forEach((value, i) => expect(value).toBeCloseTo(spun[i]!, 6));
+    expect(idle.shifts[3]).toBeCloseTo(shifted[0]! + 1, 6);
+    expect(idle.shifts[4]).toBeCloseTo(shifted[1]!, 6);
+    expect([...idle.turns.slice(8, 12)]).toEqual([0, 0, 0, 1]);
+    expect(idle.shifts[6]).toBeCloseTo(1, 6);
+  });
+});
+
 describe('StanceDirector', () => {
+  it('runs between rest and warp, with the way in and the way out', () => {
+    const director = new StanceDirector<'rest' | 'warp'>('rest', ticks);
+    director.request('warp', 10, true);
+    expect(director.frame(11)).toEqual({ clip: 'rest>warp', seconds: 1 });
+    expect(director.frame(13)).toEqual({ clip: 'warp', seconds: 13 });
+    director.request('rest', 20, true);
+    expect(director.frame(21)).toEqual({ clip: 'warp>rest', seconds: 1 });
+    expect(director.kind).toBe('rest');
+  });
+
   it('snaps when not animated and holds the mode it is in', () => {
     const director = new StanceDirector('defense', ticks);
     director.request('propulsion', 10, false);

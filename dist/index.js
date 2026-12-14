@@ -1,6 +1,6 @@
 import { showShip } from "./show.js";
 import { fetchShipIndex, folders, readHologram } from "./ships.js";
-import { loadIdlePose, loadSkin, loadStances, skinSource } from "./skin.js";
+import { hasClips, loadClips, loadIdlePose, loadSkin, skinSource } from "./skin.js";
 export { STANCE_KINDS } from "./stances.js";
 export function createHologram(urls) {
     const resolved = folders(urls);
@@ -15,13 +15,15 @@ export function createHologram(urls) {
         async hasShip(typeId) {
             return (await loadShips()).ship(typeId) !== undefined;
         },
+        hasWarp: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
         async show(canvas, typeId, options = {}) {
             const { signal = new AbortController().signal, animate = true, ...rest } = options;
             const shown = await showShip(canvas, await loadShips(), typeId, {
                 ...rest,
                 signal,
                 pose: loadIdlePose(skins, typeId).catch(() => null),
-                stances: loadStances(skins, typeId, signal).catch(() => null),
+                stances: loadClips(skins, typeId, signal).catch(() => null),
+                warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
             });
             void loadSkin(skins, typeId, shown.partCount, signal).then((skin) => {
                 if (skin)
@@ -29,6 +31,7 @@ export function createHologram(urls) {
             }, () => undefined);
             return {
                 setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
+                setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
                 setExpanded: (expanded) => shown.setExpanded(expanded),
             };
         },

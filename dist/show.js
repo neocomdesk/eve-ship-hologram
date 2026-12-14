@@ -19,7 +19,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, }) {
     signal.throwIfAborted();
     const gl = canvas.getContext('webgl2', { alpha: false, depth: false, antialias: false });
     if (gl === null)
@@ -101,15 +101,22 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             wake();
         })
         : Promise.resolve();
-    if (stances)
-        void Promise.all([stances, posed]).then(([entry]) => {
+    if (warp)
+        scene.setWarp('warp', false, performance.now() / 1000);
+    const clipsFrom = (clips, set) => {
+        if (!clips)
+            return;
+        void Promise.all([clips, posed]).then(([entry]) => {
             if (entry === null || signal.aborted)
                 return;
-            const reach = scene.setStances(entry);
+            const reach = set(entry);
             if (reach !== null)
                 camera.refit(reach);
             wake();
         }, () => undefined);
+    };
+    clipsFrom(stances, scene.setStances);
+    clipsFrom(warps, scene.setWarps);
     const liven = () => {
         alive = animated && (expanded || !compact);
         if (scene.skinned)
@@ -129,6 +136,12 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             if (signal.aborted || !isStanceKind(kind))
                 return;
             scene.setStance(kind, animate, performance.now() / 1000);
+            wake();
+        },
+        setWarp(on, animate) {
+            if (signal.aborted)
+                return;
+            scene.setWarp(on ? 'warp' : 'rest', animate, performance.now() / 1000);
             wake();
         },
         applySkin(skin, animate) {

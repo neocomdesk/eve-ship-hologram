@@ -4,6 +4,7 @@ export { STANCE_KINDS, type StanceKind } from './stances.js';
 export interface ShowOptions {
     signal?: AbortSignal;
     stance?: string;
+    warp?: boolean;
     animate?: boolean;
     compact?: boolean;
     glide?: boolean;
@@ -12,10 +13,12 @@ export interface ShowOptions {
 }
 export interface ShipView {
     setStance(stance: string, animate?: boolean): void;
+    setWarp(warp: boolean, animate?: boolean): void;
     setExpanded(expanded: boolean): void;
 }
 export interface Hologram {
     hasShip(typeId: number): Promise<boolean>;
+    hasWarp(typeId: number): Promise<boolean>;
     show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }
 export declare function createHologram(urls: HologramUrls): Hologram;

@@ -17,11 +17,14 @@ export interface ShowOptions {
   pose?: Promise<IdlePose | null>;
   stances?: Promise<StanceEntry | null>;
   stance?: string;
+  warps?: Promise<StanceEntry | null>;
+  warp?: boolean;
 }
 
 export interface ShownShip {
   applySkin: (skin: Skin, animate: boolean) => void;
   setStance: (kind: string, animate: boolean) => void;
+  setWarp: (warp: boolean, animate: boolean) => void;
   setExpanded: (expanded: boolean) => void;
   partCount: number;
 }
@@ -72,6 +75,8 @@ export async function showShip(
     pose,
     stances,
     stance,
+    warps,
+    warp = false,
   }: ShowOptions
 ): Promise<ShownShip> {
   signal.throwIfAborted();
@@ -150,16 +155,24 @@ export async function showShip(
         wake();
       })
     : Promise.resolve();
-  if (stances)
-    void Promise.all([stances, posed]).then(
+  if (warp) scene.setWarp('warp', false, performance.now() / 1000);
+  const clipsFrom = (
+    clips: Promise<StanceEntry | null> | undefined,
+    set: (entry: StanceEntry) => number | null
+  ) => {
+    if (!clips) return;
+    void Promise.all([clips, posed]).then(
       ([entry]) => {
         if (entry === null || signal.aborted) return;
-        const reach = scene.setStances(entry);
+        const reach = set(entry);
         if (reach !== null) camera.refit(reach);
         wake();
       },
       () => undefined
     );
+  };
+  clipsFrom(stances, scene.setStances);
+  clipsFrom(warps, scene.setWarps);
 
   const liven = () => {
     alive = animated && (expanded || !compact);
@@ -177,6 +190,11 @@ export async function showShip(
     setStance(kind, animate) {
       if (signal.aborted || !isStanceKind(kind)) return;
       scene.setStance(kind, animate, performance.now() / 1000);
+      wake();
+    },
+    setWarp(on, animate) {
+      if (signal.aborted) return;
+      scene.setWarp(on ? 'warp' : 'rest', animate, performance.now() / 1000);
       wake();
     },
     applySkin(skin, animate) {

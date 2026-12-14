@@ -1,6 +1,6 @@
 import { showShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
-import { loadIdlePose, loadSkin, loadStances, skinSource } from './skin.ts';
+import { hasClips, loadClips, loadIdlePose, loadSkin, skinSource } from './skin.ts';
 
 export type { HologramUrls } from './ships.ts';
 export { STANCE_KINDS, type StanceKind } from './stances.ts';
@@ -8,6 +8,7 @@ export { STANCE_KINDS, type StanceKind } from './stances.ts';
 export interface ShowOptions {
   signal?: AbortSignal;
   stance?: string;
+  warp?: boolean;
   animate?: boolean;
   compact?: boolean;
   glide?: boolean;
@@ -17,11 +18,13 @@ export interface ShowOptions {
 
 export interface ShipView {
   setStance(stance: string, animate?: boolean): void;
+  setWarp(warp: boolean, animate?: boolean): void;
   setExpanded(expanded: boolean): void;
 }
 
 export interface Hologram {
   hasShip(typeId: number): Promise<boolean>;
+  hasWarp(typeId: number): Promise<boolean>;
   show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }
 
@@ -42,13 +45,15 @@ export function createHologram(urls: HologramUrls): Hologram {
     async hasShip(typeId) {
       return (await loadShips()).ship(typeId) !== undefined;
     },
+    hasWarp: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
     async show(canvas, typeId, options = {}) {
       const { signal = new AbortController().signal, animate = true, ...rest } = options;
       const shown = await showShip(canvas, await loadShips(), typeId, {
         ...rest,
         signal,
         pose: loadIdlePose(skins, typeId).catch(() => null),
-        stances: loadStances(skins, typeId, signal).catch(() => null),
+        stances: loadClips(skins, typeId, signal).catch(() => null),
+        warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
       });
       void loadSkin(skins, typeId, shown.partCount, signal).then(
         (skin) => {
@@ -58,6 +63,7 @@ export function createHologram(urls: HologramUrls): Hologram {
       );
       return {
         setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
+        setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
         setExpanded: (expanded) => shown.setExpanded(expanded),
       };
     },

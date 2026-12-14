@@ -10,10 +10,13 @@ export interface ShowOptions {
     pose?: Promise<IdlePose | null>;
     stances?: Promise<StanceEntry | null>;
     stance?: string;
+    warps?: Promise<StanceEntry | null>;
+    warp?: boolean;
 }
 export interface ShownShip {
     applySkin: (skin: Skin, animate: boolean) => void;
     setStance: (kind: string, animate: boolean) => void;
+    setWarp: (warp: boolean, animate: boolean) => void;
     setExpanded: (expanded: boolean) => void;
     partCount: number;
 }
@@ -23,5 +26,5 @@ interface PosedScene {
     setPose(idle: IdlePose): number;
 }
 export declare function poseBeforeSkin(pose: Promise<IdlePose | null>, signal: AbortSignal, scene: PosedScene, posed: (reach: number) => void): Promise<void>;
-export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, }: ShowOptions): Promise<ShownShip>;
+export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, }: ShowOptions): Promise<ShownShip>;
 export {};
