@@ -515,7 +515,13 @@ describe('turningParts', () => {
 
   it('gives the entry of a hull whose parts turn, and nothing else', () => {
     const found = turningParts(hull(2));
-    expect(found).toEqual({ entry: found.entry, refused: null, problem: null, held: 0 });
+    expect(found).toEqual({
+      entry: found.entry,
+      refused: null,
+      problem: null,
+      held: 0,
+      numbers: [0, 1, 2],
+    });
     expect(found.entry.bones).toHaveLength(2);
     expect(found.entry.vertices).toEqual([0, 1, 1, 1, 2, 1]);
   });

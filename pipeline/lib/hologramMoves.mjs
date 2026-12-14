@@ -576,6 +576,7 @@ function fittedMoves(parts, bound, loose) {
     ],
     held,
     looped: entry.bones.filter((bone) => bone[3] > 0).length,
+    numbers,
   };
   return { fit, crowded: false };
 }

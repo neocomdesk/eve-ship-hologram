@@ -10,6 +10,7 @@ import {
   WARP_CLIPS,
 } from './lib/hologramSpins.mjs';
 import { bindingStates, movingParts, NO_MOVING_PARTS, rigidOf } from './lib/hologramMoves.mjs';
+import { locatorPart } from './lib/hologramTurrets.mjs';
 
 const HEADER = 'CurveDataHeader_';
 const STILL_SCALES = new Set(['DaIdentity', 'DaConstant32f']);
@@ -167,5 +168,13 @@ export function readSpins({
   } catch {
     states = undefined;
   }
-  return { ...turningParts(parts), moves: movingParts(parts), states };
+  const turning = turningParts(parts);
+  const moves = movingParts(parts);
+  const numbers = moves.entry ? moves.numbers : turning.entry ? turning.numbers : null;
+  return {
+    ...turning,
+    moves,
+    states,
+    partOf: numbers ? (name) => locatorPart(bones, numbers, name) : undefined,
+  };
 }
