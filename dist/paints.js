@@ -1,0 +1,84 @@
+const PATTERN_ROWS = 9;
+const isNumbers = (value, length) => Array.isArray(value) && value.length === length && value.every(Number.isFinite);
+export function patternLayers(file, hull) {
+    const places = file?.hulls?.[hull] ?? [];
+    return (file?.layers ?? []).flatMap((entry, i) => {
+        const rows = places[i];
+        if (!entry || typeof entry !== 'object' || !isNumbers(rows, PATTERN_ROWS))
+            return [];
+        const { mask, modes, source, targets, material } = entry;
+        const valid = typeof mask === 'string' &&
+            isNumbers(modes, 2) &&
+            Number.isInteger(source) &&
+            isNumbers(targets, 4) &&
+            (source < 4 || (material !== null && typeof material === 'object'));
+        if (!valid)
+            return [];
+        return [
+            {
+                mask,
+                modes: modes,
+                source: source,
+                targets: targets,
+                material: material ?? null,
+                rows,
+            },
+        ];
+    });
+}
+export function wornColors(colors, materials) {
+    if (!materials)
+        return colors;
+    const worn = (area) => ({
+        ...area,
+        materials: area.materials.map((material, i) => materials[i] ?? material),
+    });
+    const areas = colors.areas
+        ? Object.fromEntries(Object.entries(colors.areas).map(([type, area]) => [type, worn(area)]))
+        : undefined;
+    return { ...worn(colors), ...(areas ? { areas } : {}) };
+}
+export function paintSource(skins) {
+    let index = null;
+    const readIndex = () => (index ??= skins
+        .index()
+        .then(async (skinIndex) => {
+        const file = skinIndex?.paints;
+        if (typeof file !== 'string')
+            return null;
+        const response = await fetch(`${skins.base}paints/${file}.json`);
+        if (!response.ok)
+            throw new Error(`paints/${file}.json: ${response.status}`);
+        return (await response.json());
+    })
+        .catch((error) => {
+        index = null;
+        throw error;
+    }));
+    return {
+        async choices(typeId) {
+            const list = (await readIndex())?.types?.[typeId] ?? [];
+            return list.map(([skinId, name, materialSetId]) => ({ skinId, name, materialSetId }));
+        },
+        async paint(typeId, materialSetId, signal) {
+            const [skinIndex, paints] = await Promise.all([skins.index(), readIndex()]);
+            const [hull, faction] = skinIndex?.types[typeId] ?? [];
+            const listed = paints?.types?.[typeId]?.some(([, , id]) => id === materialSetId);
+            const file = paints?.files?.[materialSetId];
+            if (hull === undefined || !listed || file === undefined)
+                return null;
+            const response = await fetch(`${skins.base}paints/${file}.json`, { signal });
+            if (!response.ok)
+                throw new Error(`paints/${file}.json: ${response.status}`);
+            const worn = (await response.json());
+            return {
+                colors: worn.colors ?? null,
+                materials: Array.isArray(worn.materials) && worn.materials.length === 4 ? worn.materials : null,
+                parts: worn.parts?.[`${hull}__${faction}`] ?? null,
+                normals: worn.normals ?? {},
+                surfaces: worn.surfaces ?? {},
+                pattern: patternLayers(worn.pattern, hull),
+            };
+        },
+    };
+}

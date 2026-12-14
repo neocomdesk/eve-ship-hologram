@@ -79,6 +79,7 @@ import {
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
 import { readTurretModels } from './turrets.mjs';
+import { planPaints, writePaints } from './paints.mjs';
 
 const USAGE = `Usage: node pipeline/build.mjs [options]
 
@@ -110,7 +111,7 @@ const effectReader = createEffectReader(open, readGr2);
 
 const out = resolve(values.out);
 await Promise.all(
-  ['hulls', 'normals', 'stances', 'warps', 'turrets', 'backdrop'].map((folder) =>
+  ['hulls', 'normals', 'stances', 'warps', 'turrets', 'backdrop', 'paints'].map((folder) =>
     rm(join(out, folder), { recursive: true, force: true })
   )
 );
@@ -243,6 +244,39 @@ function readSurface(name) {
   return surfaces.get(name);
 }
 
+async function factionPaint(faction, bytes, hullNames, notes = problems) {
+  const colors = parseFactionColors(bytes);
+  const areas = parseFactionAreas(bytes);
+  const area = areas[0];
+  if (!colors || !area) {
+    notes.push(`faction ${faction}: no ${colors ? 'materials' : 'colours'}`);
+    return null;
+  }
+  const spotlight = spotlightColors(colors);
+  if (!colors[area.glow]) notes.push(`faction ${faction}: no ${area.glow} colour, so no glow`);
+  const turretUsage = parseMaterialUsage(bytes);
+  const paint = {
+    ...(spotlight ? { spotlight } : {}),
+    ...(turretUsage ? { turretUsage } : {}),
+    lightColors: lightColorsOf(colors),
+    glow: colors[area.glow] ?? [0, 0, 0],
+    materials: await Promise.all(area.materials.map(readSurface)),
+  };
+  const used = new Set(hullNames.flatMap((hull) => areaTypesOf(hullAreas[hull] ?? [])));
+  for (const type of used) {
+    if (!areas[type]) {
+      notes.push(`faction ${faction}: no area of type ${type}, so it takes the hull's paint`);
+      continue;
+    }
+    paint.areas ??= {};
+    paint.areas[type] = {
+      glow: colors[areas[type].glow] ?? [0, 0, 0],
+      materials: await Promise.all(areas[type].materials.map(readSurface)),
+    };
+  }
+  return paint;
+}
+
 const factions = {};
 for (const faction of new Set(Object.values(types).map(([, name]) => name))) {
   try {
@@ -254,39 +288,11 @@ for (const faction of new Set(Object.values(types).map(([, name]) => name))) {
     factionSpots[faction] = parseFactionSpotlights(bytes);
     factionGroups[faction] = parseFactionGroups(bytes);
     inserts[faction] = parseResPathInsert(bytes);
-    const areas = parseFactionAreas(bytes);
-    const area = areas[0];
-    if (colors && area) {
-      const spotlight = spotlightColors(colors);
-      if (!colors[area.glow])
-        problems.push(`faction ${faction}: no ${area.glow} colour, so no glow`);
-      const turretUsage = parseMaterialUsage(bytes);
-      factions[faction] = {
-        ...(spotlight ? { spotlight } : {}),
-        ...(turretUsage ? { turretUsage } : {}),
-        lightColors: lightColorsOf(colors),
-        glow: colors[area.glow] ?? [0, 0, 0],
-        materials: await Promise.all(area.materials.map(readSurface)),
-      };
-      const used = new Set(
-        Object.values(types)
-          .filter(([, name]) => name === faction)
-          .flatMap(([hull]) => areaTypesOf(hullAreas[hull] ?? []))
-      );
-      for (const type of used) {
-        if (!areas[type]) {
-          problems.push(
-            `faction ${faction}: no area of type ${type}, so it takes the hull's paint`
-          );
-          continue;
-        }
-        factions[faction].areas ??= {};
-        factions[faction].areas[type] = {
-          glow: colors[areas[type].glow] ?? [0, 0, 0],
-          materials: await Promise.all(areas[type].materials.map(readSurface)),
-        };
-      }
-    } else problems.push(`faction ${faction}: no ${colors ? 'materials' : 'colours'}`);
+    const worn = Object.values(types)
+      .filter(([, name]) => name === faction)
+      .map(([hull]) => hull);
+    const paint = await factionPaint(faction, bytes, worn);
+    if (paint) factions[faction] = paint;
   } catch (error) {
     problems.push(`faction ${faction}: ${error.message}`);
   }
@@ -315,6 +321,19 @@ for (const [hullName, faction] of Object.values(types)) {
   hulls[own ? `${hullName}__${faction}` : hullName] = worn.map((set) => set?.name ?? null);
 }
 for (const { set } of turretModels.values()) sets.set(set.name, set);
+const paintPlan = await planPaints({
+  tables,
+  types,
+  hullParts,
+  inserts,
+  factions,
+  open,
+  exists,
+  factionPaint,
+  readSurface,
+  problems,
+});
+for (const set of paintPlan.sets) sets.set(set.name, set);
 
 const raw = join(out, '.raw');
 await mkdir(raw, { recursive: true });
@@ -388,10 +407,12 @@ async function textureFiles(kind, listed, folder = `${kind}s`) {
   return files;
 }
 
-const planeManifest = await textureManifest(
-  'plane',
-  planeTextures([...Object.values(planePicks), ...Object.values(glowPicks)])
-);
+const planeManifest = await textureManifest('plane', [
+  ...new Set([
+    ...planeTextures([...Object.values(planePicks), ...Object.values(glowPicks)]),
+    ...paintPlan.masks,
+  ]),
+]);
 const normalMapManifest = await textureManifest('normal', [
   ...new Set(Object.values(shipHulls).flatMap((hull) => hull.normalMaps)),
 ]);
@@ -727,6 +748,17 @@ for (const [hullName, ship] of Object.entries(shipHulls)) {
 }
 for (const [typeId, hullName] of Object.entries(shipTypes))
   if (!shipHulls[hullName]) delete shipTypes[typeId];
+const paintIndex = await writePaints({
+  out,
+  plan: paintPlan,
+  shipTypes,
+  hulls,
+  hashed,
+  maskFiles: planeFiles,
+  normals,
+  surfaces: surfaceFiles,
+  problems,
+});
 for (const [hull, parts] of Object.entries(hulls)) {
   hulls[hull] = parts.map((name) => (name === null ? null : (hashed.get(name) ?? null)));
 }
@@ -771,6 +803,7 @@ await writeFile(
     factions,
     turrets: hullTurrets,
     turretIndex: turretIndexFile,
+    paints: paintIndex,
   })
 );
 console.log(

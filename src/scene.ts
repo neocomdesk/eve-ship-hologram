@@ -43,6 +43,7 @@ import {
   stillPose,
   type Posed,
 } from './pose.ts';
+import { createPatterns } from './patterns.ts';
 import { unpackSpins } from './spins.ts';
 import {
   isShift,
@@ -352,6 +353,7 @@ export function createScene(
   let skinSurfaces: (WebGLTexture | null)[] = [];
   const plainSurface = createPlainTexture(gl, PLAIN_SURFACE);
   const openEverywhere = createPlainTexture(gl, OPEN_EVERYWHERE);
+  const patterns = createPatterns(gl, programs.skin, openEverywhere);
   let occlusionTexture: WebGLTexture | null = null;
   let decalTexture: WebGLTexture | null = null;
   let decalCount = 0;
@@ -386,6 +388,7 @@ export function createScene(
     const paint = (type: number) => {
       if (type === painted) return;
       painted = type;
+      patterns.patterned(type !== TURRET_PAINT);
       const { materials, glow } =
         type === TURRET_PAINT
           ? { ...hullPaint, materials: turretMaterials(hullPaint) }
@@ -415,6 +418,7 @@ export function createScene(
     gl.activeTexture(gl.TEXTURE7);
     gl.bindTexture(gl.TEXTURE_2D, occlusionTexture ?? openEverywhere);
     gl.uniform1i(programs.skin.uniform('decalCount'), decalCount);
+    patterns.bind();
     gl.activeTexture(gl.TEXTURE0);
     draws.forEach((ranges, i) => {
       const texture = skinTextures[i];
@@ -695,6 +699,7 @@ export function createScene(
       gl.uniform1i(programs.skin.uniform('pointCount'), pointLights.count);
       gl.bindBuffer(gl.UNIFORM_BUFFER, pointBuffer);
       gl.bufferData(gl.UNIFORM_BUFFER, pointLights.block, gl.STATIC_DRAW);
+      patterns.set(skin.pattern);
       planes.set(skin.planes, skin.planeTints);
       glows.set(skin.glows, skin.glowTints);
       effects.set(skinEffects(skin));

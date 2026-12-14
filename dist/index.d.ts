@@ -1,5 +1,7 @@
 import { type HologramUrls } from './ships.js';
+import { type SkinChoice } from './paints.js';
 export type { HologramUrls } from './ships.js';
+export type { SkinChoice } from './paints.js';
 export { STANCE_KINDS, type StanceKind } from './stances.js';
 export interface ShowOptions {
     signal?: AbortSignal;
@@ -12,16 +14,19 @@ export interface ShowOptions {
     onLost?: () => void;
     particles?: boolean;
     highSlots?: ReadonlyArray<number | null>;
+    skin?: number | null;
 }
 export interface ShipView {
     setStance(stance: string, animate?: boolean): void;
     setWarp(warp: boolean, animate?: boolean): void;
     setExpanded(expanded: boolean): void;
     setHighSlots(slots: ReadonlyArray<number | null>): void;
+    setSkin(materialSetId: number | null): void;
 }
 export interface Hologram {
     hasShip(typeId: number): Promise<boolean>;
     hasWarp(typeId: number): Promise<boolean>;
+    skinsFor(typeId: number): Promise<SkinChoice[]>;
     show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }
 export declare function createHologram(urls: HologramUrls): Hologram;
