@@ -32,14 +32,22 @@ export function createEffectReader(open, readGr2) {
     async lights(controllers, item, colors, states) {
       const played = await playedAtRest(controllers);
       const bytes = await open(black(item.redFilePath));
+      const stored = restLights(parseEffectParts(bytes), item, played, colors, states);
       const root = parseEffectParts(bytes);
       try {
         assertDriversRead(root);
         restEffect(root, played, colors);
-        return restLights(root, item, played, colors, states, true);
       } catch {
-        return restLights(parseEffectParts(bytes), item, played, colors, states);
+        return stored;
       }
+      const settled = restLights(root, item, played, colors, states, true);
+      return {
+        lights: [
+          ...stored.lights.filter((light) => !light.profile),
+          ...settled.lights.filter((light) => light.profile),
+        ],
+        skipped: settled.skipped,
+      };
     },
     profile(path) {
       if (!profiles.has(path)) profiles.set(path, open(path).then(profileSamples));
