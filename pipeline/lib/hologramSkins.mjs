@@ -424,9 +424,9 @@ export const MAX_LIGHTS = 1024;
 const MIN_LIGHT_SCALE = 0.4;
 
 const MAX_CONES = 8;
+export const inPrimaryGroup = (set) => (set?.visibilityGroup ?? 'primary') === 'primary';
 
-const primaryCones = (sets) =>
-  sets.find((set) => !set.visibilityGroup && /^primary/.test(set.name));
+const primaryCones = (sets) => sets.find(inPrimaryGroup);
 
 const shownCones = (sets) =>
   (primaryCones(sets)?.items ?? [])
@@ -452,7 +452,7 @@ export function pickCones(sets, centre, size) {
 
 function shownLights(sets) {
   const items = sets
-    .filter((set) => !set.visibilityGroup && /^primary/.test(set.name))
+    .filter(inPrimaryGroup)
     .flatMap((set, index) =>
       (set.items ?? []).map((item) => ({
         ...item,
@@ -476,6 +476,18 @@ function shownLights(sets) {
 export function lightBones(sets) {
   return shownLights(sets).map((item) => item.bone);
 }
+
+export function lightTones(sets, sof6) {
+  const tones = shownLights(sets).map((item) => [
+    round4(item.intensity?.[0] ?? 1),
+    sof6 ? round4(item.saturation?.[0] ?? 1) : 1,
+  ]);
+  return tones.some(([intensity, saturation]) => intensity !== 1 || saturation !== 1)
+    ? tones
+    : null;
+}
+
+export const lightColorsOf = (colors) => COLOR_TYPE_NAMES.map((name) => colors[name] ?? [0, 0, 0]);
 
 export function pickLights(sets, centre, size) {
   return shownLights(sets).map((item) => [

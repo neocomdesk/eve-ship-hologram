@@ -2,6 +2,8 @@ import type { Program } from './gl.ts';
 import { LIGHT_VALUES, packLights } from './lights.ts';
 import type { Light } from './skin.ts';
 
+type Rgb = [number, number, number];
+
 const BYTES = LIGHT_VALUES * 4;
 const FOLLOWS = 7;
 
@@ -10,7 +12,7 @@ export function createLightLayer(gl: WebGL2RenderingContext, program: Program) {
   const buffer = gl.createBuffer();
   gl.bindVertexArray(vertexArray);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  for (const attribute of [0, 1]) {
+  for (const attribute of [0, 1, 2]) {
     gl.enableVertexAttribArray(attribute);
     gl.vertexAttribPointer(attribute, 4, gl.FLOAT, false, BYTES, attribute * 16);
     gl.vertexAttribDivisor(attribute, 1);
@@ -23,8 +25,8 @@ export function createLightLayer(gl: WebGL2RenderingContext, program: Program) {
     gl.bufferData(gl.ARRAY_BUFFER, packed, gl.STATIC_DRAW);
   };
   return {
-    set(lights: readonly Light[]) {
-      packed = packLights(lights);
+    set(lights: readonly Light[], hues: readonly Rgb[]) {
+      packed = packLights(lights, hues);
       upload();
     },
     follow(slots: Uint8Array) {

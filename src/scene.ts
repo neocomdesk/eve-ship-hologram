@@ -14,7 +14,7 @@ import { createEffectLayer } from './effectLayer.ts';
 import { createFogLayer } from './fogLayer.ts';
 import { createGlowLayer } from './glowLayer.ts';
 import { createLightLayer } from './lightLayer.ts';
-import { MAX_LIGHTS } from './lights.ts';
+import { lightHues, MAX_LIGHTS } from './lights.ts';
 import type { Files } from './load.ts';
 import { createPlaneLayer } from './planeLayer.ts';
 import { createTurretLayer } from './turretLayer.ts';
@@ -625,7 +625,7 @@ export function createScene(
       gl.bufferData(gl.UNIFORM_BUFFER, packDecalBoxes(decals?.items ?? []), gl.STATIC_DRAW);
       engines = skin.engines.slice(0, MAX_ENGINES);
       cones = skin.cones.slice(0, 8);
-      lights.set(skin.lights);
+      lights.set(skin.lights, lightHues(skin.lights, skin.colors.lightColors, skin.lightTones));
       const reach = setPose(skin);
       lookRiders();
       live = liveness(turns, spins);

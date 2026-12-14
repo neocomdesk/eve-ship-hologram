@@ -226,6 +226,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         moves: skins?.moves?.[hull ?? ''] ?? null,
         engines: skins?.engines?.[hull ?? ''] ?? [],
         lights: skins?.lights?.[hull ?? ''] ?? [],
+        lightTones: skins?.lightTones?.[hull ?? ''] ?? null,
         cones: skins?.cones?.[hull ?? ''] ?? [],
         decals: atlas && decalEntry ? { atlas, items: decalEntry.items } : null,
         planes,

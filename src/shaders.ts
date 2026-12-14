@@ -211,6 +211,7 @@ export const lightShaders: Shaders = [
   `${common}
 layout(location = 0) in vec4 place;
 layout(location = 1) in vec4 shine;
+layout(location = 2) in vec4 tint;
 uniform float time;
 uniform vec3 centre;
 uniform float size;
@@ -227,12 +228,13 @@ void main() {
   vec3 toEye = normalize(eye - spot.xyz);
   vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));
   vec3 up = cross(toEye, side);
-  float reach = min(spot.w, 0.08) * 0.14;
+  hue = tint.rgb;
+  float reach = max(hue.r, max(hue.g, hue.b)) > 0.0 ? min(spot.w, 0.08) * 0.14 : 0.0;
   vec3 point = spot.xyz + toEye * reach + (side * corner.x + up * corner.y) * reach;
-  float kind = look.x;
-  hue = kind == 1.0 ? vec3(1.0, 0.12, 0.08) : kind == 7.0 ? vec3(1.0, 0.7, 0.35) : vec3(0.78, 0.9, 1.0);
   float rate = look.y;
-  level = rate <= 0.0 ? 0.55 : smoothstep(0.35, 0.65, 0.5 + 0.5 * sin(6.2832 * (time * rate * 2.0 + look.z)));
+  float peak = rate < 0.002 ? 1.0 : rate * 0.05;
+  float cycle = fract(time * rate + look.z);
+  level = 1.0 + (cycle < peak ? cycle / peak : cycle < rate * 0.2 ? 1.0 - (cycle - peak) / (rate * 0.2 - peak) : 0.0);
   at = corner;
   gl_Position = project(point);
 }`,
@@ -243,8 +245,8 @@ in float level;
 uniform float fill;
 out vec4 colour;
 void main() {
-  float amount = pow(max(0.0, 1.0 - length(at)), 2.6);
-  colour = vec4(hue * amount * level * 1.3 * fill, 1.0);
+  float amount = pow(max(0.0, 1.0 - length(at)), 2.6) * 4.5;
+  colour = vec4(hue * amount * level * fill, 1.0);
 }`,
 ];
 export const engineShaders: Shaders = [

@@ -21,6 +21,7 @@ export interface AreaColors {
 export interface SkinColors extends AreaColors {
   areas?: Record<string, AreaColors>;
   spotlight?: Rgb[];
+  lightColors?: Rgb[];
 }
 
 export type Cone = [
@@ -93,6 +94,7 @@ export interface Skin {
   moves: MoveEntry | null;
   engines: number[][];
   lights: Light[];
+  lightTones: number[][] | null;
   cones: Cone[];
   decals: { atlas: ImageBitmap; items: SkinDecal[] } | null;
   planes: PlaneSet<ImageBitmap>[];
@@ -112,6 +114,7 @@ interface SkinIndex {
   hulls: Record<string, (string | null)[]>;
   engines?: Record<string, number[][]>;
   lights?: Record<string, Light[]>;
+  lightTones?: Record<string, number[][]>;
   cones?: Record<string, Cone[]>;
   normals?: Record<string, string>;
   surfaces?: Record<string, string>;
@@ -389,6 +392,7 @@ export async function loadSkin(
     moves: skins?.moves?.[hull ?? ''] ?? null,
     engines: skins?.engines?.[hull ?? ''] ?? [],
     lights: skins?.lights?.[hull ?? ''] ?? [],
+    lightTones: skins?.lightTones?.[hull ?? ''] ?? null,
     cones: skins?.cones?.[hull ?? ''] ?? [],
     decals: atlas && decalEntry ? { atlas, items: decalEntry.items } : null,
     planes,
