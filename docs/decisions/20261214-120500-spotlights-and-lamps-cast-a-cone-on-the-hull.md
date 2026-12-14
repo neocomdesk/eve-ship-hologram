@@ -25,7 +25,7 @@ _Recorded 2026-12-14. Closes the spotlight and lamp gaps of the 2026-12-14 lit-s
   2026-12-14 lamp record's guess.
 - **The budget is shared.** The build writes up to 32 spot lights a hull and faction, the brightest first; the
   viewer takes the brightest 32 of those and the point lights together. On the Rifter its ten bright smart
-  spot lamps push nine faint point lights out; on the sample built the picture barely moved.
+  spot lamps push about nine fainter point lights out; on the sample built the picture barely moved.
 - **New key, `spotLights`,** per hull and faction: 12 numbers a light (place and reach in hull units, light,
   axis, then the cosines of the outer and inner half angles; 0 and 0 for a lamp that lights all round).
   `pointLights` and `pointCones` are byte for byte as before. A client from before ignores the key and casts
