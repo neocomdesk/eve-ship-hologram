@@ -79,6 +79,8 @@ import {
 } from './lib/hologramSpotlights.mjs';
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
+import { subsystemEntry, subsystemHulls } from './lib/hologramSubsystems.mjs';
+import { parseHull } from './blackLights.mjs';
 import { opaqueEntries, opaqueModels } from './lib/hologramOpaques.mjs';
 import { readOpaqueModels } from './opaques.mjs';
 import { readTurretModels } from './turrets.mjs';
@@ -244,6 +246,23 @@ const { built: turretModels, problems: turretProblems } = await readTurretModels
   out,
 });
 problems.push(...turretProblems);
+
+const subsystems = { types: {}, hulls: {} };
+for (const [typeId, hullName] of subsystemHulls(tables)) {
+  if (only && ![...only].some((base) => hullName.startsWith(`${base}_s`))) continue;
+  try {
+    const entry = subsystemEntry(
+      parseHull(await open(`res:/dx9/model/spaceobjectfactory/hulls/${hullName}.black`))
+    );
+    subsystems.types[typeId] = hullName;
+    const text = JSON.stringify(entry);
+    const file = `${hullName}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+    await writeFile(join(out, 'turrets', `${file}.json`), text);
+    subsystems.hulls[hullName] = file;
+  } catch (error) {
+    problems.push(`${hullName}: its subsystem mounts could not be read (${error.message})`);
+  }
+}
 
 async function loadSurface(name) {
   try {
@@ -1047,6 +1066,7 @@ await writeFile(
     factions,
     turrets: hullTurrets,
     turretIndex: turretIndexFile,
+    subsystems,
     opaqueParts,
     paints: paintIndex,
     blockedMaterials: hullBlocked,

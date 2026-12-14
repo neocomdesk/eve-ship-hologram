@@ -19,6 +19,7 @@ export interface ShowOptions {
   onLost?: () => void;
   particles?: boolean;
   highSlots?: ReadonlyArray<number | null>;
+  subsystems?: ReadonlyArray<number>;
   skin?: number | null;
 }
 
@@ -27,6 +28,7 @@ export interface ShipView {
   setWarp(warp: boolean, animate?: boolean): void;
   setExpanded(expanded: boolean): void;
   setHighSlots(slots: ReadonlyArray<number | null>): void;
+  setSubsystems(subsystems: ReadonlyArray<number>): void;
   setSkin(materialSetId: number | null): void;
 }
 
@@ -107,6 +109,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
         setExpanded: (expanded) => shown.setExpanded(expanded),
         setHighSlots: (slots) => shown.setHighSlots(slots),
+        setSubsystems: (ids) => shown.setSubsystems(ids),
         setSkin: (materialSetId) => {
           if (!signal.aborted) wear(materialSetId);
         },

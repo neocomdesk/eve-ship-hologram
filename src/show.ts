@@ -22,7 +22,8 @@ export interface ShowOptions {
   warps?: Promise<StanceEntry | null>;
   warp?: boolean;
   highSlots?: HighSlots;
-  turrets?: (slots: HighSlots) => Promise<PlacedTurrets[]>;
+  subsystems?: ReadonlyArray<number>;
+  turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
 }
 
 export interface ShownShip {
@@ -31,6 +32,7 @@ export interface ShownShip {
   setWarp: (warp: boolean, animate: boolean) => void;
   setExpanded: (expanded: boolean) => void;
   setHighSlots: (slots: HighSlots) => void;
+  setSubsystems: (subsystems: ReadonlyArray<number>) => void;
   partCount: number;
 }
 
@@ -83,6 +85,7 @@ export async function showShip(
     warps,
     warp = false,
     highSlots,
+    subsystems,
     turrets,
   }: ShowOptions
 ): Promise<ShownShip> {
@@ -209,10 +212,12 @@ export async function showShip(
   clipsFrom(stances, scene.setStances);
   clipsFrom(warps, scene.setWarps);
   let turretRequest = 0;
-  const placeTurrets = (slots: HighSlots) => {
+  let fitSlots: HighSlots = highSlots ?? [];
+  let fitSubsystems: ReadonlyArray<number> = subsystems ?? [];
+  const placeTurrets = () => {
     if (!turrets) return;
     const request = ++turretRequest;
-    void turrets(slots).then(
+    void turrets(fitSlots, fitSubsystems).then(
       (placed) => {
         if (signal.aborted || request !== turretRequest) return;
         scene.setTurrets(placed);
@@ -221,7 +226,7 @@ export async function showShip(
       () => undefined
     );
   };
-  if (highSlots) placeTurrets(highSlots);
+  if (highSlots) placeTurrets();
 
   const liven = () => {
     alive = animated && (expanded || !compact);
@@ -242,7 +247,14 @@ export async function showShip(
       wake();
     },
     setHighSlots(slots) {
-      if (!signal.aborted) placeTurrets(slots);
+      if (signal.aborted) return;
+      fitSlots = slots;
+      placeTurrets();
+    },
+    setSubsystems(ids) {
+      if (signal.aborted) return;
+      fitSubsystems = ids;
+      placeTurrets();
     },
     setWarp(on, animate) {
       if (signal.aborted) return;

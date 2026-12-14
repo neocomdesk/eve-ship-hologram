@@ -8,6 +8,7 @@ import type { SpinEntry } from './spins.ts';
 import { readSpotlights, type SpotlightSet } from './spotlights.ts';
 import { wornColors, type Paint, type PatternLayer } from './paints.ts';
 import { loadOpaques, type PlacedTurrets } from './turretLoad.ts';
+import type { Subsystems } from './turrets.ts';
 type Rgb = [number, number, number];
 
 export interface SkinMaterial {
@@ -197,6 +198,7 @@ interface SkinIndex {
   factions: Record<string, SkinColors>;
   turrets?: Record<string, string>;
   turretIndex?: string;
+  subsystems?: Subsystems;
   opaqueParts?: Record<string, Record<string, string>>;
   paints?: string;
   blockedMaterials?: Record<string, Record<string, number>>;

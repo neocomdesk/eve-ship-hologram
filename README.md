@@ -143,6 +143,7 @@ file cannot be loaded. Options:
 | `onLost`   | none      | called when the browser loses the WebGL context (a phone under memory pressure): show a fallback |
 | `particles` | `true`   | draw the ship's fog and flames; `false` skips them and their textures. The viewer also drops them by itself when frames run slow |
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
+| `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. A strategic cruiser draws its high slot modules on its subsystems' mounts, so without them it draws none (see `setSubsystems`) |
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
 
 ### `ShipView`
@@ -159,6 +160,12 @@ file cannot be loaded. Options:
   with a turret model are drawn at rest, painted in the hull's materials, and ride the hull's moving parts,
   tactical modes and warp pose. A module with no model, a slot past the hull's groups, or a build from before
   turrets draws nothing.
+
+- `setSubsystems(subsystems)`: the fitted subsystem type IDs of a strategic cruiser (Tengu, Proteus, Loki,
+  Legion); the high slot modules are placed again on those subsystems' mounts. The hull's own mounts are empty,
+  so a strategic cruiser draws no turrets until its subsystems are given. A subsystem the build does not know, or
+  of another hull, is ignored; a subsystem left out also leaves out the offset it gives the ones after it.
+  Other hulls ignore the call.
 
 - `setSkin(materialSetId)`: wear another of the type's CCP SKINs (see `skinsFor`), or `null` for its own paint.
   The new paint loads, then fades in as the first did (`animate: false`: at once). A call before the last one has
@@ -197,6 +204,7 @@ Each layer degrades on its own:
 | a paint set (`sets/<set>.<hash>.webp`)                       | the whole skin is skipped: the bare hull                       |
 | a surface, normal, decal, plane, effect or recess-shading file | that piece is left out; the rest of the skin is drawn        |
 | the turret index, a hull's mounts, or a turret's mesh or paint | those turrets are left out                                   |
+| a subsystem's mounts (`subsystems` in `skins.json`)          | that subsystem's slots are left out                            |
 | the SKIN index or a SKIN's file (`paints/`)                 | `skinsFor` is empty, or the type wears its own paint           |
 | a SKIN's pattern mask                                        | the SKIN without that pattern layer                            |
 | a hull and skin from different builds                       | the skin is skipped (part counts differ) or painted in one material |

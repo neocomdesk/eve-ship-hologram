@@ -13,5 +13,5 @@ export interface PlacedTurrets {
     mounts: PackedMounts;
 }
 export declare function loadModel(base: string, model: TurretIndex['models'][number], signal: AbortSignal): Promise<LoadedTurret>;
-export declare function turretLoader(source: SkinSource, typeId: number, signal: AbortSignal): (slots: HighSlots) => Promise<PlacedTurrets[]>;
+export declare function turretLoader(source: SkinSource, typeId: number, signal: AbortSignal): (slots: HighSlots, subsystems?: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
 export declare function loadOpaques(base: string, file: string | undefined, signal: AbortSignal): Promise<PlacedTurrets[]>;

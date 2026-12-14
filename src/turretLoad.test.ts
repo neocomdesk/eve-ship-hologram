@@ -126,6 +126,58 @@ describe('turretLoader', () => {
     expect((await turretLoader(skinSource(BASE), 587, signal)([486]))[0]?.turret.pose).toBeNull();
   });
 
+  describe('a strategic cruiser', () => {
+    const at = (x: number) => [...IDENTITY.slice(0, 12), x, 0, 0, 1];
+    const T3_SKINS = {
+      ...SKINS,
+      types: { ...SKINS.types, 29984: ['csc1_t3', 'caldaribase'] },
+      turrets: { ...SKINS.turrets, csc1_t3: 'csc1_t3.aaaa' },
+      subsystems: {
+        types: { 45627: 'csc1_t3_s1v1', 45601: 'csc1_t3_s3v1' },
+        hulls: { csc1_t3_s1v1: 'core.1111', csc1_t3_s3v1: 'off.2222' },
+      },
+    };
+    beforeEach(() => {
+      files['skins.json'] = T3_SKINS;
+      files['turrets/csc1_t3.aaaa.json'] = { locator_turret_: [[1, 0, ...at(0).map(() => 0)]] };
+      files['turrets/core.1111.json'] = {
+        next: [0, 10, 0],
+        mounts: { locator_turret_: [[2, 0, ...at(5)]] },
+      };
+      files['turrets/off.2222.json'] = {
+        next: null,
+        mounts: { locator_turret_: [[1, 0, ...at(7)]] },
+      };
+    });
+
+    it("places a slot on the fitted subsystems' mounts, shifted by the ones before", async () => {
+      const load = turretLoader(skinSource(BASE), 29984, signal);
+      const [placed] = await load([486, 486], [45601, 45627]);
+      expect(placed?.mounts.count).toBe(2);
+      expect([...placed!.mounts.data.slice(12, 15)]).toEqual([7, 10, 0]);
+      expect([...placed!.mounts.data.slice(26 + 12, 26 + 15)]).toEqual([5, 0, 0]);
+    });
+
+    it('draws nothing, not the hull zero-size mounts, with no subsystem fitted', async () => {
+      const load = turretLoader(skinSource(BASE), 29984, signal);
+      expect(await load([486, 486])).toEqual([]);
+      expect(await load([486, 486], [999])).toEqual([]);
+    });
+
+    it('leaves a subsystem whose mounts cannot be fetched out', async () => {
+      delete files['turrets/core.1111.json'];
+      const load = turretLoader(skinSource(BASE), 29984, signal);
+      const [placed] = await load([486, 486], [45627, 45601]);
+      expect(placed?.mounts.count).toBe(1);
+    });
+
+    it('leaves a hull of a build with no subsystems on its own mounts', async () => {
+      files['skins.json'] = { ...SKINS, types: { 587: ['mf4_t1', 'minmatarbase'] } };
+      const load = turretLoader(skinSource(BASE), 587, signal);
+      expect((await load([486, 486], [45601]))[0]?.mounts.count).toBe(3);
+    });
+  });
+
   it('leaves out a model whose files cannot be fetched', async () => {
     delete files['sets/auto-2.dddd.webp'];
     const load = turretLoader(skinSource(BASE), 587, signal);

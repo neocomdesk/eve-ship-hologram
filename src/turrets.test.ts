@@ -8,6 +8,8 @@ import {
   normalMatrix,
   packMounts,
   turretPlacements,
+  fittedMounts,
+  type SubsystemEntry,
   type TurretIndex,
   type TurretMounts,
 } from './turrets.ts';
@@ -171,5 +173,36 @@ describe('turretPoser', () => {
     const poser = turretPoser({ ...entry, warp: { bones: [1] } }, 3, 'warp')!;
     poser.pose(0, null);
     expect(lift(poser)).toBe(0);
+  });
+});
+
+describe('fittedMounts', () => {
+  const entry = (x: number, next: number[] | null): SubsystemEntry => ({
+    next,
+    mounts: { locator_turret_: [mount(1, x)] },
+  });
+  const entries = new Map<string, SubsystemEntry>([
+    ['ab_t3_s1v1', entry(1, [10, 0, 0])],
+    ['ab_t3_s2v2', entry(2, [100, 0, 0])],
+    ['ab_t3_s3v1', entry(3, null)],
+    ['cd_t3_s3v1', entry(99, null)],
+  ]);
+
+  it('shifts each subsystem by what the ones before it carry, whatever order they are given', () => {
+    const placed = fittedMounts('ab_t3', ['ab_t3_s3v1', 'ab_t3_s1v1', 'ab_t3_s2v2'], entries);
+    expect(xs(placed.locator_turret_!)).toEqual([1, 12, 113]);
+  });
+
+  it('ignores a subsystem of another hull, an unknown one, and a second one for a slot', () => {
+    const placed = fittedMounts(
+      'ab_t3',
+      ['cd_t3_s3v1', 'ab_t3_s9v9', 'ab_t3_s1v1', 'ab_t3_s1v2'],
+      entries
+    );
+    expect(xs(placed.locator_turret_!)).toEqual([1]);
+  });
+
+  it('is empty with nothing fitted', () => {
+    expect(fittedMounts('ab_t3', [], entries)).toEqual({});
   });
 });

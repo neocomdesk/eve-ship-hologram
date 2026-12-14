@@ -20,7 +20,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, highSlots, turrets, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, highSlots, subsystems, turrets, }) {
     signal.throwIfAborted();
     const gl = canvas.getContext('webgl2', { alpha: false, depth: false, antialias: false });
     if (gl === null)
@@ -145,11 +145,13 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     clipsFrom(stances, scene.setStances);
     clipsFrom(warps, scene.setWarps);
     let turretRequest = 0;
-    const placeTurrets = (slots) => {
+    let fitSlots = highSlots ?? [];
+    let fitSubsystems = subsystems ?? [];
+    const placeTurrets = () => {
         if (!turrets)
             return;
         const request = ++turretRequest;
-        void turrets(slots).then((placed) => {
+        void turrets(fitSlots, fitSubsystems).then((placed) => {
             if (signal.aborted || request !== turretRequest)
                 return;
             scene.setTurrets(placed);
@@ -157,7 +159,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         }, () => undefined);
     };
     if (highSlots)
-        placeTurrets(highSlots);
+        placeTurrets();
     const liven = () => {
         alive = animated && (expanded || !compact);
         if (scene.skinned)
@@ -180,8 +182,16 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             wake();
         },
         setHighSlots(slots) {
-            if (!signal.aborted)
-                placeTurrets(slots);
+            if (signal.aborted)
+                return;
+            fitSlots = slots;
+            placeTurrets();
+        },
+        setSubsystems(ids) {
+            if (signal.aborted)
+                return;
+            fitSubsystems = ids;
+            placeTurrets();
         },
         setWarp(on, animate) {
             if (signal.aborted)

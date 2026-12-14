@@ -14,6 +14,7 @@ export interface ShowOptions {
     onLost?: () => void;
     particles?: boolean;
     highSlots?: ReadonlyArray<number | null>;
+    subsystems?: ReadonlyArray<number>;
     skin?: number | null;
 }
 export interface ShipView {
@@ -21,6 +22,7 @@ export interface ShipView {
     setWarp(warp: boolean, animate?: boolean): void;
     setExpanded(expanded: boolean): void;
     setHighSlots(slots: ReadonlyArray<number | null>): void;
+    setSubsystems(subsystems: ReadonlyArray<number>): void;
     setSkin(materialSetId: number | null): void;
 }
 export interface Hologram {
