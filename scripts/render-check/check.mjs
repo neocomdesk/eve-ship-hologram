@@ -9,6 +9,7 @@ const HULLS = (process.env.HULLS ?? '621,587,12021').split(',').map(Number);
 const ANGLE = process.env.ANGLE ?? 'd3d11';
 const RENDERER = process.env.RENDERER ?? '';
 const MIN_SHIP = Number(process.env.MIN_SHIP ?? 0.03);
+const MIN_HULL = Number(process.env.MIN_HULL ?? 0.03);
 const STUB = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAdQhCKUof+BiOh/AAA=', 'base64');
 const BAD = /Error compiling|CONTEXT_LOST|context lost/i;
 const types = { '.js': 'text/javascript', '.html': 'text/html' };
@@ -77,13 +78,21 @@ async function shipShare(page, path) {
     const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
     ctx.drawImage(bitmap, 0, 0);
     const { data: px } = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+    const { width, height } = bitmap;
+    const grid = 24;
+    const cells = new Array(grid * grid).fill(0);
     let lit = 0;
-    for (let i = 0; i < px.length; i += 4) if (Math.max(px[i], px[i + 1], px[i + 2]) > 16) lit++;
-    return lit / (px.length / 4);
+    for (let i = 0; i < px.length; i += 4) {
+      if (Math.max(px[i], px[i + 1], px[i + 2]) <= 16) continue;
+      lit++;
+      const at = i / 4;
+      cells[Math.floor(((at / width) | 0) * grid / height) * grid + Math.floor(((at % width) * grid) / width)]++;
+    }
+    const full = (width * height) / (grid * grid) / 4;
+    return { lit: lit / (width * height), hull: cells.filter((n) => n > full).length / cells.length };
   }, png);
 }
 
-let switched = 0;
 for (const type of HULLS) {
   const page = await browser.newPage({ viewport: { width: 720, height: 720 } });
   const log = [];
@@ -115,23 +124,25 @@ for (const type of HULLS) {
     await page.evaluate((id) => window.view.setSkin(id), skin.materialSetId);
     await page.waitForTimeout(20000);
     shares.push(await shipShare(page, `${out}/${type}-skin.png`));
-    switched++;
   }
   const state = await page.evaluate(() => ({ failed: window.failed ?? null, lost: !!window.lost, hlsl: window.hlsl }));
   for (const [i, text] of state.hlsl.entries()) await writeFile(`${out}/${type}-${i}.hlsl`, text);
   console.log(JSON.stringify({ type, renderer, skin: skin?.materialSetId ?? null, shares, failed: state.failed, lost: state.lost }));
   for (const line of log) if (/^(error|warning)/.test(line) || BAD.test(line)) console.log(`  ${line}`);
   if (RENDERER && !renderer.includes(RENDERER)) problems.push(`${type}: renderer ${renderer}`);
+  if (ready && !skin) problems.push(`${type}: the data lists no SKIN`);
   if (state.failed) problems.push(`${type}: ${state.failed}`);
   if (state.lost) problems.push(`${type}: context lost`);
   if (log.some((line) => BAD.test(line))) problems.push(`${type}: console reports a shader or context failure`);
-  shares.forEach((share, i) => share < MIN_SHIP && problems.push(`${type}: hull not drawn (shot ${i}, ${share.toFixed(4)} lit)`));
+  shares.forEach((share, i) => {
+    if (share.lit < MIN_SHIP) problems.push(`${type}: nothing drawn (shot ${i}, ${share.lit.toFixed(4)} lit)`);
+    else if (share.hull < MIN_HULL) problems.push(`${type}: lights drawn but no hull (shot ${i}, ${share.hull.toFixed(4)} of cells filled)`);
+  });
   await page.close();
 }
 await browser.close();
 server.close();
 for (const line of browserLog) console.log(`browser: ${line}`);
-if (!switched) console.log('warning: no hull switched SKIN; the data listed none');
 if (browserLog.some((line) => BAD.test(line))) problems.push('browser log reports a shader or context failure');
 if (problems.length) {
   console.error(`FAIL\n${problems.join('\n')}`);
