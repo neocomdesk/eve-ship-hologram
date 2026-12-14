@@ -467,14 +467,16 @@ export function surveyEffect(
     childrenOf(node).forEach(collect);
   };
   collect(root);
-  const bindings = nodes.flatMap((node) =>
-    (node.curveSets ?? []).flatMap((set) =>
-      (set.bindings ?? [])
-        .filter((binding) => binding.destinationObject)
-        .map((binding) => ({ binding, set }))
-    )
-  );
   const control = controlOf(nodes, played, warpPlayed, rangesLoop);
+  const sets = new Set([
+    ...nodes.flatMap((node) => node.curveSets ?? []).filter(Boolean),
+    ...control.animated.keys(),
+  ]);
+  const bindings = [...sets].flatMap((set) =>
+    (set.bindings ?? [])
+      .filter((binding) => binding.destinationObject)
+      .map((binding) => ({ binding, set }))
+  );
   for (const { target, attribute, value } of control.assigned)
     if (typeof value === 'number') write(target, attribute, value, 1, [0, 0, 0, 0]);
   settle(bindings, control);

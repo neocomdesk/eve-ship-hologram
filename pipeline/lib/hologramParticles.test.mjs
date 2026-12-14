@@ -141,6 +141,68 @@ describe('surveyEffect', () => {
     ]);
   });
 
+  it("follows a rate binding whose scale an animated controller curve sets, as the ORE vents' flames do", () => {
+    const fire = emitter(0);
+    const rateBinding = { ...bind(scalar([0, 2], [10, 2]), fire), name: 'Fire_Rate', scale: 0 };
+    const strength = {
+      class: 'Tr2CurveScalarExpression',
+      name: 'Strength',
+      expression: 'input1* input2* input3',
+      input2: 0.5,
+      input3: 1,
+    };
+    const root = {
+      class: 'EveChildContainer',
+      objects: [system('fire', fire)],
+      curveSets: [
+        {
+          class: 'TriCurveSet',
+          name: 'play_start',
+          bindings: [{ ...bind(strength, rateBinding, 'scale'), scale: 12 }],
+        },
+        {
+          class: 'TriCurveSet',
+          name: 'ShipStandard',
+          playOnLoad: false,
+          ranges: [{ name: 'NormalLoop', startTime: 0, endTime: 10 }],
+          bindings: [rateBinding],
+        },
+      ],
+      controllers: [
+        {
+          class: 'Tr2Controller',
+          stateMachines: [
+            {
+              states: [
+                {
+                  name: 'AnimValue_ActivationStrength',
+                  actions: [
+                    {
+                      class: 'Tr2ActionAnimateCurveSet',
+                      value: 'ActivationStrength',
+                      curveSet: {
+                        class: 'TriCurveSet',
+                        name: 'ActivationStrength_cs',
+                        bindings: [bind(scalar([0, 0], [1, 1]), strength, 'input1')],
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          variables: [
+            { class: 'Tr2ControllerFloatVariable', name: 'ActivationStrength', defaultValue: 1 },
+          ],
+        },
+      ],
+    };
+    const played = [
+      { class: 'Tr2ActionPlayCurveSet', curveSetName: 'ShipStandard', rangeName: 'NormalLoop' },
+    ];
+    expect(surveyEffect(root, { played })[0]).toMatchObject({ state: 'steady', rates: [12] });
+  });
+
   it('reads a looped range as bursts', () => {
     const puff = emitter(0);
     const root = {
