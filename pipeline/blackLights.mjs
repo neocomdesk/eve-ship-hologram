@@ -88,6 +88,19 @@ const members = {
 
 const PARAMETER = 'EveSOFDataParameter';
 const parameterMembers = { name: 'string', value: 4 };
+const SPRITE_LIGHT = 'EveSOFDataPointLightAttachment';
+const spriteLightMembers = {
+  saturation: 'float',
+  intensity: 'float',
+  translation: 3,
+  rotation: 4,
+  innerScaleMultiplier: 'float',
+  outerScaleMultiplier: 'float',
+  noiseAmplitude: 'float',
+  noiseFrequency: 'float',
+  noiseOctaves: 'uint',
+  lightProfilePath: 'wstring',
+};
 
 const classes = new Set([
   'EveSOFDataHull',
@@ -119,6 +132,7 @@ export function parseHull(bytes) {
   return new BlackReader(bytes, {
     membersOf: (name) => {
       if (name === PARAMETER) return parameterMembers;
+      if (name === SPRITE_LIGHT) return spriteLightMembers;
       return classes.has(name) ? members : undefined;
     },
   }).object();

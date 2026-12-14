@@ -14,6 +14,7 @@ import {
   write,
 } from './hologramEffects.mjs';
 import { COLOR_TYPE_NAMES, round4, round5 } from './hologramSkins.mjs';
+import { saturated } from '../../src/lights.ts';
 
 export const POINT_LIGHT_CAP = 32;
 export const POINT_LIGHT_FLOOR = 1;
@@ -256,6 +257,44 @@ function hazeSkipReason(item, light, name, colors, states) {
   return null;
 }
 
+function spriteLightSkipReason(set, item, name, colors, states) {
+  if (item.unreadable || item.light.unreadable) return 'a sprite light it could not read';
+  if (set.skinned === true && rides(item.boneIndex ?? 0, states))
+    return 'a sprite light on a moving part';
+  if (!colors[name]) return `a sprite light of the faction colour ${name}, which the faction lacks`;
+  return null;
+}
+
+export function spriteLights(sets, colors, groups, states) {
+  const lights = [];
+  const skipped = new Set();
+  for (const set of sets.filter(Boolean)) {
+    if (!groups.includes(set.visibilityGroup ?? 'primary')) continue;
+    for (const item of (set.items ?? []).filter((item) => item?.light)) {
+      const name = COLOR_TYPE_NAMES[item.colorType ?? 0];
+      const reason = spriteLightSkipReason(set, item, name, colors, states);
+      if (reason) {
+        skipped.add(reason);
+        continue;
+      }
+      const { light } = item;
+      const tinted = colors[name].slice(0, 3).map((value) => value * (item.intensity?.[0] ?? 1));
+      const color = saturated(saturated(tinted, item.saturation?.[0] ?? 1), light.saturation ?? 1);
+      const lit = shining({
+        color,
+        brightness: light.intensity ?? 1,
+        radius: (light.outerScaleMultiplier ?? OUTER_SCALE) * (item.minScale?.[0] ?? 1),
+        noiseAmplitude: light.noiseAmplitude ?? 0,
+      });
+      const at = (item.position ?? ORIGIN).map(
+        (value, axis) => value + (light.translation ?? ORIGIN)[axis]
+      );
+      if (lit.radius > 0 && brightnessOf(lit) > 0) lights.push({ at, ...lit });
+    }
+  }
+  return { lights, skipped: [...skipped] };
+}
+
 export function hazeLights(sets, colors, groups, states) {
   const lights = [];
   const skipped = new Set();
@@ -364,8 +403,9 @@ export async function pickPointLights({
         continue;
       }
       const haze = hazeLights(pick.haze, colors, groups, bones[hull]);
-      const found = [...haze.lights];
-      for (const part of haze.skipped) note(part, hull);
+      const sprites = spriteLights(pick.sprites ?? [], colors, groups, bones[hull]);
+      const found = [...haze.lights, ...sprites.lights];
+      for (const part of [...haze.skipped, ...sprites.skipped]) note(part, hull);
       for (const set of pick.sets) {
         if (!groups.includes(set.visibilityGroup)) continue;
         if (set.unreadable) {

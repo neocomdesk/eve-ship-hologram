@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   hazeLights,
+  spriteLights,
   MAX_LIGHT_PROFILES,
   pickPointLights,
   pointLightEntry,
@@ -688,5 +689,64 @@ describe('profileSamples', () => {
   it('refuses a profile that is not a row of 16-bit floats', () => {
     expect(() => profileSamples(dds([ONE, ONE], 113))).toThrow('a light profile that is not');
     expect(() => profileSamples(Buffer.from('nope'))).toThrow('a light profile that is not');
+  });
+});
+
+describe('spriteLights', () => {
+  const colors = { Hull: [1, 0.5, 0], Primary: [0, 0, 2] };
+  const item = (over = {}, light = {}) => ({
+    position: [10, 20, 30],
+    colorType: 12,
+    minScale: [3],
+    maxScale: [40],
+    light: { translation: [0, 4, 0], outerScaleMultiplier: 2, intensity: 4, ...light },
+    ...over,
+  });
+
+  it("casts each lit sprite's light from its place, as wide as its rest scale and coloured as CCP colours it", () => {
+    const { lights, skipped } = spriteLights(
+      [{ items: [item({ intensity: [0.5] }), item({ light: undefined })] }],
+      colors,
+      ['primary']
+    );
+    expect(skipped).toEqual([]);
+    expect(lights).toHaveLength(1);
+    close(lights[0].at, [10, 24, 30]);
+    expect(lights[0].radius).toBe(6);
+    close(lights[0].light, [0.5 * 4 * 6, 0.25 * 4 * 6, 0]);
+  });
+
+  it("thins the colour by the sprite's saturation, then the light's", () => {
+    const grey = 0.299;
+    const { lights } = spriteLights(
+      [{ items: [item({ colorType: 12, saturation: [0.5] }, { saturation: 0, intensity: 1 })] }],
+      { Hull: [1, 0, 0] },
+      ['primary']
+    );
+    close(lights[0].light, [grey * 6, grey * 6, grey * 6]);
+  });
+
+  it('takes CCP defaults: outer scale 2, rest scale 1, brightness 1, colour type 0', () => {
+    const { lights } = spriteLights([{ items: [{ light: {} }] }], colors, ['primary']);
+    expect(lights[0].radius).toBe(2);
+    close(lights[0].light, [0, 0, 4]);
+  });
+
+  it('names the lights it leaves out and keeps to the shown groups', () => {
+    const { lights, skipped } = spriteLights(
+      [
+        { skinned: true, items: [item({ boneIndex: 3 }), item({ boneIndex: 0xffffffff })] },
+        { items: [item({ colorType: 14 }), item({}, { unreadable: true })] },
+        { visibilityGroup: 'police', items: [item()] },
+      ],
+      colors,
+      ['primary']
+    );
+    expect(lights).toHaveLength(1);
+    expect(skipped.toSorted()).toEqual([
+      'a sprite light it could not read',
+      'a sprite light of the faction colour Reactor, which the faction lacks',
+      'a sprite light on a moving part',
+    ]);
   });
 });
