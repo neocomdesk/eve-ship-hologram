@@ -47,3 +47,13 @@ _Recorded 2026-12-13 · issue #7461._
   - Expressions that call `clamp` (3 hulls) or `inputAt` (2).
   - Whether ccpwgl's defaults still match the client.
   - The fog/flame rule is a judgement on names and paths, checked by eye on the listed systems.
+- **The game shows a flame at rest that the survey reads as off.** The owner's recording of 2026-12-13
+  ([picture](https://raw.githubusercontent.com/neocomdesk/neocom-desk/4d7765711b6c9831673479783fcd88116b3e4b90/ship-view/vent-flame-off-and-on.png))
+  shows the Perseverance (`orede1_t2c`) vent beside the ORE marking firing on and off with the ship still: a tall
+  blue-white jet with orange tongues around it. In `orede1_t2c_fx.black` that is `Big_Exhausts`: the jet is the
+  container's thruster mesh (`radial_02`, `beam_wide_01f`), the tongues are `top_left_MParticle_Fire_01` or `_02`
+  (`motionvector.fx`, `flame_04a`). The survey reads both fire systems as off (their rate curve sits at 0 at rest,
+  through a binding of scale 0), and only `Top_Right_Container/top_left_GPU_Smoke_01` as bursting (0 to 4.5 a
+  second). So the rest reader misses what drives the fire: most likely the same burst curve set as that smoke,
+  reaching the fire's rate by a path the survey does not follow (a binding's offset, or a set-value). The flames
+  follow-up starts here; the survey's flame counts at rest are low by at least this hull.
