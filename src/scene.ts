@@ -10,7 +10,6 @@ import {
 import { MAX_DECALS, packDecalBoxes } from './decals.ts';
 import { MAX_ENGINES } from './engines.ts';
 import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
-import { createBloomLayer } from './bloomLayer.ts';
 import { createBoosterLayer } from './boosterLayer.ts';
 import { createEffectLayer } from './effectLayer.ts';
 import { createFogLayer } from './fogLayer.ts';
@@ -93,6 +92,7 @@ import {
   gridShaders,
   hullShaders,
   engineShaders,
+  copyShaders,
   lightShaders,
   nebulaShaders,
   shadowShaders,
@@ -138,9 +138,9 @@ export function createScene(
     engine: createProgram(gl, engineShaders),
     light: createProgram(gl, lightShaders),
     tone: createProgram(gl, toneShaders),
+    copy: createProgram(gl, copyShaders),
   };
   const light = createLightBuffer(gl);
-  const bloom = createBloomLayer(gl);
   const planes = createPlaneLayer(gl);
   const effects = createEffectLayer(gl);
   const fog = createFogLayer(gl);
@@ -342,8 +342,6 @@ export function createScene(
   gl.uniform1f(programs.grid.uniform('cell'), cell);
   gl.useProgram(programs.finish.program);
   gl.uniform1i(programs.finish.uniform('mean'), 1);
-  gl.useProgram(programs.tone.program);
-  gl.uniform1i(programs.tone.uniform('bloom'), 1);
   gl.blendFunc(gl.ONE, gl.ONE);
   gl.depthFunc(gl.LEQUAL);
   const drawHull = (strength: number) => {
@@ -503,21 +501,17 @@ export function createScene(
     const flaming = warpFlamed ? warpAt(time) : 0;
     if (flaming < 1) flames.draw(select, scroll, fill * fill * (1 - flaming));
     if (flaming > 0) warpFlames.draw(select, scroll, fill * fill * flaming);
+    light.resolve();
+    gl.disable(gl.DEPTH_TEST);
+    drawLight(programs.tone);
+    gl.enable(gl.DEPTH_TEST);
     drawGlows(select);
     gl.disable(gl.DEPTH_TEST);
     light.resolve();
-    const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
-    const halo = bloom.draw(light.texture, width, height);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, width, height);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, halo);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.useProgram(programs.tone.program);
-    gl.uniform2f(programs.tone.uniform('screen'), 1 / width, 1 / height);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    drawLight(programs.tone);
+    drawLight(programs.copy);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
   };

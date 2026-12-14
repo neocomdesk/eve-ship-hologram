@@ -1,4 +1,3 @@
-import { BLOOM, BLOOM_WHITE, MAX_BLOOM_TAPS } from "./bloom.js";
 import { DECAL_COLUMN, MAX_DECALS } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
 import { LIGHT_SAMPLES } from "./gl.js";
@@ -1011,97 +1010,28 @@ export const toneShaders = [
     `${common}
 ${film}
 uniform sampler2D light;
-uniform sampler2D bloom;
-uniform vec2 screen;
 out vec4 colour;
 
 const float SAMPLES = ${LIGHT_SAMPLES}.0;
 const float PLANE_COVER = ${PLANE_COVER};
-const float BLOOM_WHITE = ${BLOOM_WHITE};
-
-vec3 hable(vec3 x) {
-  return (x * (0.15 * x + 0.05) + 0.004) / (x * (0.15 * x + 0.5) + 0.06) - 0.02 / 0.3;
-}
 
 void main() {
   vec4 here = texelFetch(light, ivec2(gl_FragCoord.xy), 0);
-  vec3 halo = max(hable(2.0 * texture(bloom, gl_FragCoord.xy * screen).rgb), 0.0) / BLOOM_WHITE;
-  if (here.a <= 0.0) {
-    vec3 away = max(halo.r, max(halo.g, halo.b)) > 1e-4 ? pow(film(halo), vec3(1.0 / DISPLAY_GAMMA)) : vec3(0.0);
-    colour = vec4(here.rgb + away, 0.0);
-    return;
-  }
+  if (here.a <= 0.0) discard;
   float hull = floor(here.a * SAMPLES + 0.25) / SAMPLES;
   float sheet = max(here.a - hull, 0.0) / PLANE_COVER;
   float lit = hull + sheet;
-  vec3 toned = pow(film(here.rgb / lit + halo), vec3(1.0 / DISPLAY_GAMMA));
+  vec3 toned = pow(film(here.rgb / lit), vec3(1.0 / DISPLAY_GAMMA));
   colour = vec4(toned * lit, hull + sheet * max(toned.r, max(toned.g, toned.b)));
 }`,
 ];
-export const bloomDownShaders = [
+export const copyShaders = [
     fullScreen,
     `${common}
-uniform sampler2D source;
-uniform vec2 texel;
-uniform vec2 target;
-uniform bool weighted;
+uniform sampler2D light;
 out vec4 colour;
-
-const float THRESHOLD = ${BLOOM.threshold.toFixed(1)};
-const vec3 LUMA = vec3(0.299, 0.587, 0.114);
-
-vec3 encoded(vec3 light) {
-  return mix(light * 12.92, 1.055 * pow(light, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, light));
-}
-
-vec3 tap(vec2 offset) {
-  vec3 seen = texture(source, gl_FragCoord.xy * target + offset * texel).rgb;
-  return weighted ? encoded(max(seen, 0.0)) : seen;
-}
-
-vec3 group(vec2 a, vec2 b, vec2 c, vec2 d) {
-  vec3 seen[4] = vec3[4](tap(a), tap(b), tap(c), tap(d));
-  if (!weighted) return (seen[0] + seen[1] + seen[2] + seen[3]) * 0.25;
-  vec3 sum = vec3(0.0);
-  float total = 0.0;
-  for (int i = 0; i < 4; i++) {
-    float weight = max(dot(seen[i], LUMA) - THRESHOLD, 0.0);
-    sum += seen[i] * weight;
-    total += weight;
-  }
-  return total > 0.0 ? sum / total : vec3(0.0);
-}
-
 void main() {
-  vec3 inner = group(vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0), vec2(1.0, 1.0));
-  vec3 corners = group(vec2(-2.0, -2.0), vec2(0.0, -2.0), vec2(-2.0, 0.0), vec2(0.0))
-    + group(vec2(0.0, -2.0), vec2(2.0, -2.0), vec2(0.0), vec2(2.0, 0.0))
-    + group(vec2(-2.0, 0.0), vec2(0.0), vec2(-2.0, 2.0), vec2(0.0, 2.0))
-    + group(vec2(0.0), vec2(2.0, 0.0), vec2(0.0, 2.0), vec2(2.0, 2.0));
-  colour = vec4(weighted ? inner + corners : 0.5 * inner + 0.125 * corners, 1.0);
-}`,
-];
-export const bloomBlurShaders = [
-    fullScreen,
-    `${common}
-uniform sampler2D source;
-uniform sampler2D below;
-uniform vec4 taps[${MAX_BLOOM_TAPS / 2}];
-uniform int count;
-uniform vec2 direction;
-uniform vec2 target;
-uniform float tint;
-out vec4 colour;
-
-void main() {
-  vec2 at = gl_FragCoord.xy * target;
-  vec3 sum = vec3(0.0);
-  for (int i = 0; i < count; i++) {
-    vec4 pair = taps[i];
-    sum += texture(source, at + direction * pair.y).rgb * pair.x;
-    sum += texture(source, at + direction * pair.w).rgb * pair.z;
-  }
-  colour = vec4(sum * tint + texture(below, at).rgb, 1.0);
+  colour = texelFetch(light, ivec2(gl_FragCoord.xy), 0);
 }`,
 ];
 const particleVertex = `${common}
