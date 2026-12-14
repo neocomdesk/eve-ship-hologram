@@ -78,7 +78,7 @@ export function profileSamples(bytes) {
   });
 }
 
-function shining(
+export function shining(
   { color = WHITE, brightness = 1, radius = 0, noiseAmplitude = 0, scaleBrightness = true },
   reach = OWN_SCALE
 ) {
@@ -458,6 +458,7 @@ export async function pickPointLights({
   factionGroups,
   factionColors,
   bones = {},
+  lamps = {},
 }) {
   const pointLights = {};
   const pointCones = {};
@@ -477,7 +478,11 @@ export async function pickPointLights({
       const sprites = spriteLights(pick.sprites ?? [], colors, groups, bones[hull]);
       const spots = spotlightLights(pick.spots ?? [], colors, groups, bones[hull]);
       for (const part of spots.skipped) note(part, hull);
-      const spotted = spotLightEntry(spots.lights, pick.centre, pick.size);
+      const spotted = spotLightEntry(
+        [...spots.lights, ...(lamps[hull]?.[faction] ?? [])],
+        pick.centre,
+        pick.size
+      );
       if (spotted.entry.length > 0) (spotLights[hull] ??= {})[faction] = spotted.entry;
       if (spotted.dropped > 0)
         note(`the dimmest spotlight lights, past the ${POINT_LIGHT_CAP} a hull may carry`, hull);

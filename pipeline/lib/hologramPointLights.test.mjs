@@ -614,6 +614,19 @@ describe('pickPointLights', () => {
     expect(spotLights.hulk.blue.slice(0, 7)).toEqual([0, 0, 0, 0.4, 4, 4, 4]);
   });
 
+  it("adds a hull's smart light lamps to its spotlight lights", async () => {
+    const lamp = { at: [10, 0, 0], radius: 5, light: [9, 9, 9], aim: [0, 1, 0], spread: [0, 0] };
+    const { spotLights } = await pickPointLights({
+      reader,
+      picks: { hulk: pick({ sets: [] }) },
+      types: [['hulk', 'blue']],
+      factionGroups: { blue: ['primary'] },
+      factionColors: { blue: { Hull: [1, 1, 1] } },
+      lamps: { hulk: { blue: [lamp] } },
+    });
+    expect(spotLights.hulk.blue).toEqual([1, 0, 0, 0.5, 9, 9, 9, 0, 1, 0, 0, 0]);
+  });
+
   it('names a hull whose lights are too faint to show', async () => {
     const { pointLights, problems } = await pickPointLights({
       reader,
