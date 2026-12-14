@@ -73,6 +73,8 @@ export interface Skin {
     decals: {
         atlas: ImageBitmap;
         items: SkinDecal[];
+        surface: ImageBitmap | null;
+        repeats: number[];
     } | null;
     planes: PlaneSet<ImageBitmap>[];
     planeTints: number[][];
@@ -112,6 +114,10 @@ interface SkinIndex {
     decals?: Record<string, {
         file: string;
         items: SkinDecal[];
+    }>;
+    decalSurfaces?: Record<string, {
+        file: string;
+        repeats: number[];
     }>;
     planes?: Record<string, PlaneSet<string>[]>;
     planeTints?: Record<string, number[][]>;

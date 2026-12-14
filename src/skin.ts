@@ -76,6 +76,7 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     ...skin.surfaces,
     ...skin.normals,
     skin.decals?.atlas,
+    skin.decals?.surface,
     skin.occlusion?.map,
     ...skin.planes.flatMap((set) => set.maps),
     ...skin.glows.flatMap((set) => set.maps),
@@ -120,7 +121,12 @@ export interface Skin {
   lightTones: number[][] | null;
   cones: Cone[];
   spotlights: SpotlightSet<ImageBitmap>[];
-  decals: { atlas: ImageBitmap; items: SkinDecal[] } | null;
+  decals: {
+    atlas: ImageBitmap;
+    items: SkinDecal[];
+    surface: ImageBitmap | null;
+    repeats: number[];
+  } | null;
   planes: PlaneSet<ImageBitmap>[];
   planeTints: number[][];
   glows: GlowSet<ImageBitmap>[];
@@ -155,6 +161,7 @@ interface SkinIndex {
   stances?: Record<string, string>;
   warps?: Record<string, string>;
   decals?: Record<string, { file: string; items: SkinDecal[] }>;
+  decalSurfaces?: Record<string, { file: string; repeats: number[] }>;
   planes?: Record<string, PlaneSet<string>[]>;
   planeTints?: Record<string, number[][]>;
   glows?: Record<string, GlowSet<string>[]>;
@@ -293,17 +300,22 @@ export async function loadSkin(
   const wantedNormals = optional(normalFiles, paint?.normals);
   const wantedSurfaces = optional(skins?.surfaces ?? {}, paint?.surfaces);
   const decalEntry = skins?.decals?.[own];
-  const wantedDecals = decalEntry
-    ? orNull(
-        fetch(`${source.base}decals/${decalEntry.file}.webp`, { signal })
-          .then((response) => (response.ok ? response.blob() : null))
-          .then((blob) =>
-            blob
-              ? createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
-              : null
-          )
-      )
-    : Promise.resolve(null);
+  const decalSurface = skins?.decalSurfaces?.[own];
+  const decalImage = (file: string) =>
+    orNull(
+      fetch(`${source.base}decals/${file}.webp`, { signal })
+        .then((response) => (response.ok ? response.blob() : null))
+        .then((blob) =>
+          blob
+            ? createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+            : null
+        )
+    );
+  const wantedDecals = decalEntry ? decalImage(decalEntry.file) : Promise.resolve(null);
+  const wantedDecalSurface =
+    decalEntry && decalSurface?.repeats.length === decalEntry.items.length
+      ? decalImage(decalSurface.file)
+      : Promise.resolve(null);
   const shading = skins?.occlusion?.[hull ?? ''];
   const shadingFile = typeof shading?.file === 'string' ? shading.file : null;
   const shadedVertices = typeof shading?.vertices === 'number' ? shading.vertices : null;
@@ -382,7 +394,7 @@ export async function loadSkin(
     settled,
     settledNormals,
     settledSurfaces,
-    [settledAtlas],
+    [settledAtlas, settledDecalSurface],
     settledPlanes,
     [settledEffectSets],
     [settledOcclusion],
@@ -394,7 +406,7 @@ export async function loadSkin(
     Promise.allSettled(wanted),
     Promise.allSettled(wantedNormals),
     Promise.allSettled(wantedSurfaces),
-    Promise.allSettled([wantedDecals]),
+    Promise.allSettled([wantedDecals, wantedDecalSurface]),
     Promise.allSettled(wantedPlanes),
     Promise.allSettled([wantedEffects]),
     Promise.allSettled([wantedOcclusion]),
@@ -417,6 +429,7 @@ export async function loadSkin(
     ...settledNormals,
     ...settledSurfaces,
     settledAtlas,
+    settledDecalSurface,
     ...settledPlanes,
     ...effectLoad.settled,
     settledOcclusion,
@@ -437,6 +450,8 @@ export async function loadSkin(
   const normals = settledNormals.map(bitmap);
   const surfaces = settledSurfaces.map(bitmap);
   const atlas = bitmap(settledAtlas);
+  const decalSurfaceMap = atlas ? bitmap(settledDecalSurface) : null;
+  if (!atlas) bitmap(settledDecalSurface)?.close();
   const shadingMap = bitmap(settledOcclusion);
   const planeMaps = new Map(planeFiles.map((file, i) => [file, bitmap(settledPlanes[i]!)]));
   const mapped = <Mapped extends { maps: string[] }>(sets: Mapped[]) =>
@@ -524,7 +539,15 @@ export async function loadSkin(
     lightTones: skins?.lightTones?.[hull ?? ''] ?? null,
     cones: skins?.cones?.[hull ?? ''] ?? [],
     spotlights,
-    decals: atlas && decalEntry ? { atlas, items: decalEntry.items } : null,
+    decals:
+      atlas && decalEntry
+        ? {
+            atlas,
+            items: decalEntry.items,
+            surface: decalSurfaceMap,
+            repeats: decalSurfaceMap ? decalSurface!.repeats : [],
+          }
+        : null,
     planes,
     planeTints: planeTints ?? [],
     glows,

@@ -874,6 +874,8 @@ describe('pickDecals', () => {
     expect(picked).toEqual({
       albedo: 'res:/a.dds',
       mask: 'res:/t.dds',
+      normal: 'res:/n.dds',
+      repeats: 0,
       rows: [2.5, 0, 0, -2, 0, 1.25, 0, 0.5, 0, 0, 0.83333, 0.5],
       axis: [1, 0, 0],
     });
@@ -921,6 +923,21 @@ describe('pickDecals', () => {
       },
     ];
     expect(pickDecals(sets, [0, 0, 0], 1)).toHaveLength(1);
+  });
+
+  it('takes the roughness map, and the repeats round a cylindrical decal', () => {
+    const rough = { name: 'DecalRoughnessMap', resFilePath: 'res:/r.dds' };
+    const ring = decal({
+      usage: 3,
+      textures: [...textures, rough],
+      parameters: [{ name: 'DecalTextureScaling', value: [1, 1, 0, 6] }],
+    });
+    const flat = decal({ parameters: ring.parameters });
+    const picked = pickDecals([{ name: 'primary', items: [ring, flat] }], [0, 0, 0], 1);
+    expect(picked.map(({ roughness, repeats }) => [roughness, repeats])).toEqual([
+      ['res:/r.dds', 6],
+      [undefined, 0],
+    ]);
   });
 
   it('takes a logo decal from the faction logo its logoType names', () => {
@@ -1116,6 +1133,8 @@ describe('parseFactionLogos', () => {
     'res:/decal/logo_f.dds',
     'res:/decal/stripe_a.dds',
     'res:/decal/stripe_t.dds',
+    'res:/decal/logo_n.dds',
+    'res:/decal/logo_r.dds',
   ];
   const u16 = (value) => {
     const out = Buffer.alloc(2);
@@ -1163,6 +1182,20 @@ describe('parseFactionLogos', () => {
         albedo: 'res:/decal/logo_a.dds',
         mask: 'res:/decal/logo_t.dds',
         fresnel: 'res:/decal/logo_f.dds',
+      },
+    });
+  });
+
+  it('reads the normal and roughness maps of a logo', () => {
+    const bytes = file([
+      logo('Primary', ['res:/decal/logo_a.dds', 'res:/decal/logo_n.dds', 'res:/decal/logo_r.dds', 'res:/decal/logo_t.dds']),
+    ]);
+    expect(parseFactionLogos(bytes)).toEqual({
+      Primary: {
+        albedo: 'res:/decal/logo_a.dds',
+        mask: 'res:/decal/logo_t.dds',
+        normal: 'res:/decal/logo_n.dds',
+        roughness: 'res:/decal/logo_r.dds',
       },
     });
   });

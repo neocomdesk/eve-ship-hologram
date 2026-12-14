@@ -112,6 +112,20 @@ def decal_cell(item, size):
     return np.hstack([paint, np.dstack([shine, np.full((size[1], size[0]), 255, dtype=np.uint8)])])
 
 
+FLAT_TILT = 128
+PAINT_GLOSS = 102
+
+
+def decal_surface_cell(item, size):
+    flat = np.full((size[1], size[0]), FLAT_TILT, dtype=np.uint8)
+    tilt = decode(Path(item["normal"]).read_bytes())[1] if item.get("normal") else None
+    return np.dstack([
+        flat if tilt is None else resized(tilt[:, :, 2], size),
+        flat if tilt is None else resized(tilt[:, :, 1], size),
+        channel(item.get("roughness"), PAINT_GLOSS, size),
+    ])
+
+
 def red_plane(path, size):
     _, bgra = decode(Path(path).read_bytes())
     return resized(bgra[:, :, 2], size)
@@ -166,6 +180,8 @@ def texture_set(entry, out):
 def decal_atlas(entry, out):
     cells = [decal_cell(item, (CELL, CELL)) for item in entry["items"]]
     saved(Image.fromarray(decal_grid(cells), "RGBA"), out, lossless=True, quality=80, method=4, exact=True)
+    surfaces = [decal_surface_cell(item, (CELL, CELL)) for item in entry["items"]]
+    saved(Image.fromarray(decal_grid(surfaces), "RGB"), out, ".s", lossless=True, quality=80, method=4)
 
 
 def decal_grid(cells):
