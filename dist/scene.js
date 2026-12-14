@@ -10,7 +10,7 @@ import { MAX_LIGHTS } from "./lights.js";
 import { createPlaneLayer } from "./planeLayer.js";
 import { createTurretLayer } from "./turretLayer.js";
 import { packPointLights } from "./pointLights.js";
-import { recessShading, skinEffects } from "./skin.js";
+import { recessShading, skinEffects, turretMaterials, } from "./skin.js";
 import { dropFloatingPieces } from "./floatingPieces.js";
 import { unpackMoves } from "./moves.js";
 import { copyBones, lightSlots, liveness, loopTimes, MAX_LIGHT_BONES, placedVertices, posedReach, stillPose, } from "./pose.js";
@@ -32,6 +32,7 @@ function unpackLayer(layer, moves, vertices, lights, riders) {
 }
 import { finishShaders, gridShaders, hullShaders, engineShaders, copyShaders, lightShaders, nebulaShaders, shadowShaders, skinShaders, toneShaders, } from "./shaders.js";
 const SHADOW_SIZE = 2048;
+const TURRET_PAINT = -1;
 const KEY = (() => {
     const raw = [0.539, 0.539, 0.647];
     const length = Math.hypot(...raw);
@@ -284,7 +285,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             if (type === painted)
                 return;
             painted = type;
-            const { materials, glow } = hullPaint.areas?.[type] ?? hullPaint;
+            const { materials, glow } = type === TURRET_PAINT
+                ? { ...hullPaint, materials: turretMaterials(hullPaint) }
+                : (hullPaint.areas?.[type] ?? hullPaint);
             const sent = paints.get(type) ?? {
                 diffuse: materials.flatMap((material) => material.diffuse),
                 fresnel: materials.flatMap((material) => material.fresnel),
@@ -327,7 +330,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             }
         });
         if (turrets.count > 0) {
-            paint(0);
+            paint(TURRET_PAINT);
             turrets.draw();
         }
         gl.disable(gl.CULL_FACE);

@@ -29,6 +29,7 @@ import {
   parseResPathInsert,
   pickDecals,
   parseFactionColors,
+  parseMaterialUsage,
   parseFactionLogos,
   SET_MAPS,
   spotlightColors,
@@ -231,8 +232,10 @@ for (const faction of new Set(Object.values(types).map(([, name]) => name))) {
       const spotlight = spotlightColors(colors);
       if (!colors[area.glow])
         problems.push(`faction ${faction}: no ${area.glow} colour, so no glow`);
+      const turretUsage = parseMaterialUsage(bytes);
       factions[faction] = {
         ...(spotlight ? { spotlight } : {}),
+        ...(turretUsage ? { turretUsage } : {}),
         glow: colors[area.glow] ?? [0, 0, 0],
         materials: await Promise.all(area.materials.map(readSurface)),
       };

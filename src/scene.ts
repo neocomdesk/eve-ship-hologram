@@ -20,7 +20,14 @@ import { createPlaneLayer } from './planeLayer.ts';
 import { createTurretLayer } from './turretLayer.ts';
 import type { PlacedTurrets } from './turretLoad.ts';
 import { packPointLights } from './pointLights.ts';
-import { recessShading, skinEffects, type Cone, type IdlePose, type Skin } from './skin.ts';
+import {
+  recessShading,
+  skinEffects,
+  turretMaterials,
+  type Cone,
+  type IdlePose,
+  type Skin,
+} from './skin.ts';
 import { dropFloatingPieces, type ShownHull } from './floatingPieces.ts';
 import { unpackMoves, type MoveEntry, type Riders } from './moves.ts';
 import {
@@ -90,6 +97,7 @@ import {
   toneShaders,
 } from './shaders.ts';
 const SHADOW_SIZE = 2048;
+const TURRET_PAINT = -1;
 const KEY: [number, number, number] = (() => {
   const raw = [0.539, 0.539, 0.647];
   const length = Math.hypot(...raw);
@@ -357,7 +365,10 @@ export function createScene(
     const paint = (type: number) => {
       if (type === painted) return;
       painted = type;
-      const { materials, glow } = hullPaint.areas?.[type] ?? hullPaint;
+      const { materials, glow } =
+        type === TURRET_PAINT
+          ? { ...hullPaint, materials: turretMaterials(hullPaint) }
+          : (hullPaint.areas?.[type] ?? hullPaint);
       const sent = paints.get(type) ?? {
         diffuse: materials.flatMap((material) => material.diffuse),
         fresnel: materials.flatMap((material) => material.fresnel),
@@ -400,7 +411,7 @@ export function createScene(
       }
     });
     if (turrets.count > 0) {
-      paint(0);
+      paint(TURRET_PAINT);
       turrets.draw();
     }
     gl.disable(gl.CULL_FACE);

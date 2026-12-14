@@ -32,6 +32,26 @@ export function parseFactionColors(bytes) {
   return null;
 }
 
+const USAGE = /^materialUsageMtl([1-4])$/;
+const AFTER_USAGE = /^(materialUsageMtl[1-4]|defaultPattern\w*)$/;
+const USAGE_BYTES = 6;
+
+export function parseMaterialUsage(bytes) {
+  const { strings, dataStart } = stringTables(bytes);
+  const usage = [0, 1, 2, 3];
+  const end = dataStart + 8 + bytes.readUInt32LE(dataStart + 4);
+  for (let at = dataStart + 10; at + USAGE_BYTES <= end; at++) {
+    const slot = USAGE.exec(strings[bytes.readUInt16LE(at)] ?? '');
+    if (!slot) continue;
+    const value = bytes.readUInt32LE(at + 2);
+    const next = at + USAGE_BYTES;
+    const member =
+      next === end || (next + 2 <= end && AFTER_USAGE.test(strings[bytes.readUInt16LE(next)] ?? ''));
+    if (value <= 3 && member) usage[slot[1] - 1] = value;
+  }
+  return usage.every((value, i) => value === i) ? null : usage;
+}
+
 export function spotlightColors(colors) {
   const spotlight = SPOTLIGHT_COLORS.map((name) => colors[name]);
   return spotlight.every(Boolean) ? spotlight : null;

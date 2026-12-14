@@ -3,6 +3,7 @@ import { parseHull, readDecalSets } from '../blackLights.mjs';
 import { MAX_ENGINES } from '../../src/engines.ts';
 import {
   parseFactionColors,
+  parseMaterialUsage,
   factionSet,
   insertedPath,
   parseResPathInsert,
@@ -55,6 +56,50 @@ function colorSetFile(colors) {
   members.copy(object, 10);
   return Buffer.concat([Buffer.alloc(8), table(names, 'latin1'), table([], 'utf16le'), object]);
 }
+
+function factionFile(members) {
+  const names = ['EveSOFDataFaction', 'name', 'caldari', ...members.map(([name]) => name)];
+  const body = Buffer.alloc(4 + members.length * 6);
+  body.writeUInt16LE(1, 0);
+  body.writeUInt16LE(2, 2);
+  members.forEach(([, value], i) => {
+    body.writeUInt16LE(i + 3, 4 + i * 6);
+    body.writeUInt32LE(value, 6 + i * 6);
+  });
+  const object = Buffer.alloc(10 + body.length);
+  object.writeUInt32LE(1, 0);
+  object.writeUInt32LE(2 + body.length, 4);
+  body.copy(object, 10);
+  return Buffer.concat([Buffer.alloc(8), table(names, 'latin1'), table([], 'utf16le'), object]);
+}
+
+describe('parseMaterialUsage', () => {
+  it("reads which material each turret slot takes from the faction's last members", () => {
+    const file = factionFile([
+      ['materialUsageMtl1', 1],
+      ['materialUsageMtl2', 0],
+      ['materialUsageMtl4', 2],
+    ]);
+    expect(parseMaterialUsage(file)).toEqual([1, 0, 2, 2]);
+  });
+
+  it('is null when every slot takes its own material', () => {
+    expect(parseMaterialUsage(factionFile([]))).toBeNull();
+    expect(parseMaterialUsage(factionFile([['materialUsageMtl3', 2]]))).toBeNull();
+  });
+
+  it('is null for a value that is no material slot', () => {
+    expect(parseMaterialUsage(factionFile([['materialUsageMtl1', 7]]))).toBeNull();
+  });
+
+  it('reads them before a default pattern', () => {
+    const file = factionFile([
+      ['materialUsageMtl2', 3],
+      ['defaultPatternName', 0],
+    ]);
+    expect(parseMaterialUsage(file)).toEqual([0, 3, 2, 3]);
+  });
+});
 
 describe('parseFactionColors', () => {
   it('reads every colour of a colour set by name, brighter than white included', () => {
