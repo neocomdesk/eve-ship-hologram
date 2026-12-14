@@ -20,7 +20,7 @@ _Recorded 2026-12-14. Closes two gaps of the 2026-12-10 plane set record._
   bone record (`rides` in `hologramPointLights.mjs`): a plane whose bone moves in the idle loops or any stance is
   left out, as is the whole set on a hull whose bone states are not known. A plane on a still bone is in the
   ship's space, so it is drawn where the file puts it. The plane sets are now picked after the hull's bones are
-  read. 37 hulls have plain skinned sets (about 630 planes). Of the sample built (Bantam, Rorqual, Azariel,
+  read. 37 hulls have plain skinned sets (50 sets, 688 planes). Of the sample built (Bantam, Rorqual, Azariel,
   Mercenary Den, Dominix, Rifter), the Bantam gains a set of 24 planes and the Rorqual three sets (38 planes);
   the Dominix gains none, since its named loop is not in its file and its bone states are unknown.
 - **The data is additive.** A blinking plane carries four more numbers after its tint slot (31, not 27); every
