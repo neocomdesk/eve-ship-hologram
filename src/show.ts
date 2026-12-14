@@ -259,6 +259,7 @@ export async function showShip(
       const step = nextSkinStep(scene.skinned, animate, switching);
       if (switching?.pending) closeSkin(switching.pending);
       camera.refit(scene.setSkin(skin, alive, step.keep));
+      scene.setOpaques(skin.opaques);
       if (step.kind === 'sweep') {
         switching = {
           kind: 'sweep',

@@ -1,11 +1,13 @@
 import { unpackHull, type Hull } from './hull.ts';
 import type { SkinSource } from './skin.ts';
 import {
+  isMount,
   packMounts,
   turretPlacements,
   type HighSlots,
   type PackedMounts,
   type TurretIndex,
+  type TurretModel,
   type TurretMounts,
 } from './turrets.ts';
 
@@ -46,9 +48,7 @@ function turretIndex(source: SkinSource): Promise<TurretIndex | null> {
       const file = skins?.turretIndex;
       if (typeof file !== 'string') return null;
       const found = await json<TurretIndex>(`${source.base}turrets/${file}.json`);
-      return found && typeof found.types === 'object' && Array.isArray(found.models)
-        ? found
-        : null;
+      return found && typeof found.types === 'object' && Array.isArray(found.models) ? found : null;
     });
     const forget = () => {
       if (indexes.get(source) === loading) indexes.delete(source);
@@ -59,7 +59,7 @@ function turretIndex(source: SkinSource): Promise<TurretIndex | null> {
   return loading;
 }
 
-async function loadModel(
+export async function loadModel(
   base: string,
   model: TurretIndex['models'][number],
   signal: AbortSignal
@@ -124,4 +124,34 @@ export function turretLoader(source: SkinSource, typeId: number, signal: AbortSi
     );
     return loaded.flat();
   };
+}
+
+const isSolid = (value: unknown): value is TurretModel & { mounts: number[][] } => {
+  const entry = value as Partial<TurretModel & { mounts: unknown }> | null;
+  return (
+    typeof entry === 'object' &&
+    entry !== null &&
+    typeof entry.mesh === 'string' &&
+    typeof entry.set === 'string' &&
+    Array.isArray(entry.mounts) &&
+    entry.mounts.every(isMount)
+  );
+};
+
+export async function loadOpaques(
+  base: string,
+  file: string | undefined,
+  signal: AbortSignal
+): Promise<PlacedTurrets[]> {
+  if (typeof file !== 'string') return [];
+  const entries = await json<unknown>(`${base}turrets/${file}.json`, signal).catch(() => null);
+  if (!Array.isArray(entries)) return [];
+  const placed = await Promise.all(
+    entries.map(async (entry, model) => {
+      if (!isSolid(entry)) return [];
+      const turret = await loadModel(base, entry, signal).catch(() => null);
+      return turret ? [{ model, turret, mounts: packMounts(entry.mounts) }] : [];
+    })
+  );
+  return placed.flat();
 }

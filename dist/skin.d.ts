@@ -7,6 +7,7 @@ import type { StanceEntry } from './stances.js';
 import type { SpinEntry } from './spins.js';
 import { type SpotlightSet } from './spotlights.js';
 import { type Paint, type PatternLayer } from './paints.js';
+import { type PlacedTurrets } from './turretLoad.js';
 type Rgb = [number, number, number];
 export interface SkinMaterial {
     diffuse: Rgb;
@@ -96,6 +97,7 @@ export interface Skin {
         vertices: number;
     } | null;
     pattern: PatternLayer<ImageBitmap>[];
+    opaques: PlacedTurrets[];
 }
 interface SkinIndex {
     types: Record<string, [hull: string, faction: string]>;
@@ -145,6 +147,7 @@ interface SkinIndex {
     factions: Record<string, SkinColors>;
     turrets?: Record<string, string>;
     turretIndex?: string;
+    opaqueParts?: Record<string, Record<string, string>>;
     paints?: string;
     blockedMaterials?: Record<string, Record<string, number>>;
 }
