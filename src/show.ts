@@ -5,11 +5,10 @@ import { loadFiles } from './load.ts';
 import { slowFrames } from './fog.ts';
 import { createScene } from './scene.ts';
 import { skinBitmaps, type IdlePose, type Skin } from './skin.ts';
+import { layerDip, layerLook, layersDue, nextSkinStep, SWITCH_MS } from './skinSwitch.ts';
 import { isStanceKind, type StanceEntry } from './stances.ts';
 import type { PlacedTurrets } from './turretLoad.ts';
 import type { HighSlots } from './turrets.ts';
-
-const FILL_MS = 1300;
 
 export interface ShowOptions {
   signal: AbortSignal;
@@ -114,7 +113,23 @@ export async function showShip(
   const camera = new Camera(files.hull.radius / files.hull.size, glide);
   let frame: number | undefined;
   let last: number | undefined;
-  let fillStart: number | undefined;
+  let switching: {
+    kind: 'reveal' | 'sweep';
+    from: number;
+    at: number;
+    progress: number;
+    pending: Skin | null;
+    changed: boolean;
+  } | null = null;
+  let shownLayers: string | null = null;
+  const closeSkin = (skin: Skin) => {
+    for (const bitmap of skinBitmaps(skin)) bitmap?.close();
+  };
+  const showLayers = (skin: Skin) => {
+    scene.setLayers(skin);
+    shownLayers = layerLook(skin);
+    closeSkin(skin);
+  };
   let alive = false;
   let animated = false;
   let expanded = false;
@@ -124,11 +139,20 @@ export async function showShip(
     const elapsed = now - (last ?? now);
     const moving = camera.move(elapsed);
     let filling = false;
-    if (fillStart !== undefined) {
-      const progress = Math.min(1, (now - fillStart) / FILL_MS);
-      scene.setFill(progress * progress * (3 - 2 * progress));
+    if (switching !== null) {
+      const progress = Math.min(1, switching.from + (now - switching.at) / SWITCH_MS);
+      switching.progress = progress;
+      const eased = progress * progress * (3 - 2 * progress);
+      if (switching.kind === 'reveal') scene.setFill(eased);
+      else {
+        if (switching.pending && layersDue(progress)) {
+          showLayers(switching.pending);
+          switching.pending = null;
+        }
+        scene.setSweep(eased, layerDip(progress, switching.changed));
+      }
       filling = progress < 1;
-      if (!filling) fillStart = undefined;
+      if (!filling) switching = null;
     }
     scene.draw(camera.eye, now / 1000);
     if (alive && !moving && !filling && scene.foggy && slow(elapsed)) scene.dropFog();
@@ -156,6 +180,7 @@ export async function showShip(
     observer.disconnect();
     visibility.disconnect();
     if (frame !== undefined) cancelAnimationFrame(frame);
+    if (switching?.pending) closeSkin(switching.pending);
   });
 
   if (isStanceKind(stance)) scene.setStance(stance, false, performance.now() / 1000);
@@ -226,18 +251,41 @@ export async function showShip(
     },
     applySkin(skin, animate) {
       if (signal.aborted) {
-        for (const bitmap of skinBitmaps(skin)) bitmap?.close();
+        closeSkin(skin);
         return;
       }
       animated = animate;
       alive = animate && (expanded || !compact);
-      camera.refit(scene.setSkin(skin, alive));
-      for (const bitmap of skinBitmaps(skin)) bitmap?.close();
-      if (animate) {
-        scene.setFill(0.0001);
-        fillStart = performance.now();
+      const step = nextSkinStep(scene.skinned, animate, switching);
+      if (switching?.pending) closeSkin(switching.pending);
+      camera.refit(scene.setSkin(skin, alive, step.keep));
+      if (step.kind === 'sweep') {
+        switching = {
+          kind: 'sweep',
+          from: step.from,
+          at: performance.now(),
+          progress: step.from,
+          pending: skin,
+          changed: shownLayers !== layerLook(skin),
+        };
+        scene.setSweep(Math.max(step.from, 0.0001), 1);
       } else {
-        scene.setFill(1);
+        showLayers(skin);
+        scene.setSweep(1);
+        if (step.kind === 'reveal') {
+          switching = {
+            kind: 'reveal',
+            from: step.from,
+            at: performance.now(),
+            progress: step.from,
+            pending: null,
+            changed: false,
+          };
+          scene.setFill(Math.max(step.from, 0.0001));
+        } else {
+          switching = null;
+          scene.setFill(1);
+        }
       }
       wake();
     },

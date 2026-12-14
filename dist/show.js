@@ -4,8 +4,8 @@ import { loadFiles } from "./load.js";
 import { slowFrames } from "./fog.js";
 import { createScene } from "./scene.js";
 import { skinBitmaps } from "./skin.js";
+import { layerDip, layerLook, layersDue, nextSkinStep, SWITCH_MS } from "./skinSwitch.js";
 import { isStanceKind } from "./stances.js";
-const FILL_MS = 1300;
 const SUPERSAMPLE = 2;
 const MAX_CANVAS = 2048;
 const MAX_PIXELS = 2048 * 1280;
@@ -51,7 +51,17 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     const camera = new Camera(files.hull.radius / files.hull.size, glide);
     let frame;
     let last;
-    let fillStart;
+    let switching = null;
+    let shownLayers = null;
+    const closeSkin = (skin) => {
+        for (const bitmap of skinBitmaps(skin))
+            bitmap?.close();
+    };
+    const showLayers = (skin) => {
+        scene.setLayers(skin);
+        shownLayers = layerLook(skin);
+        closeSkin(skin);
+    };
     let alive = false;
     let animated = false;
     let expanded = false;
@@ -61,12 +71,22 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         const elapsed = now - (last ?? now);
         const moving = camera.move(elapsed);
         let filling = false;
-        if (fillStart !== undefined) {
-            const progress = Math.min(1, (now - fillStart) / FILL_MS);
-            scene.setFill(progress * progress * (3 - 2 * progress));
+        if (switching !== null) {
+            const progress = Math.min(1, switching.from + (now - switching.at) / SWITCH_MS);
+            switching.progress = progress;
+            const eased = progress * progress * (3 - 2 * progress);
+            if (switching.kind === 'reveal')
+                scene.setFill(eased);
+            else {
+                if (switching.pending && layersDue(progress)) {
+                    showLayers(switching.pending);
+                    switching.pending = null;
+                }
+                scene.setSweep(eased, layerDip(progress, switching.changed));
+            }
             filling = progress < 1;
             if (!filling)
-                fillStart = undefined;
+                switching = null;
         }
         scene.draw(camera.eye, now / 1000);
         if (alive && !moving && !filling && scene.foggy && slow(elapsed))
@@ -96,6 +116,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         visibility.disconnect();
         if (frame !== undefined)
             cancelAnimationFrame(frame);
+        if (switching?.pending)
+            closeSkin(switching.pending);
     });
     if (isStanceKind(stance))
         scene.setStance(stance, false, performance.now() / 1000);
@@ -168,21 +190,44 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         },
         applySkin(skin, animate) {
             if (signal.aborted) {
-                for (const bitmap of skinBitmaps(skin))
-                    bitmap?.close();
+                closeSkin(skin);
                 return;
             }
             animated = animate;
             alive = animate && (expanded || !compact);
-            camera.refit(scene.setSkin(skin, alive));
-            for (const bitmap of skinBitmaps(skin))
-                bitmap?.close();
-            if (animate) {
-                scene.setFill(0.0001);
-                fillStart = performance.now();
+            const step = nextSkinStep(scene.skinned, animate, switching);
+            if (switching?.pending)
+                closeSkin(switching.pending);
+            camera.refit(scene.setSkin(skin, alive, step.keep));
+            if (step.kind === 'sweep') {
+                switching = {
+                    kind: 'sweep',
+                    from: step.from,
+                    at: performance.now(),
+                    progress: step.from,
+                    pending: skin,
+                    changed: shownLayers !== layerLook(skin),
+                };
+                scene.setSweep(Math.max(step.from, 0.0001), 1);
             }
             else {
-                scene.setFill(1);
+                showLayers(skin);
+                scene.setSweep(1);
+                if (step.kind === 'reveal') {
+                    switching = {
+                        kind: 'reveal',
+                        from: step.from,
+                        at: performance.now(),
+                        progress: step.from,
+                        pending: null,
+                        changed: false,
+                    };
+                    scene.setFill(Math.max(step.from, 0.0001));
+                }
+                else {
+                    switching = null;
+                    scene.setFill(1);
+                }
             }
             wake();
         },

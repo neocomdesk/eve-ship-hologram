@@ -28,6 +28,7 @@ interface SkinProgram {
 
 export function createPatterns(gl: WebGL2RenderingContext, skin: SkinProgram, plain: WebGLTexture) {
   let textures: WebGLTexture[] = [];
+  let sent = patternUniforms([]);
   gl.useProgram(skin.program);
   for (let i = 0; i < MAX_PATTERN_LAYERS; i++)
     gl.uniform1i(skin.uniform(`patternMask${i}`), FIRST_UNIT + i);
@@ -43,8 +44,13 @@ export function createPatterns(gl: WebGL2RenderingContext, skin: SkinProgram, pl
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, v!);
         return texture;
       });
-      const sent = patternUniforms(layers);
-      gl.useProgram(skin.program);
+      sent = patternUniforms(layers);
+    },
+    bind() {
+      for (let i = 0; i < MAX_PATTERN_LAYERS; i++) {
+        gl.activeTexture(gl.TEXTURE0 + FIRST_UNIT + i);
+        gl.bindTexture(gl.TEXTURE_2D, textures[i] ?? plain);
+      }
       gl.uniform4fv(skin.uniform('patternRows'), sent.rows);
       gl.uniform2fv(skin.uniform('patternMirror'), sent.mirror);
       gl.uniform4fv(skin.uniform('patternBorder'), sent.border);
@@ -53,12 +59,6 @@ export function createPatterns(gl: WebGL2RenderingContext, skin: SkinProgram, pl
       gl.uniform3fv(skin.uniform('patternDiffuse'), sent.diffuse);
       gl.uniform3fv(skin.uniform('patternFresnel'), sent.fresnel);
       gl.uniform1fv(skin.uniform('patternGloss'), sent.gloss);
-    },
-    bind() {
-      for (let i = 0; i < MAX_PATTERN_LAYERS; i++) {
-        gl.activeTexture(gl.TEXTURE0 + FIRST_UNIT + i);
-        gl.bindTexture(gl.TEXTURE_2D, textures[i] ?? plain);
-      }
     },
     patterned(on: boolean) {
       gl.uniform1f(skin.uniform('patterned'), on ? 1 : 0);
