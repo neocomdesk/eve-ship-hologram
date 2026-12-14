@@ -353,6 +353,7 @@ const meshNode = (areas, over = {}) => ({
   ...over,
 });
 const HALF = Math.SQRT1_2;
+const QUAD = 'res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx';
 
 describe('effectDraws', () => {
   const held = (boneIndex) => ({
@@ -372,6 +373,7 @@ describe('effectDraws', () => {
     expect(effectDraws(held(undefined), {}, ['moving', 'still'])).toEqual({
       layers: [],
       flares: [],
+      opaques: [],
       lights: 0,
       skipped: ['what sits on a moving part'],
     });
@@ -403,6 +405,7 @@ describe('effectDraws', () => {
     expect(effectDraws(held(1), { translation: [0, 0, 4] }, ['still', 'moving'], [0, 5])).toEqual({
       layers: [],
       flares: [],
+      opaques: [],
       lights: 0,
       skipped: ["what sits on a moving part, placed off the ship's frame"],
     });
@@ -580,6 +583,57 @@ describe('effectDraws', () => {
     ]);
   });
 
+  it('collects a solid quad-shader mesh with its own textures and where it sits', () => {
+    const solid = (over = {}) => ({
+      effect: {
+        effectFilePath: QUAD,
+        options: [['SPACE_OBJECT_TRANSPARENCY', 'SOT_OPAQUE']],
+        resources: [
+          { name: 'AlbedoMap', resourcePath: 'res:/a.dds' },
+          { name: 'NormalMap', resourcePath: 'res:/n.dds' },
+        ],
+      },
+      ...over,
+    });
+    const node = (areas, over = {}) => ({
+      ...meshNode([]),
+      mesh: { geometryResPath: 'res:/solid.gr2', opaqueAreas: areas },
+      translation: [1, 2, 3],
+      ...over,
+    });
+    const { opaques, layers, skipped } = effectDraws({
+      class: 'EveChildContainer',
+      objects: [
+        node([solid({ index: 1, count: 2 })]),
+        node([
+          solid({
+            effect: {
+              ...solid().effect,
+              options: [['SPACE_OBJECT_TRANSPARENCY', 'SOT_BLEND']],
+            },
+          }),
+        ]),
+        node([solid({ reversed: true })]),
+        node([{ effect: { effectFilePath: 'res:/other.fx' } }]),
+        node([solid()], { display: false }),
+      ],
+    });
+    expect(layers).toEqual([]);
+    expect(opaques).toEqual([
+      {
+        mesh: 'res:/solid.gr2',
+        first: 1,
+        count: 2,
+        textures: [
+          { name: 'AlbedoMap', resFilePath: 'res:/a.dds' },
+          { name: 'NormalMap', resFilePath: 'res:/n.dds' },
+        ],
+        frame: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1],
+      },
+    ]);
+    expect(skipped).toEqual(["a mesh's opaqueAreas"]);
+  });
+
   it('leaves out a hidden mesh, and names an area drawn inside out', () => {
     const hidden = meshNode([{ effect: uber() }]);
     hidden.mesh.display = false;
@@ -679,7 +733,10 @@ describe('effectEntry', () => {
 describe('effectEntries', () => {
   it('keys the sets by hull and faction, and names a hull once per problem', () => {
     const draws = { layers: [layer()], flares: [] };
-    const lacking = { layers: [layer({ maps: ['res:/gone.dds'] })], flares: [] };
+    const lacking = {
+      layers: [layer({ maps: ['res:/gone.dds'] })],
+      flares: [],
+    };
     const entry = (group, of) => ({
       centre: [0, 0, 0],
       size: 1,
@@ -820,6 +877,24 @@ describe('pickEffects', () => {
     expect(picked.frigate__navy.sets[0].draws.tint).toBe(2);
   });
 
+  it('keeps the solid meshes a faction shows, with their group, in their own list', async () => {
+    const solid = { mesh: 'res:/solid.gr2', first: 0, count: 1, textures: [], frame: [] };
+    const reader = {
+      async draws() {
+        return drawn({ layers: [], opaques: [solid] });
+      },
+    };
+    const { picked, opaques, problems } = await pickEffects({
+      reader,
+      picks: { frigate: pick(items('fx', 'a.red'), items('hidden', 'b.red')) },
+      types: [['frigate', 'base']],
+      factionGroups: { base: ['fx'] },
+    });
+    expect(picked).toEqual({});
+    expect(opaques).toEqual({ frigate__base: [{ ...solid, group: 'fx' }] });
+    expect(problems).toEqual([]);
+  });
+
   it('picks what a faction shows, and says what was left out of what it draws', async () => {
     const asked = [];
     const reader = {
@@ -925,7 +1000,12 @@ describe('parseFactionGroups', () => {
 
 describe('effects the Perseverance hangar and vents use', () => {
   const sized = (class_, areas, over = {}) =>
-    meshNode(areas, { class: class_, scaling: [30, 20, 20], translation: [1, 2, 3], ...over });
+    meshNode(areas, {
+      class: class_,
+      scaling: [30, 20, 20],
+      translation: [1, 2, 3],
+      ...over,
+    });
   const only = (node) => effectDraws({ class: 'EveChildContainer', objects: [node] });
   const textured = (path, parameters, resources) => ({
     index: 0,
@@ -1000,7 +1080,12 @@ describe('write', () => {
 describe('what a lenient read may not guess', () => {
   it.each([
     ['expression input', { curveSets: [{ curves: [{ inputs: [{ unread: true }] }] }] }],
-    ['channel', { curveSets: [{ bindings: [{ sourceObject: { x: { unread: true } } }] }] }],
+    [
+      'channel',
+      {
+        curveSets: [{ bindings: [{ sourceObject: { x: { unread: true } } }] }],
+      },
+    ],
     ['state', { controllers: [{ stateMachines: [{ states: [{ unread: true }] }] }] }],
   ])('refuses a file with an unread %s', (_, driven) => {
     expect(() => assertDriversRead({ class: 'EveChildContainer', ...driven })).toThrow(
@@ -1011,7 +1096,10 @@ describe('what a lenient read may not guess', () => {
   it('reads past a binding that writes into a part that is not drawn', () => {
     const bindings = [{ sourceObject: {}, destinationObject: { unread: true } }];
     expect(() =>
-      assertDriversRead({ class: 'EveChildContainer', curveSets: [{ bindings }] })
+      assertDriversRead({
+        class: 'EveChildContainer',
+        curveSets: [{ bindings }],
+      })
     ).not.toThrow();
   });
 

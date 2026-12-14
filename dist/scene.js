@@ -88,6 +88,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const lights = createLightLayer(gl, programs.light);
     const spotlights = createSpotlightLayer(gl);
     const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
+    const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
     const textures = {
         nebula: createTexture(gl, nebula),
         normalMaps: normalMaps.map((image) => createTexture(gl, [image])),
@@ -223,7 +224,8 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     let warpSince = 0;
     let warpLength = 0;
     const warpAt = (seconds) => warpLength > 0
-        ? warpFrom + (warpTo - warpFrom) * Math.min(1, Math.max(0, (seconds - warpSince) / warpLength))
+        ? warpFrom +
+            (warpTo - warpFrom) * Math.min(1, Math.max(0, (seconds - warpSince) / warpLength))
         : warpTo;
     let coneLooks = [];
     const lookRiders = () => {
@@ -285,6 +287,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         gl.useProgram(programs.shadow.program);
         gl.drawElements(gl.TRIANGLES, triangleCount * 3, gl.UNSIGNED_INT, 0);
         turrets.shadow();
+        opaques.shadow();
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     };
     gl.useProgram(programs.grid.program);
@@ -435,9 +438,10 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
                 }
             }
         });
-        if (turrets.count > 0) {
+        if (turrets.count > 0 || opaques.count > 0) {
             paint(TURRET_PAINT);
             turrets.draw();
+            opaques.draw();
         }
         gl.disable(gl.CULL_FACE);
     };
@@ -704,6 +708,11 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         setTurrets(placed) {
             turrets.set(placed);
             turrets.pose(time, null);
+            if (colors !== null)
+                renderShadow();
+        },
+        setOpaques(placed) {
+            opaques.set(placed);
             if (colors !== null)
                 renderShadow();
         },

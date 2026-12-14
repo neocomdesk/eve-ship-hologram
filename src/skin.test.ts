@@ -150,6 +150,23 @@ describe('loadSkin', () => {
     expect((await loadSkin(9, 1, new AbortController().signal))?.areaRuns).toBeNull();
   });
 
+  it('reads the solid parts file the index names for the hull, or the worn skin, and has none without', async () => {
+    const withParts = { ...index, opaqueParts: { mf4_t1: { minmatarbase: 'opaque-1111' } } };
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('skins.json')) return json(withParts);
+      if (url.endsWith('opaque-1111.json')) return json([]);
+      return { ok: true, blob: async () => new Blob() };
+    });
+    const { loadSkin } = await freshSkin();
+    expect((await loadSkin(587, 2, new AbortController().signal))?.opaques).toEqual([]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+      'https://ships.example/v3/turrets/opaque-1111.json'
+    );
+    fetchMock.mockClear();
+    expect((await loadSkin(9, 1, new AbortController().signal))?.opaques).toEqual([]);
+    expect(fetchMock.mock.calls.map(([url]) => url).join()).not.toContain('opaque-');
+  });
+
   it('gives the turning parts of the hull, and none for a hull that lists none', async () => {
     const spins = { bones: [[0, 0, 0, 0, 0, 1, 0.5]], vertices: [0, 3, 1, 2] };
     const withSpins = { ...index, spins: { mf4_t1: spins } };

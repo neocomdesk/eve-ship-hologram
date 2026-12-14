@@ -1,5 +1,5 @@
 import { unpackHull } from "./hull.js";
-import { packMounts, turretPlacements, } from "./turrets.js";
+import { isMount, packMounts, turretPlacements, } from "./turrets.js";
 const NO_CLIP = -1e9;
 const indexes = new WeakMap();
 async function json(url, signal) {
@@ -23,9 +23,7 @@ function turretIndex(source) {
             if (typeof file !== 'string')
                 return null;
             const found = await json(`${source.base}turrets/${file}.json`);
-            return found && typeof found.types === 'object' && Array.isArray(found.models)
-                ? found
-                : null;
+            return found && typeof found.types === 'object' && Array.isArray(found.models) ? found : null;
         });
         const forget = () => {
             if (indexes.get(source) === loading)
@@ -36,7 +34,7 @@ function turretIndex(source) {
     }
     return loading;
 }
-async function loadModel(base, model, signal) {
+export async function loadModel(base, model, signal) {
     const response = await fetch(`${base}turrets/${model.mesh}.hull`, { signal });
     if (!response.ok)
         throw new Error(`${model.mesh}: ${response.status}`);
@@ -95,4 +93,27 @@ export function turretLoader(source, typeId, signal) {
         }));
         return loaded.flat();
     };
+}
+const isSolid = (value) => {
+    const entry = value;
+    return (typeof entry === 'object' &&
+        entry !== null &&
+        typeof entry.mesh === 'string' &&
+        typeof entry.set === 'string' &&
+        Array.isArray(entry.mounts) &&
+        entry.mounts.every(isMount));
+};
+export async function loadOpaques(base, file, signal) {
+    if (typeof file !== 'string')
+        return [];
+    const entries = await json(`${base}turrets/${file}.json`, signal).catch(() => null);
+    if (!Array.isArray(entries))
+        return [];
+    const placed = await Promise.all(entries.map(async (entry, model) => {
+        if (!isSolid(entry))
+            return [];
+        const turret = await loadModel(base, entry, signal).catch(() => null);
+        return turret ? [{ model, turret, mounts: packMounts(entry.mounts) }] : [];
+    }));
+    return placed.flat();
 }

@@ -200,6 +200,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             if (switching?.pending)
                 closeSkin(switching.pending);
             camera.refit(scene.setSkin(skin, alive, step.keep));
+            scene.setOpaques(skin.opaques);
             if (step.kind === 'sweep') {
                 switching = {
                     kind: 'sweep',

@@ -79,6 +79,8 @@ import {
 } from './lib/hologramSpotlights.mjs';
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
+import { opaqueEntries, opaqueModels } from './lib/hologramOpaques.mjs';
+import { readOpaqueModels } from './opaques.mjs';
 import { readTurretModels } from './turrets.mjs';
 import { planPaints, writePaints } from './paints.mjs';
 import { recordName, wornLooks } from './lib/hologramPaints.mjs';
@@ -389,7 +391,7 @@ for (const set of paintPlan.sets) sets.set(set.name, set);
 const raw = join(out, '.raw');
 await mkdir(raw, { recursive: true });
 const manifest = [];
-for (const set of sets.values()) {
+async function addToManifest(set) {
   const entry = { name: set.name };
   for (const key of SET_MAPS) {
     entry[key] = null;
@@ -404,6 +406,7 @@ for (const set of sets.values()) {
   }
   manifest.push(entry);
 }
+for (const set of sets.values()) await addToManifest(set);
 await writeFile(join(raw, 'manifest.json'), JSON.stringify(manifest));
 const decalManifest = [];
 const decalFiles = new Map();
@@ -481,6 +484,7 @@ await rm(join(out, 'occlusion'), { recursive: true, force: true });
 const {
   picked: effectDraws,
   riders: effectRiders,
+  opaques: effectOpaques,
   problems: effectPickProblems,
 } = await pickEffects({
   reader: effectReader,
@@ -493,6 +497,19 @@ const {
   pointLit: Object.keys(lightPicks),
 });
 problems.push(...effectPickProblems);
+const { built: opaqueBuilt, problems: opaqueProblems } = await readOpaqueModels({
+  models: opaqueModels(effectOpaques),
+  open,
+  readGr2,
+  out,
+});
+problems.push(...opaqueProblems);
+for (const { set } of opaqueBuilt.values()) {
+  if (sets.has(set.name)) continue;
+  sets.set(set.name, set);
+  await addToManifest(set);
+}
+await writeFile(join(raw, 'manifest.json'), JSON.stringify(manifest));
 const {
   picked: smartPicked,
   inWarp: smartInWarp,
@@ -727,6 +744,23 @@ for (const { name } of manifest) {
     files[set] = await hashedFile('sets', name, `.${suffix}`);
   }
 }
+for (const [key, { set, ...model }] of opaqueBuilt) {
+  const file = hashed.get(set.name);
+  opaqueBuilt.set(key, {
+    ...model,
+    set: file,
+    ...(normals[file] ? { normal: normals[file] } : {}),
+    ...(surfaceFiles[file] ? { surface: surfaceFiles[file] } : {}),
+  });
+}
+const opaqueParts = {};
+for (const [key, entry] of Object.entries(opaqueEntries(effectOpaques, opaqueBuilt))) {
+  const [hull, faction] = key.split('__');
+  const text = JSON.stringify(entry);
+  const file = `opaque-${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  await writeFile(join(out, 'turrets', `${file}.json`), text);
+  (opaqueParts[hull] ??= {})[faction] = file;
+}
 for (const [graphic, { set, ...model }] of turretModels) {
   const file = hashed.get(set.name);
   const normal = normals[file];
@@ -927,7 +961,7 @@ const byKey = {
   smartLightsInWarp,
   spotlights,
 };
-const byHull = { pointLights, pointCones, spotLights, smartLights };
+const byHull = { pointLights, pointCones, spotLights, smartLights, opaqueParts };
 const lookOf = (key) => {
   const [hull, faction] = key.split('__');
   return {
@@ -1013,6 +1047,7 @@ await writeFile(
     factions,
     turrets: hullTurrets,
     turretIndex: turretIndexFile,
+    opaqueParts,
     paints: paintIndex,
     blockedMaterials: hullBlocked,
   })
