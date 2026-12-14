@@ -80,6 +80,7 @@ export interface Skin {
     effects: EffectSet<ImageBitmap>[];
     smartLights: EffectDraws<ImageBitmap> | null;
     fog: FogDraw<ImageBitmap>[];
+    warpFog: FogDraw<ImageBitmap>[] | null;
     pointLights: unknown;
     pointCones: unknown;
     occlusion: {
@@ -117,6 +118,7 @@ interface SkinIndex {
     pointCones?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;
     fog?: Record<string, Record<string, unknown>>;
+    fogInWarp?: Record<string, Record<string, unknown>>;
     occlusion?: Record<string, {
         file?: unknown;
         vertices?: unknown;

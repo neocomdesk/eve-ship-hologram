@@ -290,6 +290,44 @@ function rateAtRest(emitter, bindings, control) {
     : { state: 'off', why, rate: 0 };
 }
 
+const WARP_LOOP = /^warp(loop)?$/i;
+
+function warpLoop(set, plays) {
+  const loops = plays.filter((play) => WARP_LOOP.test(play.rangeName ?? ''));
+  const held = ranges(set, loops);
+  return held.length > 0 ? held : ranges(set, plays);
+}
+
+function rateInWarp(emitter, bindings, control) {
+  const curves = steering(bindings, emitter, 'rate');
+  const warped = curves.filter(({ set }) => warpLoop(set, control.warp.plays).length > 0);
+  if (curves.some(({ set }) => control.warp.sets.has(set))) return null;
+  if (warped.length === 0) return highest(rateAtRest(emitter, bindings, control).rate);
+  const { binding, set } = warped.at(-1);
+  try {
+    return Math.max(
+      0,
+      ...warpLoop(set, control.warp.plays).flatMap(([from, to]) =>
+        sampled(binding, { from, to, looped: true })
+      )
+    );
+  } catch {
+    return null;
+  }
+}
+
+function hiddenInWarp(node, bindings, control) {
+  for (const { binding, set } of steering(bindings, node, 'display'))
+    for (const [from, to] of warpLoop(set, control.warp.plays)) {
+      try {
+        if (Math.max(...sampled(binding, { from, to, looped: true })) <= 0) return true;
+      } catch {
+        continue;
+      }
+    }
+  return false;
+}
+
 function shownAtRest(node, bindings, control) {
   try {
     for (const curve of steering(bindings, node, 'display')) {
@@ -465,6 +503,8 @@ export function surveyEffect(
         ? `${hidden.name ?? hidden.class} is hidden`
         : (rates.map((rate) => rate.why).find(Boolean) ?? null),
       rates: rates.map((rate) => rate.rate ?? null),
+      warpRates: emitters.map((emitter) => rateInWarp(emitter, bindings, control)),
+      hiddenInWarp: path.some((node) => hiddenInWarp(node, bindings, control)),
       warp: warpChange(related, bindings, control, true),
       warpOff: warpChange(related, bindings, control, false),
       propagator: propagator ? (propagator.locatorSetName ?? '') : null,

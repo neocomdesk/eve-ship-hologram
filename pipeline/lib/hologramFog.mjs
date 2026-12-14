@@ -53,7 +53,7 @@ function emitterRow(emitter, rate, world, centre, size) {
   };
 }
 
-function fogDraw(row, centre, size) {
+function fogDraw(row, rates, centre, size) {
   const draws = row.draws.filter((draw) => FOG_SHADER.test(draw.shader ?? ''));
   if (draws.length !== 1) return { why: 'a system not drawn with one motion vector shader' };
   const [draw] = draws;
@@ -67,7 +67,7 @@ function fogDraw(row, centre, size) {
   const skipped = [];
   row.emitters.forEach((emitter, i) => {
     if (emitter.class !== 'Tr2DynamicEmitter') return skipped.push(`a ${emitter.class}`);
-    const rate = row.rates[i];
+    const rate = rates[i];
     if (!(rate > 0)) return undefined;
     const made = emitterRow(emitter, rate, row.frame, centre, size);
     if (made.why) return skipped.push(made.why);
@@ -86,13 +86,16 @@ function fogDraw(row, centre, size) {
   };
 }
 
-export function fogEntry(rows, centre, size) {
+const warpEmits = (row) =>
+  row.state !== 'hidden' && !row.hiddenInWarp && (row.warpRates ?? []).some((rate) => rate > 0);
+
+export function fogEntry(rows, centre, size, inWarp = false) {
   const draws = [];
   const skipped = [];
   let carried = 0;
   for (const row of rows) {
-    if (row.kind !== 'fog' || !EMITTING.includes(row.state)) continue;
-    const made = fogDraw(row, centre, size);
+    if (row.kind !== 'fog' || !(inWarp ? warpEmits(row) : EMITTING.includes(row.state))) continue;
+    const made = fogDraw(row, inWarp ? row.warpRates : row.rates, centre, size);
     if (made.why) {
       skipped.push(made.why);
       continue;
