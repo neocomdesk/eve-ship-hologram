@@ -1,5 +1,5 @@
 export declare const EFFECT_VERTEX_FLOATS = 8;
-export declare const FLARE_FLOATS = 16;
+export declare const FLARE_FLOATS = 20;
 export interface EffectLayer<Texture> {
     mesh: number;
     first: number;
@@ -13,6 +13,7 @@ export interface EffectLayer<Texture> {
     fresnel: number[];
     transforms: number[];
     scrolls: number[];
+    part?: number;
 }
 export interface EffectDraws<Texture> {
     meshes: {
@@ -34,6 +35,7 @@ export interface PackedLayer<Texture> {
     mirrored: boolean;
     clamp: boolean;
     single: number;
+    part: number;
     maps: [Texture, Texture, Texture];
     frame: Float32Array;
     origin: Float32Array;

@@ -130,7 +130,12 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     gl.uniform1i(programs.skin.uniform('occlusionMap'), 7);
     gl.uniform3fv(programs.skin.uniform('shadowRight'), SHADOW_RIGHT);
     gl.uniform3fv(programs.skin.uniform('shadowUp'), SHADOW_UP);
-    for (const followed of [programs.light, programs.engine, ...spotlights.programs]) {
+    for (const followed of [
+        programs.light,
+        programs.engine,
+        ...spotlights.programs,
+        ...effects.programs,
+    ]) {
         gl.useProgram(followed.program);
         gl.uniform3fv(followed.uniform('centre'), hull.centre);
         gl.uniform1f(followed.uniform('size'), hull.size);
@@ -171,7 +176,13 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         turns: spun.uniform('boneTurns'),
         shifts: spun.uniform('boneShifts'),
     });
-    const spinPrograms = [programs.hull, programs.skin, programs.shadow, glows.program].map(posedBy);
+    const spinPrograms = [
+        programs.hull,
+        programs.skin,
+        programs.shadow,
+        glows.program,
+        ...effects.programs,
+    ].map(posedBy);
     const riderPrograms = [
         programs.light,
         programs.engine,

@@ -12,6 +12,7 @@ import {
   PROFILE_SAMPLES,
   profileSamples,
   restLights,
+  rideOf,
   rides,
   unflownProblems,
 } from './hologramPointLights.mjs';
@@ -318,6 +319,74 @@ const hazeSet = (over = {}) => ({
     },
   ],
   ...over,
+});
+
+describe('lights on a moving part', () => {
+  const colors = { Hull: [1, 1, 1], Primary: [1, 1, 1] };
+  const states = ['still', 'moving', 'moving'];
+  const parts = [0, 6, 0];
+
+  it('tags a child light, or one under a node on a bone, with the part it rides', () => {
+    const root = container({
+      lights: [point({ boneIndex: 1 }), point({ boneIndex: 2 })],
+      objects: [
+        container({
+          transformModifiers: [{ class: 'EveChildModifierAttachToBone', boneIndex: 1 }],
+          lights: [point()],
+        }),
+      ],
+    });
+    const { lights, skipped } = restLights(root, {}, [], colors, states, false, parts);
+    expect(lights.map((lit) => lit.part)).toEqual([6, 6]);
+    expect(skipped).toEqual(['a light on a moving part']);
+  });
+
+  it('tags haze, sprite and spotlight lights on a moving part with that part', () => {
+    const haze = hazeLights(
+      [
+        {
+          items: [
+            { boneIndex: 1, lights: [{}] },
+            { boneIndex: 2, lights: [{}] },
+          ],
+        },
+      ],
+      colors,
+      ['primary'],
+      states,
+      parts
+    );
+    expect(haze.lights.map((lit) => lit.part)).toEqual([6]);
+    expect(haze.skipped).toEqual(['a haze light on a moving part']);
+    const sprites = spriteLights(
+      [{ skinned: true, items: [{ boneIndex: 1, light: {} }] }],
+      colors,
+      ['primary'],
+      states,
+      parts
+    );
+    expect(sprites.lights.map((lit) => lit.part)).toEqual([6]);
+    const spots = spotlightLights(
+      [
+        {
+          skinned: true,
+          items: [
+            {
+              boneIndex: 1,
+              transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 0, 0, 0, 0, 1],
+              coneIntensity: [1],
+              light: {},
+            },
+          ],
+        },
+      ],
+      { ...colors, PrimarySpotlight: [1, 1, 1] },
+      ['primary'],
+      states,
+      parts
+    );
+    expect(spots.lights.map((lit) => lit.part)).toEqual([6]);
+  });
 });
 
 describe('hazeLights', () => {
@@ -694,6 +763,33 @@ describe('rides', () => {
 
   it('is anything on a bone of a hull whose bones are not known', () => {
     expect(rides(0, undefined)).toBe(true);
+  });
+});
+
+describe('rideOf', () => {
+  const attached = (boneIndex) => ({
+    transformModifiers: [{ class: 'EveChildModifierAttachToBone', boneIndex }],
+  });
+  const STILL_FRAME = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+  it('keeps the part a node rides, or the one its parent rode', () => {
+    expect(rideOf({}, ['moving'], [4], 0, STILL_FRAME)).toEqual({ part: 0 });
+    expect(rideOf({}, ['moving'], [4], 2, STILL_FRAME)).toEqual({ part: 2 });
+    expect(rideOf(attached(0), ['still', 'moving'], [0, 4], 0, STILL_FRAME)).toEqual({ part: 0 });
+    expect(rideOf(attached(1), ['still', 'moving'], [0, 4], 0, STILL_FRAME)).toEqual({ part: 4 });
+    expect(rideOf(attached(1), ['still', 'moving'], [0, 4], 4, STILL_FRAME)).toEqual({ part: 4 });
+  });
+
+  it('refuses a moving bone with no move of its own, two parts, or a node off the ship frame', () => {
+    const lost = { part: null, why: 'what sits on a moving part' };
+    expect(rideOf(attached(1), ['still', 'moving'], [0, 0], 0, STILL_FRAME)).toEqual(lost);
+    expect(rideOf(attached(1), ['still', 'moving'], undefined, 0, STILL_FRAME)).toEqual(lost);
+    expect(rideOf(attached(1), ['still', 'moving'], [0, 4], 3, STILL_FRAME)).toEqual(lost);
+    const moved = STILL_FRAME.with(12, 5);
+    expect(rideOf(attached(1), ['still', 'moving'], [0, 4], 0, moved)).toEqual({
+      part: null,
+      why: "what sits on a moving part, placed off the ship's frame",
+    });
   });
 });
 

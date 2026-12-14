@@ -49,6 +49,14 @@ vec3 placedBy(vec3 position, int index) {
   return turnedBy(position, index) + boneShifts[index];
 }
 `;
+const ridden = `
+uniform vec3 centre;
+uniform float size;
+${spinOf(MAX_BONES)}
+vec3 riding(vec3 point, int part) {
+  return part > 0 ? (placedBy(point * size + centre, part) - centre) / size : point;
+}
+`;
 const mount = `
 layout(location = 4) in mat4 mount;
 layout(location = 8) in mat3 mountNormal;
@@ -929,6 +937,8 @@ uniform vec3 origin;
 uniform float facing;
 uniform vec4 transforms[3];
 uniform vec2 offsets[3];
+uniform int part;
+${ridden}
 ${edgeLight}
 out vec3 point;
 out vec3 outward;
@@ -944,17 +954,21 @@ vec2 placed(int layer) {
 void main() {
   vec3 local = position;
   vec3 localNormal = normal;
+  mat3 axes = part > 0
+    ? mat3(turnedBy(frame[0], part), turnedBy(frame[1], part), turnedBy(frame[2], part))
+    : frame;
+  vec3 middle = riding(origin, part);
   if (facing > 0.5) {
-    vec3 toEye = eye - origin;
-    vec2 seen = vec2(dot(normalize(frame[0]), toEye), dot(normalize(frame[2]), toEye));
+    vec3 toEye = eye - middle;
+    vec2 seen = vec2(dot(normalize(axes[0]), toEye), dot(normalize(axes[2]), toEye));
     float reach = length(seen);
     vec2 turn = reach > 0.0 ? seen / reach : vec2(0.0, 1.0);
     mat3 turned = mat3(turn.y, 0.0, -turn.x, 0.0, 1.0, 0.0, turn.x, 0.0, turn.y);
     local = turned * position;
     localNormal = turned * normal;
   }
-  point = frame * local + origin;
-  outward = normalize(frame * localNormal);
+  point = axes * local + middle;
+  outward = normalize(axes * localNormal);
   edge = edgeLight(normalize(eye - point), outward);
   layerAt = vec4(placed(0), placed(1));
   maskAt = placed(2);
@@ -990,6 +1004,8 @@ layout(location = 0) in vec4 place;
 layout(location = 1) in vec4 glow;
 layout(location = 2) in vec4 aim;
 layout(location = 3) in vec4 turn;
+layout(location = 4) in vec4 ride;
+${ridden}
 out vec2 at;
 out vec3 hue;
 flat out int soft;
@@ -998,9 +1014,12 @@ const float QUARTER_TURNS = 0.63661977;
 
 void main() {
   at = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  vec3 seen = view * (place.xyz - eye);
+  int part = int(ride.x);
+  vec3 spot = riding(place.xyz, part);
+  vec3 facing = part > 0 ? turnedBy(aim.xyz, part) : aim.xyz;
+  vec3 seen = view * (spot - eye);
   float ahead = asin(clamp(seen.z / length(seen), 0.0, 1.0)) * QUARTER_TURNS;
-  float front = max(0.0, dot(normalize(eye - place.xyz), aim.xyz));
+  float front = max(0.0, dot(normalize(eye - spot), facing));
   float away = aim.w > 0.0 ? 1.0 - front : front;
   hue = mix(glow.yzw, turn.xyz, away * turn.w) * (1.0 - abs(aim.w) * away) * ahead * ahead;
   soft = int(place.w < 0.0);

@@ -65,6 +65,7 @@ import {
   parseFactionGroups,
 } from './lib/hologramEffects.mjs';
 import { pickPointLights, unflownProblems } from './lib/hologramPointLights.mjs';
+import { gatherRiders, riderEntries } from './lib/hologramRiders.mjs';
 import {
   pickSmartLights,
   smartLightEntries,
@@ -164,6 +165,7 @@ const GLOW_DECALS_OFF = [];
 const glowPicks = {};
 const glowsDropped = [];
 const hullBones = {};
+const hullBoneParts = {};
 const factionGroups = {};
 const sets = new Map();
 const problems = [];
@@ -202,6 +204,7 @@ const gathered = {
   warps: hullWarps,
   turrets: hullTurrets,
   boneStates: hullBones,
+  boneParts: hullBoneParts,
   occlusion: hullOcclusion,
 };
 for (const [i, hullName] of read.entries()) {
@@ -427,19 +430,25 @@ for (const [name, open] of Object.entries(hullOcclusion)) {
 }
 await writeFile(join(raw, 'occlusion.json'), JSON.stringify(occlusionManifest));
 await rm(join(out, 'occlusion'), { recursive: true, force: true });
-const { picked: effectDraws, problems: effectPickProblems } = await pickEffects({
+const {
+  picked: effectDraws,
+  riders: effectRiders,
+  problems: effectPickProblems,
+} = await pickEffects({
   reader: effectReader,
   picks: effectPicks,
   types: Object.values(types),
   factionGroups,
   factionColors,
   bones: hullBones,
+  parts: hullBoneParts,
   pointLit: Object.keys(lightPicks),
 });
 problems.push(...effectPickProblems);
 const {
   picked: smartPicked,
   lamps: smartLamps,
+  riders: smartRiders,
   problems: smartPickProblems,
 } = await pickSmartLights({
   reader: effectReader,
@@ -448,12 +457,14 @@ const {
   factionGroups,
   factionColors,
   bones: hullBones,
+  parts: hullBoneParts,
 });
 problems.push(...smartPickProblems);
 const {
   pointLights,
   pointCones,
   spotLights,
+  riders: lampRiders,
   problems: pointLightProblems,
 } = await pickPointLights({
   reader: effectReader,
@@ -462,6 +473,7 @@ const {
   factionGroups,
   factionColors,
   bones: hullBones,
+  parts: hullBoneParts,
   lamps: smartLamps,
 });
 problems.push(...pointLightProblems);
@@ -474,7 +486,21 @@ problems.push(
   ...unflownProblems('point lights', POINT_LIGHTS_OFF, flownHulls),
   ...unflownProblems('glow decals', GLOW_DECALS_OFF, flownHulls)
 );
-const smartParts = smartLightMeshes(smartPicked);
+const riderPicks = gatherRiders({
+  effects: effectRiders,
+  smart: smartRiders,
+  lamps: lampRiders,
+  frames: { ...smartPicks, ...effectPicks, ...lightPicks },
+});
+const smartParts = smartLightMeshes({
+  ...smartPicked,
+  ...Object.fromEntries(
+    Object.entries(riderPicks).map(([key, pick]) => [
+      key,
+      { factions: { all: { beams: pick.layers } } },
+    ])
+  ),
+});
 const particleRows = createParticleReader(open, exists);
 const fogPicked = {};
 const warpFogPicked = {};
@@ -702,13 +728,19 @@ const {
   problems: effectProblems,
 } = effectEntries(effectDraws, effectGeometry, effectFiles);
 problems.push(...effectProblems);
-const { smartLights, problems: smartLightProblems } = smartLightEntries(
-  smartPicked,
+const {
+  smartLights,
+  carried: smartVertices,
+  problems: smartLightProblems,
+} = smartLightEntries(smartPicked, effectGeometry, effectFiles, effectVertices);
+problems.push(...smartLightProblems);
+const { riders, problems: riderProblems } = riderEntries(
+  riderPicks,
   effectGeometry,
   effectFiles,
-  effectVertices
+  (key) => (effectVertices[key] ?? 0) + (smartVertices[key] ?? 0)
 );
-problems.push(...smartLightProblems);
+problems.push(...riderProblems);
 const fogFiles = await textureFiles('fog', fogManifest, 'effects');
 const { fog, problems: fogProblems } = fogEntries(fogPicked, fogFiles);
 const { fog: fogInWarp, problems: warpFogProblems } = fogEntries(warpFogPicked, fogFiles);
@@ -751,6 +783,13 @@ for (const [key, sets] of Object.entries(effects)) {
   const name = `${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
   await writeFile(join(out, 'effects', `${name}.json`), text);
   effectSets[key] = name;
+}
+const riderSets = {};
+for (const [key, entry] of Object.entries(riders)) {
+  const text = JSON.stringify(entry);
+  const name = `riders-${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  await writeFile(join(out, 'effects', `${name}.json`), text);
+  riderSets[key] = name;
 }
 const spotlights = {};
 for (const [key, sets] of Object.entries(spotlightPicks)) {
@@ -838,6 +877,7 @@ await writeFile(
     pointCones,
     spotLights,
     smartLights,
+    riderSets,
     fog,
     fogInWarp,
     flames,

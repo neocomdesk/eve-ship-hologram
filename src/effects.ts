@@ -2,7 +2,7 @@ import { sum } from './math.ts';
 import { scrolled } from './planes.ts';
 
 export const EFFECT_VERTEX_FLOATS = 8;
-export const FLARE_FLOATS = 16;
+export const FLARE_FLOATS = 20;
 const FRAME_FLOATS = 9;
 const MAPS = 3;
 const MASK = 2;
@@ -20,6 +20,7 @@ export interface EffectLayer<Texture> {
   fresnel: number[];
   transforms: number[];
   scrolls: number[];
+  part?: number;
 }
 
 export interface EffectDraws<Texture> {
@@ -52,7 +53,8 @@ function isLayer(value: unknown): value is EffectLayer<string> {
   return (
     LAYER_NUMBERS.every((name) => typeof layer[name] === 'number') &&
     LAYER_LISTS.every((name) => numbers(layer[name])) &&
-    listOf(layer.maps, (map): map is string => typeof map === 'string')
+    listOf(layer.maps, (map): map is string => typeof map === 'string') &&
+    (layer.part === undefined || typeof layer.part === 'number')
   );
 }
 
@@ -71,6 +73,7 @@ export interface PackedLayer<Texture> {
   mirrored: boolean;
   clamp: boolean;
   single: number;
+  part: number;
   maps: [Texture, Texture, Texture];
   frame: Float32Array;
   origin: Float32Array;
@@ -124,6 +127,7 @@ export function packEffects<Texture>(sets: readonly EffectDraws<Texture>[]): {
         mirrored: volume(layer.frame) < 0,
         clamp: layer.clamp === 1,
         single: layer.maps.length === 2 ? 1 : 0,
+        part: layer.part ?? 0,
         maps: [first, last, mask],
         frame: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
         origin: Float32Array.from(layer.frame.slice(FRAME_FLOATS)),

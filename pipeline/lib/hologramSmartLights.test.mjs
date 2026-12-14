@@ -1,3 +1,4 @@
+import { riderEntry } from './hologramRiders.mjs';
 import { describe, expect, it } from 'vitest';
 import { EFFECT_VERTEX_CAP, FLARE, SHADERS } from './hologramEffects.mjs';
 import {
@@ -397,6 +398,41 @@ describe('restSmartLights', () => {
     expect(skipped).toEqual(['the lights on a moving part']);
   });
 
+  it('tags the lights on a moving part with the part they ride, when it moves', () => {
+    const spots = [
+      {
+        name: 'spots',
+        locators: [...SPOTS[0].locators, { position: [0, 0, 0], boneIndex: 3 }],
+      },
+    ];
+    const lamp = { class: 'EveSmartLightPointLight', radius: 4 };
+    const { flares, lamps, skipped } = restSmartLights(
+      file(lightSet([quad(), lamp])),
+      {},
+      spots,
+      COLORS,
+      ['still', 'still', 'still', 'moving'],
+      [0, 0, 0, 7]
+    );
+    expect(flares.map((flare) => flare.part)).toEqual([undefined, 7]);
+    expect(lamps.map((cast) => cast.part)).toEqual([undefined, 7]);
+    expect(skipped).toEqual([]);
+  });
+
+  it('leaves out the lights on a moving part of a set placed off the ship', () => {
+    const spots = [{ name: 'spots', locators: [{ position: [0, 0, 0], boneIndex: 3 }] }];
+    const { flares, skipped } = restSmartLights(
+      file(lightSet([quad()])),
+      { translation: [0, 1, 0] },
+      spots,
+      COLORS,
+      ['still', 'still', 'still', 'moving'],
+      [0, 0, 0, 7]
+    );
+    expect(flares).toEqual([]);
+    expect(skipped).toEqual(['the lights on a moving part']);
+  });
+
   it('refuses a set whose lights come and go, or that a curve drives', () => {
     const steered = quad();
     const root = {
@@ -668,5 +704,55 @@ describe('pickSmartLights', () => {
     const { smartLights, problems } = smartLightEntries(picked, MESHES, new Map());
     expect(smartLights.lit.navy.layers).toEqual([]);
     expect(problems).toEqual(['lit: 1 light beams lack a mesh or a texture, so are not drawn']);
+  });
+});
+
+describe('riderEntry', () => {
+  const spots = [{ name: 'spots', locators: [{ position: [0, 0, 0], boneIndex: 1 }] }];
+  const found = restSmartLights(
+    file(
+      lightSet([
+        quad({ customColor: [1, 1, 1, 1] }),
+        beam({ customColor: [0.5, 0.5, 0.5, 1] }),
+        {
+          class: 'EveSmartLightPointLight',
+          radius: 4,
+          customColor: [1, 1, 1, 1],
+          brightness: 2,
+        },
+      ])
+    ),
+    {},
+    spots,
+    COLORS,
+    ['still', 'moving'],
+    [0, 3]
+  );
+
+  it('writes what rides a part as an effect set whose layers, flares and lamps name the part', () => {
+    const { entry } = riderEntry(
+      {
+        flares: found.flares,
+        layers: found.beams,
+        lamps: [...found.lamps, { at: [10, 0, 0], radius: 2, light: [5, 5, 5], part: 2 }],
+      },
+      MESHES,
+      FILES,
+      [0, 0, 0],
+      10
+    );
+    expect(entry.layers.map((layer) => layer.part)).toEqual([3]);
+    expect(entry.flares.map((row) => [row.length, row.at(-1)])).toEqual([[17, 3]]);
+    expect(entry.lamps).toEqual([
+      ...[0, 0, 0, 0.4, 8, 8, 8, 0, 1, 0, 0, 0, 3],
+      ...[1, 0, 0, 0.2, 5, 5, 5, 0, 0, 1, 0, 0, 2],
+    ]);
+  });
+
+  it('pads a flare that does not fade to sixteen numbers before its part', () => {
+    const plain = { at: [0, 0, 0], size: [2, 2], light: [1, 1, 1], part: 4 };
+    const { entry } = riderEntry({ flares: [plain] }, MESHES, FILES, [0, 0, 0], 1);
+    expect(entry.flares[0]).toHaveLength(17);
+    expect(entry.flares[0].slice(8)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 4]);
   });
 });

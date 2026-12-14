@@ -29,10 +29,18 @@ export function createEffectReader(open, readGr2) {
     return (await Promise.all(controllers.map((path) => known.get(path)))).flat();
   };
   return {
-    async lights(controllers, item, colors, states) {
+    async lights(controllers, item, colors, states, parts) {
       const played = await playedAtRest(controllers);
       const bytes = await open(black(item.redFilePath));
-      const stored = restLights(parseEffectParts(bytes), item, played, colors, states);
+      const stored = restLights(
+        parseEffectParts(bytes),
+        item,
+        played,
+        colors,
+        states,
+        false,
+        parts
+      );
       const root = parseEffectParts(bytes);
       try {
         assertDriversRead(root);
@@ -40,7 +48,7 @@ export function createEffectReader(open, readGr2) {
       } catch {
         return stored;
       }
-      const settled = restLights(root, item, played, colors, states, true);
+      const settled = restLights(root, item, played, colors, states, true, parts);
       return {
         lights: [
           ...stored.lights.filter((light) => !light.profile),
@@ -53,17 +61,17 @@ export function createEffectReader(open, readGr2) {
       if (!profiles.has(path)) profiles.set(path, open(path).then(profileSamples));
       return profiles.get(path);
     },
-    async smartLights(item, locatorSets, colors, states) {
+    async smartLights(item, locatorSets, colors, states, parts) {
       const bytes = await open(black(item.redFilePath));
       if (!bytes.includes(SMART_LIGHT_SET)) return NO_SMART_LIGHTS;
-      return restSmartLights(parseEffectParts(bytes), item, locatorSets, colors, states);
+      return restSmartLights(parseEffectParts(bytes), item, locatorSets, colors, states, parts);
     },
-    async draws(controllers, item, colors, states) {
+    async draws(controllers, item, colors, states, parts) {
       const played = await playedAtRest(controllers);
       const root = parseEffectParts(await open(black(item.redFilePath)));
       assertDriversRead(root);
       const { flickers, lacking } = restEffect(root, played, colors);
-      const drawn = effectDraws(root, item, states);
+      const drawn = effectDraws(root, item, states, parts);
       const uncoloured = lacking.map((name) => `the faction colour ${name}, which a faction lacks`);
       return { ...drawn, skipped: [...drawn.skipped, ...uncoloured], flickers };
     },

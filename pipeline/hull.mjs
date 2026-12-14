@@ -220,6 +220,7 @@ async function readHull(hullName) {
       partOf = spins.partOf;
       found.held = spins.held;
       found.boneStates = spins.states;
+      if (spins.boneParts?.some((part) => part > 0)) found.boneParts = spins.boneParts;
       if (spins.entry) found.spins = spins.entry;
       moves = spins.moves.entry;
       if (moves) found.moves = moves;

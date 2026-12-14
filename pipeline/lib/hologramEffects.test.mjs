@@ -376,6 +376,37 @@ describe('effectDraws', () => {
     });
   });
 
+  it('tags what hangs on a moving part with the part it rides, when that part moves', () => {
+    const flare = {
+      class: 'EveChildQuad',
+      translation: [1, 2, 3],
+      scaling: [2, 2, 2],
+      effect: { effectFilePath: `${FX}flarequad.fx` },
+    };
+    const { layers, flares, skipped } = effectDraws(
+      { ...held(1), objects: [meshNode([{ effect: uber() }]), flare] },
+      {},
+      ['still', 'moving'],
+      [0, 5]
+    );
+    expect(layers.map((layer) => layer.part)).toEqual([5]);
+    expect(flares.map((drawn) => drawn.part)).toEqual([5]);
+    expect(skipped).toEqual([]);
+    expect(effectDraws(held(0), {}, ['still', 'moving'], [0, 5]).layers[0].part).toBeUndefined();
+  });
+
+  it('leaves out what hangs on a moving part that has no move, or is placed off the ship', () => {
+    expect(effectDraws(held(1), {}, ['still', 'moving'], [0, 0]).skipped).toEqual([
+      'what sits on a moving part',
+    ]);
+    expect(effectDraws(held(1), { translation: [0, 0, 4] }, ['still', 'moving'], [0, 5])).toEqual({
+      layers: [],
+      flares: [],
+      lights: 0,
+      skipped: ["what sits on a moving part, placed off the ship's frame"],
+    });
+  });
+
   it('places each layer by its parents, with the values its shader is given', () => {
     const root = {
       class: 'EveChildContainer',
