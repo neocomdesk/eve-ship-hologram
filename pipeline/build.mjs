@@ -32,6 +32,7 @@ import {
   parseFactionLogos,
   SET_MAPS,
   spotlightColors,
+  lightColorsOf,
   parseFactionAreas,
   areaTypesOf,
   parseMaterial,
@@ -113,6 +114,7 @@ const hullParts = {};
 const inserts = {};
 const engines = {};
 const lights = {};
+const hullLightTones = {};
 const cones = {};
 const hullDecals = {};
 const hullAreas = {};
@@ -159,6 +161,7 @@ const gathered = {
   engines,
   cones,
   lights,
+  lightTones: hullLightTones,
   planes: planePicks,
   decals: hullDecals,
   glows: glowPicks,
@@ -233,6 +236,7 @@ for (const faction of new Set(Object.values(types).map(([, name]) => name))) {
         problems.push(`faction ${faction}: no ${area.glow} colour, so no glow`);
       factions[faction] = {
         ...(spotlight ? { spotlight } : {}),
+        lightColors: lightColorsOf(colors),
         glow: colors[area.glow] ?? [0, 0, 0],
         materials: await Promise.all(area.materials.map(readSurface)),
       };
@@ -626,6 +630,7 @@ await writeFile(
     hulls,
     engines,
     lights,
+    lightTones: hullLightTones,
     cones,
     normals,
     surfaces: surfaceFiles,

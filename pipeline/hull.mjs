@@ -28,6 +28,7 @@ import {
   coneBones,
   pickLights,
   lightBones,
+  lightTones,
   triangleAreas,
   hullTriangles,
   areaRuns,
@@ -110,6 +111,8 @@ async function readHull(hullName) {
     }
     try {
       found.lights = pickLights(readSpriteSets(hull), centre, size);
+      const tones = lightTones(readSpriteSets(hull), hull.sof6 === true);
+      if (tones) found.lightTones = tones;
     } catch (error) {
       found.lights = [];
       problems.push(`${hullName}: its lights could not be read (${error.message})`);

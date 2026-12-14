@@ -18,6 +18,7 @@ export interface AreaColors {
 export interface SkinColors extends AreaColors {
     areas?: Record<string, AreaColors>;
     spotlight?: Rgb[];
+    lightColors?: Rgb[];
 }
 export type Cone = [
     x: number,
@@ -60,6 +61,7 @@ export interface Skin {
     moves: MoveEntry | null;
     engines: number[][];
     lights: Light[];
+    lightTones: number[][] | null;
     cones: Cone[];
     decals: {
         atlas: ImageBitmap;
@@ -84,6 +86,7 @@ interface SkinIndex {
     hulls: Record<string, (string | null)[]>;
     engines?: Record<string, number[][]>;
     lights?: Record<string, Light[]>;
+    lightTones?: Record<string, number[][]>;
     cones?: Record<string, Cone[]>;
     normals?: Record<string, string>;
     surfaces?: Record<string, string>;

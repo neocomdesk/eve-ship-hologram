@@ -6,7 +6,7 @@ import { createEffectLayer } from "./effectLayer.js";
 import { createFogLayer } from "./fogLayer.js";
 import { createGlowLayer } from "./glowLayer.js";
 import { createLightLayer } from "./lightLayer.js";
-import { MAX_LIGHTS } from "./lights.js";
+import { lightHues, MAX_LIGHTS } from "./lights.js";
 import { createPlaneLayer } from "./planeLayer.js";
 import { createTurretLayer } from "./turretLayer.js";
 import { packPointLights } from "./pointLights.js";
@@ -535,7 +535,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             gl.bufferData(gl.UNIFORM_BUFFER, packDecalBoxes(decals?.items ?? []), gl.STATIC_DRAW);
             engines = skin.engines.slice(0, MAX_ENGINES);
             cones = skin.cones.slice(0, 8);
-            lights.set(skin.lights);
+            lights.set(skin.lights, lightHues(skin.lights, skin.colors.lightColors, skin.lightTones));
             const reach = setPose(skin);
             lookRiders();
             live = liveness(turns, spins);

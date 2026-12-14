@@ -20,6 +20,9 @@ import {
   MAX_LIGHTS,
   pickLights,
   lightBones,
+  lightTones,
+  lightColorsOf,
+  COLOR_TYPE_NAMES,
   coneBones,
   runLengths,
   pickDecals,
@@ -543,7 +546,9 @@ describe('coneBones', () => {
   it('names nothing for a set that is not skinned, or that the ring does not draw', () => {
     const items = [cone({ boneIndex: 3 })];
     expect(coneBones([{ name: 'primary', items }])).toEqual([]);
-    expect(coneBones([{ name: 'police', skinned: true, items }])).toEqual([]);
+    expect(coneBones([{ name: 'police', skinned: true, visibilityGroup: 'police', items }])).toEqual(
+      []
+    );
     expect(
       coneBones([
         { name: 'primary', skinned: true, visibilityGroup: 'event', items },
@@ -570,9 +575,9 @@ describe('pickLights', () => {
     ...extra,
   });
 
-  it('reads the primary set, in hull units, largest first', () => {
+  it('reads the primary visibility group whatever the set is named, in hull units, largest first', () => {
     const sets = [
-      { name: 'police', items: [light(1, 9)] },
+      { name: 'police', visibilityGroup: 'police', items: [light(1, 9)] },
       {
         name: 'primary skinned',
         items: [light(10, 2), light(20, 6, { colorType: 1 })],
@@ -597,7 +602,18 @@ describe('pickLights', () => {
     };
     expect(lightBones([skinned])).toEqual([0, 3]);
     expect(lightBones([{ ...skinned, skinned: false }])).toEqual([null, null]);
-    expect(lightBones([{ name: 'police', skinned: true, items: [light(1, 3)] }])).toEqual([]);
+    expect(
+      lightBones([{ name: 'police', skinned: true, visibilityGroup: 'police', items: [light(1, 3)] }])
+    ).toEqual([]);
+  });
+
+  it('reads sets named Primary or Sprites, and a set that names the primary group', () => {
+    const sets = [
+      { name: 'Primary', items: [light(1, 2)] },
+      { name: 'Sprites', items: [light(2, 2)] },
+      { name: 'Lights', visibilityGroup: 'primary', items: [light(3, 2)] },
+    ];
+    expect(pickLights(sets, [0, 0, 0], 1).map(([x]) => x)).toEqual([1, 2, 3]);
   });
 
   it('reads every primary set, keeping the bones of the skinned one only', () => {
@@ -631,8 +647,47 @@ describe('pickLights', () => {
     expect(MAX_LIGHTS).toBe(VIEWER_MAX_LIGHTS);
   });
 
-  it('gives nothing without a primary set', () => {
-    expect(pickLights([{ name: 'police', items: [light(1, 3)] }], [0, 0, 0], 1)).toEqual([]);
+  it('gives nothing without a set in the primary group', () => {
+    expect(
+      pickLights([{ name: 'police', visibilityGroup: 'police', items: [light(1, 3)] }], [0, 0, 0], 1)
+    ).toEqual([]);
+  });
+});
+
+describe('lightTones', () => {
+  const light = (x, extra = {}) => ({ position: [x, 0, 0], maxScale: [2], ...extra });
+
+  it('lists the intensity and saturation of each picked light, in the order they are picked', () => {
+    const sets = [
+      {
+        name: 'primary',
+        items: [light(1, { intensity: [0.5] }), light(2, { saturation: [0.7] }), light(3)],
+      },
+    ];
+    expect(lightTones(sets, true)).toEqual([
+      [0.5, 1],
+      [1, 0.7],
+      [1, 1],
+    ]);
+  });
+
+  it('keeps saturation at 1 on a hull that is not SOF6, as CCP applies it there only', () => {
+    const sets = [{ name: 'primary', items: [light(1, { saturation: [0.7] })] }];
+    expect(lightTones(sets, false)).toBeNull();
+  });
+
+  it('is null when every light is at full intensity and saturation', () => {
+    expect(lightTones([{ name: 'primary', items: [light(1), light(2)] }], true)).toBeNull();
+  });
+});
+
+describe('lightColorsOf', () => {
+  it('lists the faction colour of each colour type, black where it has none', () => {
+    const colors = lightColorsOf({ Primary: [0.2, 0.4, 0.6], Red: [1, 0, 0] });
+    expect(colors).toHaveLength(COLOR_TYPE_NAMES.length);
+    expect(colors[0]).toEqual([0.2, 0.4, 0.6]);
+    expect(colors[1]).toEqual([0, 0, 0]);
+    expect(colors[COLOR_TYPE_NAMES.indexOf('Red')]).toEqual([1, 0, 0]);
   });
 });
 
@@ -923,6 +978,14 @@ describe('pickCones', () => {
       { name: 'primary', items: [{ coneIntensity: [1] }] },
     ];
     expect(pickCones(sets, [0, 0, 0], 100)).toEqual([]);
+  });
+
+  it('reads the first set in the primary group whatever it is named', () => {
+    const sets = [
+      { name: 'Infested', visibilityGroup: 'infested', items: [cone(), cone()] },
+      { name: 'Spotlights', items: [cone()] },
+    ];
+    expect(pickCones(sets, [0, 0, 0], 100)).toHaveLength(1);
   });
 });
 
