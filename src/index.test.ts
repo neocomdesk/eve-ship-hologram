@@ -42,7 +42,7 @@ beforeEach(() => {
   applySkin.mockReset();
   setStance.mockReset();
   vi.stubGlobal('fetch', fetchMock);
-  showShip.mockResolvedValue({ partCount: 2, applySkin, setStance });
+  showShip.mockResolvedValue({ partCount: 2, applySkin, setStance, setExpanded: vi.fn() });
 });
 
 describe('createHologram', () => {

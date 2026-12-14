@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { poseBeforeSkin } from './show.ts';
+import { canvasSize, poseBeforeSkin } from './show.ts';
 import type { IdlePose } from './skin.ts';
 
 const idle: IdlePose = { moves: null, spins: null, lights: [], engines: [], cones: [] };
@@ -55,5 +55,25 @@ describe('poseBeforeSkin', () => {
       )
     ).resolves.toBeUndefined();
     expect(posed).not.toHaveBeenCalled();
+  });
+});
+
+describe('canvasSize', () => {
+  it('supersamples a small square twice over', () => {
+    expect(canvasSize(300, 300)).toEqual([600, 600]);
+  });
+
+  it('keeps the shape of a tall phone screen', () => {
+    expect(canvasSize(390, 844)).toEqual([780, 1688]);
+  });
+
+  it('caps the pixels of a wide desktop screen without changing its shape', () => {
+    const [width, height] = canvasSize(1440, 900);
+    expect(width * height).toBeLessThanOrEqual(2048 * 1280);
+    expect(width / height).toBeCloseTo(1440 / 900, 2);
+  });
+
+  it('caps the long side of a narrow strip', () => {
+    expect(canvasSize(4000, 100)[0]).toBe(2048);
   });
 });

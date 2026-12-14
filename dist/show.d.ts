@@ -14,8 +14,10 @@ export interface ShowOptions {
 export interface ShownShip {
     applySkin: (skin: Skin, animate: boolean) => void;
     setStance: (kind: string, animate: boolean) => void;
+    setExpanded: (expanded: boolean) => void;
     partCount: number;
 }
+export declare function canvasSize(width: number, height: number): [number, number];
 interface PosedScene {
     readonly skinned: boolean;
     setPose(idle: IdlePose): number;

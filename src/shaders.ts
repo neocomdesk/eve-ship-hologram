@@ -11,6 +11,7 @@ precision highp float;
 
 uniform vec3 eye;
 uniform mat3 view;
+uniform vec2 frame;
 
 const float FOCAL = 1.762;
 const float SHOULDER = 4.5;
@@ -25,7 +26,7 @@ vec3 unshoulder(vec3 colour) {
 
 vec4 project(vec3 point) {
   vec3 seen = view * (point - eye);
-  return vec4(seen.xy * FOCAL, seen.z - 0.1, seen.z);
+  return vec4(seen.xy * FOCAL * frame, seen.z - 0.1, seen.z);
 }
 `;
 type Shaders = readonly [vertex: string, fragment: string];
@@ -118,7 +119,7 @@ vec3 deepSpace(vec3 direction) {
 }
 
 void main() {
-  vec3 direction = vec3(at / FOCAL, 1.0) * view;
+  vec3 direction = vec3(at / (FOCAL * frame), 1.0) * view;
   vec3 cloud = unshoulder(textureGrad(nebula, direction, dFdx(direction), dFdy(direction)).rgb);
   colour = vec4(cloud * mix(1.0, 0.7, space) * mix(vec3(1.0), vec3(0.75, 1.05, 1.25), space) + deepSpace(direction) * space, 0.0);
 }`,
@@ -812,7 +813,7 @@ void main() {
   hue = mix(glow.yzw, turn.xyz, away * turn.w) * (1.0 - abs(aim.w) * away) * ahead * ahead;
   soft = int(place.w < 0.0);
   seen.xy += (at - 0.5) * vec2(abs(place.w), glow.x);
-  gl_Position = vec4(seen.xy * FOCAL, seen.z - 0.1, seen.z);
+  gl_Position = vec4(seen.xy * FOCAL * frame, seen.z - 0.1, seen.z);
 }`,
   `${common}
 in vec2 at;
