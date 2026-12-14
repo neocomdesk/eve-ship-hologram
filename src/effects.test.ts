@@ -4,6 +4,7 @@ import {
   layerOffsets,
   FLARE_FLOATS,
   packEffects,
+  warpWeight,
   type EffectLayer,
   type EffectSet,
 } from './effects.ts';
@@ -52,6 +53,22 @@ describe('packEffects', () => {
       [9, 3],
       [3, 3],
     ]);
+  });
+
+  it('orders the sets always shown, then those at rest, then those in warp, and counts their flares', () => {
+    const flare = (x: number) => [x, 0, 0, 1, 1, 1, 1, 1];
+    const { layers, flares, flareRuns } = packEffects([
+      set({ warp: 2, flares: [flare(3)] }),
+      set({ flares: [flare(1)] }),
+      set({ warp: 1, flares: [flare(2), flare(2)] }),
+    ]);
+    expect(layers.map((layer) => layer.warp)).toEqual([0, 1, 2]);
+    expect(flareRuns).toEqual([1, 2, 1]);
+    expect([0, 1, 2, 3].map((i) => flares[i * FLARE_FLOATS])).toEqual([1, 2, 2, 3]);
+  });
+
+  it('weighs a layer by the warp: whole, fading out, fading in', () => {
+    expect([0, 1, 2].map((kind) => warpWeight(kind, 0.25))).toEqual([1, 0.75, 0.25]);
   });
 
   it('indexes past the 65,536 vertices 16 bits can reach', () => {

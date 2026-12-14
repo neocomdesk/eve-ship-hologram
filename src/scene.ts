@@ -589,7 +589,7 @@ export function createScene(
     const shown = fill * fill * dip;
     glows.draw(select, scroll, shown, glowRuns);
     planes.draw(select, scroll, shown, !live.animating);
-    effects.draw(select, scroll, shown);
+    effects.draw(select, scroll, shown, warpAt(time));
     const warping = warpFogged ? warpAt(time) : 0;
     if (warping < 1) fog.draw(select, scroll, fill * fill * (1 - warping));
     if (warping > 0) warpFog.draw(select, scroll, fill * fill * warping);

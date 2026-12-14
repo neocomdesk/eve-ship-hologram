@@ -472,6 +472,36 @@ describe('loadSkin', () => {
     expect(urls.filter((url) => url.endsWith('/effects/s.55.webp'))).toHaveLength(1);
   });
 
+  it('fades the smart lights at rest out and their warp sets in, the more sets included', async () => {
+    const lights = { meshes: [], flares: [[2]], layers: [] };
+    const served = {
+      ...index,
+      effectSets: { mf4_t1__minmatarbase: 'mf4_t1.77' },
+      moreEffects: { mf4_t1__minmatarbase: 'more-mf4_t1.88' },
+      smartLights: { mf4_t1: { minmatarbase: lights } },
+      smartLightsInWarp: { mf4_t1__minmatarbase: 'warp-mf4_t1.99' },
+    };
+    const sets: Record<string, unknown> = {
+      'mf4_t1.77': [{ group: 'fx', meshes: [], flares: [[1]], layers: [] }],
+      'more-mf4_t1.88': [{ group: 'smart', meshes: [], flares: [[3]], layers: [] }],
+      'warp-mf4_t1.99': [{ group: 'smart', meshes: [], flares: [[4]], layers: [] }],
+    };
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('skins.json')) return json(served);
+      const name = url.match(/effects\/(.+)\.json$/)?.[1];
+      if (name) return json(sets[name]);
+      return { ok: true, blob: async () => new Blob() };
+    });
+    const { loadSkin, skinEffects } = await freshSkin();
+    const skin = await loadSkin(587, 2, new AbortController().signal);
+    expect(skinEffects(skin!).map((set) => [set.flares[0]![0], set.warp ?? 0])).toEqual([
+      [1, 0],
+      [3, 1],
+      [2, 1],
+      [4, 2],
+    ]);
+  });
+
   it('ignores smart lights that are not an effect set, and fetches nothing for them', async () => {
     const good = { meshes: [], flares: [[2]], layers: [smartLayer(['s.55'])] };
     for (const lights of [

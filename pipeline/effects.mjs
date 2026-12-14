@@ -64,7 +64,11 @@ export function createEffectReader(open, readGr2) {
     async smartLights(item, locatorSets, colors, states, parts) {
       const bytes = await open(black(item.redFilePath));
       if (!bytes.includes(SMART_LIGHT_SET)) return NO_SMART_LIGHTS;
-      return restSmartLights(parseEffectParts(bytes), item, locatorSets, colors, states, parts);
+      const root = parseEffectParts(bytes);
+      return {
+        ...restSmartLights(root, item, locatorSets, colors, states, parts),
+        warp: restSmartLights(root, item, locatorSets, colors, states, parts, true),
+      };
     },
     async draws(controllers, item, colors, states, parts) {
       const played = await playedAtRest(controllers);
