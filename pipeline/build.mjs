@@ -59,6 +59,11 @@ import {
   smartLightMeshes,
 } from './lib/hologramSmartLights.mjs';
 import { MAX_GLOW_PAIRS, MAX_GLOWS } from './lib/hologramGlows.mjs';
+import {
+  parseFactionSpotlights,
+  pickSpotlights,
+  spotlightTextures,
+} from './lib/hologramSpotlights.mjs';
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
 import { readTurretModels } from './turrets.mjs';
@@ -116,6 +121,8 @@ const engines = {};
 const lights = {};
 const hullLightTones = {};
 const cones = {};
+const hullSpotlights = {};
+const factionSpots = {};
 const hullDecals = {};
 const hullAreas = {};
 const hullOcclusion = {};
@@ -160,6 +167,7 @@ const gathered = {
   shipHull: shipHulls,
   engines,
   cones,
+  spotlights: hullSpotlights,
   lights,
   lightTones: hullLightTones,
   planes: planePicks,
@@ -226,6 +234,7 @@ for (const faction of new Set(Object.values(types).map(([, name]) => name))) {
     factionLogos[faction] = parseFactionLogos(bytes);
     if (colors) factionColors[faction] = colors;
     factionPlanes[faction] = parseFactionPlanes(bytes);
+    factionSpots[faction] = parseFactionSpotlights(bytes);
     factionGroups[faction] = parseFactionGroups(bytes);
     inserts[faction] = parseResPathInsert(bytes);
     const areas = parseFactionAreas(bytes);
@@ -453,8 +462,24 @@ for (const path of new Set([...effectMeshes(drawnEffects), ...smartParts.meshes]
     problems.push(`effect mesh ${path}: ${error.message}`);
   }
 }
+const spotlightPicks = {};
+for (const [hullName, faction] of Object.values(types)) {
+  const hull = hullSpotlights[hullName];
+  const key = `${hullName}__${faction}`;
+  if (!hull || key in spotlightPicks) continue;
+  const picked = pickSpotlights({
+    ...hull,
+    colors: factionColors[faction] ?? {},
+    factionSpots: factionSpots[faction] ?? {},
+  });
+  if (picked.length > 0) spotlightPicks[key] = picked;
+}
 const effectManifest = await textureManifest('effect', [
-  ...new Set([...effectTextures(drawnEffects), ...smartParts.textures]),
+  ...new Set([
+    ...effectTextures(drawnEffects),
+    ...smartParts.textures,
+    ...spotlightTextures(Object.values(spotlightPicks)),
+  ]),
 ]);
 const backdropManifest = [];
 const backdropRaw = async (name, pixels, size, channels, resize) => {
@@ -591,6 +616,19 @@ for (const [key, sets] of Object.entries(effects)) {
   await writeFile(join(out, 'effects', `${name}.json`), text);
   effectSets[key] = name;
 }
+const spotlights = {};
+for (const [key, sets] of Object.entries(spotlightPicks)) {
+  const drawn = sets
+    .filter((set) => effectFiles.has(set.cone) && effectFiles.has(set.glow))
+    .map((set) => ({ ...set, cone: effectFiles.get(set.cone), glow: effectFiles.get(set.glow) }));
+  if (drawn.length < sets.length)
+    problems.push(`${key}: a spotlight set lacks its cone or glow texture, so it is not drawn`);
+  if (drawn.length === 0) continue;
+  const text = JSON.stringify(drawn);
+  const name = `spotlights-${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  await writeFile(join(out, 'effects', `${name}.json`), text);
+  spotlights[key] = name;
+}
 const occlusion = {};
 for (const { name } of occlusionManifest) {
   if (!existsSync(join(out, 'occlusion', `${name}.webp`))) {
@@ -632,6 +670,7 @@ await writeFile(
     lights,
     lightTones: hullLightTones,
     cones,
+    spotlights,
     normals,
     surfaces: surfaceFiles,
     areas: hullAreas,

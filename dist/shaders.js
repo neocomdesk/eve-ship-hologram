@@ -241,6 +241,78 @@ void main() {
   colour = vec4(hue * amount * level * fill, 1.0);
 }`,
 ];
+const spotlightInstance = `
+layout(location = 0) in vec4 rowX;
+layout(location = 1) in vec4 rowY;
+layout(location = 2) in vec4 rowZ;
+layout(location = 3) in vec4 sprite;
+layout(location = 4) in vec4 coneHue;
+layout(location = 5) in vec4 flareHue;
+layout(location = 6) in vec4 spriteHue;
+uniform vec3 centre;
+uniform float size;
+${spinOf(MAX_LIGHT_BONES)}
+const vec2 CORNERS[6] = vec2[6](vec2(0.0), vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0));
+out vec2 at;
+out vec3 hue;
+`;
+const spotlightFragment = `${common}
+in vec2 at;
+in vec3 hue;
+uniform sampler2D map;
+uniform float fill;
+out vec4 colour;
+void main() {
+  colour = vec4(texture(map, at).rgb * hue * fill, 1.0);
+}`;
+export const spotlightConeShaders = [
+    `${common}
+${spotlightInstance}
+uniform float zOffset;
+void main() {
+  int quad = gl_VertexID / 6;
+  vec2 corner = CORNERS[gl_VertexID % 6];
+  float turn = float(quad) * 0.7853982;
+  float around = 3.1415927 * corner.x + turn;
+  vec3 point = rowX.xyz * cos(around) + rowY.xyz * sin(around) + rowZ.xyz * (zOffset + corner.y) + vec3(rowX.w, rowY.w, rowZ.w);
+  vec3 normal = rowX.xyz * cos(turn + 1.5707963) + rowY.xyz * sin(turn + 1.5707963);
+  int follows = int(sprite.w);
+  if (follows > 0) {
+    point = (placedBy(point * size + centre, follows) - centre) / size;
+    normal = turnedBy(normal, follows);
+  }
+  at = vec2(corner.x, 1.0 - corner.y);
+  hue = coneHue.rgb * abs(dot(normalize(eye - point), normalize(normal)));
+  gl_Position = project(point);
+}`,
+    spotlightFragment,
+];
+export const spotlightGlowShaders = [
+    `${common}
+${spotlightInstance}
+void main() {
+  int quad = gl_VertexID / 6;
+  vec2 corner = CORNERS[gl_VertexID % 6];
+  vec3 source = vec3(rowX.w, rowY.w, rowZ.w);
+  vec3 axis = rowZ.xyz;
+  int follows = int(sprite.w);
+  if (follows > 0) {
+    source = (placedBy(source * size + centre, follows) - centre) / size;
+    axis = turnedBy(axis, follows);
+  }
+  vec3 toEye = normalize(eye - source);
+  float facing = dot(toEye, normalize(axis));
+  vec2 extent = quad == 0 ? sprite.xx * min(max(0.15, facing), 1.0) : sprite.yz * clamp(facing, 0.0, 1.0);
+  vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));
+  vec3 up = cross(toEye, side);
+  vec2 offset = (corner - 0.5) * extent;
+  vec3 point = source + toEye * max(extent.x, extent.y) * 0.5 + side * offset.x + up * offset.y;
+  at = vec2(corner.x, 1.0 - corner.y);
+  hue = quad == 0 ? spriteHue.rgb : flareHue.rgb;
+  gl_Position = project(point);
+}`,
+    spotlightFragment,
+];
 export const engineShaders = [
     `${common}
 uniform vec4 engines[${MAX_ENGINES}];

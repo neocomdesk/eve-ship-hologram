@@ -4,6 +4,7 @@ import type { GlowSet } from './glows.js';
 import type { MoveEntry } from './moves.js';
 import type { StanceEntry } from './stances.js';
 import type { SpinEntry } from './spins.js';
+import { type SpotlightSet } from './spotlights.js';
 type Rgb = [number, number, number];
 export interface SkinMaterial {
     diffuse: Rgb;
@@ -63,6 +64,7 @@ export interface Skin {
     lights: Light[];
     lightTones: number[][] | null;
     cones: Cone[];
+    spotlights: SpotlightSet<ImageBitmap>[];
     decals: {
         atlas: ImageBitmap;
         items: SkinDecal[];
@@ -104,6 +106,7 @@ interface SkinIndex {
     glows?: Record<string, GlowSet<string>[]>;
     glowTints?: Record<string, number[][]>;
     effectSets?: Record<string, string>;
+    spotlights?: Record<string, string>;
     pointLights?: Record<string, Record<string, unknown>>;
     pointCones?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;
