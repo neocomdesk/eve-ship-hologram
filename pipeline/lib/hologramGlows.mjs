@@ -4,8 +4,8 @@ import { decalBox, decalTexture, isPlacedDecal, round4 } from './hologramSkins.m
 const CYLINDRICAL_USAGE = 4;
 const FLAT_USAGE = 5;
 const DEFAULT_COLOR_TYPE = 0;
-export const MAX_GLOWS = 16;
-export const MAX_GLOW_PAIRS = 4;
+export const MAX_GLOWS = 48;
+export const MAX_GLOW_PAIRS = 10;
 export const GLOW_FLOATS = 20;
 
 const parameterOf = (item, name) =>
@@ -18,7 +18,6 @@ const litArea = (scaling, cylindrical) => {
 
 function glowDecals(sets) {
   const found = [];
-  let mirrored = 0;
   for (const set of sets) {
     if (set.visibilityGroup) continue;
     for (const item of set.items) {
@@ -27,10 +26,6 @@ function glowDecals(sets) {
       if (item.unreadable || !isPlacedDecal(item)) continue;
       const maps = [decalTexture(item, 'DecalTransparencyMap'), decalTexture(item, 'DecalGlowMap')];
       if (!maps.every(Boolean)) continue;
-      if (!cylindrical && item.scaling.some((value) => value < 0)) {
-        mirrored++;
-        continue;
-      }
       const [strength = 1] = parameterOf(item, 'DecalIntensityData');
       const intensity = cylindrical ? strength : strength * strength;
       found.push({
@@ -43,7 +38,7 @@ function glowDecals(sets) {
       });
     }
   }
-  return { found, mirrored };
+  return found;
 }
 
 function shedMost(found) {
@@ -60,7 +55,7 @@ function shedMost(found) {
 
 export function pickGlows(sets, centre, size) {
   const { tints, slot } = tintSlots();
-  const { found, mirrored } = glowDecals(sets);
+  const found = glowDecals(sets);
   const kept = shedMost(found);
   const picked = new Map();
   for (const { item, cylindrical, maps, pair, intensity } of kept) {
@@ -86,6 +81,5 @@ export function pickGlows(sets, centre, size) {
     sets: [...picked.values()],
     tints,
     dropped: found.length - kept.length,
-    mirrored,
   };
 }

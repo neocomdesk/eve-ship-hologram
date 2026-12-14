@@ -135,8 +135,7 @@ it; none stops the build.
 - `point lights are switched off for <names>, which no ship flies: check the name` (or `glow decals are
 ...`): a name in `POINT_LIGHTS_OFF` or `GLOW_DECALS_OFF` is not a hull of the game's data, so it switches
   nothing off. A hull that is merely outside an `--only` build does not print it.
-- `glow decals left out on N hulls (<three of them>): <reason>`: the faintest decals past the limits below,
-  or decals in a mirrored box.
+- `glow decals left out on N hulls (<three of them>): <reason>`: the faintest decals past the limits below.
 - `effects drawn in part on N hulls (<three of them>): <reason>`: one of a drawn hull's child files was
   refused whole, for that reason. None today.
 - `smart lights drawn without <part> on N hulls (<three of them>)`: the hulls' smart light sets are drawn,
@@ -271,10 +270,10 @@ Glow decals (`usage` 4 cylindrical and 5 flat: the barges' dashed dome rings and
 every hull not named in `GLOW_DECALS_OFF` (`pipeline/build.mjs`), about 175 hulls. They are not in `decals`:
 `glows.<hull>` lists sets of two plane textures (the `DecalTransparencyMap`, then the `DecalGlowMap`, both in `planes/`) with 20 numbers a decal (the box
 transform, 1 for cylindrical, the mask's repeats, scroll x and y, turn, offset x and y, tint slot), and `glowTints.<hull>__<faction>` gives each slot's light
-(the faction colour named by `glowColorType`, times `DecalIntensityData`, squared for a flat decal). Sets with a `visibilityGroup` and decals in a mirrored box (a negative `scaling`) are left out. A hull
-keeps at most 4 pairs of textures (each is one more draw of the hull a frame) and 16 decals: taken strongest first by lit area times intensity, a decal is kept
-while there is room for it and for its pair. The limit of 4 pairs is the build's alone (`MAX_GLOW_PAIRS` in `pipeline/lib/hologramGlows.mjs`); the client draws
-every set an entry lists and has no such number. Seven hulls lose decals to the limits today. The build lists both as problems. The client adds them as light over the hull (`glowLayer.ts`). See
+(the faction colour named by `glowColorType`, times `DecalIntensityData`, squared for a flat decal). Sets with a `visibilityGroup` are left out. A decal in a mirrored box (a negative `scaling`) is drawn: its box and facing turn with it. A hull
+keeps at most 10 pairs of textures (each is one more draw of the hull a frame) and 48 decals: taken strongest first by lit area times intensity, a decal is kept
+while there is room for it and for its pair. The limit of 10 pairs is the build's alone (`MAX_GLOW_PAIRS` in `pipeline/lib/hologramGlows.mjs`); the client draws
+every set an entry lists and has no such number; a set of more than 16 decals is drawn in two draws or more. No hull loses decals to the limits today. The build would list it as a problem. The client adds them as light over the hull (`glowLayer.ts`). See
 `decisions/20261211-171835-glow-decals-draw-at-rest-on-the-six.md` and
 `decisions/20261211-180650-point-lights-and-glow-decals-are-built-for.md`.
 

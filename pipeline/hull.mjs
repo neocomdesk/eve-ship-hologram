@@ -131,7 +131,6 @@ async function readHull(hullName) {
         const picked = pickGlows(found.decals.sets, centre, size);
         if (picked.sets.length > 0) found.glows = picked;
         if (picked.dropped > 0) found.glowsDropped = true;
-        if (picked.mirrored > 0) found.glowsMirrored = true;
       }
     } catch (error) {
       problems.push(`${hullName}: its decals could not be read (${error.message})`);

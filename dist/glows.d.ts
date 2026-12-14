@@ -1,4 +1,4 @@
-export declare const MAX_GLOWS = 16;
+export declare const GLOWS_PER_DRAW = 16;
 export declare const GLOW_FLOATS = 20;
 export interface GlowSet<Texture> {
     maps: Texture[];

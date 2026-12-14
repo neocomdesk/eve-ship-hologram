@@ -131,7 +131,6 @@ const lightPicks = {};
 const GLOW_DECALS_OFF = [];
 const glowPicks = {};
 const glowsDropped = [];
-const glowsMirrored = [];
 const factionGroups = {};
 const sets = new Map();
 const problems = [];
@@ -171,7 +170,6 @@ for (const [i, hullName] of read.entries()) {
   for (const [key, into] of Object.entries(gathered))
     if (hull[key] !== undefined) into[hullName] = hull[key];
   if (hull.glowsDropped) glowsDropped.push(hullName);
-  if (hull.glowsMirrored) glowsMirrored.push(hullName);
   if (hull.looped) loopedHulls += 1;
   if (hull.otherwiseMoving) otherwiseMoving += 1;
   heldBones += hull.held ?? 0;
@@ -373,10 +371,6 @@ problems.push(...pointLightProblems);
 if (glowsDropped.length > 0)
   problems.push(
     `glow decals left out on ${listed(glowsDropped)}: the faintest, past the ${MAX_GLOWS} decals and ${MAX_GLOW_PAIRS} pairs of textures a hull may carry`
-  );
-if (glowsMirrored.length > 0)
-  problems.push(
-    `glow decals left out on ${listed(glowsMirrored)}: they sit in a mirrored box, so they are not drawn`
   );
 const flownHulls = new Set(typeHulls.values());
 problems.push(
