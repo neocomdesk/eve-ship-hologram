@@ -4,8 +4,10 @@ export const PROFILE_SAMPLES = 32;
 export const POINT_KNEE = 0.55;
 export const POINT_PEAK = 0.8;
 const LIGHT_FLOATS = 7;
+const SPOT_FLOATS = 12;
 const AIM_FLOATS = 4;
 const OMNI = [0, 0, 0, -1];
+const ROUND = [0, 0, 0, 0];
 
 export interface PackedPointLights {
   count: number;
@@ -14,6 +16,14 @@ export interface PackedPointLights {
   hues: Float32Array;
   aims: Float32Array;
   profiles: Float32Array;
+  spreads: Float32Array;
+}
+
+interface Lit {
+  spot: number[];
+  hue: number[];
+  aim: number[];
+  spread: number[];
 }
 
 const finite = (value: unknown): value is number => typeof value === 'number' && isFinite(value);
@@ -41,29 +51,71 @@ function aimAt(cones: unknown, index: number, profiles: number): number[] {
   return [x / length, y / length, z / length, profile];
 }
 
-export function packPointLights(entry: unknown, cones?: unknown): PackedPointLights {
-  const block = new Float32Array(MAX_POINT_LIGHTS * 12 + MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
-  const spots = block.subarray(0, MAX_POINT_LIGHTS * 4);
-  const hues = block.subarray(MAX_POINT_LIGHTS * 4, MAX_POINT_LIGHTS * 8);
-  const aims = block.subarray(MAX_POINT_LIGHTS * 8, MAX_POINT_LIGHTS * 12);
-  const profiles = block.subarray(MAX_POINT_LIGHTS * 12);
-  const packed = { count: 0, block, spots, hues, aims, profiles };
-  if (!Array.isArray(entry) || entry.length % LIGHT_FLOATS !== 0) return packed;
-  const curves = readProfiles(cones) ?? [];
-  curves.forEach((curve, i) => profiles.set(curve, i * PROFILE_SAMPLES));
-  let count = 0;
-  for (let at = 0; at < entry.length && count < MAX_POINT_LIGHTS; at += LIGHT_FLOATS) {
+const shedsLight = (radius: number, hue: number[]) =>
+  radius > 0 && hue.every((value) => value >= 0) && hue.some((value) => value > 0);
+
+function pointLit(entry: unknown, cones: unknown, profiles: number): Lit[] {
+  if (!Array.isArray(entry) || entry.length % LIGHT_FLOATS !== 0) return [];
+  const lit: Lit[] = [];
+  for (let at = 0; at < entry.length; at += LIGHT_FLOATS) {
     const light: unknown[] = entry.slice(at, at + LIGHT_FLOATS);
     if (!light.every(finite)) continue;
     const [, , , radius = 0, ...hue] = light;
-    if (radius <= 0 || hue.some((value) => value < 0) || hue.every((value) => value === 0))
-      continue;
-    spots.set(light.slice(0, 4), count * 4);
-    hues.set(hue, count * 4);
-    aims.set(aimAt(cones, at / LIGHT_FLOATS, curves.length), count * 4);
-    count += 1;
+    if (!shedsLight(radius, hue)) continue;
+    const aim = aimAt(cones, at / LIGHT_FLOATS, profiles);
+    lit.push({ spot: light.slice(0, 4), hue, aim, spread: ROUND });
   }
-  return { ...packed, count };
+  return lit;
+}
+
+function spotLit(entry: unknown): Lit[] {
+  if (!Array.isArray(entry) || entry.length % SPOT_FLOATS !== 0) return [];
+  const lit: Lit[] = [];
+  for (let at = 0; at < entry.length; at += SPOT_FLOATS) {
+    const light: unknown[] = entry.slice(at, at + SPOT_FLOATS);
+    if (!light.every(finite)) continue;
+    const [x, y, z, radius = 0, r = 0, g = 0, b = 0, ax = 0, ay = 0, az = 0, outer = 0, inner = 0] =
+      light;
+    const length = Math.hypot(ax, ay, az);
+    if (!shedsLight(radius, [r, g, b]) || length < 0.5) continue;
+    lit.push({
+      spot: [x, y, z, radius],
+      hue: [r, g, b],
+      aim: [ax / length, ay / length, az / length, -1],
+      spread: [outer, inner, 0, 0],
+    });
+  }
+  return lit;
+}
+
+const brightest = (lit: Lit) => Math.max(...lit.hue);
+
+export function packPointLights(
+  entry: unknown,
+  cones?: unknown,
+  spotEntry?: unknown
+): PackedPointLights {
+  const lights = MAX_POINT_LIGHTS * 4;
+  const block = new Float32Array(lights * 4 + MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
+  const spots = block.subarray(0, lights);
+  const hues = block.subarray(lights, lights * 2);
+  const aims = block.subarray(lights * 2, lights * 3);
+  const profiles = block.subarray(lights * 3, block.length - lights);
+  const spreads = block.subarray(block.length - lights);
+  const curves = readProfiles(cones) ?? [];
+  curves.forEach((curve, i) => profiles.set(curve, i * PROFILE_SAMPLES));
+  const spotted = spotLit(spotEntry);
+  const lit = [...pointLit(entry, cones, curves.length), ...spotted];
+  const shown = (
+    spotted.length > 0 ? lit.toSorted((a, b) => brightest(b) - brightest(a)) : lit
+  ).slice(0, MAX_POINT_LIGHTS);
+  shown.forEach(({ spot, hue, aim, spread }, i) => {
+    spots.set(spot, i * 4);
+    hues.set(hue, i * 4);
+    aims.set(aim, i * 4);
+    spreads.set(spread, i * 4);
+  });
+  return { count: shown.length, block, spots, hues, aims, profiles, spreads };
 }
 
 export function cappedLight(shed: readonly number[]): number[] {

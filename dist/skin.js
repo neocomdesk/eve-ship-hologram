@@ -336,6 +336,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         warpFlames,
         pointLights: skins?.pointLights?.[hull ?? '']?.[faction ?? ''],
         pointCones: skins?.pointCones?.[hull ?? '']?.[faction ?? ''],
+        spotLights: skins?.spotLights?.[hull ?? '']?.[faction ?? ''],
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
         pattern: (paint?.pattern ?? []).flatMap((layer, i) => {
             const mask = bitmap(settledPattern[i]);

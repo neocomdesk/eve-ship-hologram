@@ -603,7 +603,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             lights.follow(follows);
             draws = areaDraws(partTriangles, skin.areaRuns, pieces.source);
             glowRuns = shownRuns(draws, skinTextures.map((texture) => texture !== null));
-            const pointLights = packPointLights(skin.pointLights, skin.pointCones);
+            const pointLights = packPointLights(skin.pointLights, skin.pointCones, skin.spotLights);
             gl.useProgram(programs.skin.program);
             gl.uniform1i(programs.skin.uniform('pointCount'), pointLights.count);
             gl.bindBuffer(gl.UNIFORM_BUFFER, pointBuffer);

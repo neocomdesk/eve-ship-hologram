@@ -78,7 +78,7 @@ export function profileSamples(bytes) {
   });
 }
 
-function shining(
+export function shining(
   { color = WHITE, brightness = 1, radius = 0, noiseAmplitude = 0, scaleBrightness = true },
   reach = OWN_SCALE
 ) {
@@ -328,6 +328,76 @@ export function hazeLights(sets, colors, groups, states) {
   return { lights, skipped: [...skipped] };
 }
 
+function spotlightSkipReason(set, item, name, colors, states) {
+  if (item.unreadable || item.light.unreadable) return 'a spotlight light it could not read';
+  if (set.skinned === true && rides(item.boneIndex ?? 0, states))
+    return 'a spotlight light on a moving part';
+  if (!colors[name])
+    return `a spotlight light of the faction colour ${name}, which the faction lacks`;
+  return null;
+}
+
+const DEGREE = Math.PI / 180;
+const DEFAULT_SPOT_TYPE = 12;
+
+export function spotlightLights(sets, colors, groups, states) {
+  const lights = [];
+  const skipped = new Set();
+  for (const set of sets.filter(Boolean)) {
+    if (!groups.includes(set.visibilityGroup ?? 'primary')) continue;
+    for (const item of (set.items ?? []).filter((item) => item?.light && item.transform)) {
+      const name = COLOR_TYPE_NAMES[item.colorType ?? DEFAULT_SPOT_TYPE];
+      const reason = spotlightSkipReason(set, item, name, colors, states);
+      if (reason) {
+        skipped.add(reason);
+        continue;
+      }
+      const { light, transform: m } = item;
+      const scale = [0, 1, 2].map((row) => lengthOf(rowOf(m, row)));
+      const axes = [0, 1, 2].map((row) => rowOf(m, row).map((value) => value / scale[row]));
+      const offset = light.translation ?? ORIGIN;
+      const at = rowOf(m, 3).map(
+        (value, axis) =>
+          value + offset.reduce((sum, along, row) => sum + along * axes[row][axis], 0)
+      );
+      const angle = scale[2] > 0 ? Math.atan(Math.max(scale[0], scale[1]) / (2 * scale[2])) : 0;
+      const color = saturated(
+        colors[name].slice(0, 3),
+        (item.saturation?.[0] ?? 1) * (light.saturation ?? 1)
+      );
+      const lit = shining({
+        color,
+        brightness: (light.intensity ?? 1) * (item.coneIntensity?.[0] ?? 0),
+        radius: (light.outerScaleMultiplier ?? 1) * scale[2],
+        noiseAmplitude: light.noiseAmplitude ?? 0,
+      });
+      const spread = [light.outerAngleMultiplier ?? 1, light.innerAngleMultiplier ?? 0.5].map(
+        (times) => Math.cos(times * angle)
+      );
+      if (lit.radius > 0 && brightnessOf(lit) > 0)
+        lights.push({ at, ...lit, aim: axes[2], spread });
+    }
+  }
+  return { lights, skipped: [...skipped] };
+}
+
+export function spotLightEntry(lights, centre, size) {
+  const ranked = lights
+    .filter((light) => brightnessOf(light) >= POINT_LIGHT_FLOOR)
+    .toSorted((a, b) => brightnessOf(b) - brightnessOf(a));
+  const kept = ranked.slice(0, POINT_LIGHT_CAP);
+  return {
+    dropped: ranked.length - kept.length,
+    entry: kept.flatMap(({ at, radius, light, aim, spread }) => [
+      ...at.map((value, axis) => round5((value - centre[axis]) / size)),
+      round5(radius / size),
+      ...light.map(round4),
+      ...aim.map(round4),
+      ...spread.map(round5),
+    ]),
+  };
+}
+
 function joinLights(lights) {
   const joined = new Map();
   for (const lit of lights) {
@@ -388,9 +458,11 @@ export async function pickPointLights({
   factionGroups,
   factionColors,
   bones = {},
+  lamps = {},
 }) {
   const pointLights = {};
   const pointCones = {};
+  const spotLights = {};
   const left = new Map();
   const note = (what, hull) => left.set(what, (left.get(what) ?? new Set()).add(hull));
   for (const [hull, pick] of Object.entries(picks)) {
@@ -404,6 +476,16 @@ export async function pickPointLights({
       }
       const haze = hazeLights(pick.haze, colors, groups, bones[hull]);
       const sprites = spriteLights(pick.sprites ?? [], colors, groups, bones[hull]);
+      const spots = spotlightLights(pick.spots ?? [], colors, groups, bones[hull]);
+      for (const part of spots.skipped) note(part, hull);
+      const spotted = spotLightEntry(
+        [...spots.lights, ...(lamps[hull]?.[faction] ?? [])],
+        pick.centre,
+        pick.size
+      );
+      if (spotted.entry.length > 0) (spotLights[hull] ??= {})[faction] = spotted.entry;
+      if (spotted.dropped > 0)
+        note(`the dimmest spotlight lights, past the ${POINT_LIGHT_CAP} a hull may carry`, hull);
       const found = [...haze.lights, ...sprites.lights];
       for (const part of [...haze.skipped, ...sprites.skipped]) note(part, hull);
       for (const set of pick.sets) {
@@ -453,6 +535,7 @@ export async function pickPointLights({
   return {
     pointLights,
     pointCones,
+    spotLights,
     problems: [...left].map(
       ([what, names]) => `point lights left out on ${listed([...names])}: ${what}`
     ),

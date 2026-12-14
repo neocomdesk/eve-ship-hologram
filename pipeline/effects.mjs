@@ -11,7 +11,7 @@ import { profileSamples, restLights } from './lib/hologramPointLights.mjs';
 import { restSmartLights } from './lib/hologramSmartLights.mjs';
 
 const PLAYS = 'Tr2ActionPlayCurveSet';
-const NO_SMART_LIGHTS = { flares: [], beams: [], lamps: 0, skipped: [] };
+const NO_SMART_LIGHTS = { flares: [], beams: [], lamps: [], skipped: [] };
 const black = (path) => path.replace(/\.red$/i, '.black');
 
 export function createEffectReader(open, readGr2) {
