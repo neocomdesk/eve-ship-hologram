@@ -581,7 +581,7 @@ describe('pickSmartLights', () => {
     expect(room.problems).toEqual([]);
   });
 
-  it('leaves out a flare wider than the hull can take, and counts them', async () => {
+  it('narrows a flare wider than the hull can take to that width, and counts them', async () => {
     const small = { ...pick('file'), size: 5 / WIDEST_FLARE - 0.01 };
     const fits = { ...pick('file'), size: 5 / WIDEST_FLARE };
     const { picked, problems } = await pickSmartLights({
@@ -594,11 +594,12 @@ describe('pickSmartLights', () => {
       factionGroups: { navy: ['primary'] },
       factionColors: { navy: COLORS },
     });
-    expect(picked.small.factions.navy.flares).toEqual([]);
+    const [narrowed] = picked.small.factions.navy.flares;
+    expect(Math.max(...narrowed.size)).toBeCloseTo(WIDEST_FLARE * small.size, 9);
+    expect(narrowed.light).toEqual(picked.fits.factions.navy.flares[0].light);
     expect(picked.small.factions.navy.beams).toHaveLength(1);
-    expect(picked.fits.factions.navy.flares).toHaveLength(1);
     expect(problems).toContain(
-      `smart lights drawn without 1 flares wider than ${WIDEST_FLARE} of the hull on 1 hulls (small)`
+      `smart lights drawn with 1 flares narrowed to ${WIDEST_FLARE} of the hull on 1 hulls (small)`
     );
   });
 

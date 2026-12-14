@@ -148,8 +148,9 @@ it; none stops the build.
   and point lamps are not cast) and `the lights on a moving part` (eleven hulls). Other parts name a kind of
   light or modifier `restSmartLights` in `pipeline/lib/hologramSmartLights.mjs` refuses; draw it there, with
   a test, from what the game does with it.
-- `smart lights drawn without N flares wider than 0.75 of the hull on M hulls (<three of them>)`: the halo
-  flares that would haze the whole ship are left out (`WIDEST_FLARE`). Expected: 121 on 32 hulls.
+- `smart lights drawn with N flares narrowed to 0.12 of the hull on M hulls (<three of them>)`: a halo
+  flare wider than that would haze the whole ship, so it is drawn that wide (`WIDEST_FLARE`): its bright core
+  stays as the lamp, its halo no longer covers the hull. The fleet count was not measured.
 - `smart lights not drawn on N hulls (<three of them>): <reason>`: a hull's light set file could not be
   opened or read, a child set could not be read, or `the faction <name> has no colours`. Expected today for
   the two Triglavian frigate hulls only, whose shared file is not in the resource index.
@@ -192,7 +193,7 @@ it; none stops the build.
 - `pointLights` has an entry for about 121 hulls, per faction, among them the six mining barges and exhumers
   and the Praxis, Gnosis and Sunesis; the Apotheosis gets none, as its lights are steered by a controller
   variable. Each entry is seven numbers a light (place and radius in the hull's normalised space, then the
-  colour as the game's shader gets it), brightest first, at most 16 lights, none under a level of 1. In the
+  colour as the game's shader gets it), brightest first, at most 32 lights, none under a level of 1. In the
   ring the trench around a Hulk's generator domes is lit pale blue and a Covetor's orange. Every hull is
   built unless it is named in `POINT_LIGHTS_OFF` in `pipeline/build.mjs`, which holds five
   capital hulls whose long-reach lights flood their plating (`angdn1_t1`, `afaux1_t1`, `mfaux1_t1`, `mca1_t1`,
@@ -201,8 +202,11 @@ it; none stops the build.
   the floor and the ceiling in
   `decisions/20261211-180650-point-lights-and-glow-decals-are-built-for.md`. Expected build lines:
   `point lights left out on N hulls (<three of them>): <reason>` for parts of a child file that are not read,
-  for the dimmest lights past the cap (11 hulls), for lights `too faint to show` (17 hulls), and for lights
-  the ship's state steers.
+  for the dimmest lights past the cap, for lights `too faint to show` (17 hulls), and for lights
+  the ship's state steers, other than a lamp with a light profile. `a light profile that is not a row of
+  16-bit floats` and `a light of more than the 4 light profiles a hull may carry` should not appear.
+- `pointCones` has an entry for each hull and faction whose kept lights include a lamp with a light profile
+  (the Perseverance, `orede1_t2c`, among them): the hull's lamps light a cone on the plating below them.
 - One ship from each faction family still looks right against the in-game render. The colours are CCP's own:
   the four materials of the faction's area for that part of the hull (`Primary`, or glass, sails, reactor and so on where `areas` lists them) (diffuse, fresnel, dust, gloss), picked per pixel by the
   MaterialMap, times the AlbedoMap. A ship that looks wrong is a reader or shader bug, not a value to tune.
@@ -309,5 +313,13 @@ ignores it. See `decisions/20261211-205921-the-ring-ship-draws-the-hulls-smart-l
 
 `pointLights.<hull>.<faction>` is a flat list, seven numbers a light: x, y, z and radius in the hull's normalised
 space (`(v − centre) / size`), then red, green and blue in linear light, already multiplied by brightness and
-radius as the game does, brightest first. The client reads the first 16 and ignores an entry that is not a list of whole lights, and any light with a
-radius of zero or a colour that is negative or all zero.
+radius as the game does, brightest first. The client reads the first 32 and ignores an entry that is not a list of whole lights, and any light with a
+radius of zero or a colour that is negative or all zero. A client from before 0.1.14 reads the first 16 and
+lights each all round.
+
+`pointCones.<hull>.<faction>` is `{ aims, profiles }`, present when a kept light is a lamp with a light
+profile. `aims` is four numbers a light, in the order of `pointLights`: the direction the lamp faces in the
+hull's space, then the index of its profile in `profiles`, or `0, 0, 0, -1` for a light that shines all
+round. `profiles` holds at most 4 curves of 32 numbers: the light profile texture read from straight ahead to
+straight behind, evenly in `(1 − cos θ) / 2`. A client that cannot read an aim lights that light all round.
+See `decisions/20261214-060000-lamps-light-a-cone-along-their-profile.md`.

@@ -23,7 +23,7 @@ import { unit } from './hologramSpins.mjs';
 
 export const SMART_FLARE_CAP = 96;
 export const SMART_BEAM_CAP = 24;
-export const WIDEST_FLARE = 0.5;
+export const WIDEST_FLARE = 0.12;
 const BEAM_SHADER = `${SHADERS}ubershaderinstanced.fx`;
 const BEAM_OPTIONS = { ...DRAWN_OPTIONS, UBER_DEPTH: ['UBER_DEPTH_OFF', 'UBER_DEPTH_ON'] };
 const TURNS_TO_EYE = 2;
@@ -362,14 +362,14 @@ export async function pickSmartLights({
           }
         }
       }
-      const fitting = found.flares.filter(
-        (flare) => Math.max(...flare.size) <= WIDEST_FLARE * size
-      );
-      if (fitting.length < found.flares.length) {
-        wide.flares += found.flares.length - fitting.length;
+      const widest = WIDEST_FLARE * size;
+      found.flares = found.flares.map((flare) => {
+        const width = Math.max(...flare.size);
+        if (width <= widest) return flare;
+        wide.flares += 1;
         wide.hulls.add(hull);
-        found.flares = fitting;
-      }
+        return { ...flare, size: flare.size.map((side) => (side * widest) / width) };
+      });
       if (found.lamps > 0) note('the light they cast on the hull', hull);
       if (found.flares.length + found.beams.length > 0)
         (picked[hull] ??= { centre, size, factions: {} }).factions[faction] = found;
@@ -382,7 +382,7 @@ export async function pickSmartLights({
       ...lines(left, (hulls, what) => `smart lights drawn without ${what} on ${hulls}`),
       ...(wide.flares > 0
         ? [
-            `smart lights drawn without ${wide.flares} flares wider than ${WIDEST_FLARE} of the hull on ${listed([...wide.hulls])}`,
+            `smart lights drawn with ${wide.flares} flares narrowed to ${WIDEST_FLARE} of the hull on ${listed([...wide.hulls])}`,
           ]
         : []),
       ...lines(refused, (hulls, why) => `smart lights not drawn on ${hulls}: ${why}`),
