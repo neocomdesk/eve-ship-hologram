@@ -22,11 +22,22 @@ export interface ShowOptions {
 export interface ShownShip {
   applySkin: (skin: Skin, animate: boolean) => void;
   setStance: (kind: string, animate: boolean) => void;
+  setExpanded: (expanded: boolean) => void;
   partCount: number;
 }
 
 const SUPERSAMPLE = 2;
 const MAX_CANVAS = 2048;
+const MAX_PIXELS = 2048 * 1280;
+
+export function canvasSize(width: number, height: number): [number, number] {
+  const scale = Math.min(
+    SUPERSAMPLE,
+    MAX_CANVAS / Math.max(width, height, 1),
+    Math.sqrt(MAX_PIXELS / Math.max(width * height, 1))
+  );
+  return [Math.round(width * scale), Math.round(height * scale)];
+}
 
 interface PosedScene {
   readonly skinned: boolean;
@@ -92,6 +103,8 @@ export async function showShip(
   let last: number | undefined;
   let fillStart: number | undefined;
   let alive = false;
+  let animated = false;
+  let expanded = false;
   let visible = true;
   const render = (now: number) => {
     const elapsed = now - (last ?? now);
@@ -113,10 +126,7 @@ export async function showShip(
   };
 
   const observer = new ResizeObserver(() => {
-    canvas.width = canvas.height = Math.min(
-      MAX_CANVAS,
-      Math.round(canvas.clientWidth * SUPERSAMPLE)
-    );
+    [canvas.width, canvas.height] = canvasSize(canvas.clientWidth, canvas.clientHeight);
     scene.draw(camera.eye, performance.now() / 1000);
     wake();
   });
@@ -126,7 +136,7 @@ export async function showShip(
     if (visible) wake();
   });
   visibility.observe(canvas);
-  if (controls !== null) addControls(controls, camera, wake, signal);
+  const touchTilts = controls === null ? null : addControls(controls, camera, wake, signal);
   signal.addEventListener('abort', () => {
     observer.disconnect();
     visibility.disconnect();
@@ -151,8 +161,19 @@ export async function showShip(
       () => undefined
     );
 
+  const liven = () => {
+    alive = animated && (expanded || !compact);
+    if (scene.skinned) scene.setAlive(alive);
+    wake();
+  };
   return {
     partCount: files.hull.parts.length,
+    setExpanded(on) {
+      if (signal.aborted) return;
+      expanded = on;
+      touchTilts?.(on);
+      liven();
+    },
     setStance(kind, animate) {
       if (signal.aborted || !isStanceKind(kind)) return;
       scene.setStance(kind, animate, performance.now() / 1000);
@@ -163,7 +184,8 @@ export async function showShip(
         for (const bitmap of skinBitmaps(skin)) bitmap?.close();
         return;
       }
-      alive = animate && !compact;
+      animated = animate;
+      alive = animate && (expanded || !compact);
       camera.refit(scene.setSkin(skin, alive));
       for (const bitmap of skinBitmaps(skin)) bitmap?.close();
       if (animate) {

@@ -9,6 +9,7 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, n
     setStance(kind: StanceKind, animate: boolean, seconds: number): void;
     shifting(seconds: number): boolean;
     setSkin(skin: Skin, turns: boolean): number;
+    setAlive(alive: boolean): void;
     setFill(value: number): void;
     readonly skinned: boolean;
 };
