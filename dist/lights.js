@@ -3,7 +3,7 @@ export const LIGHT_VALUES = 12;
 const HUE = 8;
 const GUESSED = { 1: [1, 0.12, 0.08], 7: [1, 0.7, 0.35] };
 const WARM_WHITE = [0.78, 0.9, 1];
-function saturated([r, g, b], saturation) {
+export function saturated([r, g, b], saturation) {
     if (saturation === 1)
         return [r, g, b];
     const grey = r * 0.299 + g * 0.587 + b * 0.114;

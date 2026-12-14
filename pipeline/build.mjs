@@ -469,6 +469,7 @@ problems.push(...smartPickProblems);
 const smartParts = smartLightMeshes(smartPicked);
 const particleRows = createParticleReader(open, exists);
 const fogPicked = {};
+const warpFogPicked = {};
 const fogLeft = new Map();
 for (const [hull, { sets, controllers, centre, size }] of Object.entries(effectPicks)) {
   const { rows, problems: rowProblems } = await particleRows({
@@ -487,10 +488,17 @@ for (const [hull, { sets, controllers, centre, size }] of Object.entries(effectP
     const { draws, skipped } = fogEntry(worn, centre, size);
     for (const why of skipped) fogLeft.set(why, (fogLeft.get(why) ?? new Set()).add(hull));
     if (draws.length > 0) fogPicked[`${hull}__${faction}`] = { draws };
+    const inWarp = fogEntry(worn, centre, size, true).draws;
+    if (JSON.stringify(inWarp) !== JSON.stringify(draws))
+      warpFogPicked[`${hull}__${faction}`] = { draws: inWarp };
   }
 }
 for (const [why, hulls] of fogLeft) problems.push(`fog not drawn on ${listed([...hulls])}: ${why}`);
-const fogManifest = await textureManifest('fog', fogTextures(Object.values(fogPicked)), 'fog-');
+const fogManifest = await textureManifest(
+  'fog',
+  fogTextures([...Object.values(fogPicked), ...Object.values(warpFogPicked)]),
+  'fog-'
+);
 const raceLooks = {};
 for (const race of new Set(
   Object.keys(hullBoosters).flatMap((hull) => Object.values(boosterRaces[hull] ?? {}))
@@ -670,10 +678,14 @@ const { smartLights, problems: smartLightProblems } = smartLightEntries(
   effectVertices
 );
 problems.push(...smartLightProblems);
-const { fog, problems: fogProblems } = fogEntries(
-  fogPicked,
-  await textureFiles('fog', fogManifest, 'effects')
-);
+const fogFiles = await textureFiles('fog', fogManifest, 'effects');
+const { fog, problems: fogProblems } = fogEntries(fogPicked, fogFiles);
+const { fog: fogInWarp, problems: warpFogProblems } = fogEntries(warpFogPicked, fogFiles);
+for (const key of Object.keys(warpFogPicked)) {
+  const [hull, faction] = key.split('__');
+  (fogInWarp[hull] ??= {})[faction] ??= { draws: [] };
+}
+fogProblems.push(...warpFogProblems.filter((problem) => !fogProblems.includes(problem)));
 problems.push(...fogProblems);
 const boosterFiles = await textureFiles('booster', boosterManifest, 'effects');
 const { boosterLooks, problems: boosterProblems } = boosterNoise.flame
@@ -786,6 +798,7 @@ await writeFile(
     pointCones,
     smartLights,
     fog,
+    fogInWarp,
     occlusion,
     factions,
     turrets: hullTurrets,

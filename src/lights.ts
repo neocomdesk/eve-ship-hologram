@@ -9,7 +9,7 @@ type Rgb = [number, number, number];
 const GUESSED: Record<number, Rgb> = { 1: [1, 0.12, 0.08], 7: [1, 0.7, 0.35] };
 const WARM_WHITE: Rgb = [0.78, 0.9, 1];
 
-function saturated([r, g, b]: Rgb, saturation: number): Rgb {
+export function saturated([r, g, b]: Rgb, saturation: number): Rgb {
   if (saturation === 1) return [r, g, b];
   const grey = r * 0.299 + g * 0.587 + b * 0.114;
   return [r, g, b].map((value) => grey + (value - grey) * saturation) as Rgb;
