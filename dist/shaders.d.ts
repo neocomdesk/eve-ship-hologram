@@ -6,7 +6,6 @@ export declare const lightShaders: Shaders;
 export declare const engineShaders: Shaders;
 export declare const gridShaders: Shaders;
 export declare const finishShaders: Shaders;
-export declare const MAX_DECALS = 16;
 export declare const skinShaders: Shaders;
 export declare const planeShaders: Shaders;
 export declare const glowShaders: Shaders;

@@ -1,3 +1,4 @@
+import { DECAL_COLUMN, MAX_DECALS } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
 import { LIGHT_SAMPLES } from "./gl.js";
 import { MAX_GLOWS } from "./glows.js";
@@ -336,7 +337,6 @@ void main() {
   colour = vec4(shoulder((here.rgb - here.a) * dim + here.a), 1.0);
 }`,
 ];
-export const MAX_DECALS = 16;
 export const skinShaders = [
     `${common}
 layout(location = 0) in vec3 position;
@@ -389,8 +389,10 @@ uniform float slotGloss[4];
 uniform vec3 glowColor;
 uniform sampler2D decals;
 uniform int decalCount;
-uniform vec4 decalRows[${MAX_DECALS * 3}];
-uniform vec3 decalAxes[${MAX_DECALS}];
+layout(std140) uniform DecalBoxes {
+  vec4 decalRows[${MAX_DECALS * 3}];
+  vec4 decalAxes[${MAX_DECALS}];
+};
 uniform float fill;
 uniform float reach;
 uniform float shadowReach;
@@ -523,16 +525,20 @@ void main() {
   gloss = mix(gloss, PAINT_GLOSS * finish.r, dirt);
 
   vec3 faceNormal = normalize(restNormal);
+  int decalHigh = min(decalCount, ${DECAL_COLUMN});
+  float decalWide = float((decalCount + ${DECAL_COLUMN - 1}) / ${DECAL_COLUMN});
   for (int i = 0; i < ${MAX_DECALS}; i++) {
     if (i >= decalCount) break;
     vec4 at4 = vec4(rest, 1.0);
     vec3 box = vec3(dot(decalRows[i * 3], at4), dot(decalRows[i * 3 + 1], at4), dot(decalRows[i * 3 + 2], at4));
     if (any(lessThan(box, vec3(0.0))) || any(greaterThan(box, vec3(1.0)))) continue;
-    if (abs(dot(faceNormal, decalAxes[i])) < 0.35) continue;
-    vec2 cell = vec2(clamp(box.y, 0.004, 0.996) * 0.5, (float(i) + clamp(box.z, 0.004, 0.996)) / float(decalCount));
+    if (abs(dot(faceNormal, decalAxes[i].xyz)) < 0.35) continue;
+    vec2 cell = vec2(
+      (float(i / ${DECAL_COLUMN}) + clamp(box.y, 0.004, 0.996) * 0.5) / decalWide,
+      (float(i % ${DECAL_COLUMN}) + clamp(box.z, 0.004, 0.996)) / float(decalHigh));
     vec4 mark = texture(decals, cell);
     diffuse = mix(diffuse, toLinear(mark.rgb), mark.a);
-    fresnel = mix(fresnel, texture(decals, cell + vec2(0.5, 0.0)).rgb, mark.a);
+    fresnel = mix(fresnel, texture(decals, cell + vec2(0.5 / decalWide, 0.0)).rgb, mark.a);
     gloss = mix(gloss, PAINT_GLOSS, mark.a);
   }
 

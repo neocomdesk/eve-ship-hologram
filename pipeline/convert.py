@@ -82,6 +82,7 @@ def sizeof(path):
 
 
 CELL = 256
+DECAL_COLUMN = 16
 MID_GREY = 128
 
 
@@ -157,7 +158,13 @@ def texture_set(entry, out):
 
 def decal_atlas(entry, out):
     cells = [decal_cell(item, (CELL, CELL)) for item in entry["items"]]
-    saved(Image.fromarray(np.vstack(cells), "RGBA"), out, lossless=True, quality=80, method=4, exact=True)
+    saved(Image.fromarray(decal_grid(cells), "RGBA"), out, lossless=True, quality=80, method=4, exact=True)
+
+
+def decal_grid(cells):
+    columns = [np.vstack(cells[i:i + DECAL_COLUMN]) for i in range(0, len(cells), DECAL_COLUMN)]
+    height = columns[0].shape[0]
+    return np.hstack([np.pad(column, ((0, height - column.shape[0]), (0, 0), (0, 0))) for column in columns])
 
 
 def plane(entry, out):

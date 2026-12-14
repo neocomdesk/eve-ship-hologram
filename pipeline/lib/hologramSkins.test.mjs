@@ -16,6 +16,7 @@ import {
   UNKNOWN_SURFACE,
   findEngines,
   boosterEngines,
+  MAX_DECALS,
   MAX_LIGHTS,
   pickLights,
   lightBones,
@@ -29,6 +30,7 @@ import {
   skinSetName,
   textureSetOf,
 } from './hologramSkins.mjs';
+import { MAX_DECALS as VIEWER_MAX_DECALS } from '../../src/decals.ts';
 import { MAX_LIGHTS as VIEWER_MAX_LIGHTS } from '../../src/lights.ts';
 
 function table(strings, encoding) {
@@ -662,7 +664,7 @@ describe('pickDecals groups', () => {
     const many = (name, visibilityGroup, albedo, extra) => ({
       name,
       visibilityGroup,
-      items: Array.from({ length: 16 }, () => ({
+      items: Array.from({ length: MAX_DECALS }, () => ({
         ...set(name).items[0],
         textures: [{ name: 'DecalAlbedoMap', resFilePath: albedo }, textures[1]],
         ...extra,
@@ -989,5 +991,12 @@ describe('parseFactionLogos', () => {
 
   it('is empty for a faction with no logos', () => {
     expect(parseFactionLogos(file([]))).toEqual({});
+  });
+});
+
+describe('the decals a ship may carry', () => {
+  it('are as many in the build as in the viewer', () => {
+    expect(MAX_DECALS).toBe(VIEWER_MAX_DECALS);
+    expect(MAX_DECALS).toBe(48);
   });
 });

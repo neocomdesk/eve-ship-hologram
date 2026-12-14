@@ -263,7 +263,7 @@ forever and an upload can skip files it already has.
 
 A decal's colour is its albedo and its reflectance is its fresnel map, the logo's own or else the decal's `DecalFresnelMap`; a decal with neither reflects like paint (`PLAIN_FRESNEL`).
 
-Decals are a second kind of file: `decals/<hull>__<faction>.<hash>.webp`, one atlas per hull and faction (each cell 512 by 256 px: colour plus mask on the left, fresnel on the right),
+Decals are a second kind of file: `decals/<hull>__<faction>.<hash>.webp`, one atlas per hull and faction (each cell 512 by 256 px: colour plus mask on the left, fresnel on the right; 16 cells a column, up to 48 decals),
 listed under `decals` in `skins.json` with each decal's box transform. The faction's logos (`primary_logo` and the other `usage` 6 decals) take their textures from the faction file's
 `logoSet`, picked by the decal's `logoType`, which is why an atlas is per faction. A decal whose placement the reader
 cannot parse is left out; the build lists a hull whose decal textures cannot be read as a problem.
