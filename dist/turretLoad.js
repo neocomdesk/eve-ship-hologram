@@ -27,7 +27,11 @@ function turretIndex(source) {
                 ? found
                 : null;
         });
-        loading.catch(() => indexes.delete(source));
+        const forget = () => {
+            if (indexes.get(source) === loading)
+                indexes.delete(source);
+        };
+        loading.then((found) => found ?? forget(), forget);
         indexes.set(source, loading);
     }
     return loading;
@@ -39,14 +43,20 @@ async function loadModel(base, model, signal) {
     const packed = response.body.pipeThrough(new DecompressionStream('gzip'));
     const mesh = unpackHull(await new Response(packed).arrayBuffer());
     const optional = (file) => file ? bitmap(`${base}sets/${file}.webp`, signal).catch(() => null) : Promise.resolve(null);
-    const [skin, surface, normal] = await Promise.all([
+    const [skin, surface, normal] = await Promise.allSettled([
         bitmap(`${base}sets/${model.set}.webp`, signal),
         optional(model.surface),
         optional(model.normal),
     ]);
+    const ready = (map) => map.status === 'fulfilled' ? map.value : null;
+    if (skin.status === 'rejected') {
+        ready(surface)?.close();
+        ready(normal)?.close();
+        throw skin.reason;
+    }
     return {
         mesh,
-        maps: [skin, surface, normal],
+        maps: [skin.value, ready(surface), ready(normal)],
         clip: typeof model.clip === 'number' ? model.clip : NO_CLIP,
     };
 }

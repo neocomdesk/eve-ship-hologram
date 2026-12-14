@@ -109,5 +109,6 @@ describe('turretLoader', () => {
     delete files['sets/auto-2.dddd.webp'];
     const load = turretLoader(skinSource(BASE), 587, signal);
     expect(await load([486])).toEqual([]);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });
