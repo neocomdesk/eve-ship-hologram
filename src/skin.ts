@@ -132,6 +132,8 @@ interface SkinIndex {
   fog?: Record<string, Record<string, unknown>>;
   occlusion?: Record<string, { file?: unknown; vertices?: unknown }>;
   factions: Record<string, SkinColors>;
+  turrets?: Record<string, string>;
+  turretIndex?: string;
 }
 
 export interface SkinSource {

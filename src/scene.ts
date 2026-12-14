@@ -17,6 +17,8 @@ import { createLightLayer } from './lightLayer.ts';
 import { MAX_LIGHTS } from './lights.ts';
 import type { Files } from './load.ts';
 import { createPlaneLayer } from './planeLayer.ts';
+import { createTurretLayer } from './turretLayer.ts';
+import type { PlacedTurrets } from './turretLoad.ts';
 import { packPointLights } from './pointLights.ts';
 import { recessShading, skinEffects, type Cone, type IdlePose, type Skin } from './skin.ts';
 import { dropFloatingPieces, type ShownHull } from './floatingPieces.ts';
@@ -133,6 +135,7 @@ export function createScene(
   let foggy = false;
   const glows = createGlowLayer(gl, hull);
   const lights = createLightLayer(gl, programs.light);
+  const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
   const textures = {
     nebula: createTexture(gl, nebula),
     normalMaps: normalMaps.map((image) => createTexture(gl, [image])),
@@ -295,6 +298,7 @@ export function createScene(
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(programs.shadow.program);
     gl.drawElements(gl.TRIANGLES, triangleCount * 3, gl.UNSIGNED_INT, 0);
+    turrets.shadow();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   };
   gl.useProgram(programs.grid.program);
@@ -394,6 +398,10 @@ export function createScene(
         }
       }
     });
+    if (turrets.count > 0) {
+      paint(0);
+      turrets.draw();
+    }
     gl.disable(gl.CULL_FACE);
   };
   const drawGlows = (select: (program: Program) => void) => {
@@ -639,6 +647,10 @@ export function createScene(
       foggy = skin.fog.length > 0;
       renderShadow();
       return reach;
+    },
+    setTurrets(placed: PlacedTurrets[]) {
+      turrets.set(placed);
+      if (colors !== null) renderShadow();
     },
     setAlive(alive: boolean) {
       live = liveness(alive, spins);

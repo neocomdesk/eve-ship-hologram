@@ -49,6 +49,15 @@ vec3 placedBy(vec3 position, int index) {
   return turnedBy(position, index) + boneShifts[index];
 }
 `;
+const mount = `
+layout(location = 4) in mat4 mount;
+layout(location = 8) in mat3 mountNormal;
+uniform bool mounted;
+
+vec3 mounting(vec3 position) {
+  return mounted ? (mount * vec4(position, 1.0)).xyz : position;
+}
+`;
 const spin = `
 layout(location = 3) in float bone;
 ${spinOf(MAX_BONES)}
@@ -179,6 +188,7 @@ export const shadowShaders: Shaders = [
 precision highp float;
 layout(location = 0) in vec3 position;
 ${spin}
+${mount}
 uniform vec3 centre;
 uniform float size;
 uniform float reach;
@@ -186,7 +196,7 @@ uniform vec3 shadowRight;
 uniform vec3 shadowUp;
 uniform vec3 keyDirection;
 void main() {
-  vec3 point = (placed(position) - centre) / size;
+  vec3 point = (placed(mounting(position)) - centre) / size;
   vec3 lp = vec3(dot(point, shadowRight), dot(point, shadowUp), dot(point, keyDirection)) / (reach * 1.05);
   gl_Position = vec4(lp.xy, -lp.z, 1.0);
 }`,
@@ -354,9 +364,11 @@ layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
 layout(location = 2) in vec2 uv;
 ${spin}
+${mount}
 uniform vec3 centre;
 uniform float size;
 uniform sampler2D occlusionMap;
+uniform float baseClip;
 out vec3 point;
 out vec3 rest;
 out vec3 smoothNormal;
@@ -364,16 +376,20 @@ out vec3 restNormal;
 out vec2 at;
 out float open;
 out float lampLit;
+out float aboveBase;
 void main() {
-  point = (placed(position) - centre) / size;
+  vec3 placing = mounting(position);
+  vec3 facing = mounted ? mountNormal * normal : normal;
+  point = (placed(placing) - centre) / size;
   lampLit = bone < 0.5 ? 1.0 : 0.0;
-  rest = (position - centre) / size;
-  smoothNormal = turned(normal);
-  restNormal = normal;
+  rest = (placing - centre) / size;
+  smoothNormal = turned(facing);
+  restNormal = facing;
   at = uv;
+  aboveBase = mounted ? position.y - baseClip : 1.0;
   ivec2 shaded = textureSize(occlusionMap, 0);
   int spot = min(gl_VertexID, shaded.x * shaded.y - 1);
-  open = texelFetch(occlusionMap, ivec2(spot % shaded.x, spot / shaded.x), 0).r;
+  open = mounted ? 1.0 : texelFetch(occlusionMap, ivec2(spot % shaded.x, spot / shaded.x), 0).r;
   gl_Position = project(point);
 }`,
   `${common}
@@ -384,6 +400,7 @@ in vec3 restNormal;
 in vec2 at;
 in float open;
 in float lampLit;
+in float aboveBase;
 uniform sampler2D normalMap;
 uniform sampler2D skin;
 uniform sampler2D surface;
@@ -522,6 +539,7 @@ vec3 pointLit(vec3 surface, vec3 normal) {
 }
 
 void main() {
+  if (aboveBase < 0.0) discard;
   float height = clamp(rest.y / (2.0 * reach) + 0.5, 0.0, 1.0);
   float local = height * 0.84 + hash(floor(rest * 24.0)) * 0.16;
   float front = mix(-0.08, 1.16, fill);

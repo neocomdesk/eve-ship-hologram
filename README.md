@@ -142,6 +142,7 @@ file cannot be loaded. Options:
 | `controls` | the canvas | the element that takes drag, wheel and pinch input; `null` for none                              |
 | `onLost`   | none      | called when the browser loses the WebGL context (a phone under memory pressure): show a fallback |
 | `particles` | `true`   | draw the ship's fog; `false` skips it and its textures. The viewer also drops fog by itself when frames run slow |
+| `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
 
 ### `ShipView`
 
@@ -150,6 +151,13 @@ file cannot be loaded. Options:
 - `setWarp(warp, animate = options.animate)`: move the ship's parts to their warp pose (`true`) or back to rest.
   Animated, it plays CCP's own way in or way out; a change asked for mid-clip waits for it to end. Only the
   moving parts change: no warp flames, lights or glows. A T3 destroyer keeps its tactical mode.
+
+- `setHighSlots(slots)`: draw another fit's high slot modules without loading the hull again. `slots[i]` is the
+  type ID in high slot `i` (or `null`); it is drawn on every mount of the hull's group `i + 1`, so a module's slot,
+  not its place among the turrets, decides where it sits. Turrets, launchers, mining lasers and other modules
+  with a turret model are drawn at rest, painted in the hull's materials, and ride the hull's moving parts,
+  tactical modes and warp pose. A module with no model, a slot past the hull's groups, or a build from before
+  turrets draws nothing.
 
 ### `hologram.hasWarp(typeId) → Promise<boolean>`
 
@@ -175,6 +183,7 @@ Each layer degrades on its own:
 | `skins.json`, or the type is not in it                      | the bare hull, in the hologram look, with no idle pose         |
 | a paint set (`sets/<set>.<hash>.webp`)                       | the whole skin is skipped: the bare hull                       |
 | a surface, normal, decal, plane, effect or recess-shading file | that piece is left out; the rest of the skin is drawn        |
+| the turret index, a hull's mounts, or a turret's mesh or paint | those turrets are left out                                   |
 | a hull and skin from different builds                       | the skin is skipped (part counts differ) or painted in one material |
 | the WebGL context, later                                    | `onLost` is called                                             |
 

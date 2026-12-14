@@ -1,5 +1,6 @@
 import type { Eye } from './camera.js';
 import type { Files } from './load.js';
+import type { PlacedTurrets } from './turretLoad.js';
 import { type IdlePose, type Skin } from './skin.js';
 import { type StanceEntry, type StanceKind, type WarpKind } from './stances.js';
 export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, normalMaps, nebula, grid }: Files): {
@@ -11,6 +12,7 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, n
     setWarp: (kind: WarpKind, animate: boolean, seconds: number) => void;
     shifting(seconds: number): boolean;
     setSkin(skin: Skin, turns: boolean): number;
+    setTurrets(placed: PlacedTurrets[]): void;
     setAlive(alive: boolean): void;
     setFill(value: number): void;
     readonly skinned: boolean;

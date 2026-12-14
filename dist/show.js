@@ -20,7 +20,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, highSlots, turrets, }) {
     signal.throwIfAborted();
     const gl = canvas.getContext('webgl2', { alpha: false, depth: false, antialias: false });
     if (gl === null)
@@ -121,6 +121,20 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     };
     clipsFrom(stances, scene.setStances);
     clipsFrom(warps, scene.setWarps);
+    let turretRequest = 0;
+    const placeTurrets = (slots) => {
+        if (!turrets)
+            return;
+        const request = ++turretRequest;
+        void turrets(slots).then((placed) => {
+            if (signal.aborted || request !== turretRequest)
+                return;
+            scene.setTurrets(placed);
+            wake();
+        }, () => undefined);
+    };
+    if (highSlots)
+        placeTurrets(highSlots);
     const liven = () => {
         alive = animated && (expanded || !compact);
         if (scene.skinned)
@@ -141,6 +155,10 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 return;
             scene.setStance(kind, animate, performance.now() / 1000);
             wake();
+        },
+        setHighSlots(slots) {
+            if (!signal.aborted)
+                placeTurrets(slots);
         },
         setWarp(on, animate) {
             if (signal.aborted)

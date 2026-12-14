@@ -75,6 +75,9 @@ out/
   decals/ planes/ effects/ occlusion/      more paint, all content-hashed
   stances/        <hull>.<hash>.json       the tactical-mode clips of the T3 destroyers
   warps/          <hull>.<hash>.json       the way into warp, the warp pose and the way out
+  turrets/        <hull>.<hash>.json       the hull's turret mounts
+                  <model>.<hash>.hull      a turret's mesh, as a hull file
+                  index.<hash>.json        module type to turret model
   backdrop/       nebula-0..5.webp, grid.webp   the scene behind and below the ship
 ```
 
@@ -316,6 +319,21 @@ space (`(v − centre) / size`), then red, green and blue in linear light, alrea
 radius as the game does, brightest first. The client reads the first 32 and ignores an entry that is not a list of whole lights, and any light with a
 radius of zero or a colour that is negative or all zero. A client from before 0.1.14 reads the first 16 and
 lights each all round.
+
+`turrets.<hull>` names `turrets/<hull>.<hash>.json`, the hull's turret mounts from the `locatorTurrets` of its SOF
+file: per locator prefix (`locator_turret_`, `locator_launcher_`, `locator_xl_` and so on), 18 numbers a mount
+sorted by slot and letter: the slot number, the moving part it follows (0 for none: the nearest bone up the
+skeleton from a bone named like the locator that is a part of the hull's `moves` entry, or of its `spins` entry
+when it has no `moves`), then CCP's 4×4 matrix as written (rows, translation last, in the hull's own units;
+mirrored and scaled matrices are kept). A locator with no matrix (four hulls today) is left out.
+`turretIndex` names `turrets/index.<hash>.json`: `types` maps a module's type ID to a model in `models`, and each
+model is `{ mesh, set, normal, surface, clip, locator }`: its mesh (`turrets/<mesh>.hull`, the same format as a
+hull, the most detailed of its five levels of detail, at its bind pose), its paint in `sets/` (`normal` and
+`surface` are its own `.n` and `.s` files, never listed under `normals` or `surfaces`), its `bottomClipHeight`
+and its own locator prefix. Every published module whose graphic is a turret file is listed, whatever `--only`
+names. `turret <file>: ..., so it is not drawn` in the problems is a model the build could not read (the XL
+clone bay today). A client from before these keys ignores them. See
+`decisions/20261214-090000-the-ring-ship-draws-the-fits-turrets.md`.
 
 `pointCones.<hull>.<faction>` is `{ aims, profiles }`, present when a kept light is a lamp with a light
 profile. `aims` is four numbers a light, in the order of `pointLights`: the direction the lamp faces in the

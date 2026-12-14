@@ -32,7 +32,7 @@ layer); a bucket object stored with `Content-Encoding: gzip` metadata on top of 
 
 | Files                                                                       | Cache-Control                          |
 | --------------------------------------------------------------------------- | -------------------------------------- |
-| `hulls/`, `normals/`, `sets/`, `decals/`, `planes/`, `effects/`, `occlusion/`, `stances/`, `warps/` | `public, max-age=31536000, immutable` |
+| `hulls/`, `normals/`, `sets/`, `decals/`, `planes/`, `effects/`, `occlusion/`, `stances/`, `warps/`, `turrets/` | `public, max-age=31536000, immutable` |
 | `ships.json`, `skins.json`                                                  | `public, max-age=300`                  |
 | `backdrop/`                                                                 | `public, max-age=86400` (fixed names)  |
 
@@ -46,14 +46,14 @@ Example for an S3 bucket with the AWS CLI (CORS is set once on the bucket):
 ```sh
 aws s3 sync out/ s3://your-bucket/ships/ --exclude "*.json" --exclude "backdrop/*" \
   --cache-control "public, max-age=31536000, immutable"
-aws s3 sync out/ s3://your-bucket/ships/ --exclude "*" --include "effects/*.json" --include "stances/*.json" --include "warps/*.json" \
+aws s3 sync out/ s3://your-bucket/ships/ --exclude "*" --include "effects/*.json" --include "stances/*.json" --include "warps/*.json" --include "turrets/*.json" \
   --cache-control "public, max-age=31536000, immutable"
 aws s3 sync out/backdrop/ s3://your-bucket/ships/backdrop/ --cache-control "public, max-age=86400"
 aws s3 cp out/ships.json s3://your-bucket/ships/ships.json --cache-control "public, max-age=300" --content-type application/json
 aws s3 cp out/skins.json s3://your-bucket/ships/skins.json --cache-control "public, max-age=300" --content-type application/json
 ```
 
-`.hull` has no registered type; set `--content-type application/octet-stream` for `hulls/` if your tool guesses
+`.hull` has no registered type; set `--content-type application/octet-stream` for `hulls/` and `turrets/*.hull` if your tool guesses
 something else.
 
 ## Offline and service workers

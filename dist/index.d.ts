@@ -11,11 +11,13 @@ export interface ShowOptions {
     controls?: HTMLElement | null;
     onLost?: () => void;
     particles?: boolean;
+    highSlots?: ReadonlyArray<number | null>;
 }
 export interface ShipView {
     setStance(stance: string, animate?: boolean): void;
     setWarp(warp: boolean, animate?: boolean): void;
     setExpanded(expanded: boolean): void;
+    setHighSlots(slots: ReadonlyArray<number | null>): void;
 }
 export interface Hologram {
     hasShip(typeId: number): Promise<boolean>;
