@@ -74,8 +74,8 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const light = createLightBuffer(gl);
     const planes = createPlaneLayer(gl);
     const effects = createEffectLayer(gl);
-    const fog = createFogLayer(gl);
-    const warpFog = createFogLayer(gl);
+    const fog = createFogLayer(gl, true);
+    const warpFog = createFogLayer(gl, true);
     const flames = createFogLayer(gl, true);
     const warpFlames = createFogLayer(gl, true);
     let warpFogged = false;

@@ -15,6 +15,11 @@ const LIFETIME = 0;
 const CUSTOM = 4;
 const [SIZE, TURN, SPIN] = [0, 1, 2];
 const DEGREES = Math.PI / 180;
+const LEGACY_CUSTOMS = [
+  [SIZE, 'sizeDynamic'],
+  [TURN, 'rotation'],
+  [SPIN, 'rotationVelocity'],
+];
 const MOTION_DEFAULTS = {
   AtlasInfo: [6, 6, 10, 1],
   Colors: [0, 1, 1, 0.01],
@@ -41,7 +46,7 @@ const parameter = (draw, defaults, name) => {
   return [...given, ...defaults[name].slice(given.length)];
 };
 
-function emitterRow(emitter, rate, world, centre, size, customs, worldScaled) {
+function emitterRow(emitter, rate, world, centre, size, customs, worldScaled, legacy) {
   const generators = (emitter.generators ?? []).map(withDefaults);
   const custom = (usage) => {
     const name = customs.find(([index]) => index === usage)?.[1];
@@ -77,7 +82,7 @@ function emitterRow(emitter, rate, world, centre, size, customs, worldScaled) {
       Math.max(...lives),
       ...range(sizes, 0).map((value) => value * reach),
       ...range(sizes, 1).map((value) => value * reach),
-      ...range(custom(TURN)),
+      ...range(custom(TURN)).map((value) => (legacy ? value * DEGREES : value)),
       ...range(custom(SPIN)),
     ].map(round5),
     lifeMax: Math.max(...lives),
@@ -106,7 +111,7 @@ function motionLook(draw) {
   const { TextureMap: texture, ColorRampMap: ramp } = draw.textures;
   const { GradientMap: flow, SelfIlluminationGradientMap: glow } = draw.textures;
   if (!texture || !ramp) return { why: 'a system with no flipbook or no colour ramp' };
-  const option = draw.options?.COLOR_RAMP ?? 'COLOR_RAMP_ENABLED';
+  const option = draw.options?.COLOR_RAMP ?? 'COLOR_RAMP_DISABLED';
   if (option !== 'COLOR_RAMP_ENABLED' && option !== 'COLOR_RAMP_2_RAMPS')
     return { why: `a motion vector system coloured by ${option}` };
   const [columns, rows, , loop] = parameter(draw, MOTION_DEFAULTS, 'AtlasInfo');
@@ -158,7 +163,7 @@ const dragOf = (row) =>
   (row.systems ?? []).flatMap((system) => system.forces ?? []).find((f) => f.class === DRAG)
     ?.drag ?? 0;
 
-function particleDraw(row, rates, curves, centre, size, masked) {
+function particleDraw(row, rates, curves, centre, size, masked, legacy) {
   const shader = masked ? MASK_SHADER : FOG_SHADER;
   const draws = row.draws.filter((draw) => shader.test(draw.shader ?? ''));
   if (draws.length !== 1)
@@ -171,19 +176,21 @@ function particleDraw(row, rates, curves, centre, size, masked) {
   const made = masked ? maskLook(draw) : motionLook(draw);
   if (made.why) return made;
   const capacity = Math.max(...row.systems.map((system) => system.maxParticleCount), 0);
-  const customs = row.systems[0]?.customs ?? [];
+  const customs = legacy ? LEGACY_CUSTOMS : (row.systems[0]?.customs ?? []);
   const emitters = [];
   const bursts = [];
   const skipped = [];
   row.emitters.forEach((emitter, i) => {
     if (emitter.class !== 'Tr2DynamicEmitter') return skipped.push(`a ${emitter.class}`);
-    const rate = Math.max(0, ...[rates[i] ?? 0].flat());
+    const given = rates[i] ?? 0;
+    const rate = legacy ? (typeof given === 'number' ? given : 0) : Math.max(0, ...[given].flat());
     if (!(rate > 0)) return undefined;
-    const placed = emitterRow(emitter, rate, row.frame, centre, size, customs, made.worldScaled);
+    const scaled = legacy || made.worldScaled;
+    const placed = emitterRow(emitter, rate, row.frame, centre, size, customs, scaled, legacy);
     if (placed.why) return skipped.push(placed.why);
     const slots = Math.max(1, Math.min(capacity || Infinity, Math.ceil(rate * placed.lifeMax)));
     emitters.push([...placed.row, slots]);
-    bursts.push(burstOf(curves?.[i]));
+    bursts.push(legacy ? [] : burstOf(curves?.[i]));
     return undefined;
   });
   const drag = dragOf(row);
@@ -219,7 +226,7 @@ function capped(draw, carried) {
   };
 }
 
-function particleEntry(rows, centre, size, inWarp, kind, lists) {
+function particleEntry(rows, centre, size, inWarp, kind, lists, legacy = false) {
   const found = Object.fromEntries(lists.map(([name]) => [name, []]));
   const skipped = [];
   let carried = 0;
@@ -230,8 +237,8 @@ function particleEntry(rows, centre, size, inWarp, kind, lists) {
         row.draws.some((draw) => (isMasked ? MASK_SHADER : FOG_SHADER).test(draw.shader ?? ''))
       ) ?? lists[0];
     const made = inWarp
-      ? particleDraw(row, row.warpRates, null, centre, size, masked)
-      : particleDraw(row, row.rates, row.rateCurves, centre, size, masked);
+      ? particleDraw(row, row.warpRates, null, centre, size, masked, legacy)
+      : particleDraw(row, row.rates, row.rateCurves, centre, size, masked, legacy);
     if (made.why) {
       skipped.push(made.why);
       continue;
@@ -247,7 +254,7 @@ function particleEntry(rows, centre, size, inWarp, kind, lists) {
 }
 
 export const fogEntry = (rows, centre, size, inWarp = false) =>
-  particleEntry(rows, centre, size, inWarp, 'fog', [['draws', false]]);
+  particleEntry(rows, centre, size, inWarp, 'fog', [['draws', false]], true);
 
 export const flameEntry = (rows, centre, size, inWarp = false) =>
   particleEntry(rows, centre, size, inWarp, 'flame', [

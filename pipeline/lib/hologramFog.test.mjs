@@ -89,7 +89,7 @@ describe('fogEntry', () => {
     expect(emitter[15]).toBeCloseTo(Math.PI / 2, 4);
     expect(emitter.slice(18, 23)).toEqual([4, 8, 0.5, 4, 8]);
     expect(emitter.slice(23, 27)).toEqual([4, 0.4, 32, 1.2]);
-    expect(emitter.slice(27, 31)).toEqual([-45, 45, 0.03, -0.03]);
+    expect(emitter.slice(27, 31)).toEqual([-0.7854, 0.7854, 0.03, -0.03]);
     expect(emitter[FOG_FLOATS - 1]).toBe(4);
     expect(only.look).toEqual([0.2, 0.6, 0.01, 1, 0]);
     expect(only.flow).toBe('res:/smoke_flw.dds');

@@ -1131,6 +1131,10 @@ vec2 inCell(vec2 uv, vec2 cell) {
   return (cell + mix(vec2(CELL_EDGE), vec2(1.0 - CELL_EDGE), clamp(uv, 0.0, 1.0))) / atlas;
 }
 
+vec3 linear(vec3 stored) {
+  return mix(pow((stored + 0.055) / 1.055, vec3(2.4)), stored / 12.92, lessThanEqual(stored, vec3(0.04045)));
+}
+
 float remap(float value, float low, float high) {
   float span = high - low;
   return clamp((value - low) / (abs(span) < 1e-6 ? 1e-6 : span), 0.0, 1.0);
@@ -1150,8 +1154,9 @@ void main() {
     blend
   );
   if (heat.y <= 0.0) discard;
+  heat.x = linear(vec3(heat.x)).x;
   vec4 hue = texture(ramp, vec2(remap(heat.x, look.x, look.y), lived));
-  vec3 light = hue.rgb * brightness;
+  vec3 light = linear(hue.rgb) * brightness;
   if (glowLook.z > 0.0)
     light += texture(glow, vec2(remap(heat.x, glowLook.x, glowLook.y), lived)).rgb * glowLook.z;
   float alpha = clamp(heat.y * hue.a * look.w, 0.0, 1.0);

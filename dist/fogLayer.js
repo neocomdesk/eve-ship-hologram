@@ -6,13 +6,23 @@ const INSTANCE_BYTES = FOG_INSTANCE_FLOATS * FLOAT_BYTES;
 const ATTRIBUTES = FOG_INSTANCE_FLOATS / 4;
 const DEFAULT_LOOK = [0, 1, 0, 1, 0];
 const NO_GLOW = [0, 1, 0];
-export function createFogLayer(gl, over = false) {
+const shared = new WeakMap();
+function programsOf(gl) {
+    const known = shared.get(gl);
+    if (known)
+        return known;
     const motion = createProgram(gl, fogShaders);
     const masked = createProgram(gl, maskShaders);
     gl.useProgram(motion.program);
     ['flipbook', 'ramp', 'flow', 'glow'].forEach((name, unit) => gl.uniform1i(motion.uniform(name), unit));
     gl.useProgram(masked.program);
     ['layer1', 'layer2', 'mask'].forEach((name, unit) => gl.uniform1i(masked.uniform(name), unit));
+    const made = { motion, masked };
+    shared.set(gl, made);
+    return made;
+}
+export function createFogLayer(gl, over = false) {
+    const { motion, masked } = programsOf(gl);
     const array = gl.createVertexArray();
     const buffer = gl.createBuffer();
     gl.bindVertexArray(array);
