@@ -10,6 +10,7 @@ import {
   dot,
   fitSpin,
   hullMotions,
+  hullSpins,
   IDENTITY,
   inverse,
   isStill,
@@ -270,6 +271,23 @@ export function hullMoves({
     seams: [...new Set(used.map((track) => track.seam).filter(Boolean))],
     sizes: [...resized],
   };
+}
+
+export function bindingStates({ bones, bindings, base, layer, stances = [], size }) {
+  const clips = stances.length > 0 ? stances : [undefined];
+  return bindings.map((name) => {
+    const index = bones.findIndex((bone) => bone.name === name);
+    if (index < 0) return 'moving';
+    const found = clips.map((stance) =>
+      hullMoves({ bones, base, layer, stance, drawn: new Set([index]), size })
+    );
+    const spun = hullSpins({ bones, base, layer, drawn: new Set([index]), size });
+    if (spun.refused || found.some((clip) => clip.refused)) return 'moving';
+    const tracks = found.map((clip) => JSON.stringify(clip.tracks[index]));
+    if (tracks.every((track) => track === 'null') && spun.spins[index] === null) return 'still';
+    const held = found[0].tracks[index]?.duration === 0 && new Set(tracks).size === 1;
+    return held ? 'posed' : 'moving';
+  });
 }
 
 export function moveRow(track, unit) {

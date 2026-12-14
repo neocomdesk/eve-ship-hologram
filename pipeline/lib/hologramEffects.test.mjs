@@ -353,6 +353,28 @@ const meshNode = (areas, over = {}) => ({
 const HALF = Math.SQRT1_2;
 
 describe('effectDraws', () => {
+  const held = (boneIndex) => ({
+    class: 'EveChildContainer',
+    transformModifiers: [{ class: 'EveChildModifierAttachToBone', boneIndex }],
+    objects: [meshNode([{ effect: uber() }])],
+  });
+
+  it('draws what hangs on a bone at its bind pose where the file puts it', () => {
+    const { layers, skipped } = effectDraws(held(1), {}, ['moving', 'still']);
+    expect(layers).toHaveLength(1);
+    expect(layers[0].frame.slice(12, 15)).toEqual([0, 0, 0]);
+    expect(skipped).toEqual([]);
+  });
+
+  it('leaves out what hangs on a moving part, and takes a bone not written for the first', () => {
+    expect(effectDraws(held(undefined), {}, ['moving', 'still'])).toEqual({
+      layers: [],
+      flares: [],
+      lights: 0,
+      skipped: ['what sits on a moving part'],
+    });
+  });
+
   it('places each layer by its parents, with the values its shader is given', () => {
     const root = {
       class: 'EveChildContainer',

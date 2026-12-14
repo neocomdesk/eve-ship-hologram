@@ -252,6 +252,7 @@ export const EFFECT_CLASSES = {
   },
   EveChildModifierCameraOrientedRotationConstrained: {},
   EveChildModifierHalo: {},
+  EveChildModifierAttachToBone: { boneIndex: 'uint' },
   Tr2Mesh: {
     name: 'string',
     display: 'bool',
