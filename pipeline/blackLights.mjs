@@ -101,6 +101,7 @@ const classes = new Set([
   'EveSOFDataHullChildSetItem',
   'EveSOFDataHullLocatorSet',
   'EveSOFDataHullLocatorSetGroup',
+  'EveSOFDataHullLocator',
   'EveSOFDataTransform',
   'EveSOFDataHullBooster',
   'EveSOFDataHullBoosterItem',
