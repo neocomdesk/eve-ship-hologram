@@ -495,6 +495,7 @@ const {
 problems.push(...effectPickProblems);
 const {
   picked: smartPicked,
+  inWarp: smartInWarp,
   lamps: smartLamps,
   riders: smartRiders,
   problems: smartPickProblems,
@@ -542,6 +543,9 @@ const riderPicks = gatherRiders({
 });
 const smartParts = smartLightMeshes({
   ...smartPicked,
+  ...Object.fromEntries(
+    Object.entries(smartInWarp).map(([hull, pick]) => [`${hull}__warp`, pick])
+  ),
   ...Object.fromEntries(
     Object.entries(riderPicks).map(([key, pick]) => [
       key,
@@ -841,6 +845,25 @@ for (const [key, sets] of Object.entries(effects)) {
   await writeFile(join(out, 'effects', `${name}.json`), text);
   effectSets[key] = name;
 }
+const { smartLights: warpLights, more: warpMore } = smartLightEntries(
+  smartInWarp,
+  effectGeometry,
+  effectFiles,
+  effectVertices,
+  effectMoreVertices
+);
+const smartLightsInWarp = {};
+for (const [hull, { factions }] of Object.entries(smartInWarp))
+  for (const faction of Object.keys(factions)) {
+    const key = `${hull}__${faction}`;
+    const sets = [warpLights[hull]?.[faction], warpMore[key]]
+      .filter(Boolean)
+      .map((entry) => ({ group: 'smart', ...entry }));
+    const text = JSON.stringify(sets);
+    const name = `warp-${hull}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+    await writeFile(join(out, 'effects', `${name}.json`), text);
+    smartLightsInWarp[key] = name;
+  }
 const moreEffects = {};
 for (const key of new Set([...Object.keys(effectsMore), ...Object.keys(smartMore)])) {
   const sets = [
@@ -901,6 +924,7 @@ const byKey = {
   glowTints,
   effectSets,
   moreEffects,
+  smartLightsInWarp,
   spotlights,
 };
 const byHull = { pointLights, pointCones, spotLights, smartLights };
@@ -980,6 +1004,7 @@ await writeFile(
     smartLights,
     riderSets,
     moreEffects,
+    smartLightsInWarp,
     fog,
     fogInWarp,
     flames,

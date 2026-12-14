@@ -51,6 +51,8 @@ const PARENT_LOCATORS = 'EveDistributionPlacementGeneratorParentLocators';
 const OWN_LOCATORS = 'EveDistributionPlacementGeneratorLocators';
 const BURST = 'EveDistributionSpawnerBurst';
 const IN_SPACE = { isDocked: 0, IsWarping: 0 };
+const IN_WARP = { isDocked: 0, IsWarping: 1 };
+let sent = IN_SPACE;
 const REST = {
   variables: { shipSpeed: 0, shipMaxSpeed: 1, time: 0 },
   functions: { min: Math.min, max: Math.max, abs: Math.abs },
@@ -63,8 +65,8 @@ const unseen = () => new Error('a light that changes with the view in a way that
 
 function heard(listener) {
   const name = listener.variableName ?? '';
-  if (!Object.hasOwn(IN_SPACE, name)) throw new Error(`a light that follows ${name || 'nothing'}`);
-  return listener.invertReceivedValue ? IN_SPACE[name] < 1 : IN_SPACE[name] > 0;
+  if (!Object.hasOwn(sent, name)) throw new Error(`a light that follows ${name || 'nothing'}`);
+  return listener.invertReceivedValue ? sent[name] < 1 : sent[name] > 0;
 }
 
 function colorOf(own, useFaction, index, colors) {
@@ -75,9 +77,17 @@ function colorOf(own, useFaction, index, colors) {
   return colors[name];
 }
 
-function levelOf(modifier) {
+function switched(listener) {
+  if (sent === IN_SPACE) return undefined;
+  const name = listener.variableName ?? '';
+  const at = (value) => (listener.invertReceivedValue ? value < 1 : value > 0);
+  return at(IN_SPACE[name]) === at(sent[name]) ? undefined : at(sent[name]);
+}
+
+function levelOf(modifier, forced) {
   if (modifier.activationOverLifetime) throw new Error('a light that changes over its life');
-  const on = modifier.class === LISTENER ? heard(modifier) : modifier.active !== false;
+  const set = [COLOR, NOISE].includes(modifier.class) ? forced : undefined;
+  const on = modifier.class === LISTENER ? heard(modifier) : (set ?? modifier.active !== false);
   if (!on) return 0;
   if (modifier.class !== FORMULA) return modifier.attributeMultiplier ?? 1;
   if ((modifier.expressionInputs ?? []).length > 0) throw new Error('a light steered by a curve');
@@ -129,21 +139,29 @@ function viewFade(modifier, strength, colors) {
   };
 }
 
-function settled(color, modifiers, colors, strength = 1) {
+function settled(color, modifiers, colors, strength = 1, forced = undefined) {
   let now = color;
   let fade = null;
   for (const modifier of modifiers ?? []) {
     if (modifier.unread) throw new Error('a light with a part that is not read');
-    if (modifier.class === COLOR) now = tinted(now, modifier, strength * levelOf(modifier), colors);
+    if (modifier.class === COLOR)
+      now = tinted(now, modifier, strength * levelOf(modifier, forced), colors);
     else if (modifier.class === NOISE) {
-      if ((modifier.noiseAmplitude ?? 0) * strength * levelOf(modifier) > 0)
+      if ((modifier.noiseAmplitude ?? 0) * strength * levelOf(modifier, forced) > 0)
         throw new Error('a light that flickers');
     } else if (modifier.class === CAMERA) {
       const found = viewFade(modifier, strength, colors);
       if (found && fade) throw unseen();
       fade = found ?? fade;
     } else {
-      const inner = settled(now, modifier.attributeModifiers, colors, strength * levelOf(modifier));
+      const passed = forced === undefined ? undefined : forced && modifier.active !== false;
+      const inner = settled(
+        now,
+        modifier.attributeModifiers,
+        colors,
+        strength * levelOf(modifier),
+        (modifier.class === LISTENER ? switched(modifier) : undefined) ?? passed
+      );
       if (inner.fade && fade) throw unseen();
       now = inner.color;
       fade = inner.fade ?? fade;
@@ -302,8 +320,18 @@ export function restSmartLights(
   locatorSets = [],
   colors = {},
   states,
-  parts
+  parts,
+  warping = false
 ) {
+  sent = warping ? IN_WARP : IN_SPACE;
+  try {
+    return settledSmartLights(root, placement, locatorSets, colors, states, parts);
+  } finally {
+    sent = IN_SPACE;
+  }
+}
+
+function settledSmartLights(root, placement, locatorSets, colors, states, parts) {
   const out = { flares: [], beams: [], lamps: [], skipped: new Set() };
   const { blind, steered } = steeredParts(root);
   const placed = {
@@ -400,6 +428,7 @@ export async function pickSmartLights({
   parts = {},
 }) {
   const picked = {};
+  const inWarp = {};
   const lamps = {};
   const riders = {};
   const left = new Map();
@@ -413,6 +442,7 @@ export async function pickSmartLights({
       const colors = factionColors[faction];
       const groups = factionGroups[faction] ?? [];
       const found = { flares: [], beams: [], lamps: [] };
+      const warped = { flares: [], beams: [] };
       for (const set of sets) {
         if (!groups.includes(set.visibilityGroup)) continue;
         if (set.unreadable) {
@@ -433,6 +463,8 @@ export async function pickSmartLights({
             found.flares.push(...part.flares);
             found.beams.push(...part.beams);
             found.lamps.push(...part.lamps);
+            warped.flares.push(...(part.warp ?? part).flares);
+            warped.beams.push(...(part.warp ?? part).beams);
             for (const reason of part.skipped) note(reason, hull);
           } catch (error) {
             note(error.message, hull, refused);
@@ -440,13 +472,23 @@ export async function pickSmartLights({
         }
       }
       const widest = WIDEST_FLARE * size;
-      found.flares = found.flares.map((flare) => {
+      const narrowed = (flare) => {
         const width = Math.max(...flare.size);
         if (width <= widest) return flare;
-        wide.flares += 1;
-        wide.hulls.add(hull);
         return { ...flare, size: flare.size.map((side) => (side * widest) / width) };
+      };
+      found.flares = found.flares.map((flare) => {
+        if (Math.max(...flare.size) > widest) {
+          wide.flares += 1;
+          wide.hulls.add(hull);
+        }
+        return narrowed(flare);
       });
+      const still = (light) => !light.part;
+      const warp = {
+        flares: warped.flares.filter(still).map(narrowed),
+        beams: warped.beams.filter(still),
+      };
       const riding = { flares: [], beams: [], lamps: [] };
       for (const list of ['flares', 'beams', 'lamps']) {
         riding[list] = found[list].filter((light) => light.part);
@@ -457,11 +499,15 @@ export async function pickSmartLights({
       if (found.lamps.length > 0) (lamps[hull] ??= {})[faction] = found.lamps;
       if (found.flares.length + found.beams.length > 0)
         (picked[hull] ??= { centre, size, factions: {} }).factions[faction] = found;
+      const atRest = { flares: found.flares, beams: found.beams };
+      if (JSON.stringify(warp) !== JSON.stringify(atRest))
+        (inWarp[hull] ??= { centre, size, factions: {} }).factions[faction] = warp;
     }
   }
   const lines = (notes, word) => [...notes].map(([what, names]) => word(listed([...names]), what));
   return {
     picked,
+    inWarp,
     lamps,
     riders,
     problems: [

@@ -94,7 +94,14 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
 }
 
 export function skinEffects(skin: Skin): readonly EffectDraws<ImageBitmap>[] {
-  return skin.smartLights ? [...skin.effects, skin.smartLights] : skin.effects;
+  const smart = skin.smartLights ? [skin.smartLights] : [];
+  if (skin.warpLights === null) return [...skin.effects, ...smart];
+  const atRest = (set: EffectDraws<ImageBitmap>) => ({ ...set, warp: 1 });
+  return [
+    ...skin.effects.map((set) => (set.group === SMART_GROUP ? atRest(set) : set)),
+    ...smart.map(atRest),
+    ...skin.warpLights.map((set) => ({ ...set, warp: 2 })),
+  ];
 }
 
 export function recessShading(
@@ -106,6 +113,8 @@ export function recessShading(
   const { map } = occlusion;
   return map.height <= tallest && map.width * map.height >= vertices ? map : null;
 }
+
+const SMART_GROUP = 'smart';
 
 export interface Skin {
   sets: (ImageBitmap | null)[];
@@ -133,6 +142,7 @@ export interface Skin {
   glowTints: number[][];
   effects: EffectSet<ImageBitmap>[];
   smartLights: EffectDraws<ImageBitmap> | null;
+  warpLights: EffectSet<ImageBitmap>[] | null;
   fog: FogDraw<ImageBitmap>[];
   warpFog: FogDraw<ImageBitmap>[] | null;
   flames: Particles<ImageBitmap>;
@@ -170,6 +180,7 @@ interface SkinIndex {
   effectSets?: Record<string, string>;
   riderSets?: Record<string, string>;
   moreEffects?: Record<string, string>;
+  smartLightsInWarp?: Record<string, string>;
   spotlights?: Record<string, string>;
   pointLights?: Record<string, Record<string, unknown>>;
   pointCones?: Record<string, Record<string, unknown>>;
@@ -377,6 +388,7 @@ export async function loadSkin(
         );
   const hullSets = effectFile(worn('effectSets', skins?.effectSets?.[own]));
   const moreSets = effectFile(worn('moreEffects', skins?.moreEffects?.[own]));
+  const warpSets = effectFile(worn('smartLightsInWarp', skins?.smartLightsInWarp?.[own]));
   const ridersFile = skins?.riderSets?.[own];
   const ridersEntry =
     ridersFile === undefined
@@ -387,22 +399,26 @@ export async function loadSkin(
           )
         );
   const riders = ridersEntry.then(readEffectDraws);
-  const wantedEffects = Promise.all([hullSets, riders, moreSets]).then(async ([loaded, ridden, more]) => {
-    const sets: EffectSet<string>[] = [
-      ...(loaded ?? []),
-      ...(more ?? []),
-      ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
-    ];
-    const files = [
-      ...new Set(
-        [...sets, ...(smartLights ? [smartLights] : [])].flatMap((set) =>
-          set.layers.flatMap((layer) => layer.maps)
-        )
-      ),
-    ];
-    const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
-    return { sets, files, settled };
-  });
+  const wantedEffects = Promise.all([hullSets, riders, moreSets, warpSets]).then(
+    async ([loaded, ridden, more, warp]) => {
+      const sets: EffectSet<string>[] = [
+        ...(loaded ?? []),
+        ...(more ?? []),
+        ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
+      ];
+      const files = [
+        ...new Set(
+          [...sets, ...(warp ?? []), ...(smartLights ? [smartLights] : [])].flatMap((set) =>
+            set.layers.flatMap((layer) => layer.maps)
+          )
+        ),
+      ];
+      const settled = await Promise.allSettled(
+        files.map((file) => orNull(image(file, 'effects')))
+      );
+      return { sets, warp, files, settled };
+    }
+  );
   const spotlightFile = worn('spotlights', skins?.spotlights?.[own]);
   const spotlightSets =
     spotlightFile === undefined
@@ -448,7 +464,7 @@ export async function loadSkin(
   const effectLoad =
     settledEffectSets.status === 'fulfilled'
       ? settledEffectSets.value
-      : { sets: [], files: [], settled: [] };
+      : { sets: [], warp: null, files: [], settled: [] };
   const spotlightLoad =
     settledSpotlightSets.status === 'fulfilled'
       ? settledSpotlightSets.value
@@ -505,9 +521,10 @@ export async function loadSkin(
       return maps.length === layer.maps.length ? [{ ...layer, maps }] : [];
     });
   const effects = effectLoad.sets.map((set) => ({ ...set, layers: drawn(set) }));
+  const warpLights = effectLoad.warp?.map((set) => ({ ...set, layers: drawn(set) })) ?? null;
   const smart = smartLights ? { ...smartLights, layers: drawn(smartLights) } : null;
   const lit = new Set(
-    [...effects, ...(smart ? [smart] : [])].flatMap((set) =>
+    [...effects, ...(warpLights ?? []), ...(smart ? [smart] : [])].flatMap((set) =>
       set.layers.flatMap((layer) => layer.maps)
     )
   );
@@ -584,6 +601,7 @@ export async function loadSkin(
     glowTints: glowTints ?? [],
     effects,
     smartLights: smart,
+    warpLights,
     fog,
     warpFog,
     flames,

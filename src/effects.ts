@@ -27,7 +27,11 @@ export interface EffectDraws<Texture> {
   meshes: { vertices: number[]; indices: number[] }[];
   layers: EffectLayer<Texture>[];
   flares: number[][];
+  warp?: number;
 }
+
+export const warpWeight = (kind: number, warp: number) =>
+  kind === 1 ? 1 - warp : kind === 2 ? warp : 1;
 
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
   group: string;
@@ -74,6 +78,7 @@ export interface PackedLayer<Texture> {
   clamp: boolean;
   single: number;
   part: number;
+  warp: number;
   maps: [Texture, Texture, Texture];
   frame: Float32Array;
   origin: Float32Array;
@@ -89,13 +94,15 @@ function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]:
   return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
 }
 
-export function packEffects<Texture>(sets: readonly EffectDraws<Texture>[]): {
+export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
   vertices: Float32Array;
   indices: Uint32Array;
   layers: PackedLayer<Texture>[];
   flares: Float32Array;
   flareCount: number;
+  flareRuns: number[];
 } {
+  const sets = [0, 1, 2].flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
   const meshes = sets.flatMap((set) => set.meshes);
   const vertices = new Float32Array(sum(meshes.map((mesh) => mesh.vertices.length)));
   const indices = new Uint32Array(sum(meshes.map((mesh) => mesh.indices.length)));
@@ -128,6 +135,7 @@ export function packEffects<Texture>(sets: readonly EffectDraws<Texture>[]): {
         clamp: layer.clamp === 1,
         single: layer.maps.length === 2 ? 1 : 0,
         part: layer.part ?? 0,
+        warp: set.warp ?? 0,
         maps: [first, last, mask],
         frame: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
         origin: Float32Array.from(layer.frame.slice(FRAME_FLOATS)),
@@ -155,6 +163,9 @@ export function packEffects<Texture>(sets: readonly EffectDraws<Texture>[]): {
       flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))
     ),
     flareCount: flares.length,
+    flareRuns: [0, 1, 2].map((kind) =>
+      sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => set.flares.length))
+    ),
   };
 }
 

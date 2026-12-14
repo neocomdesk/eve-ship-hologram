@@ -155,6 +155,27 @@ describe('restSmartLights', () => {
     close(flares[0].light, [0.5, 0.5, 0.5]);
   });
 
+  it('takes the warp tint and drops what warp turns off when asked for the ship in warp', () => {
+    const groups = [
+      quad({
+        customColor: [1, 1, 1, 1],
+        attributeModifiers: [
+          listener('IsWarping', [color({ blendColor: [1, 0, 0, 1], active: false })]),
+        ],
+      }),
+      quad({
+        customColor: [1, 1, 1, 1],
+        attributeModifiers: [
+          listener('IsWarping', [color({ brightnessMultiplier: 0, blendValue: 0 })]),
+        ],
+      }),
+    ];
+    const warped = restSmartLights(file(lightSet(groups)), {}, SPOTS, COLORS, null, null, true);
+    expect(warped.flares).toHaveLength(1);
+    close(warped.flares[0].light, [0.5, 0, 0]);
+    expect(rest(groups).flares).toHaveLength(2);
+  });
+
   it('refuses a light that follows a variable the ship at rest does not set', () => {
     const { flares, skipped } = rest([
       quad({ attributeModifiers: [listener('isSieged', [color({ brightnessMultiplier: 0 })])] }),
@@ -646,6 +667,31 @@ describe('pickSmartLights', () => {
     });
     const { smartLights } = smartLightEntries(picked, MESHES, FILES);
     expect(smartLights.lit.navy.layers).toHaveLength(1);
+  });
+
+  it('keeps the lights of the ship in warp only where warp changes them', async () => {
+    const tinted = { ...part, flares: part.flares.map((flare) => ({ ...flare, light: [1, 0, 0] })) };
+    const warpReader = {
+      smartLights: async (item) => ({
+        ...(await reader.smartLights(item)),
+        ...(item.redFilePath === 'file' ? { warp: tinted } : {}),
+      }),
+    };
+    const { picked, inWarp } = await pickSmartLights({
+      reader: warpReader,
+      picks: { lit: pick('file'), plain: pick('none'), same: { ...pick('same') } },
+      types: [
+        ['lit', 'navy'],
+        ['plain', 'navy'],
+        ['same', 'navy'],
+      ],
+      factionGroups: { navy: ['primary'] },
+      factionColors: { navy: COLORS },
+    });
+    expect(Object.keys(picked)).toEqual(['lit', 'same']);
+    expect(Object.keys(inWarp)).toEqual(['lit']);
+    expect(inWarp.lit.factions.navy.flares[0].light).toEqual([1, 0, 0]);
+    expect(inWarp.lit.factions.navy.beams).toEqual(picked.lit.factions.navy.beams);
   });
 
   it('counts the vertices the hull already carries for its effects', async () => {

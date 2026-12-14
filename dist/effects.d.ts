@@ -22,7 +22,9 @@ export interface EffectDraws<Texture> {
     }[];
     layers: EffectLayer<Texture>[];
     flares: number[][];
+    warp?: number;
 }
+export declare const warpWeight: (kind: number, warp: number) => number;
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
     group: string;
 }
@@ -36,6 +38,7 @@ export interface PackedLayer<Texture> {
     clamp: boolean;
     single: number;
     part: number;
+    warp: number;
     maps: [Texture, Texture, Texture];
     frame: Float32Array;
     origin: Float32Array;
@@ -46,11 +49,12 @@ export interface PackedLayer<Texture> {
     rests: Float32Array;
     offsets: Float32Array;
 }
-export declare function packEffects<Texture>(sets: readonly EffectDraws<Texture>[]): {
+export declare function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
     vertices: Float32Array;
     indices: Uint32Array;
     layers: PackedLayer<Texture>[];
     flares: Float32Array;
     flareCount: number;
+    flareRuns: number[];
 };
 export declare function layerOffsets({ rates, rests, offsets, clamp, }: Pick<PackedLayer<unknown>, 'rates' | 'rests' | 'offsets' | 'clamp'>, time: number): Float32Array;

@@ -3,6 +3,7 @@ import {
   FLARE_FLOATS,
   layerOffsets,
   packEffects,
+  warpWeight,
   type EffectDraws,
   type PackedLayer,
 } from './effects.ts';
@@ -55,17 +56,29 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
     gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, VERTEX_BYTES, offset * FLOAT_BYTES);
     return offset + size;
   }, 0);
+  const flaresFrom = (first: number) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
+    for (const attribute of [0, 1, 2, 3, 4])
+      gl.vertexAttribPointer(
+        attribute,
+        4,
+        gl.FLOAT,
+        false,
+        FLARE_BYTES,
+        first * FLARE_BYTES + attribute * 16
+      );
+  };
   gl.bindVertexArray(flareArray);
-  gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
   for (const attribute of [0, 1, 2, 3, 4]) {
     gl.enableVertexAttribArray(attribute);
-    gl.vertexAttribPointer(attribute, 4, gl.FLOAT, false, FLARE_BYTES, attribute * 16);
     gl.vertexAttribDivisor(attribute, 1);
   }
+  flaresFrom(0);
   gl.bindVertexArray(null);
   const textures = createTextureMemo(gl);
   let layers: PackedLayer<WebGLTexture>[] = [];
   let flareCount = 0;
+  let flareRuns = [0, 0, 0];
   return {
     programs: [mesh, flare],
     set(sets: readonly EffectDraws<ImageBitmap>[]) {
@@ -83,15 +96,18 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
         maps: [textures.of(layer.maps[0]), textures.of(layer.maps[1]), textures.of(layer.maps[2])],
       }));
       flareCount = packed.flareCount;
+      flareRuns = packed.flareRuns;
     },
-    draw(select: (program: Program) => void, time: number, fill: number) {
+    draw(select: (program: Program) => void, time: number, fill: number, warp = 0) {
       if (layers.length === 0 && flareCount === 0) return;
       addingLight(gl, true);
       if (layers.length > 0) {
         select(mesh);
-        gl.uniform1f(at.fill, fill);
         gl.bindVertexArray(meshArray);
         for (const layer of layers) {
+          const weight = warpWeight(layer.warp, warp);
+          if (weight <= 0) continue;
+          gl.uniform1f(at.fill, fill * weight);
           for (let unit = 0; unit < layer.maps.length; unit++) {
             gl.activeTexture(gl.TEXTURE0 + unit);
             gl.bindTexture(gl.TEXTURE_2D, layer.maps[unit]!);
@@ -118,9 +134,18 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
       }
       if (flareCount > 0) {
         select(flare);
-        gl.uniform1f(flareFill, fill);
         gl.bindVertexArray(flareArray);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, flareCount);
+        let first = 0;
+        flareRuns.forEach((count, kind) => {
+          const weight = warpWeight(kind, warp);
+          if (count > 0 && weight > 0) {
+            if (first > 0) flaresFrom(first);
+            gl.uniform1f(flareFill, fill * weight);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+            if (first > 0) flaresFrom(0);
+          }
+          first += count;
+        });
       }
       addingLight(gl, false);
     },
