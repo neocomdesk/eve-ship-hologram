@@ -2,7 +2,6 @@ import { createFlatTexture, createLightBuffer, createPlainTexture, createProgram
 import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
 import { areaDraws, shownRuns } from "./areaDraws.js";
-import { createBloomLayer } from "./bloomLayer.js";
 import { createBoosterLayer } from "./boosterLayer.js";
 import { createEffectLayer } from "./effectLayer.js";
 import { createFogLayer } from "./fogLayer.js";
@@ -34,7 +33,7 @@ function unpackLayer(layer, moves, vertices, lights, riders) {
         ? new StanceDirector(layer.director?.kind ?? layer.kind, (clip) => lengths.get(clip) ?? 0)
         : null;
 }
-import { finishShaders, gridShaders, hullShaders, engineShaders, lightShaders, nebulaShaders, shadowShaders, skinShaders, toneShaders, } from "./shaders.js";
+import { finishShaders, gridShaders, hullShaders, engineShaders, copyShaders, lightShaders, nebulaShaders, shadowShaders, skinShaders, toneShaders, } from "./shaders.js";
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
 const KEY = (() => {
@@ -71,9 +70,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         engine: createProgram(gl, engineShaders),
         light: createProgram(gl, lightShaders),
         tone: createProgram(gl, toneShaders),
+        copy: createProgram(gl, copyShaders),
     };
     const light = createLightBuffer(gl);
-    const bloom = createBloomLayer(gl);
     const planes = createPlaneLayer(gl);
     const effects = createEffectLayer(gl);
     const fog = createFogLayer(gl);
@@ -269,8 +268,6 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     gl.uniform1f(programs.grid.uniform('cell'), cell);
     gl.useProgram(programs.finish.program);
     gl.uniform1i(programs.finish.uniform('mean'), 1);
-    gl.useProgram(programs.tone.program);
-    gl.uniform1i(programs.tone.uniform('bloom'), 1);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.depthFunc(gl.LEQUAL);
     const drawHull = (strength) => {
@@ -422,21 +419,17 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             flames.draw(select, scroll, fill * fill * (1 - flaming));
         if (flaming > 0)
             warpFlames.draw(select, scroll, fill * fill * flaming);
+        light.resolve();
+        gl.disable(gl.DEPTH_TEST);
+        drawLight(programs.tone);
+        gl.enable(gl.DEPTH_TEST);
         drawGlows(select);
         gl.disable(gl.DEPTH_TEST);
         light.resolve();
-        const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
-        const halo = bloom.draw(light.texture, width, height);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, width, height);
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, halo);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.useProgram(programs.tone.program);
-        gl.uniform2f(programs.tone.uniform('screen'), 1 / width, 1 / height);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        drawLight(programs.tone);
+        drawLight(programs.copy);
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.disable(gl.BLEND);
     };
