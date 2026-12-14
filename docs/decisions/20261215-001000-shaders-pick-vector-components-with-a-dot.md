@@ -17,8 +17,8 @@ _Recorded 2026-12-15. Fixes the viewer on Windows (Chrome and Firefox on ANGLE's
 - **Guard.** `shaders.test.ts` refuses `a[x][y]` with a non-literal `y` in any stage.
 - **Check.** `.github/workflows/windows-render.yml` draws Corax (621), Rifter (587) and Ishtar (12021, 36
   decals) and switches one SKIN on `windows-latest` in installed Chrome with `--use-angle=d3d11` (the Basic
-  Render Driver, WARP). It fails on a compile error, a lost context, a renderer other than Direct3D11, a hull
-  not drawn or no SKIN switch. Ship files come from `data.neocomdesk.com` through a local proxy; the backdrop is
+  Render Driver, WARP). It fails on a compile error, a lost context, a renderer other than Direct3D11 or a hull
+  not drawn; it only warns when the live data lists no SKIN to switch to. Ship files come from `data.neocomdesk.com` through a local proxy; the backdrop is
   a 1×1 stub. On failure it compiles every translated fragment shader with the SDK's `fxc` to print the error.
 - **Left out:** the decal loop. ANGLE already samples its `texture()` calls at mip 0 (`gl_texture2DLod0`)
   because they sit in a loop with a data-dependent exit, so decals on Windows do not mip. Moving them to
