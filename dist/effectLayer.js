@@ -1,10 +1,10 @@
-import { EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffects, } from "./effects.js";
+import { EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffects, warpWeight, } from "./effects.js";
 import { addingLight, createProgram, createTextureMemo } from "./gl.js";
 import { effectShaders, flareShaders } from "./shaders.js";
 const FLOAT_BYTES = 4;
 const VERTEX_BYTES = EFFECT_VERTEX_FLOATS * FLOAT_BYTES;
 const FLARE_BYTES = FLARE_FLOATS * FLOAT_BYTES;
-const INDEX_BYTES = 2;
+const INDEX_BYTES = 4;
 const MASK_UNIT = 2;
 const LAYER_UNIFORMS = [
     'fill',
@@ -43,17 +43,22 @@ export function createEffectLayer(gl) {
         gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, VERTEX_BYTES, offset * FLOAT_BYTES);
         return offset + size;
     }, 0);
+    const flaresFrom = (first) => {
+        gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
+        for (const attribute of [0, 1, 2, 3, 4])
+            gl.vertexAttribPointer(attribute, 4, gl.FLOAT, false, FLARE_BYTES, first * FLARE_BYTES + attribute * 16);
+    };
     gl.bindVertexArray(flareArray);
-    gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
     for (const attribute of [0, 1, 2, 3, 4]) {
         gl.enableVertexAttribArray(attribute);
-        gl.vertexAttribPointer(attribute, 4, gl.FLOAT, false, FLARE_BYTES, attribute * 16);
         gl.vertexAttribDivisor(attribute, 1);
     }
+    flaresFrom(0);
     gl.bindVertexArray(null);
     const textures = createTextureMemo(gl);
     let layers = [];
     let flareCount = 0;
+    let flareRuns = [0, 0, 0];
     return {
         programs: [mesh, flare],
         set(sets) {
@@ -71,16 +76,20 @@ export function createEffectLayer(gl) {
                 maps: [textures.of(layer.maps[0]), textures.of(layer.maps[1]), textures.of(layer.maps[2])],
             }));
             flareCount = packed.flareCount;
+            flareRuns = packed.flareRuns;
         },
-        draw(select, time, fill) {
+        draw(select, time, fill, warp = 0) {
             if (layers.length === 0 && flareCount === 0)
                 return;
             addingLight(gl, true);
             if (layers.length > 0) {
                 select(mesh);
-                gl.uniform1f(at.fill, fill);
                 gl.bindVertexArray(meshArray);
                 for (const layer of layers) {
+                    const weight = warpWeight(layer.warp, warp);
+                    if (weight <= 0)
+                        continue;
+                    gl.uniform1f(at.fill, fill * weight);
                     for (let unit = 0; unit < layer.maps.length; unit++) {
                         gl.activeTexture(gl.TEXTURE0 + unit);
                         gl.bindTexture(gl.TEXTURE_2D, layer.maps[unit]);
@@ -101,7 +110,7 @@ export function createEffectLayer(gl) {
                     gl.uniform1f(at.single, layer.single);
                     gl.uniform1f(at.perVertex, layer.twoSided ? 1 : 0);
                     gl.uniform1i(at.part, layer.part);
-                    gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_SHORT, layer.first * INDEX_BYTES);
+                    gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
                 }
                 gl.bindSampler(MASK_UNIT, null);
                 gl.frontFace(gl.CCW);
@@ -109,9 +118,20 @@ export function createEffectLayer(gl) {
             }
             if (flareCount > 0) {
                 select(flare);
-                gl.uniform1f(flareFill, fill);
                 gl.bindVertexArray(flareArray);
-                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, flareCount);
+                let first = 0;
+                flareRuns.forEach((count, kind) => {
+                    const weight = warpWeight(kind, warp);
+                    if (count > 0 && weight > 0) {
+                        if (first > 0)
+                            flaresFrom(first);
+                        gl.uniform1f(flareFill, fill * weight);
+                        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+                        if (first > 0)
+                            flaresFrom(0);
+                    }
+                    first += count;
+                });
             }
             addingLight(gl, false);
         },

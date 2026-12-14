@@ -11,7 +11,7 @@ import { createSpotlightLayer } from "./spotlightLayer.js";
 import { lightHues, MAX_LIGHTS } from "./lights.js";
 import { createPlaneLayer } from "./planeLayer.js";
 import { createTurretLayer } from "./turretLayer.js";
-import { packPointLights } from "./pointLights.js";
+import { packPointLights, placeRiderLamps } from "./pointLights.js";
 import { recessShading, skinEffects, turretMaterials, } from "./skin.js";
 import { dropFloatingPieces } from "./floatingPieces.js";
 import { unpackMoves } from "./moves.js";
@@ -236,6 +236,17 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         boosters.place((engine) => (engine < 0 ? 0 : (follows[riderStart.engines + engine] ?? 0)));
         spotlights.follow((cone) => follows[riderStart.cones + cone] ?? 0);
     };
+    const placeLamps = (posed) => {
+        for (const worn of [look, before]) {
+            if (worn === null || worn.points.riders.length === 0)
+                continue;
+            const { spots, aims } = worn.points;
+            placeRiderLamps(worn.points, posed, hull.centre, hull.size);
+            gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
+            gl.bufferSubData(gl.UNIFORM_BUFFER, 0, spots);
+            gl.bufferSubData(gl.UNIFORM_BUFFER, aims.byteOffset, aims);
+        }
+    };
     const poseSpins = (posed, seconds, now = seconds) => {
         posed.pose(seconds);
         for (let i = 0; i < layers.length; i++) {
@@ -255,6 +266,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             gl.uniform4fv(spun.turns, posed.turns);
             gl.uniform3fv(spun.shifts, posed.shifts);
         }
+        placeLamps(posed);
         copyBones(posed, lightBones, lightPose);
         for (const rider of riderPrograms) {
             gl.useProgram(rider.program);
@@ -305,7 +317,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         const decals = skin.decals && skin.decals.items.length <= MAX_DECALS && skin.decals.atlas.height <= tallest
             ? skin.decals
             : null;
-        const points = packPointLights(skin.pointLights, skin.pointCones, skin.spotLights);
+        const points = packPointLights(skin.pointLights, skin.pointCones, skin.spotLights, skin.riderLamps);
         const pattern = createPatterns(gl, programs.skin, openEverywhere);
         pattern.set(skin.pattern);
         return {
@@ -322,6 +334,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             pattern,
             pointCount: points.count,
             pointBuffer: uniformBuffer(points.block),
+            points,
         };
     };
     const dropLook = (worn) => {
@@ -470,7 +483,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         const shown = fill * fill * dip;
         glows.draw(select, scroll, shown, glowRuns);
         planes.draw(select, scroll, shown, !live.animating);
-        effects.draw(select, scroll, shown);
+        effects.draw(select, scroll, shown, warpAt(time));
         const warping = warpFogged ? warpAt(time) : 0;
         if (warping < 1)
             fog.draw(select, scroll, fill * fill * (1 - warping));

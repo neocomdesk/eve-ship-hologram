@@ -5,6 +5,7 @@ export const FLARE_FLOATS = 20;
 const FRAME_FLOATS = 9;
 const MAPS = 3;
 const MASK = 2;
+export const warpWeight = (kind, warp) => kind === 1 ? 1 - warp : kind === 2 ? warp : 1;
 const numbers = (value) => Array.isArray(value) && value.every((part) => typeof part === 'number');
 const listOf = (value, fits) => Array.isArray(value) && value.every(fits);
 const LAYER_LISTS = ['frame', 'color', 'fresnel', 'transforms', 'scrolls'];
@@ -33,10 +34,11 @@ export function readEffectDraws(entry) {
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]) {
     return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
 }
-export function packEffects(sets) {
+export function packEffects(given) {
+    const sets = [0, 1, 2].flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
     const meshes = sets.flatMap((set) => set.meshes);
     const vertices = new Float32Array(sum(meshes.map((mesh) => mesh.vertices.length)));
-    const indices = new Uint16Array(sum(meshes.map((mesh) => mesh.indices.length)));
+    const indices = new Uint32Array(sum(meshes.map((mesh) => mesh.indices.length)));
     const layers = [];
     let vertexAt = 0;
     let indexAt = 0;
@@ -66,6 +68,7 @@ export function packEffects(sets) {
                 clamp: layer.clamp === 1,
                 single: layer.maps.length === 2 ? 1 : 0,
                 part: layer.part ?? 0,
+                warp: set.warp ?? 0,
                 maps: [first, last, mask],
                 frame: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
                 origin: Float32Array.from(layer.frame.slice(FRAME_FLOATS)),
@@ -85,6 +88,7 @@ export function packEffects(sets) {
         layers,
         flares: Float32Array.from(flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))),
         flareCount: flares.length,
+        flareRuns: [0, 1, 2].map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => set.flares.length))),
     };
 }
 export function layerOffsets({ rates, rests, offsets, clamp, }, time) {
