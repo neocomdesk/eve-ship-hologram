@@ -37,8 +37,6 @@ const members = {
   minScale: 1,
   maxScale: 1,
   defaultPattern: 'object',
-  transformLayer1: 'object',
-  isMirrored: 'bool',
   indexBuffer: 'skip',
   usage: 'uint',
   logoType: 'uint',
@@ -109,8 +107,6 @@ const classes = new Set([
   'EveSOFDataTransform',
   'EveSOFDataHullBooster',
   'EveSOFDataHullBoosterItem',
-  'EveSOFDataPatternPerHull',
-  'EveSOFDataPatternTransform',
 ]);
 
 export function parseHull(bytes) {

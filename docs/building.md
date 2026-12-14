@@ -339,13 +339,6 @@ names. `turret <file>: ..., so it is not drawn` in the problems is a model the b
 clone bay today). A client from before these keys ignores them. See
 `decisions/20261214-090000-the-ring-ship-draws-the-fits-turrets.md`.
 
-`patterns.<hull>` is nine numbers: two rows of four that turn a hull-space position (its `x` made positive first
-when the last number is 1) into the coordinates of the faction's default pattern mask. A faction's `pattern` is
-`{ mask, clamp, targets, material }`: the mask in `planes/`, whether it clamps along u and v, how much it replaces
-each of the four material slots, and the material it puts there (`slot`, a hull slot, in place of `material`
-when the pattern takes one). A hull draws its pattern only when it has both. See
-`decisions/20261214-160000-hulls-wear-their-factions-default-pattern.md`.
-
 `pointCones.<hull>.<faction>` is `{ aims, profiles }`, present when a kept light is a lamp with a light
 profile. `aims` is four numbers a light, in the order of `pointLights`: the direction the lamp faces in the
 hull's space, then the index of its profile in `profiles`, or `0, 0, 0, -1` for a light that shines all

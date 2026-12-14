@@ -24,38 +24,7 @@ export interface SkinColors extends AreaColors {
   areas?: Record<string, AreaColors>;
   spotlight?: Rgb[];
   turretUsage?: number[];
-  pattern?: unknown;
   lightColors?: Rgb[];
-}
-
-export interface HullPattern {
-  mask: string;
-  rows: number[];
-  clamp: boolean[];
-  targets: number[];
-  material: SkinMaterial | null;
-  slot: number;
-}
-
-const PATTERN_ROWS = 9;
-const isNumbers = (value: unknown, length: number): value is number[] =>
-  Array.isArray(value) && value.length === length && value.every(Number.isFinite);
-
-export function hullPattern(rows: unknown, entry: unknown): HullPattern | null {
-  if (!isNumbers(rows, PATTERN_ROWS) || !entry || typeof entry !== 'object') return null;
-  const { mask, clamp, targets, material, slot } = entry as Record<string, unknown>;
-  if (typeof mask !== 'string' || !isNumbers(targets, 4)) return null;
-  if (!Array.isArray(clamp) || clamp.length !== 2) return null;
-  const own = material && typeof material === 'object' ? (material as SkinMaterial) : null;
-  if (!own && !isSlot(slot)) return null;
-  return {
-    mask,
-    rows,
-    clamp: clamp.map(Boolean),
-    targets,
-    material: own,
-    slot: own ? -1 : (slot as number),
-  };
 }
 
 const isSlot = (slot: unknown): slot is 0 | 1 | 2 | 3 =>
@@ -107,7 +76,6 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     ...skin.normals,
     skin.decals?.atlas,
     skin.occlusion?.map,
-    skin.pattern?.map,
     ...skin.planes.flatMap((set) => set.maps),
     ...skin.glows.flatMap((set) => set.maps),
     ...skinEffects(skin).flatMap((set) => set.layers.flatMap((layer) => layer.maps)),
@@ -158,7 +126,6 @@ export interface Skin {
   pointLights: unknown;
   pointCones: unknown;
   occlusion: { map: ImageBitmap; vertices: number } | null;
-  pattern: (HullPattern & { map: ImageBitmap }) | null;
 }
 
 interface SkinIndex {
@@ -192,7 +159,6 @@ interface SkinIndex {
   factions: Record<string, SkinColors>;
   turrets?: Record<string, string>;
   turretIndex?: string;
-  patterns?: Record<string, unknown>;
 }
 
 export interface SkinSource {
@@ -331,13 +297,7 @@ export async function loadSkin(
   const planeSets = planeTints ? (skins?.planes?.[hull ?? ''] ?? []) : [];
   const glowTints = skins?.glowTints?.[own];
   const glowSets = glowTints ? (skins?.glows?.[hull ?? ''] ?? []) : [];
-  const pattern = hullPattern(skins?.patterns?.[hull ?? ''], colors.pattern);
-  const planeFiles = [
-    ...new Set([
-      ...[...planeSets, ...glowSets].flatMap((set) => set.maps),
-      ...(pattern ? [pattern.mask] : []),
-    ]),
-  ];
+  const planeFiles = [...new Set([...planeSets, ...glowSets].flatMap((set) => set.maps))];
   const wantedPlanes = planeFiles.map((file) => orNull(image(file, 'planes')));
   const smartLights = readEffectDraws(skins?.smartLights?.[hull ?? '']?.[faction ?? '']);
   const fogDraws = particles ? readFog(skins?.fog?.[hull ?? '']?.[faction ?? '']) : [];
@@ -449,11 +409,7 @@ export async function loadSkin(
     });
   const planes = mapped(planeSets);
   const glows = mapped(glowSets);
-  const patternMap = pattern ? (planeMaps.get(pattern.mask) ?? null) : null;
-  const shown = new Set([
-    ...[...planes, ...glows].flatMap((set) => set.maps),
-    ...(patternMap ? [patternMap] : []),
-  ]);
+  const shown = new Set([...planes, ...glows].flatMap((set) => set.maps));
   for (const map of planeMaps.values()) if (map && !shown.has(map)) map.close();
   const effectMaps = new Map(
     effectLoad.files.map((file, i) => [file, bitmap(effectLoad.settled[i]!)])
@@ -522,6 +478,5 @@ export async function loadSkin(
     pointCones: skins?.pointCones?.[hull ?? '']?.[faction ?? ''],
     occlusion:
       shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
-    pattern: pattern && patternMap ? { ...pattern, map: patternMap } : null,
   };
 }

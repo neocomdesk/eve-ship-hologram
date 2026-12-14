@@ -100,7 +100,6 @@ import {
 } from './shaders.ts';
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
-const NO_PATTERN = [0, 0, 0, 0];
 const KEY: [number, number, number] = (() => {
   const raw = [0.539, 0.539, 0.647];
   const length = Math.hypot(...raw);
@@ -189,7 +188,6 @@ export function createScene(
   gl.bufferData(gl.UNIFORM_BUFFER, packPointLights(null).block, gl.STATIC_DRAW);
   gl.uniform1i(programs.skin.uniform('surface'), 6);
   gl.uniform1i(programs.skin.uniform('occlusionMap'), 7);
-  gl.uniform1i(programs.skin.uniform('patternMask'), 8);
   gl.uniform3fv(programs.skin.uniform('shadowRight'), SHADOW_RIGHT);
   gl.uniform3fv(programs.skin.uniform('shadowUp'), SHADOW_UP);
   for (const followed of [programs.light, programs.engine, ...spotlights.programs]) {
@@ -354,8 +352,6 @@ export function createScene(
   const openEverywhere = createPlainTexture(gl, OPEN_EVERYWHERE);
   let occlusionTexture: WebGLTexture | null = null;
   let decalTexture: WebGLTexture | null = null;
-  let patternTexture: WebGLTexture | null = null;
-  let patternTargets: number[] = NO_PATTERN;
   let decalCount = 0;
   let colors: Skin['colors'] | null = null;
   let draws = areaDraws(partTriangles, null);
@@ -416,9 +412,6 @@ export function createScene(
     gl.bindTexture(gl.TEXTURE_2D, decalTexture);
     gl.activeTexture(gl.TEXTURE7);
     gl.bindTexture(gl.TEXTURE_2D, occlusionTexture ?? openEverywhere);
-    gl.activeTexture(gl.TEXTURE8);
-    gl.bindTexture(gl.TEXTURE_2D, patternTexture ?? openEverywhere);
-    gl.uniform4fv(programs.skin.uniform('patternTargets'), patternTargets);
     gl.uniform1i(programs.skin.uniform('decalCount'), decalCount);
     gl.activeTexture(gl.TEXTURE0);
     draws.forEach((ranges, i) => {
@@ -437,7 +430,6 @@ export function createScene(
       }
     });
     if (turrets.count > 0) {
-      gl.uniform4fv(programs.skin.uniform('patternTargets'), NO_PATTERN);
       paint(TURRET_PAINT);
       turrets.draw();
     }
@@ -662,7 +654,6 @@ export function createScene(
         ...skinSurfaces,
         decalTexture,
         occlusionTexture,
-        patternTexture,
       ])
         gl.deleteTexture(texture);
       const tallest = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
@@ -678,24 +669,6 @@ export function createScene(
           ? skin.decals
           : null;
       decalTexture = decals ? createFlatTexture(gl, decals.atlas) : null;
-      const { pattern } = skin;
-      patternTexture = pattern ? createTexture(gl, [pattern.map]) : null;
-      patternTargets = pattern ? pattern.targets : NO_PATTERN;
-      if (pattern) {
-        const [clampU, clampV] = pattern.clamp;
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, clampU ? gl.CLAMP_TO_EDGE : gl.REPEAT);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, clampV ? gl.CLAMP_TO_EDGE : gl.REPEAT);
-        const { rows, material, slot } = pattern;
-        gl.useProgram(programs.skin.program);
-        gl.uniform4fv(programs.skin.uniform('patternRows'), rows.slice(0, 8));
-        gl.uniform1f(programs.skin.uniform('patternMirror'), rows[8]!);
-        gl.uniform1i(programs.skin.uniform('patternSlot'), slot);
-        if (material) {
-          gl.uniform3fv(programs.skin.uniform('patternDiffuse'), material.diffuse);
-          gl.uniform3fv(programs.skin.uniform('patternFresnel'), material.fresnel);
-          gl.uniform1f(programs.skin.uniform('patternGloss'), material.gloss);
-        }
-      }
       decalCount = decals?.items.length ?? 0;
       gl.bindBuffer(gl.UNIFORM_BUFFER, decalBuffer);
       gl.bufferData(gl.UNIFORM_BUFFER, packDecalBoxes(decals?.items ?? []), gl.STATIC_DRAW);

@@ -41,7 +41,6 @@ import {
   pickDecals,
   parseFactionColors,
   parseMaterialUsage,
-  parseFactionPattern,
   parseFactionLogos,
   SET_MAPS,
   spotlightColors,
@@ -148,7 +147,6 @@ const hullMoves = {};
 const hullStances = {};
 const hullWarps = {};
 const hullTurrets = {};
-const hullPatterns = {};
 let loopedHulls = 0;
 let otherwiseMoving = 0;
 let heldBones = 0;
@@ -202,7 +200,6 @@ const gathered = {
   stances: hullStances,
   warps: hullWarps,
   turrets: hullTurrets,
-  pattern: hullPatterns,
   boneStates: hullBones,
   occlusion: hullOcclusion,
 };
@@ -247,7 +244,6 @@ function readSurface(name) {
 }
 
 const factions = {};
-const factionPatterns = {};
 for (const faction of new Set(Object.values(types).map(([, name]) => name))) {
   try {
     const bytes = await open(`res:/dx9/model/spaceobjectfactory/factions/${faction}.black`);
@@ -265,14 +261,6 @@ for (const faction of new Set(Object.values(types).map(([, name]) => name))) {
       if (!colors[area.glow])
         problems.push(`faction ${faction}: no ${area.glow} colour, so no glow`);
       const turretUsage = parseMaterialUsage(bytes);
-      const pattern = parseFactionPattern(bytes);
-      const patternMaterial = `res:/dx9/model/spaceobjectfactory/materials/${pattern?.material}.black`;
-      if (pattern && pattern.targets.some(Boolean)) {
-        if (pattern.source < 4) factionPatterns[faction] = { ...pattern, slot: pattern.source };
-        else if (pattern.source === 4 && exists(patternMaterial))
-          factionPatterns[faction] = { ...pattern, material: await readSurface(pattern.material) };
-        else problems.push(`faction ${faction}: its default pattern's material is not read`);
-      }
       factions[faction] = {
         ...(spotlight ? { spotlight } : {}),
         ...(turretUsage ? { turretUsage } : {}),
@@ -400,12 +388,10 @@ async function textureFiles(kind, listed, folder = `${kind}s`) {
   return files;
 }
 
-const planeManifest = await textureManifest('plane', [
-  ...new Set([
-    ...planeTextures([...Object.values(planePicks), ...Object.values(glowPicks)]),
-    ...Object.values(factionPatterns).map(({ mask }) => mask),
-  ]),
-]);
+const planeManifest = await textureManifest(
+  'plane',
+  planeTextures([...Object.values(planePicks), ...Object.values(glowPicks)])
+);
 const normalMapManifest = await textureManifest('normal', [
   ...new Set(Object.values(shipHulls).flatMap((hull) => hull.normalMaps)),
 ]);
@@ -637,11 +623,6 @@ for (const { name } of decalManifest) {
   };
 }
 const planeFiles = await textureFiles('plane', planeManifest);
-for (const [faction, { mask, clamp, targets, slot, material }] of Object.entries(factionPatterns)) {
-  const file = planeFiles.get(mask);
-  if (file && factions[faction])
-    factions[faction].pattern = { mask: file, clamp, targets, ...(material ? { material } : { slot }) };
-}
 const {
   planes,
   tints: planeColors,
@@ -777,7 +758,6 @@ await writeFile(
     factions,
     turrets: hullTurrets,
     turretIndex: turretIndexFile,
-    patterns: hullPatterns,
   })
 );
 console.log(
