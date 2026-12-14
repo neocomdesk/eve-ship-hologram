@@ -130,6 +130,7 @@ export function createFogLayer(gl: WebGL2RenderingContext, over = false) {
         select(motion);
         common(motion, time, fill);
         gl.uniform1f(motion.uniform('turnBias'), 0);
+        gl.uniform1f(motion.uniform('legacy'), over ? 0 : 1);
         for (const group of motions) {
           const { atlas, brightness, look, glowLook, drag, flow, glow } = group.draw;
           bindGroup(group);

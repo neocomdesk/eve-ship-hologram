@@ -1035,6 +1035,7 @@ uniform vec2 atlas;
 uniform float loop;
 uniform float drag;
 uniform float turnBias;
+uniform float legacy;
 out vec2 at;
 out vec2 cells[2];
 out float blend;
@@ -1097,7 +1098,7 @@ void main() {
   }
   mat3 basis = mat3(vec3(a0.w, a1.xy), vec3(a1.zw, a2.x), a2.yzw);
   vec3 seen = view * (a0.xyz + basis * (aim * reach) - eye);
-  seen.xy += mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * ((at - 0.5) * size);
+  seen.xy += mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * ((at - 0.5) * size * (legacy > 0.0 ? 2.0 : 1.0));
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
   float frames = atlas.x * atlas.y;
   float frame = lived * frames;
@@ -1132,6 +1133,7 @@ uniform vec2 atlas;
 uniform vec4 look;
 uniform vec3 glowLook;
 uniform float brightness;
+uniform float legacy;
 ${particleOut}
 const float CELL_EDGE = 0.02;
 
@@ -1149,6 +1151,12 @@ float remap(float value, float low, float high) {
 }
 
 void main() {
+  if (legacy > 0.0) {
+    vec4 smoke = mix(texture(flipbook, inCell(at, cells[0])), texture(flipbook, inCell(at, cells[1])), blend);
+    vec4 tint = texture(ramp, vec2(lived, 0.5));
+    shine(tint.rgb * smoke.rgb * tint.a * brightness, 0.0);
+    return;
+  }
   vec2 uv = vec2(at.x, 1.0 - at.y);
   vec2 shiftA = vec2(0.0);
   vec2 shiftB = vec2(0.0);
