@@ -28,8 +28,8 @@ _Recorded 2026-12-14._
   - Per slot, layer 1 then layer 2 mix the slot's diffuse, fresnel and gloss towards the layer's material by
     cover times `isTargetMtlN` (absent is on). Dust is kept. `materialSource` 0–3 takes that hull slot's
     material, 4 `custommaterial1`, 5 `custommaterial2`.
-  - A layer whose own material the set does not name (890 type pairs name only `custommaterial1`) is left out:
-    CCP then falls back to shader defaults the build does not have.
+  - A layer whose own material the set does not name is left out: CCP then falls back to shader defaults the
+    build does not have. Six layers in five material sets (2568, 2649, 2770, 3193, 3203) lose one that way.
 - **The data is new files and one new key.** `skins.json` gains `paints`, naming `paints/index.<hash>.json` (the
   lists and a file per material set). Each `paints/<set>.<hash>.json` holds only what that SKIN changes: the
   faction's paint, the material overrides, the pattern layers with a projection per hull, and the inserted sets
@@ -45,6 +45,6 @@ _Recorded 2026-12-14._
     those files and `skins.json`. The sprite lights do take the SKIN faction's colours.
   - Hull areas' `blockedMaterials`, which stop a `mesh?` slot on that area.
   - SOF6 patterns (none in use), pattern blend modes and per-area switches (SOF6 only).
-  - The CEJS spike applies no `resPathInsert` (its resource probe finds no file), so an inserted SKIN has no CEJS
-    image to match.
+  - Checked against CEJS with the inserted texture served in place of the plain one, since the spike's resource
+    probe finds no file and so applies no `resPathInsert` itself.
   - SKINR designs.

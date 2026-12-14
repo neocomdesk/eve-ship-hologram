@@ -48,6 +48,7 @@ export async function planPaints({
     skinFactions.set(faction, [...(skinFactions.get(faction) ?? []), ...hulls]);
   }
   const paints = new Map();
+  const notes = [];
   for (const [faction, hulls] of skinFactions) {
     const file = `${SOF}/factions/${faction}.black`;
     if (!exists(file)) {
@@ -57,11 +58,17 @@ export async function planPaints({
     try {
       const bytes = await open(file);
       skinInserts.set(faction, parseResPathInsert(bytes));
-      const paint = await factionPaint(faction, bytes, [...new Set(hulls)]);
+      const paint = await factionPaint(faction, bytes, [...new Set(hulls)], notes);
       if (paint) paints.set(faction, paint);
     } catch (error) {
       problems.push(`SKIN faction ${faction}: ${error.message}`);
     }
+  }
+  if (notes.length > 0) {
+    const named = [...new Set(notes.map((note) => note.split(':')[0].replace('faction ', '')))];
+    problems.push(
+      `SKIN factions: ${notes.length} notes on ${named.length} factions (${named.slice(0, 5).join(', ')}${named.length > 5 ? ', ...' : ''}), as for the ship factions above`
+    );
   }
   const drawn = (set, type) => {
     const faction = looks.get(set).faction;

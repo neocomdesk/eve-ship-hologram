@@ -244,16 +244,16 @@ function readSurface(name) {
   return surfaces.get(name);
 }
 
-async function factionPaint(faction, bytes, hullNames) {
+async function factionPaint(faction, bytes, hullNames, notes = problems) {
   const colors = parseFactionColors(bytes);
   const areas = parseFactionAreas(bytes);
   const area = areas[0];
   if (!colors || !area) {
-    problems.push(`faction ${faction}: no ${colors ? 'materials' : 'colours'}`);
+    notes.push(`faction ${faction}: no ${colors ? 'materials' : 'colours'}`);
     return null;
   }
   const spotlight = spotlightColors(colors);
-  if (!colors[area.glow]) problems.push(`faction ${faction}: no ${area.glow} colour, so no glow`);
+  if (!colors[area.glow]) notes.push(`faction ${faction}: no ${area.glow} colour, so no glow`);
   const turretUsage = parseMaterialUsage(bytes);
   const paint = {
     ...(spotlight ? { spotlight } : {}),
@@ -265,7 +265,7 @@ async function factionPaint(faction, bytes, hullNames) {
   const used = new Set(hullNames.flatMap((hull) => areaTypesOf(hullAreas[hull] ?? [])));
   for (const type of used) {
     if (!areas[type]) {
-      problems.push(`faction ${faction}: no area of type ${type}, so it takes the hull's paint`);
+      notes.push(`faction ${faction}: no area of type ${type}, so it takes the hull's paint`);
       continue;
     }
     paint.areas ??= {};

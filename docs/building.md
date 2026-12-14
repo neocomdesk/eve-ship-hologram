@@ -114,6 +114,7 @@ it; none stops the build.
 
 - `SKIN faction <name>: ...`, `SKIN pattern <name>: ..., so it is not drawn` or `SKIN material set <id>: ...`: a SKIN
   the build lists without that part (a pattern, a material slot, a mask), or does not list at all (no faction file).
+  `SKIN factions: N notes on M factions (...)` sums up the `faction <name>: ...` lines of the SKINs' own factions.
   Expected today: a few (`halloween_19_duvolle` has no faction file, `igc_xx_edencomm` and `cny_2026_triglavian` no
   pattern file).
 - `<hull>: an area pair shares a normal map and differs in albedo`: two areas of the hull share a normal
