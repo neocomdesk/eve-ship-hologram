@@ -1,4 +1,4 @@
-import { BlackReader } from './hologramBlack.mjs';
+import { BlackReader, stringTables } from './hologramBlack.mjs';
 
 const isNone = (value) => typeof value !== 'string' || value === '' || value.toLowerCase() === 'none';
 const named = (value) => (isNone(value) ? null : value);
@@ -121,7 +121,9 @@ export function patternLayers(pattern, materials) {
     if (!layer?.targets.some(Boolean)) return null;
     const own = layer.source >= PATTERN_SOURCE;
     const material = own ? materials[layer.source - PATTERN_SOURCE] : null;
-    return own && !material ? null : { ...layer, material: material ?? null };
+    return own && !material
+      ? { ...layer, material: null, unnamed: true }
+      : { ...layer, material: material ?? null };
   });
   return layers.some(Boolean) ? layers : null;
 }
@@ -130,4 +132,19 @@ export function patternPlaces(pattern, layers, hull) {
   const placed = pattern.hulls[hull.toLowerCase()];
   const rows = layers.map((layer, i) => (layer && placed ? patternRows(placed[i]) : null));
   return rows.some(Boolean) ? rows : null;
+}
+
+export function recordName(bytes) {
+  const { strings, dataStart } = stringTables(bytes);
+  if (strings[bytes.readUInt16LE(dataStart + 10)] !== 'name') return null;
+  return strings[bytes.readUInt16LE(dataStart + 12)]?.toLowerCase() || null;
+}
+
+export function factionPatternMaterial(bytes) {
+  const { strings, dataStart } = stringTables(bytes);
+  const id = strings.indexOf('defaultPatternLayer1MaterialName');
+  if (id < 0) return null;
+  for (let at = dataStart; at + 4 <= bytes.length; at++)
+    if (bytes.readUInt16LE(at) === id) return strings[bytes.readUInt16LE(at + 2)] || null;
+  return null;
 }

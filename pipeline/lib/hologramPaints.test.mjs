@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  factionPatternMaterial,
   materialSetLook,
+  recordName,
   parsePattern,
   patternLayers,
   patternPlaces,
@@ -221,8 +223,15 @@ describe('patternLayers', () => {
     ]);
   });
 
-  it('drops a layer whose pattern material is missing or that targets no slot', () => {
-    expect(patternLayers(pattern, [null, 'gold_metal'])?.[0]).toBeNull();
+  it('marks a layer whose pattern material the set does not name, for the fallback', () => {
+    expect(patternLayers(pattern, [null, 'gold_metal'])?.[0]).toEqual({
+      ...pattern.layers[0],
+      material: null,
+      unnamed: true,
+    });
+  });
+
+  it('drops a layer that targets no slot', () => {
     const untargeted = { ...pattern, layers: [{ ...pattern.layers[0], targets: [0, 0, 0, 0] }, null] };
     expect(patternLayers(untargeted, ['red_enamel', null])).toBeNull();
   });
@@ -241,5 +250,29 @@ describe('patternPlaces', () => {
   it('is null for a hull the pattern does not place', () => {
     expect(patternPlaces(pattern, [layers[0], null], 'cb1_t1')).toBeNull();
     expect(patternPlaces(pattern, layers, 'gb2_t1')).toBeNull();
+  });
+});
+
+describe('recordName', () => {
+  it("reads the record's own name, which Carbon keys it by", () => {
+    expect(recordName(patternBytes)).toBe('x_caldari');
+    expect(recordName(blackFile({ class: 'EveSOFDataFaction', name: 'Halloween_19_Duvolle' }))).toBe(
+      'halloween_19_duvolle'
+    );
+  });
+
+  it('answers null for a record with no name', () => {
+    expect(recordName(blackFile({ class: 'EveSOFDataFaction', description: 'x' }))).toBeNull();
+  });
+});
+
+describe('factionPatternMaterial', () => {
+  it("reads the faction's default material for the first pattern layer, or null", () => {
+    const faction = (members) => blackFile({ class: 'EveSOFDataFaction', name: 'sanshabase', ...members });
+    expect(factionPatternMaterial(faction({ defaultPatternLayer1MaterialName: 'blend_02' }))).toBe(
+      'blend_02'
+    );
+    expect(factionPatternMaterial(faction({ description: 'sansha' }))).toBeNull();
+    expect(factionPatternMaterial(faction({ defaultPatternLayer1MaterialName: '' }))).toBeNull();
   });
 });

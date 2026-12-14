@@ -29,6 +29,7 @@ interface PaintFile {
     pattern?: {
         layers?: unknown[];
         hulls?: Record<string, (number[] | null)[]>;
+        hullMaterials?: Record<string, (SkinMaterial | null)[]>;
     };
 }
 export declare function patternLayers(file: PaintFile['pattern'], hull: string): PatternLayer<string>[];
