@@ -126,6 +126,7 @@ interface SkinIndex {
     glowTints?: Record<string, number[][]>;
     effectSets?: Record<string, string>;
     riderSets?: Record<string, string>;
+    moreEffects?: Record<string, string>;
     spotlights?: Record<string, string>;
     pointLights?: Record<string, Record<string, unknown>>;
     pointCones?: Record<string, Record<string, unknown>>;

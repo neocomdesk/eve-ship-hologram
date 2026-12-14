@@ -48,7 +48,7 @@ export interface PackedLayer<Texture> {
 }
 export declare function packEffects<Texture>(sets: readonly EffectDraws<Texture>[]): {
     vertices: Float32Array;
-    indices: Uint16Array;
+    indices: Uint32Array;
     layers: PackedLayer<Texture>[];
     flares: Float32Array;
     flareCount: number;

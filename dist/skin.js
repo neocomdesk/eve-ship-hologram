@@ -178,18 +178,20 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const wantedBoosters = boosterEntry
         ? [boosterEntry.sprite, boosterEntry.shape, boosterEntry.gradient].map((file) => orNull(image(file, 'effects')))
         : [];
-    const setsFile = worn('effectSets', skins?.effectSets?.[own]);
-    const hullSets = setsFile === undefined
+    const effectFile = (file) => file === undefined
         ? Promise.resolve(null)
-        : orNull(fetch(`${source.base}effects/${setsFile}.json`, { signal }).then((response) => response.ok ? response.json() : null));
+        : orNull(fetch(`${source.base}effects/${file}.json`, { signal }).then((response) => response.ok ? response.json() : null));
+    const hullSets = effectFile(worn('effectSets', skins?.effectSets?.[own]));
+    const moreSets = effectFile(worn('moreEffects', skins?.moreEffects?.[own]));
     const ridersFile = skins?.riderSets?.[own];
     const ridersEntry = ridersFile === undefined
         ? Promise.resolve(null)
         : orNull(fetch(`${source.base}effects/${ridersFile}.json`, { signal }).then((response) => response.ok ? response.json() : null));
     const riders = ridersEntry.then(readEffectDraws);
-    const wantedEffects = Promise.all([hullSets, riders]).then(async ([loaded, ridden]) => {
+    const wantedEffects = Promise.all([hullSets, riders, moreSets]).then(async ([loaded, ridden, more]) => {
         const sets = [
             ...(loaded ?? []),
+            ...(more ?? []),
             ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
         ];
         const files = [
