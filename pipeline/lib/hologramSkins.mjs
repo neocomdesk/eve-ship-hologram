@@ -603,8 +603,10 @@ export function parseFactionLogos(bytes) {
       const albedo = paths.find((path) => path.endsWith('_a.dds'));
       const mask = paths.find((path) => path.endsWith('_t.dds'));
       const fresnel = paths.find((path) => path.endsWith('_f.dds'));
+      const normal = paths.find((path) => path.endsWith('_n.dds'));
+      const roughness = paths.find((path) => path.endsWith('_r.dds'));
       const name = strings[bytes.readUInt16LE(member - 2)];
-      if (albedo && mask && name) logos[name] = { albedo, mask, fresnel };
+      if (albedo && mask && name) logos[name] = { albedo, mask, fresnel, normal, roughness };
       member += 7 + length;
     }
     if (Object.keys(logos).length > 0) return logos;
@@ -614,6 +616,12 @@ export function parseFactionLogos(bytes) {
 
 export const decalTexture = (item, name) =>
   item.textures?.find((texture) => texture.name === name)?.resFilePath;
+
+const CYLINDRICAL_USAGE = 3;
+const decalRepeats = (item) =>
+  item.usage === CYLINDRICAL_USAGE
+    ? (item.parameters?.find(({ name }) => name === 'DecalTextureScaling')?.value?.[3] ?? 1)
+    : 0;
 
 export const isPlacedDecal = (item) =>
   Boolean(item.position) &&
@@ -652,15 +660,20 @@ export function pickDecals(sets, centre, size, logos = {}, groups = []) {
         albedo: logo?.albedo ?? decalTexture(item, 'DecalAlbedoMap'),
         mask: logo?.mask ?? decalTexture(item, 'DecalTransparencyMap'),
         fresnel: logo?.fresnel ?? decalTexture(item, 'DecalFresnelMap'),
+        normal: logo?.normal ?? decalTexture(item, 'DecalNormalMap'),
+        roughness: logo?.roughness ?? decalTexture(item, 'DecalRoughnessMap'),
       };
     })
     .filter(({ albedo, mask }) => albedo && mask)
     .sort((a, b) => a.rank - b.rank || Number(b.isLogo) - Number(a.isLogo))
     .slice(0, MAX_DECALS)
-    .map(({ item, albedo, mask, fresnel }) => ({
+    .map(({ item, albedo, mask, fresnel, normal, roughness }) => ({
       albedo,
       mask,
       fresnel,
+      normal,
+      roughness,
+      repeats: decalRepeats(item),
       ...decalBox(item, centre, size),
     }));
 }

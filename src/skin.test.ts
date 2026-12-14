@@ -257,6 +257,28 @@ describe('loadSkin', () => {
     expect(failed?.decals).toBeNull();
   });
 
+  it('loads the decal surface atlas and repeats only when they match the decals', async () => {
+    const items = [{ rows: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], axis: [1, 0, 0] }];
+    const build = (repeats: number[]) => ({
+      ...index,
+      decals: { mf4_t1__minmatarbase: { file: 'mf4_t1__minmatarbase.abc', items } },
+      decalSurfaces: { mf4_t1__minmatarbase: { file: 'mf4_t1__minmatarbase.abc.s', repeats } },
+    });
+    let skins = build([6]);
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('skins.json') ? json(skins) : { ok: true, blob: async () => new Blob() }
+    );
+    const skin = await (await freshSkin()).loadSkin(587, 2, new AbortController().signal);
+    expect(skin?.decals?.surface).not.toBeNull();
+    expect(skin?.decals?.repeats).toEqual([6]);
+
+    skins = build([6, 0]);
+    const off = await (await freshSkin()).loadSkin(587, 2, new AbortController().signal);
+    expect(off?.decals?.items).toEqual(items);
+    expect(off?.decals?.surface).toBeNull();
+    expect(off?.decals?.repeats).toEqual([]);
+  });
+
   it("loads a hull's recess shading with the vertices it was made for, and goes without it when it fails or is misshapen", async () => {
     const shaded = { mf4_t1: { file: 'mf4_t1.aa', vertices: 120 }, gone: { file: 7 } };
     const withOcclusion = { ...index, occlusion: shaded };
