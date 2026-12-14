@@ -79,6 +79,8 @@ out/
                   <model>.<hash>.hull      a turret's mesh, as a hull file
                   <model>-pose.<hash>.json a turret's rest pose and the way it packs for warp
                   index.<hash>.json        module type to turret model
+  paints/         index.<hash>.json        every type's CCP SKINs
+                  <material set>.<hash>.json   one SKIN's look
   backdrop/       nebula-0..5.webp, grid.webp   the scene behind and below the ship
 ```
 
@@ -110,6 +112,10 @@ colours, and whether the lights and engine glows are there.
 The build prints a summary and then a list of problems at the end. Each describes what the viewer does about
 it; none stops the build.
 
+- `SKIN faction <name>: ...`, `SKIN pattern <name>: ..., so it is not drawn` or `SKIN material set <id>: ...`: a SKIN
+  the build lists without that part (a pattern, a material slot, a mask), or does not list at all (no faction file).
+  Expected today: a few (`halloween_19_duvolle` has no faction file, `igc_xx_edencomm` and `cny_2026_triglavian` no
+  pattern file).
 - `<hull>: an area pair shares a normal map and differs in albedo`: two areas of the hull share a normal
   map but have different albedos, so one texture set is picked for both. Look at that ship; fix by hand
   only if it is wrong.
@@ -338,6 +344,21 @@ and its own locator prefix. Every published module whose graphic is a turret fil
 names. `turret <file>: ..., so it is not drawn` in the problems is a model the build could not read (the XL
 clone bay today). A client from before these keys ignores them. See
 `decisions/20261214-090000-the-ring-ship-draws-the-fits-turrets.md`.
+
+`paints` names `paints/index.<hash>.json`: `types` maps a type ID to its CCP SKINs, `[skinId, name, materialSetId]`
+sorted by English name (published on Tranquility only, one entry a material set, and only a SKIN whose faction file
+the build could read), and `files` maps a material set to `paints/<set>.<hash>.json`. That file is the SKIN's look, every
+key optional: `faction` and `colors` (the SOF faction the set names, painted as `factions` is; absent, the type keeps its
+own), `materials` (the set's `material1`–`material4`, a surface or `null` a slot, put in that slot on every area and on
+the turrets), `pattern` (`layers`: two entries, `null` or `{ mask, modes, source, targets, material }`, the mask a file in
+`planes/`, `modes` the u and v projection (0 repeat, 1 clamp, 2 border), `source` the hull slot 0–3 it lays or 4 and 5
+for its own `material`, `targets` how much it covers each slot; `hulls`: per hull, a layer's nine numbers or `null`:
+two rows of four that turn a hull-space position (its `x` made positive first when the ninth is 1) into the mask's
+coordinates), `parts` (per `<hull>__<faction>` of the wearer, the hull's sets with the SKIN's
+`resPathInsert` applied, present only when they differ from the type's own), and `normals` and `surfaces` for those sets.
+Only the type's paint changes: decals and logos, plane and glow tints, effects, point and smart lights, spotlights and
+fog stay those of the type's own faction; the sprite lights take the SKIN faction's colours. A client from before the key ignores it. See
+`decisions/20261214-180000-the-ship-wears-ccps-skins.md`.
 
 `pointCones.<hull>.<faction>` is `{ aims, profiles }`, present when a kept light is a lamp with a light
 profile. `aims` is four numbers a light, in the order of `pointLights`: the direction the lamp faces in the

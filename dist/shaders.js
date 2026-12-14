@@ -445,6 +445,8 @@ uniform vec3 centre;
 uniform float size;
 uniform sampler2D occlusionMap;
 uniform float baseClip;
+uniform vec4 patternRows[4];
+uniform vec2 patternMirror;
 out vec3 point;
 out vec3 rest;
 out vec3 smoothNormal;
@@ -453,8 +455,14 @@ out vec2 at;
 out float open;
 out float lampLit;
 out float aboveBase;
+out vec4 patternAt;
 void main() {
   vec3 placing = mounting(position);
+  vec4 across = vec4(abs(placing.x), placing.yz, 1.0);
+  vec4 along = vec4(placing, 1.0);
+  vec4 first = patternMirror.x > 0.5 ? across : along;
+  vec4 second = patternMirror.y > 0.5 ? across : along;
+  patternAt = vec4(dot(patternRows[0], first), dot(patternRows[1], first), dot(patternRows[2], second), dot(patternRows[3], second));
   vec3 facing = mounted ? mountNormal * turretTurned(normal) : normal;
   point = (placed(placing) - centre) / size;
   lampLit = bone < 0.5 ? 1.0 : 0.0;
@@ -477,6 +485,16 @@ in vec2 at;
 in float open;
 in float lampLit;
 in float aboveBase;
+in vec4 patternAt;
+uniform sampler2D patternMask0;
+uniform sampler2D patternMask1;
+uniform vec4 patternBorder;
+uniform vec4 patternTargets[2];
+uniform int patternSource[2];
+uniform vec3 patternDiffuse[2];
+uniform vec3 patternFresnel[2];
+uniform float patternGloss[2];
+uniform float patterned;
 uniform sampler2D normalMap;
 uniform sampler2D skin;
 uniform sampler2D surface;
@@ -614,6 +632,12 @@ vec3 pointLit(vec3 surface, vec3 normal) {
   return cappedLight(lit * surface * (POINT_GAIN / PI));
 }
 
+float patternCover(sampler2D mask, vec2 at, vec2 border) {
+  vec2 outside = min(vec2(lessThan(at, vec2(0.0))) + vec2(greaterThan(at, vec2(1.0))), 1.0);
+  vec2 kept = 1.0 - outside * border;
+  return texture(mask, at).r * kept.x * kept.y * patterned;
+}
+
 void main() {
   if (aboveBase < 0.0) discard;
   float height = clamp(rest.y / (2.0 * reach) + 0.5, 0.0, 1.0);
@@ -629,12 +653,25 @@ void main() {
   vec3 fresnel = vec3(0.0);
   vec3 dust = vec3(0.0);
   float gloss = 0.0;
+  vec2 cover = vec2(
+    patternCover(patternMask0, patternAt.xy, patternBorder.xy),
+    patternCover(patternMask1, patternAt.zw, patternBorder.zw));
   for (int i = 0; i < 4; i++) {
     float share = clamp(1.0319 - 3.1915 * abs(paint.a - float(i) / 3.0), 0.0, 1.0);
-    diffuse += slotDiffuse[i] * share;
-    fresnel += slotFresnel[i] * share;
+    vec3 slotD = slotDiffuse[i];
+    vec3 slotF = slotFresnel[i];
+    float slotG = slotGloss[i];
+    for (int l = 0; l < 2; l++) {
+      float laid = cover[l] * patternTargets[l][i];
+      int source = patternSource[l];
+      slotD = mix(slotD, source < 4 ? slotDiffuse[min(source, 3)] : patternDiffuse[l], laid);
+      slotF = mix(slotF, source < 4 ? slotFresnel[min(source, 3)] : patternFresnel[l], laid);
+      slotG = mix(slotG, source < 4 ? slotGloss[min(source, 3)] : patternGloss[l], laid);
+    }
+    diffuse += slotD * share;
+    fresnel += slotF * share;
     dust += slotDust[i] * share;
-    gloss += slotGloss[i] * share;
+    gloss += slotG * share;
   }
   float painted = finish.g;
   gloss = mix(gloss * finish.r, PAINT_GLOSS, painted);
