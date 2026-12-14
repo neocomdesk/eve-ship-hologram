@@ -21,7 +21,7 @@ import type { Files } from './load.ts';
 import { createPlaneLayer } from './planeLayer.ts';
 import { createTurretLayer } from './turretLayer.ts';
 import type { PlacedTurrets } from './turretLoad.ts';
-import { packPointLights } from './pointLights.ts';
+import { packPointLights, placeRiderLamps, type PackedPointLights } from './pointLights.ts';
 import {
   recessShading,
   skinEffects,
@@ -148,6 +148,7 @@ interface PaintLook {
   pattern: ReturnType<typeof createPatterns>;
   pointCount: number;
   pointBuffer: WebGLBuffer | null;
+  points: PackedPointLights;
 }
 export function createScene(
   gl: WebGL2RenderingContext,
@@ -337,6 +338,16 @@ export function createScene(
     boosters.place((engine) => (engine < 0 ? 0 : (follows[riderStart.engines + engine] ?? 0)));
     spotlights.follow((cone) => follows[riderStart.cones + cone] ?? 0);
   };
+  const placeLamps = (posed: Posed) => {
+    for (const worn of [look, before]) {
+      if (worn === null || worn.points.riders.length === 0) continue;
+      const { spots, aims } = worn.points;
+      placeRiderLamps(worn.points, posed, hull.centre, hull.size);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, spots);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, aims.byteOffset, aims);
+    }
+  };
   const poseSpins = (posed: Posed, seconds: number | null, now: number | null = seconds) => {
     posed.pose(seconds);
     for (let i = 0; i < layers.length; i++) {
@@ -354,6 +365,7 @@ export function createScene(
       gl.uniform4fv(spun.turns, posed.turns);
       gl.uniform3fv(spun.shifts, posed.shifts);
     }
+    placeLamps(posed);
     copyBones(posed, lightBones, lightPose);
     for (const rider of riderPrograms) {
       gl.useProgram(rider.program);
@@ -405,7 +417,12 @@ export function createScene(
       skin.decals && skin.decals.items.length <= MAX_DECALS && skin.decals.atlas.height <= tallest
         ? skin.decals
         : null;
-    const points = packPointLights(skin.pointLights, skin.pointCones, skin.spotLights);
+    const points = packPointLights(
+      skin.pointLights,
+      skin.pointCones,
+      skin.spotLights,
+      skin.riderLamps
+    );
     const pattern = createPatterns(gl, programs.skin, openEverywhere);
     pattern.set(skin.pattern);
     return {
@@ -422,6 +439,7 @@ export function createScene(
       pattern,
       pointCount: points.count,
       pointBuffer: uniformBuffer(points.block),
+      points,
     };
   };
   const dropLook = (worn: PaintLook | null) => {
