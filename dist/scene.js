@@ -1,3 +1,4 @@
+import { warpMix } from "./warpMix.js";
 import { createFlatTexture, createLightBuffer, createPlainTexture, createProgram, createTexture, } from "./gl.js";
 import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
@@ -484,16 +485,17 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         glows.draw(select, scroll, shown, glowRuns);
         planes.draw(select, scroll, shown, !live.animating);
         effects.draw(select, scroll, shown, warpAt(time));
-        const warping = warpFogged ? warpAt(time) : 0;
-        if (warping < 1)
-            fog.draw(select, scroll, fill * fill * (1 - warping));
-        if (warping > 0)
-            warpFog.draw(select, scroll, fill * fill * warping);
-        const flaming = warpFlamed ? warpAt(time) : 0;
-        if (flaming < 1)
-            flames.draw(select, scroll, fill * fill * (1 - flaming));
-        if (flaming > 0)
-            warpFlames.draw(select, scroll, fill * fill * flaming);
+        const warped = warpAt(time);
+        const fogMix = warpMix(warped, warpFogged);
+        if (fogMix.rest > 0)
+            fog.draw(select, scroll, fill * fill * fogMix.rest);
+        if (fogMix.inWarp > 0)
+            warpFog.draw(select, scroll, fill * fill * fogMix.inWarp);
+        const flameMix = warpMix(warped, warpFlamed);
+        if (flameMix.rest > 0)
+            flames.draw(select, scroll, fill * fill * flameMix.rest);
+        if (flameMix.inWarp > 0)
+            warpFlames.draw(select, scroll, fill * fill * flameMix.inWarp);
         light.resolve();
         gl.disable(gl.DEPTH_TEST);
         drawLight(programs.tone);
