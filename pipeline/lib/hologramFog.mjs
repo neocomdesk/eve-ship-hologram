@@ -163,14 +163,23 @@ const dragOf = (row) =>
   (row.systems ?? []).flatMap((system) => system.forces ?? []).find((f) => f.class === DRAG)
     ?.drag ?? 0;
 
-function particleDraw(row, rates, curves, centre, size, masked, legacy) {
+function coloured(draw, colors) {
+  const parameters = { ...draw.parameters };
+  for (const [name, [colour, scale]] of Object.entries(draw.inherits ?? {})) {
+    const rgb = colors[colour];
+    if (rgb) parameters[name] = [...rgb.map((value) => value * scale), parameters[name]?.[3] ?? 1];
+  }
+  return { ...draw, parameters };
+}
+
+function particleDraw(row, rates, curves, centre, size, masked, legacy, colors) {
   const shader = masked ? MASK_SHADER : FOG_SHADER;
   const draws = row.draws.filter((draw) => shader.test(draw.shader ?? ''));
   if (draws.length !== 1)
     return {
       why: `a system not drawn with one ${masked ? 'masked flame' : 'motion vector'} shader`,
     };
-  const [draw] = draws;
+  const draw = coloured(draws[0], colors);
   const area = masked ? 'additiveAreas' : 'transparentAreas';
   if (draw.area !== area) return { why: `a system drawn in ${draw.area}` };
   const made = masked ? maskLook(draw) : motionLook(draw);
@@ -226,7 +235,7 @@ function capped(draw, carried) {
   };
 }
 
-function particleEntry(rows, centre, size, inWarp, kind, lists, legacy = false) {
+function particleEntry(rows, centre, size, inWarp, kind, lists, legacy = false, colors = {}) {
   const found = Object.fromEntries(lists.map(([name]) => [name, []]));
   const skipped = [];
   let carried = 0;
@@ -237,8 +246,8 @@ function particleEntry(rows, centre, size, inWarp, kind, lists, legacy = false) 
         row.draws.some((draw) => (isMasked ? MASK_SHADER : FOG_SHADER).test(draw.shader ?? ''))
       ) ?? lists[0];
     const made = inWarp
-      ? particleDraw(row, row.warpRates, null, centre, size, masked, legacy)
-      : particleDraw(row, row.rates, row.rateCurves, centre, size, masked, legacy);
+      ? particleDraw(row, row.warpRates, null, centre, size, masked, legacy, colors)
+      : particleDraw(row, row.rates, row.rateCurves, centre, size, masked, legacy, colors);
     if (made.why) {
       skipped.push(made.why);
       continue;
@@ -256,11 +265,20 @@ function particleEntry(rows, centre, size, inWarp, kind, lists, legacy = false) 
 export const fogEntry = (rows, centre, size, inWarp = false) =>
   particleEntry(rows, centre, size, inWarp, 'fog', [['draws', false]], true);
 
-export const flameEntry = (rows, centre, size, inWarp = false) =>
-  particleEntry(rows, centre, size, inWarp, 'flame', [
-    ['draws', false],
-    ['masks', true],
-  ]);
+export const flameEntry = (rows, centre, size, inWarp = false, colors = {}) =>
+  particleEntry(
+    rows,
+    centre,
+    size,
+    inWarp,
+    'flame',
+    [
+      ['draws', false],
+      ['masks', true],
+    ],
+    false,
+    colors
+  );
 
 const filesOf = (draw) => [
   ...draw.maps,
