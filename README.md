@@ -143,6 +143,7 @@ file cannot be loaded. Options:
 | `onLost`   | none      | called when the browser loses the WebGL context (a phone under memory pressure): show a fallback |
 | `particles` | `true`   | draw the ship's fog and flames; `false` skips them and their textures. The viewer also drops them by itself when frames run slow |
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
+| `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
 
 ### `ShipView`
 
@@ -158,6 +159,18 @@ file cannot be loaded. Options:
   with a turret model are drawn at rest, painted in the hull's materials, and ride the hull's moving parts,
   tactical modes and warp pose. A module with no model, a slot past the hull's groups, or a build from before
   turrets draws nothing.
+
+- `setSkin(materialSetId)`: wear another of the type's CCP SKINs (see `skinsFor`), or `null` for its own paint.
+  The new paint loads, then fades in as the first did (`animate: false`: at once). A call before the last one has
+  loaded replaces it. A SKIN changes the hull's paint: its faction's colours and materials, the set's material
+  overrides, its pattern and its texture variant. Decals and logos, effects, point and smart lights and fog stay
+  the type's own.
+
+### `hologram.skinsFor(typeId) → Promise<SkinChoice[]>`
+
+The type's CCP SKINs, sorted by name: `{ skinId, name, materialSetId }` (`name` in English). Empty for a type with
+none, or a build from before SKINs. Pass `materialSetId` to `show(..., { skin })` or `setSkin`; it is what stays
+the same between builds, so keep that to remember a choice. SKINR player designs are not listed.
 
 ### `hologram.hasWarp(typeId) → Promise<boolean>`
 
@@ -184,6 +197,8 @@ Each layer degrades on its own:
 | a paint set (`sets/<set>.<hash>.webp`)                       | the whole skin is skipped: the bare hull                       |
 | a surface, normal, decal, plane, effect or recess-shading file | that piece is left out; the rest of the skin is drawn        |
 | the turret index, a hull's mounts, or a turret's mesh or paint | those turrets are left out                                   |
+| the SKIN index or a SKIN's file (`paints/`)                 | `skinsFor` is empty, or the type wears its own paint           |
+| a SKIN's pattern mask                                        | the SKIN without that pattern layer                            |
 | a hull and skin from different builds                       | the skin is skipped (part counts differ) or painted in one material |
 | the WebGL context, later                                    | `onLost` is called                                             |
 

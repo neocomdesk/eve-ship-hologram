@@ -1,5 +1,5 @@
 import { addingLight, createProgram, createTextureMemo, type Program } from './gl.ts';
-import { packPlanes, PLANE_FLOATS, SCROLL_FLOATS, scrolled } from './planes.ts';
+import { blinked, packPlanes, PLANE_FLOATS, SCROLL_FLOATS, scrolled } from './planes.ts';
 import { planeShaders } from './shaders.ts';
 import type { Skin } from './skin.ts';
 
@@ -22,9 +22,13 @@ export function createPlaneLayer(gl: WebGL2RenderingContext) {
   ['layer1', 'layer2', 'mask'].forEach((name, unit) => gl.uniform1i(planes.uniform(name), unit));
   const buffer = gl.createBuffer();
   const scrollBuffer = gl.createBuffer();
+  const fadeBuffer = gl.createBuffer();
   const textures = createTextureMemo(gl);
   let rates: Float32Array = new Float32Array(0);
   let offsets = new Float32Array(0);
+  let blinks: Float32Array = new Float32Array(0);
+  let fades = new Float32Array(0);
+  let anyBlink = false;
   let drawn: DrawnSet[] = [];
   return {
     set(sets: Skin['planes'], tints: Skin['planeTints']) {
@@ -34,6 +38,11 @@ export function createPlaneLayer(gl: WebGL2RenderingContext) {
       const { runs } = packed;
       rates = packed.rates;
       offsets = new Float32Array(rates.length);
+      blinks = packed.blinks;
+      fades = new Float32Array(blinks.length / 4).fill(1);
+      anyBlink = blinks.some((value, i) => i % 4 === 3 && value !== 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, fadeBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, fades, gl.DYNAMIC_DRAW);
       gl.bindBuffer(gl.ARRAY_BUFFER, scrollBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, offsets, gl.DYNAMIC_DRAW);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -58,6 +67,10 @@ export function createPlaneLayer(gl: WebGL2RenderingContext) {
         gl.enableVertexAttribArray(ATTRIBUTES);
         gl.vertexAttribPointer(ATTRIBUTES, 4, gl.FLOAT, false, SCROLL_BYTES, first * SCROLL_BYTES);
         gl.vertexAttribDivisor(ATTRIBUTES, 1);
+        gl.bindBuffer(gl.ARRAY_BUFFER, fadeBuffer);
+        gl.enableVertexAttribArray(ATTRIBUTES + 1);
+        gl.vertexAttribPointer(ATTRIBUTES + 1, 1, gl.FLOAT, false, 4, first * 4);
+        gl.vertexAttribDivisor(ATTRIBUTES + 1, 1);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         return {
           vertexArray,
@@ -69,12 +82,16 @@ export function createPlaneLayer(gl: WebGL2RenderingContext) {
       });
       gl.bindVertexArray(null);
     },
-    draw(select: (program: Program) => void, time: number, fill: number) {
+    draw(select: (program: Program) => void, time: number, fill: number, steady: boolean) {
       if (drawn.length === 0) return;
       addingLight(gl, true);
       select(planes);
       gl.bindBuffer(gl.ARRAY_BUFFER, scrollBuffer);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, scrolled(offsets, rates, time));
+      if (anyBlink) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, fadeBuffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, steady ? fades.fill(1) : blinked(fades, blinks, time));
+      }
       gl.uniform1f(planes.uniform('fill'), fill);
       for (const { vertexArray, count, maps, haze, atlas } of drawn) {
         for (let unit = 0; unit < maps.length; unit++) {

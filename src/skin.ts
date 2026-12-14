@@ -6,6 +6,7 @@ import type { MoveEntry } from './moves.ts';
 import type { StanceEntry } from './stances.ts';
 import type { SpinEntry } from './spins.ts';
 import { readSpotlights, type SpotlightSet } from './spotlights.ts';
+import { wornColors, type Paint, type PatternLayer } from './paints.ts';
 type Rgb = [number, number, number];
 
 export interface SkinMaterial {
@@ -87,6 +88,7 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     skin.boosters?.shape,
     skin.boosters?.gradient,
     ...skin.spotlights.flatMap((set) => [set.cone, set.glow]),
+    ...skin.pattern.map((layer) => layer.mask),
   ];
 }
 
@@ -132,6 +134,7 @@ export interface Skin {
   pointLights: unknown;
   pointCones: unknown;
   occlusion: { map: ImageBitmap; vertices: number } | null;
+  pattern: PatternLayer<ImageBitmap>[];
 }
 
 interface SkinIndex {
@@ -168,6 +171,7 @@ interface SkinIndex {
   factions: Record<string, SkinColors>;
   turrets?: Record<string, string>;
   turretIndex?: string;
+  paints?: string;
 }
 
 export interface SkinSource {
@@ -244,13 +248,16 @@ export async function loadSkin(
   typeId: number,
   partCount: number,
   signal: AbortSignal,
-  particles = true
+  particles = true,
+  paint: Paint | null = null
 ): Promise<Skin | null> {
   const skins = await source.index();
   const [hull, faction] = skins?.types[typeId] ?? [];
   const own = `${hull}__${faction}`;
-  const names = hull === undefined ? undefined : (skins?.hulls[own] ?? skins?.hulls[hull]);
-  const colors = faction === undefined ? undefined : skins?.factions[faction];
+  const names =
+    hull === undefined ? undefined : (paint?.parts ?? skins?.hulls[own] ?? skins?.hulls[hull]);
+  const ownColors = faction === undefined ? undefined : skins?.factions[faction];
+  const colors = ownColors && wornColors(paint?.colors ?? ownColors, paint?.materials ?? null);
   if (!names || !colors || names.length !== partCount) return null;
   const cache = new Map<string, Promise<ImageBitmap>>();
   const image = (file: string, folder = 'sets') => {
@@ -275,14 +282,14 @@ export async function loadSkin(
     });
   const normalFiles = skins?.normals ?? {};
   const wanted = names.map((name) => (name === null ? null : image(name)));
-  const optional = (files: Record<string, string>) =>
+  const optional = (files: Record<string, string>, worn: Record<string, string> = {}) =>
     names.map((name) => {
-      const file = name === null ? undefined : files[name];
+      const file = name === null ? undefined : (worn[name] ?? files[name]);
       if (file === undefined) return null;
       return orNull(image(file));
     });
-  const wantedNormals = optional(normalFiles);
-  const wantedSurfaces = optional(skins?.surfaces ?? {});
+  const wantedNormals = optional(normalFiles, paint?.normals);
+  const wantedSurfaces = optional(skins?.surfaces ?? {}, paint?.surfaces);
   const decalEntry = skins?.decals?.[own];
   const wantedDecals = decalEntry
     ? orNull(
@@ -366,6 +373,9 @@ export async function loadSkin(
     const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
     return { sets, files, settled };
   });
+  const wantedPattern = (paint?.pattern ?? []).map((layer) =>
+    orNull(image(layer.mask, 'planes'))
+  );
   const [
     settled,
     settledNormals,
@@ -377,6 +387,7 @@ export async function loadSkin(
     settledFog,
     settledBoosters,
     [settledSpotlightSets],
+    settledPattern,
   ] = await Promise.all([
     Promise.allSettled(wanted),
     Promise.allSettled(wantedNormals),
@@ -388,6 +399,7 @@ export async function loadSkin(
     Promise.allSettled(wantedFog),
     Promise.allSettled(wantedBoosters),
     Promise.allSettled([wantedSpotlights]),
+    Promise.allSettled(wantedPattern),
   ]);
   const effectLoad =
     settledEffectSets.status === 'fulfilled'
@@ -408,6 +420,7 @@ export async function loadSkin(
     settledOcclusion,
     ...settledFog,
     ...settledBoosters,
+    ...settledPattern,
   ];
   const failed = [...all, settledEffectSets, settledSpotlightSets].find(
     (result) => result.status === 'rejected'
@@ -431,7 +444,10 @@ export async function loadSkin(
     });
   const planes = mapped(planeSets);
   const glows = mapped(glowSets);
-  const shown = new Set([...planes, ...glows].flatMap((set) => set.maps));
+  const shown = new Set([
+    ...[...planes, ...glows].flatMap((set) => set.maps),
+    ...settledPattern.map(bitmap),
+  ]);
   for (const map of planeMaps.values()) if (map && !shown.has(map)) map.close();
   const effectMaps = new Map(
     effectLoad.files.map((file, i) => [file, bitmap(effectLoad.settled[i]!)])
@@ -521,5 +537,9 @@ export async function loadSkin(
     pointCones: skins?.pointCones?.[hull ?? '']?.[faction ?? ''],
     occlusion:
       shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
+    pattern: (paint?.pattern ?? []).flatMap((layer, i) => {
+      const mask = bitmap(settledPattern[i]!);
+      return mask ? [{ ...layer, mask }] : [];
+    }),
   };
 }

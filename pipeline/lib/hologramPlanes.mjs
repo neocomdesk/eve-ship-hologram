@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { stringTables } from './hologramBlack.mjs';
+import { rides } from './hologramPointLights.mjs';
 import { COLOR_TYPE_NAMES, round4, round5 } from './hologramSkins.mjs';
 
 const VIDEO_USAGES = [2, 3];
@@ -9,6 +10,11 @@ const LUMA = [0.2126, 0.7152, 0.0722];
 const UNSET_COLORS = { PrimaryBillboard: [2.5, 2.5, 2.5] };
 const BLACK = [0, 0, 0];
 const round3 = (value) => Math.round(value * 1000) / 1000 || 0;
+const one = (value, fallback) => round4(value?.[0] ?? fallback);
+const blinkOf = (item) =>
+  item.blinkMode
+    ? [one(item.rate, 1), one(item.phase, 0), one(item.dutyCycle, 1), item.blinkMode]
+    : [];
 
 function tintOf(item, sof6) {
   if (sof6)
@@ -37,7 +43,7 @@ export function tintSlots() {
   return { tints, slot };
 }
 
-export function pickPlanes(sets, centre, size, sof6) {
+export function pickPlanes(sets, centre, size, sof6, boneStates) {
   const { tints, slot } = tintSlots();
   let room = MAX_PLANES;
   let unreadable = 0;
@@ -48,7 +54,8 @@ export function pickPlanes(sets, centre, size, sof6) {
       unreadable++;
       continue;
     }
-    if (set.visibilityGroup || set.skinned || VIDEO_USAGES.includes(set.usage ?? 0)) continue;
+    if (set.visibilityGroup || VIDEO_USAGES.includes(set.usage ?? 0)) continue;
+    if (set.skinned && !boneStates) continue;
     const maps = [set.layer1MapResPath, set.layer2MapResPath, set.maskMapResPath];
     if (!maps.every(Boolean)) {
       unmapped++;
@@ -58,6 +65,7 @@ export function pickPlanes(sets, centre, size, sof6) {
     unreadable += set.items.length - readable.length;
     const items = readable
       .filter((item) => item.position && item.scaling?.[0] && item.scaling[1])
+      .filter((item) => !set.skinned || !rides(item.boneIndex, boneStates))
       .slice(0, room)
       .map((item) => [
         ...item.position.map((value, axis) => round4((value - centre[axis]) / size)),
@@ -70,6 +78,7 @@ export function pickPlanes(sets, centre, size, sof6) {
         ...(item.layer2Scroll ?? [0, 0, 0, 0]).map(round4),
         item.maskMapAtlasIndex ?? 0,
         slot(tintOf(item, sof6)),
+        ...blinkOf(item),
       ]);
     if (items.length === 0) continue;
     room -= items.length;
