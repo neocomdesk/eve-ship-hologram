@@ -53,6 +53,15 @@ describe('wornColors', () => {
     expect(worn.glow).toEqual([1, 0, 0]);
   });
 
+  it("leaves a slot an area type blocks with the faction's own material, and the turrets unblocked", () => {
+    const worn = wornColors(colors, [material(10), material(20), null, null], { 0: 2, 1: 1, 2: 1 });
+    expect(worn.materials.map((m) => m.gloss)).toEqual([10, 20, 3, 4]);
+    expect(worn.areas?.[0]?.materials.map((m) => m.gloss)).toEqual([10, 2, 3, 4]);
+    expect(worn.areas?.[1]?.materials.map((m) => m.gloss)).toEqual([5, 20, 7, 8]);
+    expect(worn.areas?.[2]?.materials.map((m) => m.gloss)).toEqual([1, 20, 3, 4]);
+    expect(worn.areas?.[2]?.glow).toEqual([1, 0, 0]);
+  });
+
   it('keeps the colours as they are without materials', () => {
     expect(wornColors(colors, null)).toBe(colors);
   });

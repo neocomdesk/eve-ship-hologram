@@ -100,7 +100,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const look = paint?.look ?? null;
     const worn = (field, plain) => look !== null && field in look ? (look[field] ?? undefined) : plain;
     const ownColors = faction === undefined ? undefined : skins?.factions[faction];
-    const colors = ownColors && wornColors(paint?.colors ?? ownColors, paint?.materials ?? null);
+    const colors = ownColors &&
+        wornColors(paint?.colors ?? ownColors, paint?.materials ?? null, skins?.blockedMaterials?.[hull ?? '']);
     if (!names || !colors || names.length !== partCount)
         return null;
     const cache = new Map();

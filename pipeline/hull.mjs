@@ -43,6 +43,7 @@ import { dropFloatingPieces } from '../src/floatingPieces.ts';
 import { DISTANCE } from '../src/camera.ts';
 import { LOCATOR, turretMounts } from './lib/hologramTurrets.mjs';
 import { boosterRows } from './lib/hologramBoosters.mjs';
+import { blockedByType } from './lib/hologramPaints.mjs';
 
 const lightSets = (hull) => [
   ...readSpriteSets(hull),
@@ -161,6 +162,12 @@ async function readHull(hullName) {
       problems.push(`${hullName}: a part has no albedo, so it stays unskinned`);
     }
     found.parts = parts;
+    const blocked = blockedByType([...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])]);
+    if (Object.keys(blocked.masks).length > 0) found.blocked = blocked.masks;
+    if (blocked.mixed.length > 0)
+      problems.push(
+        `${hullName}: areas of type ${blocked.mixed.join(', ')} block different SKIN materials, so that type blocks none`
+      );
     try {
       const runs = hullAreaRuns(hull, file, shown);
       if (runs) found.areas = runs;

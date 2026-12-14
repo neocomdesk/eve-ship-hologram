@@ -35,7 +35,7 @@ interface PaintFile {
     };
 }
 export declare function patternLayers(file: PaintFile['pattern'], hull: string): PatternLayer<string>[];
-export declare function wornColors(colors: SkinColors, materials: Paint['materials']): SkinColors;
+export declare function wornColors(colors: SkinColors, materials: Paint['materials'], blocked?: Record<string, number>): SkinColors;
 export interface Paints {
     choices(typeId: number): Promise<SkinChoice[]>;
     paint(typeId: number, materialSetId: number, signal: AbortSignal): Promise<Paint | null>;

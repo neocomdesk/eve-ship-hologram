@@ -141,6 +141,7 @@ interface SkinIndex {
     turrets?: Record<string, string>;
     turretIndex?: string;
     paints?: string;
+    blockedMaterials?: Record<string, Record<string, number>>;
 }
 export interface SkinSource {
     base: string;

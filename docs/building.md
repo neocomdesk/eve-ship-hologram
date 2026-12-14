@@ -119,6 +119,8 @@ it; none stops the build.
   Factions and patterns are found by the record's own `name`, not the file name, as Carbon keys them
   (`haloween_19_duvolle.black` holds `halloween_19_duvolle`). Expected today: `SKIN pattern tetrimon_trigalvian:
   its mask ...cosm_gradient_04_2k.png is not in the client` (no index of the client lists it).
+- `<hull>: areas of type N block different SKIN materials, so that type blocks none`: the hull's areas of one type
+  disagree on `blockedMaterials`, so a SKIN's material reaches every slot of that type. Expected today: fifteen hulls.
 - `<hull>: an area pair shares a normal map and differs in albedo`: two areas of the hull share a normal
   map but have different albedos, so one texture set is picked for both. Look at that ship; fix by hand
   only if it is wrong.
@@ -369,6 +371,10 @@ keys it for that pair — `decals`, `decalSurfaces`, `planeTints`, `glowTints`, 
 the type's own; `{}` changes nothing). Their decal atlases, effect and spotlight files are in `decals/` and
 `effects/`. Fog and flames stay the type's own faction's. A client from before these keys ignores them. See
 `decisions/20261214-184500-the-ship-wears-ccps-skins.md` and `decisions/20261214-220000-a-skin-wears-its-factions-logos-and-lights.md`.
+
+`blockedMaterials.<hull>` maps an area type to the bits of the SKIN material slots its areas block (bit 0 is
+`material1`): there the SKIN's material does not replace the faction's (Carbon `GetMeshAreaParameter`). Present only
+for a hull with a type that blocks one. A client from before the key ignores it.
 
 `pointCones.<hull>.<faction>` is `{ aims, profiles }`, present when a kept light is a lamp with a light
 profile. `aims` is four numbers a light, in the order of `pointLights`: the direction the lamp faces in the
