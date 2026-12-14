@@ -42,11 +42,15 @@ const bar = (extra = {}) => ({
 const primary = (items) => [{ name: 'primary', items }];
 
 describe('pickGlows', () => {
-  it('holds as many decals, of as many numbers, as the ring reads', () => {
-    expect([MAX_GLOWS, GLOW_FLOATS]).toEqual([client.MAX_GLOWS, client.GLOW_FLOATS]);
+  it('writes as many numbers a decal as the ring reads', () => {
+    expect(GLOW_FLOATS).toBe(client.GLOW_FLOATS);
   });
 
-  it('leaves out a mirrored flat box, whose lit side the ring would get wrong, and keeps a ring', () => {
+  it('lets through the most any hull wants', () => {
+    expect([MAX_GLOWS, MAX_GLOW_PAIRS]).toEqual([48, 10]);
+  });
+
+  it('keeps a mirrored flat box, whose lit side turns with its signed depth axis', () => {
     const picked = pickGlows(
       [
         {
@@ -57,8 +61,9 @@ describe('pickGlows', () => {
       [0, 0, 0],
       1
     );
-    expect(picked.mirrored).toBe(1);
-    expect(picked.sets.flatMap((set) => set.items)).toHaveLength(2);
+    const items = picked.sets.flatMap((set) => set.items);
+    expect(items).toHaveLength(3);
+    expect(items.find((item) => item[12] === 0).slice(0, 4)).toEqual([-0.5, 0, 0, 0.5]);
   });
 
   it('writes a ring as its box, its kind, its repeats, its scroll and turn rates, its offset and its tint', () => {
@@ -179,12 +184,7 @@ describe('pickGlows', () => {
     const items = pairs.map((name, i) => sized(i === 1 ? 1 : 10 + i, 1, name));
     const many = [...items, sized(0.25, 1, 'sign0'), sized(0.25, 1, 'sign1')];
     const picked = pickGlows(primary(many), [0, 0, 0], 1);
-    expect(pairsOf(picked)).toEqual([
-      ['res:/sign2_t.dds', 1],
-      ['res:/sign3_t.dds', 1],
-      ['res:/sign4_t.dds', 1],
-      ['res:/sign5_t.dds', 1],
-    ]);
+    expect(pairsOf(picked)).toEqual(pairs.slice(2).map((name) => [`res:/${name}_t.dds`, 1]));
     expect(picked.dropped).toBe(4);
   });
 
@@ -200,7 +200,7 @@ describe('pickGlows', () => {
     const lone = sized(50, 1, 'lone');
     const crowd = Array.from({ length: MAX_GLOWS + 2 }, (_, i) => sized(i + 1, 1, 'crowd'));
     const others = Array.from({ length: MAX_GLOW_PAIRS }, (_, i) =>
-      sized(0.5 - i / 10, 1, `sign${i}`)
+      sized(0.5 - i / 100, 1, `sign${i}`)
     );
     const picked = pickGlows(primary([...others, ...crowd, lone]), [0, 0, 0], 1);
     expect(pairsOf(picked)).toEqual([
@@ -215,7 +215,6 @@ describe('pickGlows', () => {
       sets: [],
       tints: [],
       dropped: 0,
-      mirrored: 0,
     });
   });
 });

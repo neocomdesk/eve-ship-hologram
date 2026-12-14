@@ -1,7 +1,7 @@
 import { DECAL_COLUMN, MAX_DECALS } from './decals.ts';
 import { MAX_ENGINES } from './engines.ts';
 import { LIGHT_SAMPLES } from './gl.ts';
-import { MAX_GLOWS } from './glows.ts';
+import { GLOWS_PER_DRAW } from './glows.ts';
 import { MAX_POINT_LIGHTS, POINT_KNEE, POINT_PEAK } from './pointLights.ts';
 import { MAX_BONES, MAX_LIGHT_BONES } from './pose.ts';
 
@@ -657,10 +657,10 @@ in vec3 restNormal;
 uniform sampler2D mask;
 uniform sampler2D glow;
 uniform int count;
-uniform vec4 rows[${MAX_GLOWS * 3}];
-uniform vec4 looks[${MAX_GLOWS}];
-uniform vec4 moved[${MAX_GLOWS}];
-uniform vec3 hues[${MAX_GLOWS}];
+uniform vec4 rows[${GLOWS_PER_DRAW * 3}];
+uniform vec4 looks[${GLOWS_PER_DRAW}];
+uniform vec4 moved[${GLOWS_PER_DRAW}];
+uniform vec3 hues[${GLOWS_PER_DRAW}];
 uniform float fill;
 out vec4 colour;
 
@@ -685,7 +685,7 @@ void main() {
   vec3 restY = dFdy(rest);
   vec3 faceNormal = normalize(restNormal);
   vec3 light = vec3(0.0);
-  for (int i = 0; i < ${MAX_GLOWS}; i++) {
+  for (int i = 0; i < ${GLOWS_PER_DRAW}; i++) {
     if (i >= count) break;
     vec3 box = boxed(i, rest) + vec3(rows[i * 3].w, rows[i * 3 + 1].w, rows[i * 3 + 2].w);
     vec4 look = looks[i];

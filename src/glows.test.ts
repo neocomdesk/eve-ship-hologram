@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_GLOWS, moveGlows, packGlows, slidPlace } from './glows.ts';
+import { GLOWS_PER_DRAW, moveGlows, packGlows, slidPlace } from './glows.ts';
 
 const BOX = [2, 0, 0, 0.5, 0, 4, 0, 0.5, 0, 0, 8, 0.5];
 const glow = (
@@ -76,17 +76,20 @@ describe('packGlows', () => {
     expect(packed[0]?.count).toBe(1);
   });
 
-  it('stops at the most decals a hull may carry', () => {
-    const items = Array.from({ length: MAX_GLOWS - 1 }, () => glow());
+  it('draws a set past what one draw holds in as many draws as it takes', () => {
+    const items = Array.from({ length: GLOWS_PER_DRAW + 1 }, () => glow());
     const packed = packGlows(
       [
         { maps: ['a', 'b'], items },
-        { maps: ['c', 'd'], items: [glow(), glow()] },
-        { maps: ['e', 'f'], items: [glow()] },
+        { maps: ['c', 'd'], items: [glow()] },
       ],
       TINTS
     );
-    expect(packed.map((set) => set.count)).toEqual([MAX_GLOWS - 1, 1]);
+    expect(packed.map(({ maps, count }) => [maps[0], count])).toEqual([
+      ['a', GLOWS_PER_DRAW],
+      ['a', 1],
+      ['c', 1],
+    ]);
   });
 
   it('gives nothing for a skin without glow decals', () => {
