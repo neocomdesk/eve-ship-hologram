@@ -38,7 +38,6 @@ _Recorded 2026-12-14 · neocom-desk issue #7467._
   0.5 (lamp lost), 0.25 (a halo the size of the bridge) and 0.12. It applies to every hull with smart lights:
   on the Rifter the two 40 m flares become 8 m. Shawn chooses the final value.
 - **Not done.** The beam's `UBER_DEPTH_ON` depth fade is still ignored. The smart light sets' own spot and
-  point lights, effect spot lights, spotlight-item lights and banner lights are not cast; each has a follow-up
-  issue in neocom-desk.
+  point lights, effect spot lights, spotlight-item lights and banner lights are not cast.
 - **Not verified.** The lamp axis against CCP's shader. A phone's frame time with 32 lights. Any hull but the
   four built; no full build was run, so the fleet counts are unknown. Renders were Chromium on Metal.
