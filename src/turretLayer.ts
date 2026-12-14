@@ -1,10 +1,15 @@
 import { createPlainTexture, createTexture, type Program } from './gl.ts';
+import { MAX_TURRET_BONES, stillPose } from './pose.ts';
+import type { WarpKind } from './stances.ts';
 import type { LoadedTurret, PlacedTurrets } from './turretLoad.ts';
-import { INSTANCE_FLOATS } from './turrets.ts';
+import { INSTANCE_FLOATS, turretPoser, type TurretPoser } from './turrets.ts';
 
 const STRIDE = INSTANCE_FLOATS * 4;
 const FLAT_NORMAL = [128, 128, 255, 255];
 const PLAIN_SURFACE = [200, 0, 0, 0];
+const STILL = stillPose(MAX_TURRET_BONES);
+const TURN_LENGTH = (MAX_TURRET_BONES + 1) * 4;
+const SHIFT_LENGTH = (MAX_TURRET_BONES + 1) * 3;
 
 interface Model {
   vertices: WebGLBuffer;
@@ -12,6 +17,8 @@ interface Model {
   count: number;
   maps: [WebGLTexture, WebGLTexture, WebGLTexture];
   clip: number;
+  poser: TurretPoser | null;
+  bones: WebGLBuffer | null;
 }
 
 interface Draw {
@@ -27,6 +34,11 @@ interface Uniforms {
   decals: WebGLUniformLocation | null;
 }
 
+interface PoseUniforms {
+  turns: WebGLUniformLocation | null;
+  shifts: WebGLUniformLocation | null;
+}
+
 export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, shadow: Program) {
   const flatNormal = createPlainTexture(gl, FLAT_NORMAL);
   const plainSurface = createPlainTexture(gl, PLAIN_SURFACE);
@@ -36,7 +48,20 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
     decals: skin.uniform('decalCount'),
   };
   const shadowMounted = shadow.uniform('mounted');
+  const poseUniforms = (program: Program): PoseUniforms => ({
+    turns: program.uniform('turretTurns'),
+    shifts: program.uniform('turretShifts'),
+  });
+  const skinPose = poseUniforms(skin);
+  const shadowPose = poseUniforms(shadow);
+  const posed = ({ turns, shifts }: PoseUniforms, { poser }: Model) => {
+    const { turns: turned, shifts: shifted } = poser ?? STILL;
+    gl.uniform4fv(turns, turned, 0, TURN_LENGTH);
+    gl.uniform3fv(shifts, shifted, 0, SHIFT_LENGTH);
+  };
+  let warp: WarpKind = 'rest';
   const paintTurret = ({ model }: Draw) => {
+    posed(skinPose, model);
     gl.uniform1f(skinUniforms.clip, model.clip);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, model.maps[1]);
@@ -45,7 +70,7 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, model.maps[0]);
   };
-  const shadowTurret = () => undefined;
+  const shadowTurret = ({ model }: Draw) => posed(shadowPose, model);
   const models = new Map<number, Model>();
   const buffers: WebGLBuffer[] = [];
   let draws: Draw[] = [];
@@ -68,7 +93,22 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
       surface ? createTexture(gl, [surface]) : plainSurface,
     ];
     for (const map of turret.maps) map?.close();
-    return { vertices, indices, count: turret.mesh.indices.length, maps, clip: turret.clip };
+    const poser = turretPoser(turret.pose, turret.mesh.vertices, warp);
+    let bones: WebGLBuffer | null = null;
+    if (poser) {
+      bones = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, bones);
+      gl.bufferData(gl.ARRAY_BUFFER, poser.bones, gl.STATIC_DRAW);
+    }
+    return {
+      vertices,
+      indices,
+      count: turret.mesh.indices.length,
+      maps,
+      clip: turret.clip,
+      poser,
+      bones,
+    };
   };
 
   const vertexArray = (model: Model, instances: WebGLBuffer, first: number) => {
@@ -80,6 +120,11 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
       gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, i * 12);
     });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.indices);
+    if (model.bones) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, model.bones);
+      gl.enableVertexAttribArray(11);
+      gl.vertexAttribPointer(11, 1, gl.UNSIGNED_BYTE, false, 1, 0);
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, instances);
     const instanced = (location: number, size: number, offset: number) => {
       gl.enableVertexAttribArray(location);
@@ -155,6 +200,18 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
     },
     get count() {
       return draws.length;
+    },
+    setWarp(kind: WarpKind, animate: boolean, seconds: number) {
+      warp = kind;
+      for (const { poser } of models.values()) poser?.request(kind, animate, seconds);
+    },
+    moving(seconds: number) {
+      let moving = false;
+      for (const { poser } of models.values()) moving = (poser?.moving(seconds) ?? false) || moving;
+      return moving;
+    },
+    pose(now: number, loop: number | null) {
+      for (const { poser } of models.values()) poser?.pose(now, loop);
     },
   };
 }

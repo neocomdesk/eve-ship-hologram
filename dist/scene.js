@@ -12,7 +12,7 @@ import { lightHues, MAX_LIGHTS } from "./lights.js";
 import { createPlaneLayer } from "./planeLayer.js";
 import { createTurretLayer } from "./turretLayer.js";
 import { packPointLights } from "./pointLights.js";
-import { recessShading, skinEffects } from "./skin.js";
+import { recessShading, skinEffects, turretMaterials, } from "./skin.js";
 import { dropFloatingPieces } from "./floatingPieces.js";
 import { unpackMoves } from "./moves.js";
 import { copyBones, lightSlots, liveness, loopTimes, MAX_LIGHT_BONES, placedVertices, posedReach, stillPose, } from "./pose.js";
@@ -34,6 +34,7 @@ function unpackLayer(layer, moves, vertices, lights, riders) {
 }
 import { finishShaders, gridShaders, hullShaders, engineShaders, copyShaders, lightShaders, nebulaShaders, shadowShaders, skinShaders, toneShaders, } from "./shaders.js";
 const SHADOW_SIZE = 2048;
+const TURRET_PAINT = -1;
 const KEY = (() => {
     const raw = [0.539, 0.539, 0.647];
     const length = Math.hypot(...raw);
@@ -190,6 +191,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const warpLayer = clipLayer(WARP_CLIPS, 'rest');
     const layers = [stanceLayer, warpLayer];
     let clipsPending = false;
+    let turretsPending = false;
     const layersMoving = (seconds) => {
         let moving = false;
         for (let i = 0; i < layers.length; i++)
@@ -303,7 +305,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             if (type === painted)
                 return;
             painted = type;
-            const { materials, glow } = hullPaint.areas?.[type] ?? hullPaint;
+            const { materials, glow } = type === TURRET_PAINT
+                ? { ...hullPaint, materials: turretMaterials(hullPaint) }
+                : (hullPaint.areas?.[type] ?? hullPaint);
             const sent = paints.get(type) ?? {
                 diffuse: materials.flatMap((material) => material.diffuse),
                 fresnel: materials.flatMap((material) => material.fresnel),
@@ -346,7 +350,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             }
         });
         if (turrets.count > 0) {
-            paint(0);
+            paint(TURRET_PAINT);
             turrets.draw();
         }
         gl.disable(gl.CULL_FACE);
@@ -414,12 +418,15 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const draw = ({ position, view }, seconds = 0) => {
         time = seconds;
         const shifting = layersMoving(seconds);
-        if (spins !== null && (live.posing || shifting || clipsPending)) {
+        const turretsShifting = turrets.moving(seconds);
+        turrets.pose(seconds, live.animating ? seconds : null);
+        const hullPosed = spins !== null && (live.posing || shifting || clipsPending);
+        if (hullPosed && spins !== null)
             poseSpins(spins, live.posing ? seconds : null, seconds);
-            if (colors !== null)
-                renderShadow();
-        }
+        if (colors !== null && (hullPosed || turretsShifting || turretsPending))
+            renderShadow();
         clipsPending = shifting;
+        turretsPending = turretsShifting;
         const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
         const short = Math.min(width, height);
         const select = ({ program, uniform }) => {
@@ -539,9 +546,15 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             const shift = kind === 'warp' ? 'rest>warp' : 'warp>rest';
             warpLength = animate ? (warpLayer.clips?.lengths.get(shift) ?? 0) : 0;
             requestClip(warpLayer, kind, animate, seconds);
+            turrets.setWarp(kind, animate, seconds);
+            turretsPending = true;
         },
         shifting(seconds) {
-            return clipsPending || layersMoving(seconds) || seconds - warpSince < warpLength;
+            return (clipsPending ||
+                turretsPending ||
+                layersMoving(seconds) ||
+                turrets.moving(seconds) ||
+                seconds - warpSince < warpLength);
         },
         setSkin(skin, turns) {
             for (const texture of [
@@ -595,6 +608,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         },
         setTurrets(placed) {
             turrets.set(placed);
+            turrets.pose(time, null);
             if (colors !== null)
                 renderShadow();
         },

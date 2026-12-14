@@ -22,7 +22,14 @@ import { createPlaneLayer } from './planeLayer.ts';
 import { createTurretLayer } from './turretLayer.ts';
 import type { PlacedTurrets } from './turretLoad.ts';
 import { packPointLights } from './pointLights.ts';
-import { recessShading, skinEffects, type Cone, type IdlePose, type Skin } from './skin.ts';
+import {
+  recessShading,
+  skinEffects,
+  turretMaterials,
+  type Cone,
+  type IdlePose,
+  type Skin,
+} from './skin.ts';
 import { dropFloatingPieces, type ShownHull } from './floatingPieces.ts';
 import { unpackMoves, type MoveEntry, type Riders } from './moves.ts';
 import {
@@ -92,6 +99,7 @@ import {
   toneShaders,
 } from './shaders.ts';
 const SHADOW_SIZE = 2048;
+const TURRET_PAINT = -1;
 const KEY: [number, number, number] = (() => {
   const raw = [0.539, 0.539, 0.647];
   const length = Math.hypot(...raw);
@@ -258,6 +266,7 @@ export function createScene(
   const warpLayer = clipLayer<WarpKind>(WARP_CLIPS, 'rest');
   const layers: ClipLayer<string>[] = [stanceLayer, warpLayer];
   let clipsPending = false;
+  let turretsPending = false;
   const layersMoving = (seconds: number) => {
     let moving = false;
     for (let i = 0; i < layers.length; i++)
@@ -377,7 +386,10 @@ export function createScene(
     const paint = (type: number) => {
       if (type === painted) return;
       painted = type;
-      const { materials, glow } = hullPaint.areas?.[type] ?? hullPaint;
+      const { materials, glow } =
+        type === TURRET_PAINT
+          ? { ...hullPaint, materials: turretMaterials(hullPaint) }
+          : (hullPaint.areas?.[type] ?? hullPaint);
       const sent = paints.get(type) ?? {
         diffuse: materials.flatMap((material) => material.diffuse),
         fresnel: materials.flatMap((material) => material.fresnel),
@@ -420,7 +432,7 @@ export function createScene(
       }
     });
     if (turrets.count > 0) {
-      paint(0);
+      paint(TURRET_PAINT);
       turrets.draw();
     }
     gl.disable(gl.CULL_FACE);
@@ -490,11 +502,13 @@ export function createScene(
   const draw = ({ position, view }: Eye, seconds = 0) => {
     time = seconds;
     const shifting = layersMoving(seconds);
-    if (spins !== null && (live.posing || shifting || clipsPending)) {
-      poseSpins(spins, live.posing ? seconds : null, seconds);
-      if (colors !== null) renderShadow();
-    }
+    const turretsShifting = turrets.moving(seconds);
+    turrets.pose(seconds, live.animating ? seconds : null);
+    const hullPosed = spins !== null && (live.posing || shifting || clipsPending);
+    if (hullPosed && spins !== null) poseSpins(spins, live.posing ? seconds : null, seconds);
+    if (colors !== null && (hullPosed || turretsShifting || turretsPending)) renderShadow();
     clipsPending = shifting;
+    turretsPending = turretsShifting;
     const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
     const short = Math.min(width, height);
     const select = ({ program, uniform }: Program) => {
@@ -625,9 +639,17 @@ export function createScene(
       const shift = kind === 'warp' ? 'rest>warp' : 'warp>rest';
       warpLength = animate ? (warpLayer.clips?.lengths.get(shift) ?? 0) : 0;
       requestClip(warpLayer, kind, animate, seconds);
+      turrets.setWarp(kind, animate, seconds);
+      turretsPending = true;
     },
     shifting(seconds: number) {
-      return clipsPending || layersMoving(seconds) || seconds - warpSince < warpLength;
+      return (
+        clipsPending ||
+        turretsPending ||
+        layersMoving(seconds) ||
+        turrets.moving(seconds) ||
+        seconds - warpSince < warpLength
+      );
     },
     setSkin(skin: Skin, turns: boolean) {
       for (const texture of [
@@ -685,6 +707,7 @@ export function createScene(
     },
     setTurrets(placed: PlacedTurrets[]) {
       turrets.set(placed);
+      turrets.pose(time, null);
       if (colors !== null) renderShadow();
     },
     setAlive(alive: boolean) {

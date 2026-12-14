@@ -1,6 +1,7 @@
 import { fillRuns } from './areaDraws.ts';
 
 export const MAX_BONES = 64;
+export const MAX_TURRET_BONES = 20;
 export const MAX_SPINS = 16;
 export const MAX_LIGHT_BONES = MAX_BONES;
 

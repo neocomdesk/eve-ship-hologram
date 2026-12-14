@@ -23,7 +23,18 @@ export interface AreaColors {
 export interface SkinColors extends AreaColors {
   areas?: Record<string, AreaColors>;
   spotlight?: Rgb[];
+  turretUsage?: number[];
   lightColors?: Rgb[];
+}
+
+const isSlot = (slot: unknown): slot is 0 | 1 | 2 | 3 =>
+  Number.isInteger(slot) && (slot as number) >= 0 && (slot as number) <= 3;
+
+export function turretMaterials({ materials, turretUsage }: SkinColors): AreaColors['materials'] {
+  if (!Array.isArray(turretUsage) || turretUsage.length !== 4 || !turretUsage.every(isSlot))
+    return materials;
+  const [a, b, c, d] = turretUsage;
+  return [materials[a], materials[b], materials[c], materials[d]];
 }
 
 export type Cone = [

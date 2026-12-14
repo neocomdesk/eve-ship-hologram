@@ -105,6 +105,21 @@ describe('turretLoader', () => {
     ]);
   });
 
+  it("reads a model's poses when the build names them, and draws it at bind pose without", async () => {
+    const pose = { moves: { unit: 1, bones: [], vertices: [] } };
+    const load = turretLoader(skinSource(BASE), 587, signal);
+    expect((await load([486]))[0]?.turret.pose).toBeNull();
+    files['turrets/index.bbbb.json'] = {
+      ...INDEX,
+      models: [{ ...INDEX.models[0], pose: 'auto-1-pose.ffff' }],
+    };
+    files['turrets/auto-1-pose.ffff.json'] = pose;
+    const source = skinSource(BASE);
+    expect((await turretLoader(source, 587, signal)([486]))[0]?.turret.pose).toEqual(pose);
+    delete files['turrets/auto-1-pose.ffff.json'];
+    expect((await turretLoader(skinSource(BASE), 587, signal)([486]))[0]?.turret.pose).toBeNull();
+  });
+
   it('leaves out a model whose files cannot be fetched', async () => {
     delete files['sets/auto-2.dddd.webp'];
     const load = turretLoader(skinSource(BASE), 587, signal);

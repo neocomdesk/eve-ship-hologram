@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   determinant,
+  MAX_TURRET_BONES,
+  turretPoser,
   INSTANCE_FLOATS,
   mountRows,
   normalMatrix,
@@ -109,5 +111,65 @@ describe('packMounts', () => {
 
   it('holds a part past the bones a hull may carry still', () => {
     expect(packMounts([mount(1, 0, 999)]).data[25]).toBe(0);
+  });
+});
+
+describe('turretPoser', () => {
+  const still = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0];
+  const row = (duration: number, from: number, to: number) => [
+    ...[0, 0, 0, duration, 2, 1, 0, 0, 0, 0, 1],
+    ...[0, 0, from, 0, 2, 0, to, 0],
+  ];
+  const entry = {
+    moves: { unit: 1, bones: [still], vertices: [1, 3] },
+    warp: {
+      bones: [1],
+      riders: [],
+      warp: [[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 5, 0]],
+      'rest>warp': [row(2, 0, 5)],
+      'warp>rest': [row(2, 5, 0)],
+    },
+  };
+  const lift = (poser: NonNullable<ReturnType<typeof turretPoser>>) => poser.shifts[3 + 1];
+
+  it('puts every vertex on its bone and starts at the asked pose', () => {
+    const poser = turretPoser(entry, 3, 'warp')!;
+    expect([...poser.bones]).toEqual([1, 1, 1]);
+    poser.pose(0, null);
+    expect(lift(poser)).toBe(5);
+  });
+
+  it('plays the way into warp, then holds the warp pose', () => {
+    const poser = turretPoser(entry, 3, 'rest')!;
+    poser.pose(0, null);
+    expect(lift(poser)).toBe(0);
+    poser.request('warp', true, 10);
+    expect(poser.moving(11)).toBe(true);
+    poser.pose(11, null);
+    expect(lift(poser)).toBeCloseTo(2.5);
+    expect(poser.moving(12.5)).toBe(false);
+    poser.pose(12.5, null);
+    expect(lift(poser)).toBe(5);
+  });
+
+  it('jumps without animation', () => {
+    const poser = turretPoser(entry, 3, 'rest')!;
+    poser.request('warp', false, 10);
+    expect(poser.moving(10)).toBe(false);
+    poser.pose(10, null);
+    expect(lift(poser)).toBe(5);
+  });
+
+  it('refuses a pose with too many bones or a broken entry', () => {
+    const many = { moves: { ...entry.moves, bones: Array(MAX_TURRET_BONES + 1).fill(still) } };
+    expect(turretPoser(many, 3, 'rest')).toBeNull();
+    expect(turretPoser({ moves: { ...entry.moves, vertices: [1, 2] } }, 3, 'rest')).toBeNull();
+    expect(turretPoser(null, 3, 'rest')).toBeNull();
+  });
+
+  it('keeps the rest pose when the warp clips are unreadable', () => {
+    const poser = turretPoser({ ...entry, warp: { bones: [1] } }, 3, 'warp')!;
+    poser.pose(0, null);
+    expect(lift(poser)).toBe(0);
   });
 });

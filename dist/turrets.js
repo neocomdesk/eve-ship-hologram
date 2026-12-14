@@ -1,5 +1,8 @@
-import { MAX_BONES } from "./pose.js";
+import { unpackMoves } from "./moves.js";
+import { MAX_BONES, MAX_TURRET_BONES } from "./pose.js";
+import { isShift, overlayParts, StanceDirector, unpackClips, WARP_CLIPS, } from "./stances.js";
 export const TURRET_LOCATOR = 'locator_turret_';
+export { MAX_TURRET_BONES };
 export const INSTANCE_FLOATS = 26;
 const MOUNT_ROW = 18;
 const isMount = (row) => Array.isArray(row) &&
@@ -68,5 +71,39 @@ export function packMounts(rows) {
         data,
         count: ordered.length,
         mirrored: ordered.filter(({ mirrored }) => mirrored).length,
+    };
+}
+export function turretPoser(entry, vertices, kind) {
+    const { moves, warp } = (entry ?? {});
+    if (!moves || !Array.isArray(moves.bones) || moves.bones.length > MAX_TURRET_BONES)
+        return null;
+    const idle = unpackMoves(moves, vertices, 0);
+    if (!idle)
+        return null;
+    const clips = warp
+        ? unpackClips(warp, WARP_CLIPS, moves, vertices, 0, { cones: 0, engines: 0 })
+        : null;
+    const director = clips
+        ? new StanceDirector(kind, (clip) => clips.lengths.get(clip) ?? 0)
+        : null;
+    return {
+        bones: idle.bones,
+        turns: idle.turns,
+        shifts: idle.shifts,
+        request(to, animate, seconds) {
+            director?.request(to, seconds, animate);
+        },
+        moving: (seconds) => director?.moving(seconds) ?? false,
+        pose(now, loop) {
+            idle.pose(loop);
+            if (!clips || !director)
+                return;
+            const frame = director.frame(now);
+            const clip = clips.clips.get(frame.clip);
+            if (!clip)
+                return;
+            clip.pose(isShift(frame.clip) ? frame.seconds : loop);
+            overlayParts(idle, clip, clips.parts, clips.riders);
+        },
     };
 }
