@@ -937,10 +937,13 @@ uniform float brightness;
 uniform float fill;
 out vec4 colour;
 
+const float CELL_EDGE = 0.02;
+
 void main() {
+  vec2 inset = mix(vec2(CELL_EDGE), vec2(1.0 - CELL_EDGE), at);
   vec4 smoke = mix(
-    texture(flipbook, (cells[0] + at) / atlas),
-    texture(flipbook, (cells[1] + at) / atlas),
+    texture(flipbook, (cells[0] + inset) / atlas),
+    texture(flipbook, (cells[1] + inset) / atlas),
     blend
   );
   vec4 hue = texture(ramp, vec2(lived, 0.5));

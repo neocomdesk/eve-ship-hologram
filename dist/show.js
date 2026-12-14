@@ -52,8 +52,6 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     const slow = slowFrames();
     const render = (now) => {
         const elapsed = now - (last ?? now);
-        if (alive && scene.foggy && slow(elapsed))
-            scene.dropFog();
         const moving = camera.move(elapsed);
         let filling = false;
         if (fillStart !== undefined) {
@@ -64,6 +62,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 fillStart = undefined;
         }
         scene.draw(camera.eye, now / 1000);
+        if (alive && !moving && !filling && scene.foggy && slow(elapsed))
+            scene.dropFog();
         const again = moving || filling || (alive && visible) || scene.shifting(now / 1000);
         last = again ? now : undefined;
         frame = again ? requestAnimationFrame(render) : undefined;

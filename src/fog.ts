@@ -2,6 +2,10 @@ export const FOG_FLOATS = 32;
 export const FOG_INSTANCE_FLOATS = FOG_FLOATS + 4;
 export const MAX_FOG_PARTICLES = 256;
 const SLOTS = FOG_FLOATS - 1;
+const RATE = 20;
+const LIVES = [21, 22] as const;
+const MAX_FOG_DRAWS = 16;
+const FILE_NAME = /^[\w.-]+$/;
 
 export interface FogDraw<Texture> {
   maps: [flipbook: Texture, ramp: Texture];
@@ -21,18 +25,27 @@ function isFogDraw(value: unknown): value is FogDraw<string> {
   return (
     Array.isArray(draw.maps) &&
     draw.maps.length === 2 &&
-    draw.maps.every((map) => typeof map === 'string') &&
+    draw.maps.every((map) => typeof map === 'string' && FILE_NAME.test(map)) &&
     numbers(draw.atlas, 2) &&
     draw.atlas.every((cells) => cells >= 1) &&
     typeof draw.brightness === 'number' &&
     Array.isArray(draw.emitters) &&
-    draw.emitters.every((emitter) => numbers(emitter, FOG_FLOATS) && emitter[SLOTS]! >= 1)
+    draw.emitters.every(
+      (emitter) =>
+        numbers(emitter, FOG_FLOATS) &&
+        emitter[SLOTS]! >= 1 &&
+        emitter[RATE]! > 0 &&
+        emitter[LIVES[0]]! >= 0 &&
+        emitter[LIVES[1]]! > 0
+    )
   );
 }
 
 export function readFog(entry: unknown): FogDraw<string>[] {
   const draws = (entry as { draws?: unknown } | null)?.draws;
-  return Array.isArray(draws) && draws.every(isFogDraw) ? draws : [];
+  return Array.isArray(draws) && draws.length <= MAX_FOG_DRAWS && draws.every(isFogDraw)
+    ? draws
+    : [];
 }
 
 export interface PackedFog<Texture> {

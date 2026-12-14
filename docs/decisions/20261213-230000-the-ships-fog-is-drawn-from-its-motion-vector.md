@@ -9,7 +9,8 @@ _Recorded 2026-12-13 · issue #7461._
 - **`fog.<hull>.<faction>` is a new key in `skins.json`, shaped `{ draws: [{ maps, atlas, brightness, emitters }] }`.**
   `maps` is the flipbook (`TextureMap`) and the colour ramp (`ColorRampMap`), written as RGBA to `effects/` under
   a `fog-` prefix, so no new folder needs hosting or caching rules. A viewer before 0.1.9 does not read the key
-  and draws the ship as before. Nothing in an older key changes, so the data stays under the same prefix.
+  and draws the ship as before. Nothing in an older key changes, so the data stays under the same prefix (`hologram-skins/v4/`, which only
+  Neocom Desk's `develop` reads; `main` reads `v3/`).
 - **An emitter is 32 numbers, in the hull's unit** (`pipeline/lib/hologramFog.mjs`, `src/fog.ts`): origin, the
   3x3 frame of its sphere generator in the hull, radius, phi and theta ranges, speed range, rate, life range,
   birth and death size ranges (`sizeDynamic` x and y), rotation and spin ranges, and its slot count
@@ -22,7 +23,8 @@ _Recorded 2026-12-13 · issue #7461._
   half width; the fog adds light like the effect layer, so it can lighten and never darken. The flow map
   (`GradientMap`) and `SpriteFactors`, `ParticleParams`, `VelocityStretch` are not used.
 - **Fog is skipped where it costs too much.** `particles: false` skips it and its textures. While the idle
-  animation runs, the viewer drops the fog for the rest of that view when 90 frames average over 40 ms.
+  animation runs, the viewer drops the fog for the rest of that view when 90 frames average over 40 ms,
+  counting only frames after the fade-in with the camera still, so loading and gliding do not count.
 - **Not verified.** Renders were on an Apple M3 Pro (ANGLE Metal) in headless Chromium, four hulls built with
   `--only` (`gc1_t1`, `cc4_t1`, `mc1_t1`, `aca2_t2`). The fog reads as a faint glow at the vents; no picture of
   the game was set beside it, and no phone frame rate was measured. No full build was run or uploaded.

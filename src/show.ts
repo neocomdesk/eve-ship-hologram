@@ -97,7 +97,6 @@ export async function showShip(
   const slow = slowFrames();
   const render = (now: number) => {
     const elapsed = now - (last ?? now);
-    if (alive && scene.foggy && slow(elapsed)) scene.dropFog();
     const moving = camera.move(elapsed);
     let filling = false;
     if (fillStart !== undefined) {
@@ -107,6 +106,7 @@ export async function showShip(
       if (!filling) fillStart = undefined;
     }
     scene.draw(camera.eye, now / 1000);
+    if (alive && !moving && !filling && scene.foggy && slow(elapsed)) scene.dropFog();
     const again = moving || filling || (alive && visible) || scene.shifting(now / 1000);
     last = again ? now : undefined;
     frame = again ? requestAnimationFrame(render) : undefined;

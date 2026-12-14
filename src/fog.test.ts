@@ -24,6 +24,11 @@ describe('readFog', () => {
     expect(readFog({ draws: [{ ...draw([emitter(3)]), atlas: [0, 11] }] })).toEqual([]);
     expect(readFog({ draws: [draw([[1, 2, 3]])] })).toEqual([]);
     expect(readFog({ draws: [draw([emitter(0)])] })).toEqual([]);
+    const still = emitter(3);
+    still[20] = 0;
+    expect(readFog({ draws: [draw([still])] })).toEqual([]);
+    expect(readFog({ draws: [{ ...draw([emitter(3)]), maps: ['../x', 'ramp'] }] })).toEqual([]);
+    expect(readFog({ draws: Array.from({ length: 17 }, () => draw([emitter(1)])) })).toEqual([]);
   });
 });
 
