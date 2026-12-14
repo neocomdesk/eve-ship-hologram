@@ -80,6 +80,7 @@ import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
 import { readTurretModels } from './turrets.mjs';
 import { planPaints, writePaints } from './paints.mjs';
+import { recordName } from './lib/hologramPaints.mjs';
 
 const USAGE = `Usage: node pipeline/build.mjs [options]
 
@@ -167,6 +168,18 @@ const hullBones = {};
 const factionGroups = {};
 const sets = new Map();
 const problems = [];
+const records = new Map();
+for (const path of index.keys()) {
+  const folder = /^res:\/dx9\/model\/spaceobjectfactory\/(factions|patterns)\/[^/]+\.black$/.exec(path)?.[1];
+  if (!folder) continue;
+  try {
+    const name = recordName(await open(path));
+    if (name && !records.has(`${folder}/${name}`)) records.set(`${folder}/${name}`, path);
+  } catch (error) {
+    problems.push(`${path}: ${error.message}`);
+  }
+}
+const recordFile = (folder, name) => records.get(`${folder}/${name.toLowerCase()}`);
 const read = [...new Set(Object.values(shipTypes))];
 const found = await mapOnWorkers(
   new URL('./hull.mjs', import.meta.url),
@@ -280,7 +293,9 @@ async function factionPaint(faction, bytes, hullNames, notes = problems) {
 const factions = {};
 for (const faction of new Set(Object.values(types).map(([, name]) => name))) {
   try {
-    const bytes = await open(`res:/dx9/model/spaceobjectfactory/factions/${faction}.black`);
+    const file = recordFile('factions', faction);
+    if (!file) throw new Error('no faction file');
+    const bytes = await open(file);
     const colors = parseFactionColors(bytes);
     factionLogos[faction] = parseFactionLogos(bytes);
     if (colors) factionColors[faction] = colors;
@@ -329,6 +344,7 @@ const paintPlan = await planPaints({
   factions,
   open,
   exists,
+  recordFile,
   factionPaint,
   readSurface,
   problems,

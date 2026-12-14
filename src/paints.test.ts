@@ -20,6 +20,16 @@ describe('patternLayers', () => {
     expect(patternLayers(undefined, 'gb2_t1')).toEqual([]);
   });
 
+  it("takes the hull's own material for a layer where the paint names one", () => {
+    const file = {
+      layers: [{ ...layer, material: material(0) }],
+      hulls: { gb2_t1: [rows], sc1_t1: [rows] },
+      hullMaterials: { sc1_t1: [material(7), null] },
+    };
+    expect(patternLayers(file, 'sc1_t1')[0]?.material).toEqual(material(7));
+    expect(patternLayers(file, 'gb2_t1')[0]?.material).toEqual(material(0));
+  });
+
   it('drops a malformed layer, or a pattern-sourced one with no material', () => {
     const hulls = { gb2_t1: [rows, rows] };
     expect(patternLayers({ layers: [{ ...layer, mask: 3 }, { ...layer, material: null }], hulls }, 'gb2_t1')).toEqual(
