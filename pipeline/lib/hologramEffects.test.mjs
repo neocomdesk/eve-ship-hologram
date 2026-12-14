@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   curveValue,
   EFFECT_VERTEX_CAP,
+  assertDriversRead,
   effectDraws,
+  write,
   uberLayer,
   effectEntries,
   effectEntry,
@@ -878,6 +880,15 @@ describe('effects the Perseverance hangar and vents use', () => {
     ['curve', { curveSets: [{ bindings: [{ sourceObject: { unread: true } }] }] }],
     ['controller', { controllers: [{ unread: true }] }],
   ])('refuses an effect with a %s it could not read', (_, driven) => {
-    expect(() => restEffect({ class: 'EveChildContainer', ...driven })).toThrow('could not read');
+    const root = { class: 'EveChildContainer', ...driven };
+    expect(() => assertDriversRead(root)).toThrow('could not read');
+  });
+});
+
+describe('write', () => {
+  it('refuses to put a vector in a number', () => {
+    expect(() => write({ input1: 0.5 }, 'input1', [1, 2, 3], 1, [0, 0, 0, 0])).toThrow(
+      'a vector in a number'
+    );
   });
 });

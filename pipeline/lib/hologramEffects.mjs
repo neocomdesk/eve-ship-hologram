@@ -176,6 +176,7 @@ export function write(target, path, value, scale, offset) {
     target[name][axis] = value * scale + offset[0];
   } else if (Array.isArray(value)) {
     const old = before ?? DEFAULTS[name] ?? value;
+    if (!Array.isArray(old)) throw new Error('a binding that puts a vector in a number');
     target[name] = old.map((kept, i) => (i < value.length ? value[i] * scale + offset[i] : kept));
   } else target[name] = value * scale + offset[0];
   return [target[name]].flat().some((part, i) => part !== [before].flat()[i]);
@@ -212,7 +213,6 @@ function boundValue({ sourceObject, sourceAttribute }, time, colors) {
 
 export function restEffect(root, played = [], colors = {}) {
   const nodes = everyNode(root);
-  assertDriversRead(nodes);
   const steps = [];
   const plays = [...played];
   for (const controller of nodes.flatMap((node) => node.controllers ?? [])) {
@@ -409,7 +409,8 @@ function cardOf(node) {
   return areas.length === 1 && areas[0].effect?.effectFilePath === CARD ? areas[0].effect : null;
 }
 
-function assertDriversRead(nodes) {
+export function assertDriversRead(root) {
+  const nodes = everyNode(root);
   const sets = nodes.flatMap((node) => node.curveSets ?? []);
   const bindings = sets.flatMap((set) => set.bindings ?? []);
   const drivers = [

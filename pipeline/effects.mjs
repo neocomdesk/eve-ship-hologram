@@ -1,6 +1,12 @@
 import { groupsOf, indicesOf } from './boosters.mjs';
 import { parseEffectFile, parseEffectParts } from './lib/hologramEffectFile.mjs';
-import { effectDraws, restActions, restEffect, SMART_LIGHT_SET } from './lib/hologramEffects.mjs';
+import {
+  assertDriversRead,
+  effectDraws,
+  restActions,
+  restEffect,
+  SMART_LIGHT_SET,
+} from './lib/hologramEffects.mjs';
 import { restLights } from './lib/hologramPointLights.mjs';
 import { restSmartLights } from './lib/hologramSmartLights.mjs';
 
@@ -35,6 +41,7 @@ export function createEffectReader(open, readGr2) {
     async draws(controllers, item, colors) {
       const played = await playedAtRest(controllers);
       const root = parseEffectParts(await open(black(item.redFilePath)));
+      assertDriversRead(root);
       const { flickers } = restEffect(root, played, colors);
       return { ...effectDraws(root, item), flickers };
     },
