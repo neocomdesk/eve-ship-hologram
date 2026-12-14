@@ -279,22 +279,65 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             first += triangles;
         });
     };
-    let skinTextures = [];
-    let skinNormals = [];
-    let skinSurfaces = [];
     const plainSurface = createPlainTexture(gl, PLAIN_SURFACE);
     const openEverywhere = createPlainTexture(gl, OPEN_EVERYWHERE);
-    const patterns = createPatterns(gl, programs.skin, openEverywhere);
-    let occlusionTexture = null;
-    let decalTexture = null;
-    let decalSurfaceTexture = null;
     const plainDecalSurface = createPlainTexture(gl, PLAIN_DECAL_SURFACE);
-    let decalCount = 0;
+    const uniformBuffer = (data) => {
+        const buffer = gl.createBuffer();
+        gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
+        gl.bufferData(gl.UNIFORM_BUFFER, data, gl.STATIC_DRAW);
+        return buffer;
+    };
+    const wornLook = (skin) => {
+        const tallest = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+        const shading = recessShading(skin.occlusion, hull.vertices, tallest);
+        const decals = skin.decals && skin.decals.items.length <= MAX_DECALS && skin.decals.atlas.height <= tallest
+            ? skin.decals
+            : null;
+        const points = packPointLights(skin.pointLights, skin.pointCones, skin.spotLights);
+        const pattern = createPatterns(gl, programs.skin, openEverywhere);
+        pattern.set(skin.pattern);
+        return {
+            sets: skin.sets.map((image) => (image ? createTexture(gl, [image]) : null)),
+            normals: skin.normals.map((image) => (image ? createTexture(gl, [image]) : null)),
+            surfaces: skin.surfaces.map((image) => (image ? createTexture(gl, [image]) : null)),
+            colors: skin.colors,
+            paints: new Map(),
+            decals: decals ? createFlatTexture(gl, decals.atlas) : null,
+            decalSurface: decals?.surface ? createFlatTexture(gl, decals.surface) : null,
+            decalCount: decals?.items.length ?? 0,
+            decalBuffer: uniformBuffer(packDecalBoxes(decals?.items ?? [], decals?.repeats)),
+            occlusion: shading ? createFlatTexture(gl, shading) : null,
+            pattern,
+            pointCount: points.count,
+            pointBuffer: uniformBuffer(points.block),
+        };
+    };
+    const dropLook = (worn) => {
+        if (worn === null)
+            return;
+        for (const texture of [
+            ...worn.sets,
+            ...worn.normals,
+            ...worn.surfaces,
+            worn.decals,
+            worn.decalSurface,
+            worn.occlusion,
+        ])
+            gl.deleteTexture(texture);
+        gl.deleteBuffer(worn.decalBuffer);
+        gl.deleteBuffer(worn.pointBuffer);
+        worn.pattern.set([]);
+    };
+    let look = null;
+    let before = null;
     let colors = null;
+    let layerColors = null;
     let draws = areaDraws(partTriangles, null);
     let glowRuns = [];
-    const paints = new Map();
     let fill = 0;
+    let sweep = 1;
+    let dip = 1;
     let time = 0;
     let engines = [];
     let cones = [];
@@ -305,8 +348,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindTexture(gl.TEXTURE_2D, null);
     };
-    const drawPaint = (select, hullPaint) => {
-        if (fill < 1)
+    const drawPaint = (select, worn, old) => {
+        const { colors: hullPaint, paints, pattern } = worn;
+        if (fill < 1 || sweep < 1)
             gl.enable(gl.CULL_FACE);
         select(programs.skin);
         let painted = -1;
@@ -314,7 +358,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             if (type === painted)
                 return;
             painted = type;
-            patterns.patterned(type !== TURRET_PAINT);
+            pattern.patterned(type !== TURRET_PAINT);
             const { materials, glow } = type === TURRET_PAINT
                 ? { ...hullPaint, materials: turretMaterials(hullPaint) }
                 : (hullPaint.areas?.[type] ?? hullPaint);
@@ -332,30 +376,34 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             gl.uniform1fv(programs.skin.uniform('slotGloss'), sent.gloss);
             gl.uniform3fv(programs.skin.uniform('glowColor'), sent.glow);
         };
-        gl.uniform1f(programs.skin.uniform('fill'), fill);
+        gl.uniform1f(programs.skin.uniform('fill'), sweep < 1 ? sweep : fill);
+        gl.uniform1f(programs.skin.uniform('before'), old ? 1 : 0);
         gl.uniform1f(programs.skin.uniform('time'), time);
+        gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, worn.decalBuffer);
+        gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, worn.pointBuffer);
+        gl.uniform1i(programs.skin.uniform('pointCount'), worn.pointCount);
         gl.activeTexture(gl.TEXTURE3);
         gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
         gl.activeTexture(gl.TEXTURE4);
         gl.bindTexture(gl.TEXTURE_2D, shadowTexture);
         gl.activeTexture(gl.TEXTURE5);
-        gl.bindTexture(gl.TEXTURE_2D, decalTexture);
+        gl.bindTexture(gl.TEXTURE_2D, worn.decals);
         gl.activeTexture(gl.TEXTURE10);
-        gl.bindTexture(gl.TEXTURE_2D, decalSurfaceTexture ?? plainDecalSurface);
+        gl.bindTexture(gl.TEXTURE_2D, worn.decalSurface ?? plainDecalSurface);
         gl.activeTexture(gl.TEXTURE7);
-        gl.bindTexture(gl.TEXTURE_2D, occlusionTexture ?? openEverywhere);
-        gl.uniform1i(programs.skin.uniform('decalCount'), decalCount);
-        patterns.bind();
+        gl.bindTexture(gl.TEXTURE_2D, worn.occlusion ?? openEverywhere);
+        gl.uniform1i(programs.skin.uniform('decalCount'), worn.decalCount);
+        pattern.bind();
         gl.activeTexture(gl.TEXTURE0);
         draws.forEach((ranges, i) => {
-            const texture = skinTextures[i];
+            const texture = worn.sets[i];
             if (texture) {
                 gl.activeTexture(gl.TEXTURE2);
                 gl.bindTexture(gl.TEXTURE_2D, texture);
                 gl.activeTexture(gl.TEXTURE6);
-                gl.bindTexture(gl.TEXTURE_2D, skinSurfaces[i] ?? plainSurface);
+                gl.bindTexture(gl.TEXTURE_2D, worn.surfaces[i] ?? plainSurface);
                 gl.activeTexture(gl.TEXTURE0);
-                gl.bindTexture(gl.TEXTURE_2D, skinNormals[i] ?? textures.normalMaps[i]);
+                gl.bindTexture(gl.TEXTURE_2D, worn.normals[i] ?? textures.normalMaps[i]);
                 for (const { type, first, count } of ranges) {
                     paint(type);
                     gl.drawElements(gl.TRIANGLES, count * 3, gl.UNSIGNED_INT, first * 12);
@@ -383,32 +431,35 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, engines.length);
         }
         if (spotlights.count > 0)
-            spotlights.draw(select, fill * fill);
+            spotlights.draw(select, fill * fill * dip);
         else if (cones.length > 0) {
             select(programs.engine);
             gl.uniform4fv(programs.engine.uniform('engines'), cones.map(([x, y, z, length]) => [x, y, z, length * CONE_LENGTH]).flat());
             gl.uniform4fv(programs.engine.uniform('cones'), coneLooks);
-            gl.uniform3fv(programs.engine.uniform('coneHues'), cones.flatMap(([, , , , , , tone]) => colors?.spotlight?.[tone] ?? [0.8, 0.9, 1]));
+            gl.uniform3fv(programs.engine.uniform('coneHues'), cones.flatMap(([, , , , , , tone]) => layerColors?.spotlight?.[tone] ?? [0.8, 0.9, 1]));
             gl.uniform1f(programs.engine.uniform('time'), time);
-            gl.uniform1f(programs.engine.uniform('fill'), fill * fill);
+            gl.uniform1f(programs.engine.uniform('fill'), fill * fill * dip);
             gl.uniform1f(programs.engine.uniform('mode'), 2);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cones.length);
         }
-        lights.draw(select, time, fill * fill);
+        lights.draw(select, time, fill * fill * dip);
         gl.depthMask(true);
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.disable(gl.BLEND);
     };
     const drawSkin = (select) => {
-        if (colors === null || fill <= 0)
+        if (look === null || fill <= 0)
             return;
         light.bind();
         gl.enable(gl.DEPTH_TEST);
-        drawPaint(select, colors);
+        drawPaint(select, look, false);
+        if (before !== null)
+            drawPaint(select, before, true);
         const scroll = live.animating ? time : 0;
-        glows.draw(select, scroll, fill * fill, glowRuns);
-        planes.draw(select, scroll, fill * fill, !live.animating);
-        effects.draw(select, scroll, fill * fill);
+        const shown = fill * fill * dip;
+        glows.draw(select, scroll, shown, glowRuns);
+        planes.draw(select, scroll, shown, !live.animating);
+        effects.draw(select, scroll, shown);
         const warping = warpFogged ? warpAt(time) : 0;
         if (warping < 1)
             fog.draw(select, scroll, fill * fill * (1 - warping));
@@ -461,7 +512,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         gl.uniform1f(programs.nebula.uniform('space'), space);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.enable(gl.CULL_FACE);
-        if (fill < 1 || colors === null) {
+        if ((fill < 1 && before === null) || colors === null) {
             select(programs.hull);
             drawHull(BEHIND);
             gl.depthMask(true);
@@ -574,49 +625,32 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
                 turrets.moving(seconds) ||
                 seconds - warpSince < warpLength);
         },
-        setSkin(skin, turns) {
-            for (const texture of [
-                ...skinTextures,
-                ...skinNormals,
-                ...skinSurfaces,
-                decalTexture,
-                decalSurfaceTexture,
-                occlusionTexture,
-            ])
-                gl.deleteTexture(texture);
-            const tallest = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-            const shading = recessShading(skin.occlusion, hull.vertices, tallest);
-            occlusionTexture = shading ? createFlatTexture(gl, shading) : null;
-            skinTextures = skin.sets.map((image) => (image ? createTexture(gl, [image]) : null));
-            skinNormals = skin.normals.map((image) => (image ? createTexture(gl, [image]) : null));
-            skinSurfaces = skin.surfaces.map((image) => (image ? createTexture(gl, [image]) : null));
+        setSkin(skin, turns, keep = false) {
+            if (keep) {
+                dropLook(before);
+                before = look;
+            }
+            else
+                dropLook(look);
+            look = wornLook(skin);
             colors = skin.colors;
-            paints.clear();
-            const decals = skin.decals && skin.decals.items.length <= MAX_DECALS && skin.decals.atlas.height <= tallest
-                ? skin.decals
-                : null;
-            decalTexture = decals ? createFlatTexture(gl, decals.atlas) : null;
-            decalSurfaceTexture = decals?.surface ? createFlatTexture(gl, decals.surface) : null;
-            decalCount = decals?.items.length ?? 0;
-            gl.bindBuffer(gl.UNIFORM_BUFFER, decalBuffer);
-            gl.bufferData(gl.UNIFORM_BUFFER, packDecalBoxes(decals?.items ?? [], decals?.repeats), gl.STATIC_DRAW);
+            const reach = setPose(skin);
+            live = liveness(turns, spins);
+            lights.follow(follows);
+            draws = areaDraws(partTriangles, skin.areaRuns, pieces.source);
+            glowRuns = shownRuns(draws, look.sets.map((texture) => texture !== null));
+            renderShadow();
+            return reach;
+        },
+        setLayers(skin) {
+            layerColors = skin.colors;
             engines = skin.engines.slice(0, MAX_ENGINES);
             boosters.set(skin.boosters);
             cones = skin.cones.slice(0, 8);
             lights.set(skin.lights, lightHues(skin.lights, skin.colors.lightColors, skin.lightTones));
             spotlights.set(skin.spotlights);
-            const reach = setPose(skin);
             lookRiders();
-            live = liveness(turns, spins);
             lights.follow(follows);
-            draws = areaDraws(partTriangles, skin.areaRuns, pieces.source);
-            glowRuns = shownRuns(draws, skinTextures.map((texture) => texture !== null));
-            const pointLights = packPointLights(skin.pointLights, skin.pointCones, skin.spotLights);
-            gl.useProgram(programs.skin.program);
-            gl.uniform1i(programs.skin.uniform('pointCount'), pointLights.count);
-            gl.bindBuffer(gl.UNIFORM_BUFFER, pointBuffer);
-            gl.bufferData(gl.UNIFORM_BUFFER, pointLights.block, gl.STATIC_DRAW);
-            patterns.set(skin.pattern);
             planes.set(skin.planes, skin.planeTints);
             glows.set(skin.glows, skin.glowTints);
             effects.set(skinEffects(skin));
@@ -632,8 +666,14 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
                 { draws: skin.fog, masks: [] },
                 { draws: skin.warpFog ?? [], masks: [] },
             ].some((set) => set !== null && set.draws.length + set.masks.length > 0);
-            renderShadow();
-            return reach;
+        },
+        setSweep(value, layers = 1) {
+            sweep = value;
+            dip = layers;
+            if (value >= 1) {
+                dropLook(before);
+                before = null;
+            }
         },
         setTurrets(placed) {
             turrets.set(placed);
