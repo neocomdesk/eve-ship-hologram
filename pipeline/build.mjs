@@ -502,10 +502,11 @@ for (const [hull, { sets, controllers, centre, size }] of Object.entries(effectP
     const inWarp = fogEntry(worn, centre, size, true).draws;
     if (JSON.stringify(inWarp) !== JSON.stringify(draws))
       warpFogPicked[`${hull}__${faction}`] = { draws: inWarp };
-    const { skipped: flameSkipped, ...flames } = flameEntry(worn, centre, size);
+    const colors = factionColors[faction] ?? {};
+    const { skipped: flameSkipped, ...flames } = flameEntry(worn, centre, size, false, colors);
     for (const why of flameSkipped) flameLeft.set(why, (flameLeft.get(why) ?? new Set()).add(hull));
     if (flames.draws.length + flames.masks.length > 0) flamePicked[`${hull}__${faction}`] = flames;
-    const { skipped: _, ...warpFlames } = flameEntry(worn, centre, size, true);
+    const { skipped: _, ...warpFlames } = flameEntry(worn, centre, size, true, colors);
     if (JSON.stringify(warpFlames) !== JSON.stringify(flames))
       warpFlamePicked[`${hull}__${faction}`] = warpFlames;
   }

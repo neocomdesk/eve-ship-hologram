@@ -263,6 +263,14 @@ function settle(bindings, control) {
   }
 }
 
+function playsAtRest(set, control) {
+  try {
+    return restPlay(set, control) !== null;
+  } catch {
+    return false;
+  }
+}
+
 function restValues({ binding, set }, control) {
   const play = restPlay(set, control);
   return play
@@ -402,7 +410,15 @@ const valuesOf = (effect) =>
     ])
   );
 
-export function drawsOf(system) {
+const inheritsOf = (effect, inherited) =>
+  Object.fromEntries(
+    [...(effect?.constParameters ?? []), ...(effect?.parameters ?? [])].flatMap((parameter) => {
+      const colour = inherited.get(parameter);
+      return colour ? [[parameter.name, colour]] : [];
+    })
+  );
+
+export function drawsOf(system, inherited = new Map()) {
   const mesh = system.mesh;
   if (!mesh) return [];
   return AREAS.flatMap((list) =>
@@ -411,6 +427,7 @@ export function drawsOf(system) {
       shader: area.effect?.effectFilePath ?? null,
       options: Object.fromEntries(area.effect?.options ?? []),
       parameters: valuesOf(area.effect),
+      inherits: inheritsOf(area.effect, inherited),
       textures: mapsOf(area.effect),
       geometry: mesh.geometryResPath ?? null,
     }))
@@ -432,7 +449,7 @@ export function particleKind(system, names) {
   return { kind: 'other', why: maps[0] ?? 'no texture or telling name' };
 }
 
-function systemSettings(system) {
+function systemSettings(system, inherited) {
   return {
     systems: (system.particleSystems ?? []).map((ps) => ({
       name: ps.name ?? null,
@@ -461,7 +478,7 @@ function systemSettings(system) {
         generators: (emitter.generators ?? []).map(withDefaults),
       };
     }),
-    draws: drawsOf(system),
+    draws: drawsOf(system, inherited),
   };
 }
 
@@ -501,6 +518,19 @@ export function surveyEffect(
   for (const { target, attribute, value } of control.assigned)
     if (typeof value === 'number') write(target, attribute, value, 1, [0, 0, 0, 0]);
   settle(bindings, control);
+  const inherited = new Map(
+    bindings
+      .filter(
+        ({ binding, set }) =>
+          binding.sourceObject?.class === INHERITED &&
+          binding.destinationAttribute === 'value' &&
+          playsAtRest(set, control)
+      )
+      .map(({ binding }) => [
+        binding.destinationObject,
+        [binding.sourceAttribute, binding.scale ?? 1],
+      ])
+  );
   return found.map(({ system, path, world }) => {
     const emitters = system.particleEmitters ?? [];
     const rates = emitters.map((emitter) => rateAtRest(emitter, bindings, control));
@@ -537,7 +567,7 @@ export function surveyEffect(
       at: rowOf(world, 3),
       frame: world,
       emitterKinds: [...new Set(emitters.map((emitter) => emitter.class))],
-      ...systemSettings(system),
+      ...systemSettings(system, inherited),
     };
   });
 }
