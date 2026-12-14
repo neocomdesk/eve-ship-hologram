@@ -17,7 +17,7 @@ import {
   uberLayer,
 } from './hologramEffects.mjs';
 import { evaluate } from './hologramExpression.mjs';
-import { rides, shining, unheld } from './hologramPointLights.mjs';
+import { onShipFrame, ridden, rideOf, rides, shining } from './hologramPointLights.mjs';
 import { COLOR_TYPE_NAMES, round4 } from './hologramSkins.mjs';
 import { unit } from './hologramSpins.mjs';
 
@@ -147,7 +147,7 @@ function settled(color, modifiers, colors, strength = 1) {
   return { color: now, fade };
 }
 
-function placements(set, locatorSets, frame, states) {
+function placements(set, locatorSets, frame, states, parts, part) {
   const method = set.distribution;
   if (!method || method.unread) throw new Error('a light set placed in a way that is not read');
   if ([...(method.spawnModifiers ?? []), ...(method.lifetimeModifiers ?? [])].length > 0)
@@ -162,14 +162,22 @@ function placements(set, locatorSets, frame, states) {
       .filter((locators) => locators.name === source.locatorSetName)
       .flatMap((locators) => locators.locators);
   });
-  const still = found.filter((place) => !rides(place.boneIndex, states));
+  const shipFrame = onShipFrame(frame);
+  const partOf = (place) => {
+    if (!rides(place.boneIndex, states)) return part;
+    const own = shipFrame ? (parts?.[place.boneIndex] ?? 0) : 0;
+    return own > 0 && (part === 0 || part === own) ? own : null;
+  };
+  const kept = found.map((place) => ({ place, part: partOf(place) }));
+  const still = kept.filter((placed) => placed.part !== null);
   return {
     onBones: found.length - still.length,
-    places: still.map((place) => ({
+    places: still.map(({ place, part: rode }) => ({
       scale: place.scaling ?? UNIT,
       turned: multiply(compose(UNIT, place.rotation, place.position ?? ORIGIN), frame),
       rotation: place.rotation,
       frame,
+      ...(rode > 0 ? { part: rode } : {}),
     })),
   };
 }
@@ -186,8 +194,11 @@ function flareOf(quad, color, fade, place) {
     light: color.map((value) => value * brightness),
     aim: unit(rowOf(place.turned, 1)),
     fade: fade && { ...fade, toward: fade.toward.map((value) => value * brightness) },
+    ...riding(place),
   };
 }
+
+const riding = (place) => (place.part ? { part: place.part } : {});
 
 function lampOf(group, color, place) {
   const turned = multiply(
@@ -209,6 +220,7 @@ function lampOf(group, color, place) {
     ...lit,
     aim: unit(rowOf(turned, 1)),
     spread,
+    ...riding(place),
   };
 }
 
@@ -227,6 +239,7 @@ function beamOf(group, color, place) {
     color,
     facing: true,
     frame: multiply(local, place.turned),
+    ...riding(place),
   };
 }
 
@@ -278,7 +291,14 @@ function steeredParts(root) {
   };
 }
 
-export function restSmartLights(root, placement = {}, locatorSets = [], colors = {}, states) {
+export function restSmartLights(
+  root,
+  placement = {},
+  locatorSets = [],
+  colors = {},
+  states,
+  parts
+) {
   const out = { flares: [], beams: [], lamps: [], skipped: new Set() };
   const { blind, steered } = steeredParts(root);
   const placed = {
@@ -288,22 +308,24 @@ export function restSmartLights(root, placement = {}, locatorSets = [], colors =
     translation: placement.translation,
     useSRT: true,
   };
-  const walk = (node, parent) => {
+  const walk = (node, parent, carried = 0) => {
     if (hidden(node) || node.unread) return;
     const local =
       node.useSRT === false
         ? (node.localTransform ?? IDENTITY)
         : compose(node.scaling, node.rotation, node.translation);
     const frame = multiply(local, parent);
+    const { part } = rideOf(node, states, parts, carried, frame);
+    const turns = part === null || ridden(node, states).length > 0;
     if (node.class === SMART_LIGHT_SET) {
       try {
-        if (unheld(node, states).length > 0) throw new Error('a light set on a part that turns');
+        if (turns) throw new Error('a light set on a part that turns');
         if (
           blind ||
-          modifiersOf({ lightGroups: node.lightGroups }).some((part) => steered.has(part))
+          modifiersOf({ lightGroups: node.lightGroups }).some((group) => steered.has(group))
         )
           throw new Error('a light set driven by a curve');
-        const { places, onBones } = placements(node, locatorSets, frame, states);
+        const { places, onBones } = placements(node, locatorSets, frame, states, parts, part);
         if (onBones > 0) out.skipped.add('the lights on a moving part');
         if (places.length > 0) drawnGroups(node.lightGroups, null, colors, out, places);
       } catch (error) {
@@ -311,8 +333,8 @@ export function restSmartLights(root, placement = {}, locatorSets = [], colors =
       }
       return;
     }
-    if (unheld(node, states).length > 0) return;
-    for (const child of node.objects ?? []) if (child) walk(child, frame);
+    if (turns) return;
+    for (const child of node.objects ?? []) if (child) walk(child, frame, part);
   };
   walk(placed, IDENTITY);
   return { ...out, skipped: [...out.skipped] };
@@ -321,14 +343,16 @@ export function restSmartLights(root, placement = {}, locatorSets = [], colors =
 const brightest = (flare) => Math.max(...flare.light) * flare.size[0] * flare.size[1];
 const longest = (beam) => lengthOf(rowOf(beam.frame, 1));
 
-function flareRow(row, { aim, fade }) {
-  if (!fade) return [...row, 0, 0, 0, 0, 0, 0, 0, 0];
+function flareRow(row, { aim, fade, part }) {
+  const ridden = part ? [part] : [];
+  if (!fade) return [...row, 0, 0, 0, 0, 0, 0, 0, 0, ...ridden];
   return [
     ...row,
     ...aim.map(round4),
     round4(fade.facing ? fade.reach : -fade.reach),
     ...fade.toward.map(round4),
     round4(fade.blend),
+    ...ridden,
   ];
 }
 
@@ -359,9 +383,11 @@ export async function pickSmartLights({
   factionGroups,
   factionColors,
   bones = {},
+  parts = {},
 }) {
   const picked = {};
   const lamps = {};
+  const riders = {};
   const left = new Map();
   const refused = new Map();
   const wide = { flares: 0, hulls: new Set() };
@@ -381,7 +407,13 @@ export async function pickSmartLights({
         }
         for (const item of set.items) {
           try {
-            const part = await reader.smartLights(item, locatorSets, colors ?? {}, bones[hull]);
+            const part = await reader.smartLights(
+              item,
+              locatorSets,
+              colors ?? {},
+              bones[hull],
+              parts[hull]
+            );
             const drawn = part.flares.length + part.beams.length + part.lamps.length;
             if (drawn > 0 && !colors) throw new Error(`the faction ${faction} has no colours`);
             found.flares.push(...part.flares);
@@ -401,6 +433,13 @@ export async function pickSmartLights({
         wide.hulls.add(hull);
         return { ...flare, size: flare.size.map((side) => (side * widest) / width) };
       });
+      const riding = { flares: [], beams: [], lamps: [] };
+      for (const list of ['flares', 'beams', 'lamps']) {
+        riding[list] = found[list].filter((light) => light.part);
+        found[list] = found[list].filter((light) => !light.part);
+      }
+      if (riding.flares.length + riding.beams.length + riding.lamps.length > 0)
+        (riders[hull] ??= {})[faction] = riding;
       if (found.lamps.length > 0) (lamps[hull] ??= {})[faction] = found.lamps;
       if (found.flares.length + found.beams.length > 0)
         (picked[hull] ??= { centre, size, factions: {} }).factions[faction] = found;
@@ -410,6 +449,7 @@ export async function pickSmartLights({
   return {
     picked,
     lamps,
+    riders,
     problems: [
       ...lines(left, (hulls, what) => `smart lights drawn without ${what} on ${hulls}`),
       ...(wide.flares > 0
@@ -434,6 +474,7 @@ export function smartLightMeshes(picked) {
 
 export function smartLightEntries(picked, meshes, files, carried = {}) {
   const smartLights = {};
+  const beamVertices = {};
   const problems = [];
   for (const [hull, { centre, size, factions }] of Object.entries(picked)) {
     for (const [faction, found] of Object.entries(factions)) {
@@ -450,7 +491,8 @@ export function smartLightEntries(picked, meshes, files, carried = {}) {
         );
       if (entry.layers.length + entry.flares.length > 0)
         (smartLights[hull] ??= {})[faction] = entry;
+      beamVertices[`${hull}__${faction}`] = entryVertices(entry);
     }
   }
-  return { smartLights, problems };
+  return { smartLights, carried: beamVertices, problems };
 }

@@ -47,6 +47,28 @@ export const unheld = (node, states) =>
   );
 export const rides = (index, states) =>
   boned(index) && (states === undefined || (states.length > 0 && states[index] !== 'still'));
+const SAME_TURN = 1e-4;
+const SAME_PLACE = 1e-3;
+export const onShipFrame = (frame) =>
+  frame.every(
+    (value, i) => Math.abs(value - IDENTITY[i]) <= (i >= 12 && i < 15 ? SAME_PLACE : SAME_TURN)
+  );
+export function rideOf(node, states, parts, part, frame) {
+  const bones = (node.transformModifiers ?? [])
+    .filter((modifier) => modifier.class === ATTACHED && rides(modifier.boneIndex ?? 0, states))
+    .map((modifier) => parts?.[modifier.boneIndex ?? 0] ?? 0);
+  if (bones.length === 0) return { part };
+  if (bones.includes(0) || new Set([part, ...bones].filter(Boolean)).size > 1)
+    return { part: null, why: 'what sits on a moving part' };
+  if (!onShipFrame(frame))
+    return {
+      part: null,
+      why: "what sits on a moving part, placed off the ship's frame",
+    };
+  return { part: bones[0] };
+}
+export const ridden = (node, states) =>
+  unheld(node, states).filter((modifier) => modifier.class !== ATTACHED);
 const brightnessOf = ({ light }) => Math.max(...light);
 
 function aimOf(rotation, frame) {
@@ -189,11 +211,18 @@ function restDrivers(nodes, played) {
   };
 }
 
+function lightPart(index, states, parts, part, frame) {
+  if (!rides(index, states)) return part;
+  const own = onShipFrame(frame) ? (parts?.[index] ?? 0) : 0;
+  return own > 0 && (part === 0 || part === own) ? own : null;
+}
+
+const tagged = (lit, part) => (part > 0 ? { ...lit, part } : lit);
+
 function restLight(light, { bound, steered, blind, sourceless }, frame, colors, states, atRest) {
   if (!light || light.unread) throw new Error('a light it could not read');
   const lamp = atRest && Boolean(light.lightProfilePath);
   if (light.class !== 'Tr2PointLight') throw new Error('a spot light');
-  if (rides(light.boneIndex, states)) throw new Error('a light on a moving part');
   if (blind || sourceless.has(light)) throw new Error(UNREAD_DRIVER);
   const own = bound.filter(({ binding }) => binding.destinationObject === light);
   if (!lamp && (steered.has(light) || own.some(({ binding }) => steered.has(binding))))
@@ -207,7 +236,8 @@ export function restLights(
   played = [],
   colors = {},
   states,
-  atRest = false
+  atRest = false,
+  parts
 ) {
   const drivers = restDrivers(partsOf(root), played);
   const lights = [];
@@ -219,14 +249,10 @@ export function restLights(
     translation: placement.translation,
     useSRT: true,
   };
-  const walk = (node, parent) => {
+  const walk = (node, parent, carried = 0) => {
     if (hidden(node)) return;
     if (node.unread) {
       skipped.add('whatever a part of its file that is not read lights');
-      return;
-    }
-    if (unheld(node, states).length > 0) {
-      if (holdsLights(node)) skipped.add('a light on a part that turns');
       return;
     }
     const local =
@@ -234,45 +260,56 @@ export function restLights(
         ? (node.localTransform ?? IDENTITY)
         : compose(node.scaling, node.rotation, node.translation);
     const frame = multiply(local, parent);
+    const { part } = rideOf(node, states, parts, carried, frame);
+    if (part === null || ridden(node, states).length > 0) {
+      if (holdsLights(node)) skipped.add('a light on a part that turns');
+      return;
+    }
     for (const light of node.lights ?? []) {
       try {
+        const own = lightPart(light?.boneIndex, states, parts, part, frame);
+        if (own === null) throw new Error('a light on a moving part');
         const lit = restLight(light, drivers, frame, colors, states, atRest);
-        if (lit.radius > 0 && brightnessOf(lit) > 0) lights.push(lit);
+        if (lit.radius > 0 && brightnessOf(lit) > 0) lights.push(tagged(lit, own));
       } catch (error) {
         skipped.add(error.message);
       }
     }
-    for (const child of node.objects ?? []) if (child) walk(child, frame);
+    for (const child of node.objects ?? []) if (child) walk(child, frame, part);
   };
   walk(placed, IDENTITY);
   return { lights, skipped: [...skipped] };
 }
 
-function hazeSkipReason(item, light, name, colors, states) {
+const itemPart = (index, states, parts) => lightPart(index, states, parts, 0, IDENTITY);
+
+function hazeSkipReason(item, light, name, colors, states, parts) {
   if (item.unreadable || !light || light.unreadable) return 'a haze light it could not read';
-  if (rides(item.boneIndex, states)) return 'a haze light on a moving part';
+  if (itemPart(item.boneIndex, states, parts) === null) return 'a haze light on a moving part';
   if (item.boosterGainInfluence) return 'a haze light that follows the engines';
   if ((light.saturation ?? 1) !== 1) return 'a haze light whose colour is thinned';
   if (!colors[name]) return `a haze light of the faction colour ${name}, which the faction lacks`;
   return null;
 }
 
-function spriteLightSkipReason(set, item, name, colors, states) {
+const setPart = (set, item, states, parts) =>
+  set.skinned === true ? itemPart(item.boneIndex ?? 0, states, parts) : 0;
+
+function spriteLightSkipReason(set, item, name, colors, states, parts) {
   if (item.unreadable || item.light.unreadable) return 'a sprite light it could not read';
-  if (set.skinned === true && rides(item.boneIndex ?? 0, states))
-    return 'a sprite light on a moving part';
+  if (setPart(set, item, states, parts) === null) return 'a sprite light on a moving part';
   if (!colors[name]) return `a sprite light of the faction colour ${name}, which the faction lacks`;
   return null;
 }
 
-export function spriteLights(sets, colors, groups, states) {
+export function spriteLights(sets, colors, groups, states, parts) {
   const lights = [];
   const skipped = new Set();
   for (const set of sets.filter(Boolean)) {
     if (!groups.includes(set.visibilityGroup ?? 'primary')) continue;
     for (const item of (set.items ?? []).filter((item) => item?.light)) {
       const name = COLOR_TYPE_NAMES[item.colorType ?? 0];
-      const reason = spriteLightSkipReason(set, item, name, colors, states);
+      const reason = spriteLightSkipReason(set, item, name, colors, states, parts);
       if (reason) {
         skipped.add(reason);
         continue;
@@ -289,13 +326,14 @@ export function spriteLights(sets, colors, groups, states) {
       const at = (item.position ?? ORIGIN).map(
         (value, axis) => value + (light.translation ?? ORIGIN)[axis]
       );
-      if (lit.radius > 0 && brightnessOf(lit) > 0) lights.push({ at, ...lit });
+      if (lit.radius > 0 && brightnessOf(lit) > 0)
+        lights.push(tagged({ at, ...lit }, setPart(set, item, states, parts)));
     }
   }
   return { lights, skipped: [...skipped] };
 }
 
-export function hazeLights(sets, colors, groups, states) {
+export function hazeLights(sets, colors, groups, states, parts) {
   const lights = [];
   const skipped = new Set();
   for (const set of sets) {
@@ -309,7 +347,7 @@ export function hazeLights(sets, colors, groups, states) {
       const frame = compose(undefined, item.rotation, item.position);
       const scale = Math.max(...(item.scaling ?? [1]));
       for (const light of item.lights ?? []) {
-        const reason = hazeSkipReason(item, light, name, colors, states);
+        const reason = hazeSkipReason(item, light, name, colors, states, parts);
         if (reason) {
           skipped.add(reason);
           continue;
@@ -321,17 +359,21 @@ export function hazeLights(sets, colors, groups, states) {
           noiseAmplitude: light.noiseAmplitude ?? 0,
         });
         if (lit.radius > 0 && brightnessOf(lit) > 0)
-          lights.push({ at: placedIn(light.translation ?? ORIGIN, frame), ...lit });
+          lights.push(
+            tagged(
+              { at: placedIn(light.translation ?? ORIGIN, frame), ...lit },
+              itemPart(item.boneIndex, states, parts)
+            )
+          );
       }
     }
   }
   return { lights, skipped: [...skipped] };
 }
 
-function spotlightSkipReason(set, item, name, colors, states) {
+function spotlightSkipReason(set, item, name, colors, states, parts) {
   if (item.unreadable || item.light.unreadable) return 'a spotlight light it could not read';
-  if (set.skinned === true && rides(item.boneIndex ?? 0, states))
-    return 'a spotlight light on a moving part';
+  if (setPart(set, item, states, parts) === null) return 'a spotlight light on a moving part';
   if (!colors[name])
     return `a spotlight light of the faction colour ${name}, which the faction lacks`;
   return null;
@@ -340,14 +382,14 @@ function spotlightSkipReason(set, item, name, colors, states) {
 const DEGREE = Math.PI / 180;
 const DEFAULT_SPOT_TYPE = 12;
 
-export function spotlightLights(sets, colors, groups, states) {
+export function spotlightLights(sets, colors, groups, states, parts) {
   const lights = [];
   const skipped = new Set();
   for (const set of sets.filter(Boolean)) {
     if (!groups.includes(set.visibilityGroup ?? 'primary')) continue;
     for (const item of (set.items ?? []).filter((item) => item?.light && item.transform)) {
       const name = COLOR_TYPE_NAMES[item.colorType ?? DEFAULT_SPOT_TYPE];
-      const reason = spotlightSkipReason(set, item, name, colors, states);
+      const reason = spotlightSkipReason(set, item, name, colors, states, parts);
       if (reason) {
         skipped.add(reason);
         continue;
@@ -375,7 +417,9 @@ export function spotlightLights(sets, colors, groups, states) {
         (times) => Math.cos(times * angle)
       );
       if (lit.radius > 0 && brightnessOf(lit) > 0)
-        lights.push({ at, ...lit, aim: axes[2], spread });
+        lights.push(
+          tagged({ at, ...lit, aim: axes[2], spread }, setPart(set, item, states, parts))
+        );
     }
   }
   return { lights, skipped: [...skipped] };
@@ -388,12 +432,13 @@ export function spotLightEntry(lights, centre, size) {
   const kept = ranked.slice(0, POINT_LIGHT_CAP);
   return {
     dropped: ranked.length - kept.length,
-    entry: kept.flatMap(({ at, radius, light, aim, spread }) => [
+    entry: kept.flatMap(({ at, radius, light, aim, spread, part }) => [
       ...at.map((value, axis) => round5((value - centre[axis]) / size)),
       round5(radius / size),
       ...light.map(round4),
       ...aim.map(round4),
       ...spread.map(round5),
+      ...(part ? [part] : []),
     ]),
   };
 }
@@ -458,8 +503,10 @@ export async function pickPointLights({
   factionGroups,
   factionColors,
   bones = {},
+  parts = {},
   lamps = {},
 }) {
+  const riders = {};
   const pointLights = {};
   const pointCones = {};
   const spotLights = {};
@@ -474,19 +521,24 @@ export async function pickPointLights({
         note(`the faction ${faction} has no colours`, hull);
         continue;
       }
-      const haze = hazeLights(pick.haze, colors, groups, bones[hull]);
-      const sprites = spriteLights(pick.sprites ?? [], colors, groups, bones[hull]);
-      const spots = spotlightLights(pick.spots ?? [], colors, groups, bones[hull]);
+      const riding = [];
+      const still = (lights) => {
+        riding.push(...lights.filter((light) => light.part));
+        return lights.filter((light) => !light.part);
+      };
+      const haze = hazeLights(pick.haze, colors, groups, bones[hull], parts[hull]);
+      const sprites = spriteLights(pick.sprites ?? [], colors, groups, bones[hull], parts[hull]);
+      const spots = spotlightLights(pick.spots ?? [], colors, groups, bones[hull], parts[hull]);
       for (const part of spots.skipped) note(part, hull);
       const spotted = spotLightEntry(
-        [...spots.lights, ...(lamps[hull]?.[faction] ?? [])],
+        [...still(spots.lights), ...(lamps[hull]?.[faction] ?? [])],
         pick.centre,
         pick.size
       );
       if (spotted.entry.length > 0) (spotLights[hull] ??= {})[faction] = spotted.entry;
       if (spotted.dropped > 0)
         note(`the dimmest spotlight lights, past the ${POINT_LIGHT_CAP} a hull may carry`, hull);
-      const found = [...haze.lights, ...sprites.lights];
+      const found = still([...haze.lights, ...sprites.lights]);
       for (const part of [...haze.skipped, ...sprites.skipped]) note(part, hull);
       for (const set of pick.sets) {
         if (!groups.includes(set.visibilityGroup)) continue;
@@ -500,9 +552,10 @@ export async function pickPointLights({
               pick.controllers,
               item,
               colors,
-              bones[hull]
+              bones[hull],
+              parts[hull]
             );
-            found.push(...lights);
+            found.push(...still(lights));
             for (const part of skipped) note(part, hull);
           } catch (error) {
             note(error.message, hull);
@@ -530,9 +583,11 @@ export async function pickPointLights({
         note(`a light of more than the ${MAX_LIGHT_PROFILES} light profiles a hull may carry`, hull);
       if (faint > 0) note(`too faint to show, under a level of ${POINT_LIGHT_FLOOR}`, hull);
       if (dropped > 0) note(`the dimmest, past the ${POINT_LIGHT_CAP} a hull may carry`, hull);
+      if (riding.length > 0) (riders[hull] ??= {})[faction] = riding;
     }
   }
   return {
+    riders,
     pointLights,
     pointCones,
     spotLights,

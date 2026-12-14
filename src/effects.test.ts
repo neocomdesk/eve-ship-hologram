@@ -84,6 +84,17 @@ describe('packEffects', () => {
     expect(packed).toMatchObject({ single: 1, maps: ['a', 'a', 'm'], mirrored: true });
   });
 
+  it('carries the part a layer or flare rides on', () => {
+    const packed = packEffects([
+      set({
+        layers: [layer(), layer({ part: 47 })],
+        flares: [[...new Array(16).fill(1), 47]],
+      }),
+    ]);
+    expect(packed.layers.map((drawn) => drawn.part)).toEqual([0, 47]);
+    expect(packed.flares[16]).toBe(47);
+  });
+
   it('leaves out a layer whose mesh or maps are missing, and packs the flares', () => {
     const packed = packEffects([
       set({
@@ -98,7 +109,7 @@ describe('packEffects', () => {
     expect(packed.flareCount).toBe(2);
     expect(packed.flares).toHaveLength(2 * FLARE_FLOATS);
     expect([...packed.flares.slice(FLARE_FLOATS, FLARE_FLOATS + 3)]).toEqual([4, 5, 6]);
-    expect([...packed.flares.slice(8, FLARE_FLOATS)]).toEqual(new Array(8).fill(0));
+    expect([...packed.flares.slice(8, FLARE_FLOATS)]).toEqual(new Array(FLARE_FLOATS - 8).fill(0));
     expect(packEffects([])).toMatchObject({ layers: [], flareCount: 0 });
   });
 });

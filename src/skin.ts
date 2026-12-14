@@ -167,6 +167,7 @@ interface SkinIndex {
   glows?: Record<string, GlowSet<string>[]>;
   glowTints?: Record<string, number[][]>;
   effectSets?: Record<string, string>;
+  riderSets?: Record<string, string>;
   spotlights?: Record<string, string>;
   pointLights?: Record<string, Record<string, unknown>>;
   pointCones?: Record<string, Record<string, unknown>>;
@@ -373,8 +374,20 @@ export async function loadSkin(
             response.ok ? (response.json() as Promise<EffectSet<string>[]>) : null
           )
         );
-  const wantedEffects = hullSets.then(async (loaded) => {
-    const sets = loaded ?? [];
+  const ridersFile = skins?.riderSets?.[own];
+  const riders =
+    ridersFile === undefined
+      ? Promise.resolve(null)
+      : orNull(
+          fetch(`${source.base}effects/${ridersFile}.json`, { signal }).then((response) =>
+            response.ok ? (response.json() as Promise<unknown>) : null
+          )
+        ).then(readEffectDraws);
+  const wantedEffects = Promise.all([hullSets, riders]).then(async ([loaded, ridden]) => {
+    const sets: EffectSet<string>[] = [
+      ...(loaded ?? []),
+      ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
+    ];
     const files = [
       ...new Set(
         [...sets, ...(smartLights ? [smartLights] : [])].flatMap((set) =>

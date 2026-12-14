@@ -327,6 +327,9 @@ export function bindingStates({ bones, bindings, base, layer, stances = [], size
   });
 }
 
+export const bindingParts = (bones, bindings, numbers) =>
+  bindings.map((name) => numbers[bones.findIndex((bone) => bone.name === name)] ?? 0);
+
 export function moveRow(track, unit) {
   if (!track) return null;
   const whole = (value) => Math.round(value) || 0;

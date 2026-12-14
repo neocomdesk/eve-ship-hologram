@@ -9,7 +9,13 @@ import {
   turningParts,
   WARP_CLIPS,
 } from './lib/hologramSpins.mjs';
-import { bindingStates, movingParts, NO_MOVING_PARTS, rigidOf } from './lib/hologramMoves.mjs';
+import {
+  bindingParts,
+  bindingStates,
+  movingParts,
+  NO_MOVING_PARTS,
+  rigidOf,
+} from './lib/hologramMoves.mjs';
 import { locatorPart } from './lib/hologramTurrets.mjs';
 
 const HEADER = 'CurveDataHeader_';
@@ -111,11 +117,7 @@ export function readSpins({
   warpClips = WARP_CLIPS,
 }) {
   if (!hull.isSkinned || (!played.base && !played.layer))
-    return {
-      ...NO_TURNING_PARTS,
-      ...NO_MOVES,
-      states: hull.isSkinned && played.stance ? undefined : [],
-    };
+    return { ...NO_TURNING_PARTS, ...NO_MOVES, states: [] };
   const animations = file().get('Animations') ?? [];
   const base = played.base ? readLoop(animations, played.base) : null;
   const layer = played.layer ? readLoop(animations, played.layer) : null;
@@ -123,7 +125,7 @@ export function readSpins({
   const warps = played.warp
     ? warpClips.map(({ names }) => names.map((name) => readLoop(animations, name)).find(Boolean))
     : [];
-  if (!base && !layer) return { ...NO_TURNING_PARTS, ...NO_MOVES };
+  if (!base && !layer) return { ...NO_TURNING_PARTS, ...NO_MOVES, states: [] };
   const bones = file()
     .get('Skeletons')[0]
     .get('Bones')
@@ -162,10 +164,9 @@ export function readSpins({
     attached,
     lights,
   };
-  const lacking = (played.base && !base) || (played.layer && !layer) || (played.stance && !stanced);
   let states;
   try {
-    if (!lacking) states = bindingStates({ ...parts, size: mesh.size });
+    states = bindingStates({ ...parts, size: mesh.size });
   } catch {
     states = undefined;
   }
@@ -176,6 +177,7 @@ export function readSpins({
     ...turning,
     moves,
     states,
+    boneParts: numbers ? bindingParts(bones, parts.bindings, numbers) : undefined,
     partOf: numbers ? (name) => locatorPart(bones, numbers, name) : undefined,
   };
 }

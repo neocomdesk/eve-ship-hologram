@@ -1,7 +1,7 @@
 import { sum } from "./math.js";
 import { scrolled } from "./planes.js";
 export const EFFECT_VERTEX_FLOATS = 8;
-export const FLARE_FLOATS = 16;
+export const FLARE_FLOATS = 20;
 const FRAME_FLOATS = 9;
 const MAPS = 3;
 const MASK = 2;
@@ -19,7 +19,8 @@ function isLayer(value) {
     const layer = value;
     return (LAYER_NUMBERS.every((name) => typeof layer[name] === 'number') &&
         LAYER_LISTS.every((name) => numbers(layer[name])) &&
-        listOf(layer.maps, (map) => typeof map === 'string'));
+        listOf(layer.maps, (map) => typeof map === 'string') &&
+        (layer.part === undefined || typeof layer.part === 'number'));
 }
 export function readEffectDraws(entry) {
     if (typeof entry !== 'object' || entry === null)
@@ -64,6 +65,7 @@ export function packEffects(sets) {
                 mirrored: volume(layer.frame) < 0,
                 clamp: layer.clamp === 1,
                 single: layer.maps.length === 2 ? 1 : 0,
+                part: layer.part ?? 0,
                 maps: [first, last, mask],
                 frame: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
                 origin: Float32Array.from(layer.frame.slice(FRAME_FLOATS)),

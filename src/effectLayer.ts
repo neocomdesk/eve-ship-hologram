@@ -25,6 +25,7 @@ const LAYER_UNIFORMS = [
   'offsets',
   'single',
   'perVertex',
+  'part',
 ] as const;
 
 export function createEffectLayer(gl: WebGL2RenderingContext) {
@@ -56,7 +57,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
   }, 0);
   gl.bindVertexArray(flareArray);
   gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
-  for (const attribute of [0, 1, 2, 3]) {
+  for (const attribute of [0, 1, 2, 3, 4]) {
     gl.enableVertexAttribArray(attribute);
     gl.vertexAttribPointer(attribute, 4, gl.FLOAT, false, FLARE_BYTES, attribute * 16);
     gl.vertexAttribDivisor(attribute, 1);
@@ -66,6 +67,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
   let layers: PackedLayer<WebGLTexture>[] = [];
   let flareCount = 0;
   return {
+    programs: [mesh, flare],
     set(sets: readonly EffectDraws<ImageBitmap>[]) {
       textures.clear();
       const packed = packEffects(sets);
@@ -107,6 +109,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
           gl.uniform2fv(at.offsets, layerOffsets(layer, time));
           gl.uniform1f(at.single, layer.single);
           gl.uniform1f(at.perVertex, layer.twoSided ? 1 : 0);
+          gl.uniform1i(at.part, layer.part);
           gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_SHORT, layer.first * INDEX_BYTES);
         }
         gl.bindSampler(MASK_UNIT, null);

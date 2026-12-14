@@ -1,6 +1,6 @@
 import { MESH_AREAS, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
-import { unheld } from './hologramPointLights.mjs';
+import { ridden, rideOf } from './hologramPointLights.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 
 export const SHADERS = 'res:/graphics/effect/managed/space/specialfx/';
@@ -431,7 +431,7 @@ export function assertDriversRead(root) {
   }
 }
 
-export function effectDraws(root, placement = {}, states) {
+export function effectDraws(root, placement = {}, states, parts) {
   const layers = [];
   const flares = [];
   const skipped = [];
@@ -443,7 +443,7 @@ export function effectDraws(root, placement = {}, states) {
     translation: placement.translation,
     useSRT: true,
   };
-  const walk = (node, parent) => {
+  const walk = (node, parent, carried = 0) => {
     if (hidden(node)) return;
     if (node.unread) {
       skipped.push(`a ${node.class} it could not read`);
@@ -454,29 +454,42 @@ export function effectDraws(root, placement = {}, states) {
         ? (node.localTransform ?? IDENTITY)
         : compose(node.scaling, node.rotation, node.translation);
     const world = multiply(local, parent);
-    const modifiers = unheld(node, states).map((modifier) => modifier.class);
+    const { part, why } = rideOf(node, states, parts, carried, world);
+    if (part === null) {
+      skipped.push(why);
+      return;
+    }
+    const riding = part > 0 ? { part } : {};
+    const modifiers = ridden(node, states).map((modifier) => modifier.class);
     const card = modifiers.join() === BILLBOARD ? cardOf(node) : null;
     if (card) {
       const size = [0, 1].map((row) => lengthOf(rowOf(world, row)));
       const light = tinted(valuesOf(card, PLAIN_DEFAULTS));
       if (size[0] * size[1] > 0 && light.some((value) => value > 0))
-        flares.push({ at: rowOf(world, 3), size, light, soft: true });
+        flares.push({
+          at: rowOf(world, 3),
+          size,
+          light,
+          soft: true,
+          ...riding,
+        });
       return;
     }
     const unread = modifiers.find((name) => name !== FACING);
     if (unread || (modifiers.length > 0 && node.class !== 'EveChildMesh')) {
-      skipped.push(
-        unread === 'EveChildModifierAttachToBone'
-          ? 'what sits on a moving part'
-          : `the modifier ${unread ?? FACING}`
-      );
+      skipped.push(`the modifier ${unread ?? FACING}`);
       return;
     }
     lights += (node.lights ?? []).length;
     if (node.class === 'EveChildMesh') {
       for (const layer of meshLayers(node.mesh ?? {}, skipped)) {
         if (volume(world) !== 0)
-          layers.push({ ...layer, facing: modifiers.length > 0, frame: world });
+          layers.push({
+            ...layer,
+            facing: modifiers.length > 0,
+            frame: world,
+            ...riding,
+          });
       }
     } else if (node.class === 'EveChildQuad') {
       if (node.effect?.effectFilePath !== FLARE) {
@@ -495,12 +508,13 @@ export function effectDraws(root, placement = {}, states) {
         at: rowOf(world, 3),
         size: [across[0] * reach, up[1] * reach],
         light: (node.color ?? DEFAULTS.color).slice(0, 3).map((value) => value * brightness),
+        ...riding,
       });
     } else if (node.class !== 'EveChildContainer') {
       if (node.class !== SMART_LIGHT_SET) skipped.push(`a ${node.class}`);
       return;
     }
-    for (const child of node.objects ?? []) walk(child, world);
+    for (const child of node.objects ?? []) walk(child, world, part);
   };
   walk(placed, IDENTITY);
   return { layers, flares, skipped: [...new Set(skipped)], lights };
@@ -552,6 +566,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           fresnel: layer.fresnel.map(round4),
           transforms: layer.transforms.flat().map(round4),
           scrolls: layer.scrolls.flat().map(round4),
+          ...(layer.part ? { part: layer.part } : {}),
         };
       }),
       flares: draws.flares.map(({ at, size: [width, height], light, soft }) => [
@@ -616,8 +631,10 @@ export async function pickEffects({
   factionColors = {},
   pointLit = [],
   bones = {},
+  parts = {},
 }) {
   const picked = {};
+  const riders = {};
   const left = new Map();
   const refused = new Map();
   const note = (notes, what, hull) => notes.set(what, (notes.get(what) ?? new Set()).add(hull));
@@ -633,19 +650,30 @@ export async function pickEffects({
         }
         for (const item of set.items) {
           try {
-            const draws = await reader.draws(
+            const found = await reader.draws(
               controllers,
               item,
               factionColors[faction],
-              bones[hull]
+              bones[hull],
+              parts[hull]
             );
-            for (const part of draws.skipped) note(left, part, hull);
-            if (draws.lights > 0 && !pointLit.includes(hull))
+            for (const part of found.skipped) note(left, part, hull);
+            if (found.lights > 0 && !pointLit.includes(hull))
               note(left, 'the light they cast on the hull', hull);
-            if (draws.flickers > 0) note(left, 'their flicker, held still', hull);
+            if (found.flickers > 0) note(left, 'their flicker, held still', hull);
+            const key = `${hull}__${faction}`;
+            const riding = { layers: [], flares: [] };
+            const draws = { ...found, layers: [], flares: [] };
+            for (const list of ['layers', 'flares'])
+              for (const drawn of found[list]) (drawn.part ? riding : draws)[list].push(drawn);
+            if (riding.layers.length + riding.flares.length > 0) {
+              riders[key] ??= { centre, size, layers: [], flares: [] };
+              riders[key].layers.push(...riding.layers);
+              riders[key].flares.push(...riding.flares);
+            }
             if (draws.layers.length + draws.flares.length === 0) continue;
-            picked[`${hull}__${faction}`] ??= { centre, size, sets: [] };
-            picked[`${hull}__${faction}`].sets.push({ group: set.visibilityGroup, draws });
+            picked[key] ??= { centre, size, sets: [] };
+            picked[key].sets.push({ group: set.visibilityGroup, draws });
           } catch (error) {
             note(refused, error.message, hull);
           }
@@ -653,7 +681,9 @@ export async function pickEffects({
       }
     }
   }
-  const drawnHulls = new Set(Object.keys(picked).map((key) => key.split('__')[0]));
+  const drawnHulls = new Set(
+    [...Object.keys(picked), ...Object.keys(riders)].map((key) => key.split('__')[0])
+  );
   const lines = (notes, drawn, word) =>
     [...notes].flatMap(([what, hulls]) => {
       const names = [...hulls].filter((hull) => drawnHulls.has(hull) === drawn);
@@ -662,6 +692,7 @@ export async function pickEffects({
   const undrawn = (hulls, reason) => `effects not drawn on ${hulls}: ${reason}`;
   return {
     picked,
+    riders,
     problems: [
       ...lines(left, true, (hulls, part) => `effects drawn without ${part} on ${hulls}`),
       ...lines(refused, true, (hulls, reason) => `effects drawn in part on ${hulls}: ${reason}`),

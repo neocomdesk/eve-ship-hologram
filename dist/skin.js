@@ -182,8 +182,15 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const hullSets = setsFile === undefined
         ? Promise.resolve(null)
         : orNull(fetch(`${source.base}effects/${setsFile}.json`, { signal }).then((response) => response.ok ? response.json() : null));
-    const wantedEffects = hullSets.then(async (loaded) => {
-        const sets = loaded ?? [];
+    const ridersFile = skins?.riderSets?.[own];
+    const riders = ridersFile === undefined
+        ? Promise.resolve(null)
+        : orNull(fetch(`${source.base}effects/${ridersFile}.json`, { signal }).then((response) => response.ok ? response.json() : null)).then(readEffectDraws);
+    const wantedEffects = Promise.all([hullSets, riders]).then(async ([loaded, ridden]) => {
+        const sets = [
+            ...(loaded ?? []),
+            ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
+        ];
         const files = [
             ...new Set([...sets, ...(smartLights ? [smartLights] : [])].flatMap((set) => set.layers.flatMap((layer) => layer.maps))),
         ];

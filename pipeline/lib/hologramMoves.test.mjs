@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bindingParts,
   bindingStates,
   hullMoves,
   isBound,
@@ -339,6 +340,11 @@ describe('bindingStates', () => {
   it('counts a bone the steady spins turn, though the keyed parts leave it, as moving', () => {
     const masked = bones.map((each) => ({ ...each, masked: each.name === 'Fan' }));
     expect(states({ bones: masked })[1]).toBe('moving');
+  });
+
+  it('gives each mesh bone the number of the part that moves it, 0 where none does', () => {
+    const named = ['Root', 'Door', 'Fan'].map((name) => ({ name }));
+    expect(bindingParts(named, ['Fan', 'Gone', 'Door', 'Root'], [0, 4, 2])).toEqual([2, 0, 4, 0]);
   });
 
   it('counts a bone a stance moves as moving', () => {
