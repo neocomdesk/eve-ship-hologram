@@ -110,6 +110,8 @@ interface SkinIndex {
         vertices?: unknown;
     }>;
     factions: Record<string, SkinColors>;
+    turrets?: Record<string, string>;
+    turretIndex?: string;
 }
 export interface SkinSource {
     base: string;

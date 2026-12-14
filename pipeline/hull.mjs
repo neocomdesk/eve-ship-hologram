@@ -38,6 +38,7 @@ import { pickGlows } from './lib/hologramGlows.mjs';
 import { cachedShading } from './lib/shadingCache.mjs';
 import { restPlaced } from './lib/hologramMoves.mjs';
 import { dropFloatingPieces } from '../src/floatingPieces.ts';
+import { turretMounts } from './lib/hologramTurrets.mjs';
 
 const { cacheDir, out, client, pointLightsOff, glowDecalsOff } = workerData;
 const { open, exists } = await openClient(cacheDir, client);
@@ -185,6 +186,7 @@ async function readHull(hullName) {
       }
     }
     let moves = null;
+    let partOf;
     try {
       const played = await playedLoops(readControllers(hull));
       for (const path of played.missing)
@@ -199,6 +201,7 @@ async function readHull(hullName) {
         lights: lightBones(readSpriteSets(hull)),
         engines: found.engines,
       });
+      partOf = spins.partOf;
       found.held = spins.held;
       found.boneStates = spins.states;
       if (spins.entry) found.spins = spins.entry;
@@ -224,6 +227,8 @@ async function readHull(hullName) {
     } catch (error) {
       problems.push(`${hullName}: its turning parts could not be read (${error.message})`);
     }
+    const mounts = turretMounts(hull.locatorTurrets, partOf);
+    if (mounts) found.turrets = await savedFile('turrets', hullName, JSON.stringify(mounts), 'json');
     try {
       const whole = shown();
       const drawn = moves ? whole : dropFloatingPieces(whole);

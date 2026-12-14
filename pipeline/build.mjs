@@ -59,6 +59,8 @@ import {
 } from './lib/hologramSmartLights.mjs';
 import { MAX_GLOW_PAIRS, MAX_GLOWS } from './lib/hologramGlows.mjs';
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
+import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
+import { readTurretModels } from './turrets.mjs';
 
 const USAGE = `Usage: node pipeline/build.mjs [options]
 
@@ -90,7 +92,7 @@ const effectReader = createEffectReader(open, readGr2);
 
 const out = resolve(values.out);
 await Promise.all(
-  ['hulls', 'normals', 'stances', 'warps', 'backdrop'].map((folder) =>
+  ['hulls', 'normals', 'stances', 'warps', 'turrets', 'backdrop'].map((folder) =>
     rm(join(out, folder), { recursive: true, force: true })
   )
 );
@@ -119,6 +121,7 @@ const hullSpins = {};
 const hullMoves = {};
 const hullStances = {};
 const hullWarps = {};
+const hullTurrets = {};
 let loopedHulls = 0;
 let otherwiseMoving = 0;
 let heldBones = 0;
@@ -168,6 +171,7 @@ const gathered = {
   moves: hullMoves,
   stances: hullStances,
   warps: hullWarps,
+  turrets: hullTurrets,
   boneStates: hullBones,
   occlusion: hullOcclusion,
 };
@@ -181,6 +185,16 @@ for (const [i, hullName] of read.entries()) {
   heldBones += hull.held ?? 0;
   problems.push(...hull.problems);
 }
+
+const turretFiles = turretGraphics(tables);
+const { built: turretModels, problems: turretProblems } = await readTurretModels({
+  files: turretFiles,
+  open,
+  exists,
+  readGr2,
+  out,
+});
+problems.push(...turretProblems);
 
 async function loadSurface(name) {
   try {
@@ -268,6 +282,7 @@ for (const [hullName, faction] of Object.values(types)) {
   for (const set of worn) if (set) sets.set(set.name, set);
   hulls[own ? `${hullName}__${faction}` : hullName] = worn.map((set) => set?.name ?? null);
 }
+for (const { set } of turretModels.values()) sets.set(set.name, set);
 
 const raw = join(out, '.raw');
 await mkdir(raw, { recursive: true });
@@ -505,6 +520,22 @@ for (const { name } of manifest) {
     files[set] = await hashedFile('sets', name, `.${suffix}`);
   }
 }
+for (const [graphic, { set, ...model }] of turretModels) {
+  const file = hashed.get(set.name);
+  const normal = normals[file];
+  const surface = surfaceFiles[file];
+  delete normals[file];
+  delete surfaceFiles[file];
+  turretModels.set(graphic, {
+    ...model,
+    set: file,
+    ...(normal ? { normal } : {}),
+    ...(surface ? { surface } : {}),
+  });
+}
+const turretText = JSON.stringify(turretIndex(turretFiles, turretModels));
+const turretIndexFile = `index.${createHash('md5').update(turretText).digest('hex').slice(0, 8)}`;
+await writeFile(join(out, 'turrets', `${turretIndexFile}.json`), turretText);
 const decalEntries = {};
 for (const { name } of decalManifest) {
   if (!existsSync(join(out, 'decals', `${name}.webp`))) {
@@ -615,6 +646,8 @@ await writeFile(
     fog,
     occlusion,
     factions,
+    turrets: hullTurrets,
+    turretIndex: turretIndexFile,
   })
 );
 console.log(

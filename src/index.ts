@@ -1,6 +1,7 @@
 import { showShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
 import { hasClips, loadClips, loadIdlePose, loadSkin, skinSource } from './skin.ts';
+import { turretLoader } from './turretLoad.ts';
 
 export type { HologramUrls } from './ships.ts';
 export { STANCE_KINDS, type StanceKind } from './stances.ts';
@@ -15,12 +16,14 @@ export interface ShowOptions {
   controls?: HTMLElement | null;
   onLost?: () => void;
   particles?: boolean;
+  highSlots?: ReadonlyArray<number | null>;
 }
 
 export interface ShipView {
   setStance(stance: string, animate?: boolean): void;
   setWarp(warp: boolean, animate?: boolean): void;
   setExpanded(expanded: boolean): void;
+  setHighSlots(slots: ReadonlyArray<number | null>): void;
 }
 
 export interface Hologram {
@@ -60,6 +63,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         pose: loadIdlePose(skins, typeId).catch(() => null),
         stances: loadClips(skins, typeId, signal).catch(() => null),
         warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
+        turrets: turretLoader(skins, typeId, signal),
       });
       void loadSkin(skins, typeId, shown.partCount, signal, particles).then(
         (skin) => {
@@ -71,6 +75,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
         setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
         setExpanded: (expanded) => shown.setExpanded(expanded),
+        setHighSlots: (slots) => shown.setHighSlots(slots),
       };
     },
   };

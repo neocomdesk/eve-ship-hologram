@@ -1,6 +1,8 @@
 import type { ShipSet } from './ships.js';
 import { type IdlePose, type Skin } from './skin.js';
 import { type StanceEntry } from './stances.js';
+import type { PlacedTurrets } from './turretLoad.js';
+import type { HighSlots } from './turrets.js';
 export interface ShowOptions {
     signal: AbortSignal;
     controls?: HTMLElement | null;
@@ -12,12 +14,15 @@ export interface ShowOptions {
     stance?: string;
     warps?: Promise<StanceEntry | null>;
     warp?: boolean;
+    highSlots?: HighSlots;
+    turrets?: (slots: HighSlots) => Promise<PlacedTurrets[]>;
 }
 export interface ShownShip {
     applySkin: (skin: Skin, animate: boolean) => void;
     setStance: (kind: string, animate: boolean) => void;
     setWarp: (warp: boolean, animate: boolean) => void;
     setExpanded: (expanded: boolean) => void;
+    setHighSlots: (slots: HighSlots) => void;
     partCount: number;
 }
 export declare function canvasSize(width: number, height: number): [number, number];
@@ -26,5 +31,5 @@ interface PosedScene {
     setPose(idle: IdlePose): number;
 }
 export declare function poseBeforeSkin(pose: Promise<IdlePose | null>, signal: AbortSignal, scene: PosedScene, posed: (reach: number) => void): Promise<void>;
-export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, }: ShowOptions): Promise<ShownShip>;
+export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, highSlots, turrets, }: ShowOptions): Promise<ShownShip>;
 export {};

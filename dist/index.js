@@ -1,6 +1,7 @@
 import { showShip } from "./show.js";
 import { fetchShipIndex, folders, readHologram } from "./ships.js";
 import { hasClips, loadClips, loadIdlePose, loadSkin, skinSource } from "./skin.js";
+import { turretLoader } from "./turretLoad.js";
 export { STANCE_KINDS } from "./stances.js";
 export function createHologram(urls) {
     const resolved = folders(urls);
@@ -24,6 +25,7 @@ export function createHologram(urls) {
                 pose: loadIdlePose(skins, typeId).catch(() => null),
                 stances: loadClips(skins, typeId, signal).catch(() => null),
                 warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
+                turrets: turretLoader(skins, typeId, signal),
             });
             void loadSkin(skins, typeId, shown.partCount, signal, particles).then((skin) => {
                 if (skin)
@@ -33,6 +35,7 @@ export function createHologram(urls) {
                 setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
                 setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
                 setExpanded: (expanded) => shown.setExpanded(expanded),
+                setHighSlots: (slots) => shown.setHighSlots(slots),
             };
         },
     };

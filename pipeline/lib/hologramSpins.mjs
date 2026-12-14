@@ -605,8 +605,10 @@ export function turningParts(parts) {
   });
   if (refused) return { ...NO_TURNING_PARTS, refused };
   if ([...spins, ...follows].every((spin) => spin === null)) return { ...NO_TURNING_PARTS, held };
-  const { entry, problem } = listedParts(parts, bound, spins, follows, spinRow, (found) => [
+  const { entry, problem, numbers } = listedParts(parts, bound, spins, follows, spinRow, (found) => [
     found.bones.length > MAX_SPINS && `${found.bones.length} turning bones, more than ${MAX_SPINS}`,
   ]);
-  return problem ? { ...NO_TURNING_PARTS, problem, held } : { ...NO_TURNING_PARTS, entry, held };
+  return problem
+    ? { ...NO_TURNING_PARTS, problem, held }
+    : { ...NO_TURNING_PARTS, entry, held, numbers };
 }

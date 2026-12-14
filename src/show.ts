@@ -6,6 +6,8 @@ import { slowFrames } from './fog.ts';
 import { createScene } from './scene.ts';
 import { skinBitmaps, type IdlePose, type Skin } from './skin.ts';
 import { isStanceKind, type StanceEntry } from './stances.ts';
+import type { PlacedTurrets } from './turretLoad.ts';
+import type { HighSlots } from './turrets.ts';
 
 const FILL_MS = 1300;
 
@@ -20,6 +22,8 @@ export interface ShowOptions {
   stance?: string;
   warps?: Promise<StanceEntry | null>;
   warp?: boolean;
+  highSlots?: HighSlots;
+  turrets?: (slots: HighSlots) => Promise<PlacedTurrets[]>;
 }
 
 export interface ShownShip {
@@ -27,6 +31,7 @@ export interface ShownShip {
   setStance: (kind: string, animate: boolean) => void;
   setWarp: (warp: boolean, animate: boolean) => void;
   setExpanded: (expanded: boolean) => void;
+  setHighSlots: (slots: HighSlots) => void;
   partCount: number;
 }
 
@@ -78,6 +83,8 @@ export async function showShip(
     stance,
     warps,
     warp = false,
+    highSlots,
+    turrets,
   }: ShowOptions
 ): Promise<ShownShip> {
   signal.throwIfAborted();
@@ -176,6 +183,20 @@ export async function showShip(
   };
   clipsFrom(stances, scene.setStances);
   clipsFrom(warps, scene.setWarps);
+  let turretRequest = 0;
+  const placeTurrets = (slots: HighSlots) => {
+    if (!turrets) return;
+    const request = ++turretRequest;
+    void turrets(slots).then(
+      (placed) => {
+        if (signal.aborted || request !== turretRequest) return;
+        scene.setTurrets(placed);
+        wake();
+      },
+      () => undefined
+    );
+  };
+  if (highSlots) placeTurrets(highSlots);
 
   const liven = () => {
     alive = animated && (expanded || !compact);
@@ -194,6 +215,9 @@ export async function showShip(
       if (signal.aborted || !isStanceKind(kind)) return;
       scene.setStance(kind, animate, performance.now() / 1000);
       wake();
+    },
+    setHighSlots(slots) {
+      if (!signal.aborted) placeTurrets(slots);
     },
     setWarp(on, animate) {
       if (signal.aborted) return;
