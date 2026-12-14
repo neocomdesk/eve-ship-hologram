@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createEffectReader } from './effects.mjs';
 import { createParticleReader } from './particles.mjs';
-import { fogEntries, fogEntry, fogTextures } from './lib/hologramFog.mjs';
+import { flameEntry, fogEntries, fogEntry, fogTextures } from './lib/hologramFog.mjs';
 import {
   BOOSTER_SPRITE,
   FLAME_NOISE,
@@ -477,6 +477,9 @@ const particleRows = createParticleReader(open, exists);
 const fogPicked = {};
 const warpFogPicked = {};
 const fogLeft = new Map();
+const flamePicked = {};
+const warpFlamePicked = {};
+const flameLeft = new Map();
 for (const [hull, { sets, controllers, centre, size }] of Object.entries(effectPicks)) {
   const { rows, problems: rowProblems } = await particleRows({
     sets: sets.filter((set) => !set.unreadable),
@@ -497,12 +500,25 @@ for (const [hull, { sets, controllers, centre, size }] of Object.entries(effectP
     const inWarp = fogEntry(worn, centre, size, true).draws;
     if (JSON.stringify(inWarp) !== JSON.stringify(draws))
       warpFogPicked[`${hull}__${faction}`] = { draws: inWarp };
+    const { skipped: flameSkipped, ...flames } = flameEntry(worn, centre, size);
+    for (const why of flameSkipped) flameLeft.set(why, (flameLeft.get(why) ?? new Set()).add(hull));
+    if (flames.draws.length + flames.masks.length > 0) flamePicked[`${hull}__${faction}`] = flames;
+    const { skipped: _, ...warpFlames } = flameEntry(worn, centre, size, true);
+    if (JSON.stringify(warpFlames) !== JSON.stringify(flames))
+      warpFlamePicked[`${hull}__${faction}`] = warpFlames;
   }
 }
 for (const [why, hulls] of fogLeft) problems.push(`fog not drawn on ${listed([...hulls])}: ${why}`);
+for (const [why, hulls] of flameLeft)
+  problems.push(`flames not drawn on ${listed([...hulls])}: ${why}`);
 const fogManifest = await textureManifest(
   'fog',
-  fogTextures([...Object.values(fogPicked), ...Object.values(warpFogPicked)]),
+  fogTextures([
+    ...Object.values(fogPicked),
+    ...Object.values(warpFogPicked),
+    ...Object.values(flamePicked),
+    ...Object.values(warpFlamePicked),
+  ]),
   'fog-'
 );
 const raceLooks = {};
@@ -692,6 +708,14 @@ for (const key of Object.keys(warpFogPicked)) {
   (fogInWarp[hull] ??= {})[faction] ??= { draws: [] };
 }
 fogProblems.push(...warpFogProblems.filter((problem) => !fogProblems.includes(problem)));
+const { fog: flames, problems: flameProblems } = fogEntries(flamePicked, fogFiles);
+const { fog: flamesInWarp, problems: warpFlameProblems } = fogEntries(warpFlamePicked, fogFiles);
+for (const key of Object.keys(warpFlamePicked)) {
+  const [hull, faction] = key.split('__');
+  (flamesInWarp[hull] ??= {})[faction] ??= { draws: [] };
+}
+for (const problem of [...flameProblems, ...warpFlameProblems])
+  if (!fogProblems.includes(problem)) fogProblems.push(problem);
 problems.push(...fogProblems);
 const boosterFiles = await textureFiles('booster', boosterManifest, 'effects');
 const { boosterLooks, problems: boosterProblems } = boosterNoise.flame
@@ -806,6 +830,8 @@ await writeFile(
     smartLights,
     fog,
     fogInWarp,
+    flames,
+    flamesInWarp,
     occlusion,
     factions,
     turrets: hullTurrets,

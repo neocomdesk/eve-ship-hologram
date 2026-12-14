@@ -144,7 +144,10 @@ export function createScene(
   const effects = createEffectLayer(gl);
   const fog = createFogLayer(gl);
   const warpFog = createFogLayer(gl);
+  const flames = createFogLayer(gl, true);
+  const warpFlames = createFogLayer(gl, true);
   let warpFogged = false;
+  let warpFlamed = false;
   const boosters = createBoosterLayer(gl, hull);
   let foggy = false;
   const glows = createGlowLayer(gl, hull);
@@ -489,6 +492,9 @@ export function createScene(
     const warping = warpFogged ? warpAt(time) : 0;
     if (warping < 1) fog.draw(select, scroll, fill * fill * (1 - warping));
     if (warping > 0) warpFog.draw(select, scroll, fill * fill * warping);
+    const flaming = warpFlamed ? warpAt(time) : 0;
+    if (flaming < 1) flames.draw(select, scroll, fill * fill * (1 - flaming));
+    if (flaming > 0) warpFlames.draw(select, scroll, fill * fill * flaming);
     light.resolve();
     gl.disable(gl.DEPTH_TEST);
     drawLight(programs.tone);
@@ -703,10 +709,18 @@ export function createScene(
       planes.set(skin.planes, skin.planeTints);
       glows.set(skin.glows, skin.glowTints);
       effects.set(skinEffects(skin));
-      fog.set(skin.fog);
-      warpFog.set(skin.warpFog ?? []);
+      fog.set({ draws: skin.fog, masks: [] });
+      warpFog.set({ draws: skin.warpFog ?? [], masks: [] });
       warpFogged = skin.warpFog !== null;
-      foggy = skin.fog.length > 0 || (skin.warpFog?.length ?? 0) > 0;
+      flames.set(skin.flames);
+      warpFlames.set(skin.warpFlames ?? { draws: [], masks: [] });
+      warpFlamed = skin.warpFlames !== null;
+      foggy = [
+        skin.flames,
+        skin.warpFlames,
+        { draws: skin.fog, masks: [] },
+        { draws: skin.warpFog ?? [], masks: [] },
+      ].some((set) => set !== null && set.draws.length + set.masks.length > 0);
       renderShadow();
       return reach;
     },
@@ -732,6 +746,8 @@ export function createScene(
     dropFog() {
       fog.clear();
       warpFog.clear();
+      flames.clear();
+      warpFlames.clear();
       foggy = false;
     },
   };

@@ -14,6 +14,7 @@ export const PARTICLE_SYSTEM = 'EveChildParticleSystem';
 const PROPAGATOR = 'EveChildEffectPropagator';
 const INSTANCES = 'EveChildInstanceContainer';
 const SAMPLES = 32;
+const CURVE_SAMPLES = 256;
 const MAX_PASSES = 16;
 const CYCLE = 3;
 const INHERITED = 'EveChildInheritProperties';
@@ -198,18 +199,22 @@ function restPlay(set, control) {
   return null;
 }
 
-function sampled(binding, { from, to, looped }) {
-  const source = binding.sourceObject;
-  if (!source || source.class === INHERITED)
-    throw new Error(`a rate taken from ${source?.class ?? 'nothing'}`);
+function endOf(source, to) {
   const last = Math.max(
     0,
     ...[source, source.x, source.y, source.z].flatMap((curve) => curve?.keys?.at(-1)?.time ?? [])
   );
-  const end = Number.isFinite(to) ? to : last;
+  return Number.isFinite(to) ? to : last;
+}
+
+function sampled(binding, { from, to, looped }, samples = SAMPLES) {
+  const source = binding.sourceObject;
+  if (!source || source.class === INHERITED)
+    throw new Error(`a rate taken from ${source?.class ?? 'nothing'}`);
+  const end = endOf(source, to);
   const cycles = looped || source.extrapolationAfter === CYCLE;
   const times = cycles
-    ? Array.from({ length: SAMPLES + 1 }, (_, i) => from + ((end - from) * i) / SAMPLES)
+    ? Array.from({ length: samples + 1 }, (_, i) => from + ((end - from) * i) / samples)
     : [end];
   return times.map(
     (time) =>
@@ -260,7 +265,15 @@ function settle(bindings, control) {
 
 function restValues({ binding, set }, control) {
   const play = restPlay(set, control);
-  return play ? sampled(binding, play) : null;
+  return play
+    ? {
+        values: sampled(binding, play),
+        curve: () => ({
+          period: endOf(binding.sourceObject, play.to) - play.from,
+          values: sampled(binding, play, CURVE_SAMPLES),
+        }),
+      }
+    : null;
 }
 
 const steering = (bindings, target, attribute) =>
@@ -278,8 +291,12 @@ function rateAtRest(emitter, bindings, control) {
       : { state: 'off', why: 'rate 0, no curve', rate: 0 };
   }
   try {
-    const values = curves.map((curve) => restValues(curve, control)).filter(Boolean);
-    if (values.length > 0) return verdict(values.at(-1), values.length);
+    const played = curves.map((curve) => restValues(curve, control)).filter(Boolean);
+    if (played.length > 0) {
+      const { values, curve } = played.at(-1);
+      const made = verdict(values, played.length);
+      return made.state === 'bursts' ? { ...made, curve: curve() } : made;
+    }
   } catch (error) {
     return { state: 'unknown', why: error.message };
   }
@@ -331,8 +348,8 @@ function hiddenInWarp(node, bindings, control) {
 function shownAtRest(node, bindings, control) {
   try {
     for (const curve of steering(bindings, node, 'display')) {
-      const values = restValues(curve, control);
-      if (values) return values[0] > 0;
+      const played = restValues(curve, control);
+      if (played) return played.values[0] > 0;
     }
   } catch {
     return !hidden(node);
@@ -425,6 +442,10 @@ function systemSettings(system) {
         const { elementType, customName, dimension } = withDefaults(element);
         return ELEMENTS[elementType] ?? `${customName}/${dimension}`;
       }),
+      customs: (ps.elements ?? [])
+        .map(withDefaults)
+        .filter((element) => element.elementType === 4)
+        .map(({ usageIndex, customName }) => [usageIndex, customName]),
       forces: (ps.forces ?? []).map(withDefaults),
       onDeath: ps.emitParticleOnDeathEmitter?.class ?? null,
       duringLife: ps.emitParticleDuringLifeEmitter?.class ?? null,
@@ -505,6 +526,7 @@ export function surveyEffect(
         ? `${hidden.name ?? hidden.class} is hidden`
         : (rates.map((rate) => rate.why).find(Boolean) ?? null),
       rates: rates.map((rate) => rate.rate ?? null),
+      rateCurves: rates.map((rate) => rate.curve ?? null),
       warpRates: emitters.map((emitter) => rateInWarp(emitter, bindings, control)),
       hiddenInWarp: path.some((node) => hiddenInWarp(node, bindings, control)),
       warp: warpChange(related, bindings, control, true),

@@ -1,6 +1,6 @@
 import { readEffectDraws, type EffectDraws, type EffectSet } from './effects.ts';
 import { readBoosters, type Boosters } from './boosters.ts';
-import { readFog, type FogDraw } from './fog.ts';
+import { particleFiles, readFlames, readFog, type FogDraw, type Particles } from './fog.ts';
 import type { GlowSet } from './glows.ts';
 import type { MoveEntry } from './moves.ts';
 import type { StanceEntry } from './stances.ts';
@@ -80,8 +80,10 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     ...skin.planes.flatMap((set) => set.maps),
     ...skin.glows.flatMap((set) => set.maps),
     ...skinEffects(skin).flatMap((set) => set.layers.flatMap((layer) => layer.maps)),
-    ...skin.fog.flatMap((draw) => draw.maps),
-    ...(skin.warpFog ?? []).flatMap((draw) => draw.maps),
+    ...particleFiles({ draws: skin.fog, masks: [] }),
+    ...particleFiles({ draws: skin.warpFog ?? [], masks: [] }),
+    ...particleFiles(skin.flames),
+    ...(skin.warpFlames ? particleFiles(skin.warpFlames) : []),
     skin.boosters?.sprite,
     skin.boosters?.shape,
     skin.boosters?.gradient,
@@ -127,6 +129,8 @@ export interface Skin {
   smartLights: EffectDraws<ImageBitmap> | null;
   fog: FogDraw<ImageBitmap>[];
   warpFog: FogDraw<ImageBitmap>[] | null;
+  flames: Particles<ImageBitmap>;
+  warpFlames: Particles<ImageBitmap> | null;
   pointLights: unknown;
   pointCones: unknown;
   spotLights: unknown;
@@ -163,6 +167,8 @@ interface SkinIndex {
   smartLights?: Record<string, Record<string, unknown>>;
   fog?: Record<string, Record<string, unknown>>;
   fogInWarp?: Record<string, Record<string, unknown>>;
+  flames?: Record<string, Record<string, unknown>>;
+  flamesInWarp?: Record<string, Record<string, unknown>>;
   occlusion?: Record<string, { file?: unknown; vertices?: unknown }>;
   factions: Record<string, SkinColors>;
   turrets?: Record<string, string>;
@@ -315,8 +321,17 @@ export async function loadSkin(
   const fogDraws = particles ? readFog(skins?.fog?.[hull ?? '']?.[faction ?? '']) : [];
   const warpFogEntry = particles ? skins?.fogInWarp?.[hull ?? '']?.[faction ?? ''] : undefined;
   const warpFogDraws = warpFogEntry === undefined ? null : readFog(warpFogEntry);
+  const flameDraws = particles
+    ? readFlames(skins?.flames?.[hull ?? '']?.[faction ?? ''])
+    : { draws: [], masks: [] };
+  const warpFlameEntry = particles ? skins?.flamesInWarp?.[hull ?? '']?.[faction ?? ''] : undefined;
+  const warpFlameDraws = warpFlameEntry === undefined ? null : readFlames(warpFlameEntry);
   const fogFiles = [
-    ...new Set([...fogDraws, ...(warpFogDraws ?? [])].flatMap((draw) => draw.maps)),
+    ...new Set([
+      ...particleFiles({ draws: [...fogDraws, ...(warpFogDraws ?? [])], masks: [] }),
+      ...particleFiles(flameDraws),
+      ...(warpFlameDraws ? particleFiles(warpFlameDraws) : []),
+    ]),
   ];
   const wantedFog = fogFiles.map((file) => orNull(image(file, 'effects')));
   const boosterEntry = readBoosters(skins?.boosters?.[hull ?? ''], skins?.boosterLooks, faction);
@@ -463,16 +478,31 @@ export async function loadSkin(
   for (const map of spotlightMaps.values()) if (map && !spotlit.has(map)) map.close();
   for (const map of effectMaps.values()) if (map && !lit.has(map) && !spotlit.has(map)) map.close();
   const fogMaps = new Map(fogFiles.map((file, i) => [file, bitmap(settledFog[i]!)]));
-  const fogged = (draws: FogDraw<string>[]) =>
-    draws.flatMap((draw) => {
-      const [flipbook, ramp] = draw.maps.map((file) => fogMaps.get(file) ?? null);
-      return flipbook && ramp
-        ? [{ ...draw, maps: [flipbook, ramp] as [ImageBitmap, ImageBitmap] }]
-        : [];
-    });
-  const fog = fogged(fogDraws);
-  const warpFog = warpFogDraws && fogged(warpFogDraws);
-  const foggy = new Set([...fog, ...(warpFog ?? [])].flatMap((draw) => draw.maps));
+  const loaded = (file: string | undefined) =>
+    file === undefined ? undefined : (fogMaps.get(file) ?? null);
+  const fogged = ({ draws, masks }: Particles<string>): Particles<ImageBitmap> => ({
+    draws: draws.flatMap(({ flow: flowFile, glow: glowFile, ...draw }) => {
+      const [flipbook, ramp] = draw.maps.map(loaded);
+      const [flow, glow] = [loaded(flowFile), loaded(glowFile)];
+      if (!flipbook || !ramp || flow === null || glow === null) return [];
+      return [
+        { ...draw, maps: [flipbook, ramp], ...(flow ? { flow } : {}), ...(glow ? { glow } : {}) },
+      ];
+    }),
+    masks: masks.flatMap((draw) => {
+      const [one, two, mask] = draw.maps.map(loaded);
+      return one && two && mask ? [{ ...draw, maps: [one, two, mask] }] : [];
+    }),
+  });
+  const fog = fogged({ draws: fogDraws, masks: [] }).draws;
+  const warpFog = warpFogDraws && fogged({ draws: warpFogDraws, masks: [] }).draws;
+  const flames = fogged(flameDraws);
+  const warpFlames = warpFlameDraws && fogged(warpFlameDraws);
+  const foggy = new Set([
+    ...particleFiles({ draws: [...fog, ...(warpFog ?? [])], masks: [] }),
+    ...particleFiles(flames),
+    ...(warpFlames ? particleFiles(warpFlames) : []),
+  ]);
   for (const map of fogMaps.values()) if (map && !foggy.has(map)) map.close();
   const [sprite, shape, gradient] = settledBoosters.map(bitmap);
   const boosters =
@@ -503,6 +533,8 @@ export async function loadSkin(
     smartLights: smart,
     fog,
     warpFog,
+    flames,
+    warpFlames,
     pointLights: skins?.pointLights?.[hull ?? '']?.[faction ?? ''],
     pointCones: skins?.pointCones?.[hull ?? '']?.[faction ?? ''],
     spotLights: skins?.spotLights?.[hull ?? '']?.[faction ?? ''],

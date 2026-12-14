@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BURST_FLOATS,
   FOG_FLOATS,
+  MASK_COLOURS,
   FOG_INSTANCE_FLOATS,
   MAX_FOG_PARTICLES,
   packFog,
+  readFlames,
   readFog,
   slowFrames,
   type FogDraw,
@@ -29,6 +32,29 @@ describe('readFog', () => {
     expect(readFog({ draws: [draw([still])] })).toEqual([]);
     expect(readFog({ draws: [{ ...draw([emitter(3)]), maps: ['../x', 'ramp'] }] })).toEqual([]);
     expect(readFog({ draws: Array.from({ length: 17 }, () => draw([emitter(1)])) })).toEqual([]);
+    const looked = { ...draw([emitter(3)]), look: [0.2, 1, 0.01, 1, 0], flow: 'flow' };
+    expect(readFog({ draws: [looked] })).toHaveLength(1);
+    expect(readFog({ draws: [{ ...looked, look: [1, 2] }] })).toEqual([]);
+    expect(readFog({ draws: [{ ...looked, glow: 'glow' }] })).toEqual([]);
+    const burst = [15, 2, 0, 1, 1, 1, 1, 1, 0.5, 0];
+    expect(readFog({ draws: [{ ...looked, bursts: [burst] }] })).toHaveLength(1);
+    expect(readFog({ draws: [{ ...looked, bursts: [burst.slice(1)] }] })).toEqual([]);
+    expect(readFog({ draws: [{ ...looked, bursts: [] }] })).toEqual([]);
+  });
+});
+
+describe('readFlames', () => {
+  it('reads masked flames beside motion vector ones, and drops only the malformed list', () => {
+    const mask = {
+      maps: ['tile', 'tile', 'shape'],
+      colours: Array.from({ length: MASK_COLOURS }, () => 1),
+      emitters: [emitter(2)],
+    };
+    const both = readFlames({ draws: [draw([emitter(1)])], masks: [mask] });
+    expect([both.draws.length, both.masks.length]).toEqual([1, 1]);
+    const broken = readFlames({ draws: [draw([emitter(1)])], masks: [{ ...mask, colours: [1] }] });
+    expect([broken.draws.length, broken.masks.length]).toEqual([1, 0]);
+    expect(readFlames(undefined)).toEqual({ draws: [], masks: [] });
   });
 });
 
@@ -43,8 +69,8 @@ describe('packFog', () => {
     const tail = (instance: number) =>
       Array.from(
         packed.instances.slice(
-          (instance + 1) * FOG_INSTANCE_FLOATS - 4,
-          (instance + 1) * FOG_INSTANCE_FLOATS
+          instance * FOG_INSTANCE_FLOATS + FOG_FLOATS,
+          instance * FOG_INSTANCE_FLOATS + FOG_FLOATS + 4
         )
       );
     expect(tail(1)).toEqual([1, 2, 1, 0]);
@@ -52,9 +78,23 @@ describe('packFog', () => {
     expect(tail(5)).toEqual([0, 1, 3, 0]);
   });
 
-  it('never draws more than the particle cap', () => {
+  it('carries each emitter its burst, zero for a steady one', () => {
+    const burst = [15, 2, 0, 1, 1, 1, 1, 1, 0.5, 0];
+    const packed = packFog([{ ...draw([emitter(1), emitter(1)]), bursts: [[], burst] }]);
+    const curve = (instance: number) =>
+      Array.from(
+        packed.instances.slice((instance + 1) * FOG_INSTANCE_FLOATS - BURST_FLOATS).slice(0, 12)
+      );
+    expect(curve(0)).toEqual(Array(BURST_FLOATS).fill(0));
+    expect(curve(1)).toEqual([...burst, 0, 0]);
+  });
+
+  it('never draws more than the particle cap, counting what another list carries', () => {
     const packed = packFog([draw([emitter(200), emitter(200)])]);
     expect(packed.instances.length / FOG_INSTANCE_FLOATS).toBe(MAX_FOG_PARTICLES);
+    const after = packFog([draw([emitter(200)])], 100);
+    expect(after.instances.length / FOG_INSTANCE_FLOATS).toBe(MAX_FOG_PARTICLES - 100);
+    expect(after.groups[0]!.first).toBe(100);
   });
 });
 
