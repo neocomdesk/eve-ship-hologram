@@ -44,6 +44,7 @@ const browser = await chromium.launch({
     `--use-angle=${ANGLE}`,
     '--use-gl=angle',
     '--enable-gpu',
+    '--disable-gpu-sandbox',
     '--ignore-gpu-blocklist',
     '--enable-logging=stderr',
     '--v=1',
@@ -57,6 +58,7 @@ const browser = await chromium.launch({
   },
 });
 await mkdir(out, { recursive: true });
+console.log(`browser ${browser.version()}`);
 
 async function shipShare(page, path) {
   const png = (await page.screenshot({ path })).toString('base64');
@@ -95,7 +97,8 @@ for (const type of HULLS) {
   });
   await page.waitForTimeout(8000);
   const shares = [await shipShare(page, `${out}/${type}-0.png`)];
-  const skins = await page.evaluate((t) => window.hologram.skinsFor(t), type);
+  const ready = await page.evaluate(() => !!window.ready && !window.lost);
+  const skins = ready ? await page.evaluate((t) => window.hologram.skinsFor(t), type) : [];
   const skin = skins.find((choice) => choice.materialSetId != null);
   if (skin) {
     await page.evaluate((id) => window.view.setSkin(id), skin.materialSetId);
