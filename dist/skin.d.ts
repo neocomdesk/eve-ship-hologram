@@ -73,6 +73,7 @@ export interface Skin {
     smartLights: EffectDraws<ImageBitmap> | null;
     fog: FogDraw<ImageBitmap>[];
     pointLights: unknown;
+    pointCones: unknown;
     occlusion: {
         map: ImageBitmap;
         vertices: number;
@@ -101,6 +102,7 @@ interface SkinIndex {
     glowTints?: Record<string, number[][]>;
     effectSets?: Record<string, string>;
     pointLights?: Record<string, Record<string, unknown>>;
+    pointCones?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;
     fog?: Record<string, Record<string, unknown>>;
     occlusion?: Record<string, {

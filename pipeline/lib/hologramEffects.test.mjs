@@ -16,6 +16,7 @@ import {
   restEffect,
   scalarAt,
 } from './hologramEffects.mjs';
+import { hidden } from './hologramEffects.mjs';
 
 const FX = 'res:/graphics/effect/managed/space/specialfx/';
 const scalar = (name, ...points) => ({
@@ -975,5 +976,12 @@ describe('a controller’s actions', () => {
     const root = played({ class: 'Tr2ActionPlayCurveSet', unread: true });
     expect(() => assertDriversRead(root)).not.toThrow();
     expect(() => restEffect(root)).toThrow('is not read');
+  });
+});
+
+describe('hidden', () => {
+  it('is a part switched off in its file or settled to nothing at rest', () => {
+    for (const display of [false, 0, -1, Number.NaN]) expect(hidden({ display })).toBe(true);
+    for (const display of [true, 1, 0.5, undefined]) expect(hidden({ display })).toBe(false);
   });
 });

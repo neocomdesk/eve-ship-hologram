@@ -200,7 +200,14 @@ function restLight(light, { bound, steered, blind, sourceless }, frame, colors, 
   return settled(light, own, frame, colors, lamp);
 }
 
-export function restLights(root, placement = {}, played = [], colors = {}, states, atRest = false) {
+export function restLights(
+  root,
+  placement = {},
+  played = [],
+  colors = {},
+  states,
+  atRest = false
+) {
   const drivers = restDrivers(partsOf(root), played);
   const lights = [];
   const skipped = new Set();

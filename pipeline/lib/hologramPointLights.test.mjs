@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   hazeLights,
+  MAX_LIGHT_PROFILES,
   pickPointLights,
   pointLightEntry,
   POINT_LIGHT_CAP,
   POINT_LIGHT_FLOOR,
+  PROFILE_SAMPLES,
+  profileSamples,
   restLights,
   rides,
   unflownProblems,
 } from './hologramPointLights.mjs';
-import { MAX_POINT_LIGHTS } from '../../src/pointLights';
+import * as viewer from '../../src/pointLights';
 
 const scalar = (name, ...points) => ({
   class: 'Tr2CurveScalar',
@@ -192,6 +195,7 @@ describe('restLights', () => {
         container({ lights: [point({ brightness: 0 })] }),
         container({ lights: [point({ radius: 0 })] }),
         container({ display: false, lights: [point()] }),
+        container({ display: 0, lights: [point()] }),
         container({
           transformModifiers: [{ class: 'EveChildModifierHalo' }],
           objects: [container({ lights: [point()] })],
@@ -200,6 +204,34 @@ describe('restLights', () => {
       ],
     });
     expect(restLights(root)).toEqual({ lights: [], skipped: ['a light on a part that turns'] });
+  });
+
+  it('aims a lamp with a light profile along its turn, through the frame it sits in', () => {
+    const lamp = point({ rotation: [Math.SQRT1_2, 0, 0, Math.SQRT1_2], lightProfilePath: 'p.dds' });
+    const [lit] = restLights(container({ lights: [lamp] }), { scaling: [2, 2, 2] }).lights;
+    close(lit.aim, [0, -1, 0]);
+    expect(lit.profile).toBe('p.dds');
+    const [plain] = restLights(container({ lights: [point({ rotation: [0, 1, 0, 0] })] })).lights;
+    expect(plain).not.toHaveProperty('aim');
+  });
+
+  it('takes a lamp the ship steers as the rest state left it, once that state is settled', () => {
+    const lamp = point({ lightProfilePath: 'p.dds' });
+    const other = point({ position: [5, 0, 0] });
+    const steer = (light) => ({
+      class: 'Tr2ActionAnimateCurveSet',
+      value: 'ActivationStrength',
+      curveSet: { bindings: [bind(scalar('c', [0, 4]), light, 'brightness')] },
+    });
+    const root = container({
+      controllers: [{ stateMachines: [{ states: [{ actions: [steer(lamp), steer(other)] }] }] }],
+      lights: [lamp, other],
+    });
+    const driven = 'a light driven by what the ship does';
+    expect(restLights(root)).toEqual({ lights: [], skipped: [driven] });
+    const settled = restLights(root, {}, [], {}, undefined, true);
+    expect(settled.lights.map(({ profile }) => profile)).toEqual(['p.dds']);
+    expect(settled.skipped).toEqual([driven]);
   });
 
   it('names what it cannot settle and keeps the lights it can', () => {
@@ -393,7 +425,13 @@ describe('pointLightEntry', () => {
   it('weighs faint lights at one place as the one light they add up to', () => {
     const half = lit(POINT_LIGHT_FLOOR * 0.6);
     expect(pointLightEntry([half, half], [0, 0, 0], 1)).toMatchObject({ faint: 0, dropped: 0 });
-    expect(pointLightEntry([half], [0, 0, 0], 1)).toEqual({ entry: [], dropped: 0, faint: 1 });
+    expect(pointLightEntry([half], [0, 0, 0], 1)).toEqual({
+      entry: [],
+      dropped: 0,
+      faint: 1,
+      profiled: 0,
+      cones: null,
+    });
   });
 
   it('does not split a mirrored pair that straddles the cap', () => {
@@ -418,7 +456,52 @@ describe('pointLightEntry', () => {
   });
 
   it('caps a hull at what the ring shader takes', () => {
-    expect(POINT_LIGHT_CAP).toBe(MAX_POINT_LIGHTS);
+    expect(POINT_LIGHT_CAP).toBe(viewer.MAX_POINT_LIGHTS);
+    expect(MAX_LIGHT_PROFILES).toBe(viewer.MAX_LIGHT_PROFILES);
+    expect(PROFILE_SAMPLES).toBe(viewer.PROFILE_SAMPLES);
+  });
+
+  it('writes the aim and profile of each lamp beside the lights, in the same order', () => {
+    const curve = (level) => Array(PROFILE_SAMPLES).fill(level);
+    const lamp = (level, profile, aim = [0, -1, 0]) => ({
+      ...lit(level, level),
+      aim,
+      profile,
+      curve: curve(level),
+    });
+    const { entry, cones } = pointLightEntry(
+      [lit(5, 50), lamp(9, 'a.dds'), lamp(7, 'b.dds', [1, 0, 0])],
+      [0, 0, 0],
+      1
+    );
+    expect(entry.filter((_, i) => i % 7 === 0)).toEqual([9, 7, 50]);
+    expect(cones).toEqual({
+      aims: [0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, -1],
+      profiles: [curve(9), curve(7)],
+    });
+    expect(pointLightEntry([lit(5)], [0, 0, 0], 1).cones).toBeNull();
+  });
+
+  it('keeps lamps at one place apart when they aim apart', () => {
+    const lamp = (aim) => ({ ...lit(4), aim, profile: 'a.dds', curve: [1] });
+    expect(pointLightEntry([lamp([0, 1, 0]), lamp([0, -1, 0])], [0, 0, 0], 1).entry).toHaveLength(
+      14
+    );
+  });
+
+  it('leaves out a lamp past the light profiles a hull may carry, and counts it', () => {
+    const lamps = Array.from({ length: MAX_LIGHT_PROFILES + 1 }, (_, i) => ({
+      ...lit(10 - i, i),
+      aim: [0, 0, 1],
+      profile: `${i}.dds`,
+      curve: [i],
+    }));
+    const { entry, cones, profiled } = pointLightEntry(lamps, [0, 0, 0], 1);
+    expect([entry.length / 7, cones.profiles.length, profiled]).toEqual([
+      MAX_LIGHT_PROFILES,
+      MAX_LIGHT_PROFILES,
+      1,
+    ]);
   });
 });
 
@@ -464,6 +547,49 @@ describe('pickPointLights', () => {
       },
     });
     expect(problems).toEqual(['point lights left out on 1 hulls (hulk): a spot light']);
+  });
+
+  it('writes the cones of the lamps whose profile it could read, and names the rest', async () => {
+    const lamp = (profile, x) => ({
+      at: [x, 0, 0],
+      radius: 5,
+      light: [9, 9, 9],
+      aim: [0, 0, 1],
+      profile,
+    });
+    const { pointLights, pointCones, problems } = await pickPointLights({
+      reader: {
+        lights: async () => ({
+          lights: [lamp('good.dds', 0), lamp('bad.dds', 1)],
+          skipped: [],
+        }),
+        profile: async (path) => {
+          if (path === 'bad.dds')
+            throw new Error('a light profile that is not a row of 16-bit floats');
+          return Array(PROFILE_SAMPLES).fill(1);
+        },
+      },
+      picks: {
+        hulk: pick({
+          sets: [{ visibilityGroup: 'primary', items: [{ redFilePath: 'a.red' }] }],
+        }),
+      },
+      types: [['hulk', 'blue']],
+      factionGroups: { blue: ['primary'] },
+      factionColors: { blue: { Reactor: [0, 0, 3] } },
+    });
+    expect(pointLights.hulk.blue).toHaveLength(7);
+    expect(pointCones).toEqual({
+      hulk: {
+        blue: {
+          aims: [0, 0, 1, 0],
+          profiles: [Array(PROFILE_SAMPLES).fill(1)],
+        },
+      },
+    });
+    expect(problems).toEqual([
+      'point lights left out on 1 hulls (hulk): a light profile that is not a row of 16-bit floats',
+    ]);
   });
 
   it('names a hull whose lights are too faint to show', async () => {
@@ -533,5 +659,34 @@ describe('rides', () => {
 
   it('is anything on a bone of a hull whose bones are not known', () => {
     expect(rides(0, undefined)).toBe(true);
+  });
+});
+
+describe('profileSamples', () => {
+  const dds = (halves, fourcc = 111) => {
+    const bytes = Buffer.alloc(128 + halves.length * 2);
+    bytes.write('DDS ', 0, 'latin1');
+    bytes.writeUInt32LE(halves.length, 16);
+    bytes.writeUInt32LE(fourcc, 84);
+    halves.forEach((half, i) => bytes.writeUInt16LE(half, 128 + i * 2));
+    return bytes;
+  };
+  const ONE = 0x3c00;
+  const HALF = 0x3800;
+
+  it('reads a row of half floats at evenly spaced points from the axis to behind the lamp', () => {
+    const row = Array.from({ length: 63 }, (_, i) => (i < 31 ? ONE : i === 31 ? HALF : 0));
+    const samples = profileSamples(dds(row));
+    expect(samples).toHaveLength(PROFILE_SAMPLES);
+    expect([samples[0], samples[15], samples[16], samples[31]]).toEqual([1, 1, 0, 0]);
+  });
+
+  it('holds a negative texel at zero', () => {
+    expect(profileSamples(dds([0xbc00, ONE]))[0]).toBe(0);
+  });
+
+  it('refuses a profile that is not a row of 16-bit floats', () => {
+    expect(() => profileSamples(dds([ONE, ONE], 113))).toThrow('a light profile that is not');
+    expect(() => profileSamples(Buffer.from('nope'))).toThrow('a light profile that is not');
   });
 });

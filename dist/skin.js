@@ -236,6 +236,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         smartLights: smart,
         fog,
         pointLights: skins?.pointLights?.[hull ?? '']?.[faction ?? ''],
+        pointCones: skins?.pointCones?.[hull ?? '']?.[faction ?? ''],
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
     };
 }

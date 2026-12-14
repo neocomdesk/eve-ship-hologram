@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   cappedLight,
+  MAX_LIGHT_PROFILES,
   MAX_POINT_LIGHTS,
   packPointLights,
   POINT_KNEE,
   POINT_PEAK,
+  PROFILE_SAMPLES,
 } from './pointLights.ts';
 import { skinShaders } from './shaders.ts';
 
@@ -15,11 +17,12 @@ describe('packPointLights', () => {
     const packed = packPointLights([...light(1), ...light(2, 4)]);
     expect(packed.count).toBe(2);
     expect(packed.spots).toHaveLength(MAX_POINT_LIGHTS * 4);
-    expect(packed.hues).toHaveLength(MAX_POINT_LIGHTS * 3);
+    expect(packed.hues).toHaveLength(MAX_POINT_LIGHTS * 4);
     expect([...packed.spots.slice(0, 8)].map((value) => Math.round(value * 10) / 10)).toEqual([
       1, 0.1, 0.2, 0.5, 2, 0.1, 0.2, 0.5,
     ]);
-    expect([...packed.hues.slice(0, 6)]).toEqual([1, 0.5, 0, 4, 2, 0]);
+    expect([...packed.hues.slice(0, 8)]).toEqual([1, 0.5, 0, 0, 4, 2, 0, 0]);
+    expect([...packed.aims.slice(0, 8)]).toEqual([0, 0, 0, -1, 0, 0, 0, -1]);
     expect([...packed.spots.slice(8)].every((value) => value === 0)).toBe(true);
   });
 
@@ -47,6 +50,37 @@ describe('packPointLights', () => {
     ]);
     expect(packed.count).toBe(2);
     expect([packed.spots[0], packed.spots[4]]).toEqual([1, 7]);
+  });
+});
+
+describe('packPointLights with cones', () => {
+  const curve = (level: number) => Array<number>(PROFILE_SAMPLES).fill(level);
+
+  it('aims each lamp by its own index in the entry, past a light it skipped', () => {
+    const packed = packPointLights([...light(1), ...[2, 0, 0, 0, 1, 1, 1], ...light(3)], {
+      aims: [0, 2, 0, 0, 0, 0, 0, -1, 1, 0, 0, 1],
+      profiles: [curve(0.5), curve(1)],
+    });
+    expect(packed.count).toBe(2);
+    expect([...packed.aims.slice(0, 8)]).toEqual([0, 1, 0, 0, 1, 0, 0, 1]);
+    expect(packed.profiles[0]).toBe(0.5);
+    expect(packed.profiles[PROFILE_SAMPLES]).toBe(1);
+    expect(packed.block).toHaveLength(MAX_POINT_LIGHTS * 12 + MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
+  });
+
+  it('lights a lamp all round when its cone cannot be read', () => {
+    const omni = [0, 0, 0, -1];
+    const lamps = [...light(1), ...light(2), ...light(3)];
+    const aims = [0, 1, 0, 1, Number.NaN, 1, 0, 0, 0, 0, 0, 0];
+    const packed = packPointLights(lamps, { aims, profiles: [curve(1)] });
+    expect([...packed.aims.slice(0, 12)]).toEqual([...omni, ...omni, ...omni]);
+    for (const cones of [
+      null,
+      'x',
+      { aims: [0, 1, 0, 0] },
+      { aims: [0, 1, 0, 0], profiles: [[1]] },
+    ])
+      expect([...packPointLights(light(1), cones).aims.slice(0, 4)]).toEqual(omni);
   });
 });
 

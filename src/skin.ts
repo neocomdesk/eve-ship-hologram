@@ -103,6 +103,7 @@ export interface Skin {
   smartLights: EffectDraws<ImageBitmap> | null;
   fog: FogDraw<ImageBitmap>[];
   pointLights: unknown;
+  pointCones: unknown;
   occlusion: { map: ImageBitmap; vertices: number } | null;
 }
 
@@ -126,6 +127,7 @@ interface SkinIndex {
   glowTints?: Record<string, number[][]>;
   effectSets?: Record<string, string>;
   pointLights?: Record<string, Record<string, unknown>>;
+  pointCones?: Record<string, Record<string, unknown>>;
   smartLights?: Record<string, Record<string, unknown>>;
   fog?: Record<string, Record<string, unknown>>;
   occlusion?: Record<string, { file?: unknown; vertices?: unknown }>;
@@ -395,6 +397,7 @@ export async function loadSkin(
     smartLights: smart,
     fog,
     pointLights: skins?.pointLights?.[hull ?? '']?.[faction ?? ''],
+    pointCones: skins?.pointCones?.[hull ?? '']?.[faction ?? ''],
     occlusion:
       shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
   };
