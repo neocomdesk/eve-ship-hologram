@@ -36,7 +36,7 @@ import {
 import { pickPlanes } from './lib/hologramPlanes.mjs';
 import { pickGlows } from './lib/hologramGlows.mjs';
 import { cachedShading } from './lib/shadingCache.mjs';
-import { restPlaced, warpShows } from './lib/hologramMoves.mjs';
+import { restPlaced } from './lib/hologramMoves.mjs';
 import { dropFloatingPieces } from '../src/floatingPieces.ts';
 
 const { cacheDir, out, client, pointLightsOff, glowDecalsOff } = workerData;
@@ -211,11 +211,8 @@ async function readHull(hullName) {
           JSON.stringify(spins.moves.stances),
           'json'
         );
-      const warp = spins.moves.warp;
-      if (moves && warp && warpShows(moves, warp, shown().vertexData))
-        found.warps = await savedFile('warps', hullName, JSON.stringify(warp), 'json');
-      else if (warp)
-        problems.push(`${hullName}: its warp pose is too close to its idle pose to show`);
+      if (moves && spins.moves.warp)
+        found.warps = await savedFile('warps', hullName, JSON.stringify(spins.moves.warp), 'json');
       if (spins.moves.looped > 0) found.looped = true;
       if (spins.refused && !spins.moves.entry) found.otherwiseMoving = true;
       if (spins.problem)

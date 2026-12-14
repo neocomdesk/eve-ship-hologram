@@ -163,21 +163,30 @@ export class StanceDirector<K extends string = StanceKind> {
     return this.to !== null;
   }
 
+  private readonly shown: StanceFrame = { clip: '', seconds: null };
+  private shiftClip = '';
+
   frame(seconds: number): StanceFrame {
     this.settle(seconds);
-    if (this.to === null) return { clip: this.at, seconds };
-    const clip = shiftKey(this.at, this.to);
-    return { clip, seconds: Math.max(0, seconds - this.since) };
+    if (this.to === null) {
+      this.shown.clip = this.at;
+      this.shown.seconds = seconds;
+      return this.shown;
+    }
+    this.shown.clip = this.shiftClip;
+    this.shown.seconds = Math.max(0, seconds - this.since);
+    return this.shown;
   }
 
   private start(kind: K, seconds: number) {
     this.to = kind;
     this.since = seconds;
+    this.shiftClip = shiftKey(this.at, kind);
   }
 
   private settle(seconds: number) {
-    while (this.to !== null && seconds - this.since >= this.length(shiftKey(this.at, this.to))) {
-      const ended = this.since + this.length(shiftKey(this.at, this.to));
+    while (this.to !== null && seconds - this.since >= this.length(this.shiftClip)) {
+      const ended = this.since + this.length(this.shiftClip);
       this.at = this.to;
       this.to = null;
       const next = this.next;

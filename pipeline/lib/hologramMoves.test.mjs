@@ -777,6 +777,33 @@ describe('movingParts', () => {
       );
     });
 
+    it('leaves out a warp that moves no vertex a hundredth of the hull, keeping the idle entry as without warp', () => {
+      const ship = warpHull(1);
+      const tiny = (from, to, duration) => ({
+        duration,
+        tracks: new Map([['Generator', track(parked, linear(from, to, duration))]]),
+      });
+      ship.warps = [
+        tiny([1, 0, 0], [1, 0, 0.01], 2),
+        tiny([1, 0, 0.01], [1, 0, 0.01], 1),
+        tiny([1, 0, 0.01], [1, 0, 0], 3),
+      ];
+      const found = movingParts(ship);
+      expect(found.warp).toBeUndefined();
+      expect(found.entry).toEqual(movingParts({ ...ship, warps: [] }).entry);
+      expect(found.notes).toEqual([
+        'its warp pose is left out (it is too close to its idle pose to show)',
+      ]);
+    });
+
+    it('lets a light on a rotor ride with the rotor in warp', () => {
+      const ship = warpHull(1);
+      ship.lights = [2];
+      const found = movingParts(ship);
+      expect(found.warp.riders).toEqual([2]);
+      expect(found.entry.lights).toEqual([2, 1]);
+    });
+
     it('shows a warp pose only when a vertex of it moves a hundredth of the hull or more', () => {
       const ship = warpHull(1);
       const found = movingParts(ship);

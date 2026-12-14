@@ -32,6 +32,8 @@ export declare class StanceDirector<K extends string = StanceKind> {
     get kind(): K;
     request(kind: K, seconds: number, animate: boolean): void;
     moving(seconds: number): boolean;
+    private readonly shown;
+    private shiftClip;
     frame(seconds: number): StanceFrame;
     private start;
     private settle;

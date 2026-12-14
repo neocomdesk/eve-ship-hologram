@@ -221,16 +221,15 @@ export function hullMoves({
     const samples = Array.from({ length: count + 1 }, (_, i) =>
       unsized(compose(poses.posed(above, count ? (duration * i) / count : 0), rest), origin)
     );
-    return {
-      value: {
-        ...keyedTrack(samples, origin, duration, size, loose),
-        plain: false,
-        seam: false,
-        carry: null,
-        rider: true,
-        still: isStill(samples, origin, size),
-      },
+    const value = {
+      ...keyedTrack(samples, origin, duration, size, loose),
+      plain: false,
+      seam: false,
+      carry: null,
+      rider: true,
+      still: isStill(samples, origin, size),
     };
+    return { value, rest: value };
   };
   const measure = (index) => {
     const bone = bones[index];
@@ -311,8 +310,8 @@ const clipsOf = (stances, warps) => {
   ];
 };
 
-export function bindingStates({ bones, bindings, base, layer, stances = [], warps = [], size }) {
-  const clips = clipsOf(stances, warps);
+export function bindingStates({ bones, bindings, base, layer, stances = [], size }) {
+  const clips = clipsOf(stances, []);
   return bindings.map((name) => {
     const index = bones.findIndex((bone) => bone.name === name);
     if (index < 0) return 'moving';
@@ -550,7 +549,7 @@ function fittedMoves(parts, bound, loose) {
       : null;
   const warp =
     warps.length > 0
-      ? warpEntry(listed.entry.bones, tracks, numbers, clips.length - warps.length)
+      ? warpEntry(listed.entry.bones, [...tracks, ...follows], numbers, clips.length - warps.length)
       : null;
   if (
     warp &&
@@ -590,14 +589,24 @@ function fitted(parts, bound) {
   return found.fit;
 }
 
+function warpLeftOut(parts, bound) {
+  const { fit, crowded } = fittedMoves(parts, bound, 1);
+  if (crowded) return 'its keys would have to be fitted looser';
+  if (fit.refused || fit.problem) return fit.refused ?? fit.problem;
+  if (!fit.warp) return null;
+  if (!warpShows(fit.entry, fit.warp, parts.shown().vertexData))
+    return 'it is too close to its idle pose to show';
+  return fit;
+}
+
 function readMoves(parts) {
   const bound = boundParts(parts);
   if (bound === null) return NO_MOVING_PARTS;
-  const fit = fitted(parts, bound);
-  if (!parts.warps?.length || (!fit.refused && !fit.problem)) return fit;
+  const tried = parts.warps?.length ? warpLeftOut(parts, bound) : null;
+  if (tried !== null && typeof tried === 'object') return tried;
   const rest = fitted({ ...parts, warps: [] }, bound);
-  const left = `its warp pose is left out (${fit.refused ?? fit.problem})`;
-  return { ...rest, notes: [...rest.notes, left] };
+  if (typeof tried !== 'string' || rest.refused || rest.problem) return rest;
+  return { ...rest, notes: [...rest.notes, `its warp pose is left out (${tried})`] };
 }
 
 export function movingParts(parts) {
