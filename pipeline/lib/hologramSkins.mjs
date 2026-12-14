@@ -487,12 +487,50 @@ export function lightTones(sets, sof6) {
     : null;
 }
 
+const one = (value, fallback) => value?.[0] ?? fallback;
+
+function linePoints(item) {
+  const rows = rotationRows(item.rotation ?? [0, 0, 0, 1]);
+  const position = item.position ?? [0, 0, 0];
+  const [sx, sy] = item.scaling ?? [1, 1, 1];
+  const spacing = one(item.spacing, 1);
+  const turned = (local) =>
+    rows.map((row, axis) => position[axis] + row[0] * local[0] + row[1] * local[1] + row[2] * local[2]);
+  if (item.isCircle === true)
+    return Array.from({ length: Math.max(0, Math.trunc(spacing)) }, (_, i) => {
+      const angle = (i * Math.PI * 2) / spacing;
+      return turned([sx * Math.sin(angle), 0, sy * Math.cos(angle)]);
+    });
+  return Array.from({ length: Math.max(0, Math.trunc(sx)) }, (_, i) => turned([spacing * i, 0, 0]));
+}
+
+export function spriteLineSprites(sets) {
+  return sets.map((set) => ({
+    visibilityGroup: set.visibilityGroup,
+    skinned: set.skinned === true,
+    items: (set.items ?? []).flatMap((item) =>
+      linePoints(item).map((position, i) => ({
+        position,
+        blinkRate: [one(item.blinkRate, 0.1)],
+        blinkPhase: [one(item.blinkPhase, 0) + one(item.blinkPhaseShift, 0) * i],
+        minScale: [one(item.minScale, 1)],
+        maxScale: [one(item.maxScale, 10)],
+        colorType: item.colorType ?? 0,
+        boneIndex: item.boneIndex ?? 0,
+        intensity: [one(item.intensity, 1)],
+        saturation: [one(item.saturation, 1)],
+        falloff: [one(item.falloff, 0)],
+      }))
+    ),
+  }));
+}
+
 export const lightColorsOf = (colors) => COLOR_TYPE_NAMES.map((name) => colors[name] ?? [0, 0, 0]);
 
-export function pickLights(sets, centre, size) {
+export function pickLights(sets, centre, size, seenFrom = 1) {
   return shownLights(sets).map((item) => [
     ...item.position.map((value, axis) => round4((value - centre[axis]) / size)),
-    round4(item.maxScale[0] / size),
+    round4((item.maxScale[0] * seenFrom ** (item.falloff?.[0] ?? 0)) / size),
     item.colorType ?? 0,
     round4(item.blinkRate?.[0] ?? 0),
     round4(item.blinkPhase?.[0] ?? 0),

@@ -22,6 +22,7 @@ import {
   lightBones,
   lightTones,
   lightColorsOf,
+  spriteLineSprites,
   COLOR_TYPE_NAMES,
   coneBones,
   runLengths,
@@ -589,6 +590,11 @@ describe('pickLights', () => {
     ]);
   });
 
+  it("grows a light by CCP's falloff, as seen from the given distance", () => {
+    const sets = [{ name: 'primary', items: [light(1, 2, { falloff: [0.5] }), light(2, 3)] }];
+    expect(pickLights(sets, [0, 0, 0], 10, 100).map((row) => row[3])).toEqual([0.3, 2]);
+  });
+
   it('drops tiny and duplicate lights', () => {
     const sets = [{ name: 'primary', items: [light(1, 0.1), light(5, 3), light(5, 3)] }];
     expect(pickLights(sets, [0, 0, 0], 1)).toHaveLength(1);
@@ -651,6 +657,70 @@ describe('pickLights', () => {
     expect(
       pickLights([{ name: 'police', visibilityGroup: 'police', items: [light(1, 3)] }], [0, 0, 0], 1)
     ).toEqual([]);
+  });
+});
+
+describe('spriteLineSprites', () => {
+  const quarterTurnY = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
+  const near = (points) => points.map((point) => point.map((value) => Math.round(value * 1000) / 1000 || 0));
+
+  it('lays a line of scaling.x sprites along the item x axis, spacing apart, its phase stepping', () => {
+    const [set] = spriteLineSprites([
+      {
+        skinned: true,
+        items: [
+          {
+            position: [1, 2, 3],
+            rotation: quarterTurnY,
+            scaling: [3.7, 1, 1],
+            spacing: [2],
+            blinkPhase: [0.5],
+            blinkPhaseShift: [0.25],
+            boneIndex: 4,
+            colorType: 7,
+          },
+        ],
+      },
+    ]);
+    expect(set.skinned).toBe(true);
+    expect(near(set.items.map((item) => item.position))).toEqual([
+      [1, 2, 3],
+      [1, 2, 1],
+      [1, 2, -1],
+    ]);
+    expect(set.items.map((item) => item.blinkPhase[0])).toEqual([0.5, 0.75, 1]);
+    expect(set.items[0]).toMatchObject({ boneIndex: 4, colorType: 7 });
+  });
+
+  it('rings a circle of spacing sprites with radii scaling.x and scaling.y in the item xz plane', () => {
+    const [set] = spriteLineSprites([
+      { items: [{ position: [0, 0, 0], scaling: [2, 1, 9], spacing: [4], isCircle: true }] },
+    ]);
+    expect(near(set.items.map((item) => item.position))).toEqual([
+      [0, 0, 1],
+      [2, 0, 0],
+      [0, 0, -1],
+      [-2, 0, 0],
+    ]);
+  });
+
+  it("fills CCP's defaults: blink rate 0.1, scales 1 to 10, colour 0, one sprite", () => {
+    const [set] = spriteLineSprites([{ visibilityGroup: 'crisis', items: [{}] }]);
+    expect(set.visibilityGroup).toBe('crisis');
+    expect(set.items).toEqual([
+      {
+        position: [0, 0, 0],
+        blinkRate: [0.1],
+        blinkPhase: [0],
+        minScale: [1],
+        maxScale: [10],
+        colorType: 0,
+        boneIndex: 0,
+        intensity: [1],
+        saturation: [1],
+        falloff: [0],
+      },
+    ]);
   });
 });
 
