@@ -6,11 +6,12 @@ import { addControls } from './controls.ts';
 function setup() {
   const element = document.createElement('div');
   Object.defineProperty(element, 'clientWidth', { value: 400 });
+  Object.defineProperty(element, 'clientHeight', { value: 900 });
   element.setPointerCapture = vi.fn();
   const camera = { zoom: vi.fn(), rotate: vi.fn() };
   const onMove = vi.fn();
   const abort = new AbortController();
-  addControls(element, camera as unknown as Camera, onMove, abort.signal);
+  const touchTilts = addControls(element, camera as unknown as Camera, onMove, abort.signal);
   const wheel = (init: WheelEventInit) => {
     const event = new WheelEvent('wheel', { cancelable: true, ...init });
     element.dispatchEvent(event);
@@ -20,7 +21,7 @@ function setup() {
     const event = new MouseEvent(type, { clientX: x, clientY: y, button: 0, cancelable: true });
     element.dispatchEvent(Object.assign(event, { pointerId: id, pointerType }));
   };
-  return { camera, onMove, abort, wheel, send };
+  return { element, camera, onMove, abort, wheel, send, touchTilts };
 }
 
 describe('addControls wheel', () => {
@@ -100,5 +101,37 @@ describe('addControls drag', () => {
     const turns = camera.rotate.mock.calls.map(([yaw, pitch]) => [yaw, pitch]);
     expect(turns.reduce((sum, [yaw]) => sum + yaw, 0)).toBeCloseTo(0);
     expect(turns.every(([, pitch]) => pitch === 0)).toBe(true);
+  });
+
+  it('tilts under one finger once the view owns the screen, and gives the swipe back after', () => {
+    const { element, camera, send, touchTilts } = setup();
+    touchTilts(true);
+    expect(element.style.touchAction).toBe('none');
+    send('pointerdown', 1, 100, 100);
+    send('pointermove', 1, 80, 120);
+    expect(camera.rotate).toHaveBeenLastCalledWith(0.2, 0.2);
+    touchTilts(false);
+    expect(element.style.touchAction).toBe('pan-y');
+    send('pointermove', 1, 60, 140);
+    expect(camera.rotate).toHaveBeenLastCalledWith(0.2, 0);
+  });
+
+  it('scales a drag by the shorter side of a wide view', () => {
+    const element = document.createElement('div');
+    Object.defineProperty(element, 'clientWidth', { value: 1600 });
+    Object.defineProperty(element, 'clientHeight', { value: 400 });
+    element.setPointerCapture = vi.fn();
+    const camera = { zoom: vi.fn(), rotate: vi.fn() };
+    addControls(element, camera as unknown as Camera, vi.fn(), new AbortController().signal);
+    const send = (type: string, x: number) =>
+      element.dispatchEvent(
+        Object.assign(new MouseEvent(type, { clientX: x, clientY: 0, button: 0 }), {
+          pointerId: 1,
+          pointerType: 'mouse',
+        })
+      );
+    send('pointerdown', 100);
+    send('pointermove', 80);
+    expect(camera.rotate).toHaveBeenCalledWith(0.2, 0);
   });
 });
