@@ -116,8 +116,9 @@ it; none stops the build.
 - `SKIN faction <name>: ...`, `SKIN pattern <name>: ..., so it is not drawn` or `SKIN material set <id>: ...`: a SKIN
   the build lists without that part (a pattern, a material slot, a mask), or does not list at all (no faction file).
   `SKIN factions: N notes on M factions (...)` sums up the `faction <name>: ...` lines of the SKINs' own factions.
-  Expected today: a few (`halloween_19_duvolle` has no faction file, `igc_xx_edencomm` and `cny_2026_triglavian` no
-  pattern file).
+  Factions and patterns are found by the record's own `name`, not the file name, as Carbon keys them
+  (`haloween_19_duvolle.black` holds `halloween_19_duvolle`). Expected today: `SKIN pattern tetrimon_trigalvian:
+  its mask ...cosm_gradient_04_2k.png is not in the client` (no index of the client lists it).
 - `<hull>: an area pair shares a normal map and differs in albedo`: two areas of the hull share a normal
   map but have different albedos, so one texture set is picked for both. Look at that ship; fix by hand
   only if it is wrong.

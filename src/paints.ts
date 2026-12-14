@@ -35,7 +35,11 @@ interface PaintFile {
   parts?: Record<string, (string | null)[]>;
   normals?: Record<string, string>;
   surfaces?: Record<string, string>;
-  pattern?: { layers?: unknown[]; hulls?: Record<string, (number[] | null)[]> };
+  pattern?: {
+    layers?: unknown[];
+    hulls?: Record<string, (number[] | null)[]>;
+    hullMaterials?: Record<string, (SkinMaterial | null)[]>;
+  };
 }
 
 const PATTERN_ROWS = 9;
@@ -44,10 +48,12 @@ const isNumbers = (value: unknown, length: number): value is number[] =>
 
 export function patternLayers(file: PaintFile['pattern'], hull: string): PatternLayer<string>[] {
   const places = file?.hulls?.[hull] ?? [];
+  const own = file?.hullMaterials?.[hull] ?? [];
   return (file?.layers ?? []).flatMap((entry, i) => {
     const rows = places[i];
     if (!entry || typeof entry !== 'object' || !isNumbers(rows, PATTERN_ROWS)) return [];
-    const { mask, modes, source, targets, material } = entry as Record<string, unknown>;
+    const { mask, modes, source, targets, material: shared } = entry as Record<string, unknown>;
+    const material = own[i] ?? shared;
     const valid =
       typeof mask === 'string' &&
       isNumbers(modes, 2) &&
