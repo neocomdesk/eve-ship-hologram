@@ -3,6 +3,7 @@ import {
   DRAWN_OPTIONS,
   EFFECT_VERTEX_CAP,
   effectEntry,
+  MORE_VERTEX_CAP,
   entryVertices,
   everyNode,
   FLARE,
@@ -23,6 +24,10 @@ import { unit } from './hologramSpins.mjs';
 
 export const SMART_FLARE_CAP = 96;
 export const SMART_BEAM_CAP = 24;
+export const SMART_FLARE_MORE = 416;
+export const SMART_BEAM_MORE = 72;
+const CAPS = { flares: SMART_FLARE_CAP, beams: SMART_BEAM_CAP };
+const MORE_CAPS = { flares: SMART_FLARE_MORE, beams: SMART_BEAM_MORE };
 export const WIDEST_FLARE = 0.12;
 const BEAM_SHADER = `${SHADERS}ubershaderinstanced.fx`;
 const BEAM_OPTIONS = { ...DRAWN_OPTIONS, UBER_DEPTH: ['UBER_DEPTH_OFF', 'UBER_DEPTH_ON'] };
@@ -356,11 +361,19 @@ function flareRow(row, { aim, fade, part }) {
   ];
 }
 
-export function smartLightEntry(found, meshes, files, centre, size, room = EFFECT_VERTEX_CAP) {
-  const flares = found.flares
-    .toSorted((a, b) => brightest(b) - brightest(a))
-    .slice(0, SMART_FLARE_CAP);
-  const capped = found.beams.toSorted((a, b) => longest(b) - longest(a)).slice(0, SMART_BEAM_CAP);
+export function smartLightEntry(
+  found,
+  meshes,
+  files,
+  centre,
+  size,
+  room = EFFECT_VERTEX_CAP,
+  caps = CAPS
+) {
+  const ranked = found.flares.toSorted((a, b) => brightest(b) - brightest(a));
+  const ordered = found.beams.toSorted((a, b) => longest(b) - longest(a));
+  const flares = ranked.slice(0, caps.flares);
+  const capped = ordered.slice(0, caps.beams);
   let beams = capped;
   const made = () => effectEntry({ layers: beams, flares }, meshes, files, centre, size);
   let { entry, lost } = made();
@@ -373,6 +386,7 @@ export function smartLightEntry(found, meshes, files, centre, size, room = EFFEC
     crowded: capped.length - beams.length,
     dropped: found.flares.length - flares.length + found.beams.length - capped.length,
     entry: { ...entry, flares: entry.flares.map((row, i) => flareRow(row, flares[i])) },
+    past: { flares: ranked.slice(caps.flares), beams: ordered.slice(caps.beams) },
   };
 }
 
@@ -472,15 +486,28 @@ export function smartLightMeshes(picked) {
   };
 }
 
-export function smartLightEntries(picked, meshes, files, carried = {}) {
+export function smartLightEntries(picked, meshes, files, carried = {}, carriedMore = {}) {
   const smartLights = {};
+  const more = {};
   const beamVertices = {};
   const problems = [];
   for (const [hull, { centre, size, factions }] of Object.entries(picked)) {
     for (const [faction, found] of Object.entries(factions)) {
-      const room = EFFECT_VERTEX_CAP - (carried[`${hull}__${faction}`] ?? 0);
+      const key = `${hull}__${faction}`;
+      const room = EFFECT_VERTEX_CAP - (carried[key] ?? 0);
       const made = smartLightEntry(found, meshes, files, centre, size, room);
-      const { entry, lost, dropped, crowded } = made;
+      const { entry, lost, crowded, past } = made;
+      const extra = smartLightEntry(
+        past,
+        meshes,
+        files,
+        centre,
+        size,
+        MORE_VERTEX_CAP - (carriedMore[key] ?? 0),
+        MORE_CAPS
+      );
+      if (extra.entry.layers.length + extra.entry.flares.length > 0) more[key] = extra.entry;
+      const dropped = extra.dropped + extra.crowded;
       if (lost > 0)
         problems.push(`${hull}: ${lost} light beams lack a mesh or a texture, so are not drawn`);
       if (dropped > 0)
@@ -494,5 +521,5 @@ export function smartLightEntries(picked, meshes, files, carried = {}) {
       beamVertices[`${hull}__${faction}`] = entryVertices(entry);
     }
   }
-  return { smartLights, carried: beamVertices, problems };
+  return { smartLights, more, carried: beamVertices, problems };
 }

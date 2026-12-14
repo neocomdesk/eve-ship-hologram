@@ -54,6 +54,7 @@ const SAMPLES = 16;
 const STEADY = 1e-3;
 const MAX_PASSES = 16;
 export const EFFECT_VERTEX_CAP = 4096;
+export const MORE_VERTEX_CAP = 28672;
 const VERTEX_NUMBERS = 8;
 export const AT_REST = { ShipSpeed: () => 0, ShipMaxSpeed: () => 1 };
 const EXPRESSION_NUMBERS = ['input1', 'input2', 'input3', 'input4'];
@@ -592,33 +593,43 @@ export function parseFactionGroups(bytes) {
 export const entryVertices = (entry) =>
   entry.meshes.reduce((sum, mesh) => sum + mesh.vertices.length, 0) / VERTEX_NUMBERS;
 
+const shown = (entry) => entry.layers.length + entry.flares.length > 0;
+
 export function effectEntries(picked, meshes, files) {
   const effects = {};
+  const more = {};
   const carriedBy = {};
+  const carriedMore = {};
   const problems = new Set();
   for (const [key, { centre, size, sets }] of Object.entries(picked)) {
     const [hull] = key.split('__');
     let carried = 0;
-    const entries = sets
-      .map(({ group, draws }) => {
-        const { entry, lost } = effectEntry(draws, meshes, files, centre, size);
-        if (lost > 0)
-          problems.add(`${hull}: ${lost} effect layers lack a mesh or a texture, so are not drawn`);
-        const vertices = entryVertices(entry);
-        if (carried + vertices > EFFECT_VERTEX_CAP) {
-          problems.add(
-            `${hull}: an effect set of ${vertices} vertices is left out, past the ${EFFECT_VERTEX_CAP} a hull may carry`
-          );
-          return { group, layers: [], flares: [] };
-        }
+    let extra = 0;
+    const entries = [];
+    const past = [];
+    for (const { group, draws } of sets) {
+      const { entry, lost } = effectEntry(draws, meshes, files, centre, size);
+      if (lost > 0)
+        problems.add(`${hull}: ${lost} effect layers lack a mesh or a texture, so are not drawn`);
+      const vertices = entryVertices(entry);
+      if (carried + vertices <= EFFECT_VERTEX_CAP) {
         carried += vertices;
-        return { group, ...entry };
-      })
-      .filter((entry) => entry.layers.length + entry.flares.length > 0);
+        if (shown(entry)) entries.push({ group, ...entry });
+      } else if (!shown(entry)) continue;
+      else if (extra + vertices <= MORE_VERTEX_CAP) {
+        extra += vertices;
+        past.push({ group, ...entry });
+      } else
+        problems.add(
+          `${hull}: an effect set of ${vertices} vertices is left out, past the ${EFFECT_VERTEX_CAP + MORE_VERTEX_CAP} a hull may carry`
+        );
+    }
     if (entries.length > 0) effects[key] = entries;
+    if (past.length > 0) more[key] = past;
     carriedBy[key] = carried;
+    carriedMore[key] = extra;
   }
-  return { effects, carried: carriedBy, problems: [...problems] };
+  return { effects, more, carried: carriedBy, carriedMore, problems: [...problems] };
 }
 
 export const listed = (names) => `${names.length} hulls (${names.slice(0, 3).join(', ')})`;

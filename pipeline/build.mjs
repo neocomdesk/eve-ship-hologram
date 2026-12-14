@@ -772,15 +772,24 @@ problems.push(...glowProblems);
 const effectFiles = await textureFiles('effect', effectManifest);
 const {
   effects,
+  more: effectsMore,
   carried: effectVertices,
+  carriedMore: effectMoreVertices,
   problems: effectProblems,
 } = effectEntries(effectDraws, effectGeometry, effectFiles);
 problems.push(...effectProblems);
 const {
   smartLights,
+  more: smartMore,
   carried: smartVertices,
   problems: smartLightProblems,
-} = smartLightEntries(smartPicked, effectGeometry, effectFiles, effectVertices);
+} = smartLightEntries(
+  smartPicked,
+  effectGeometry,
+  effectFiles,
+  effectVertices,
+  effectMoreVertices
+);
 problems.push(...smartLightProblems);
 const { riders, problems: riderProblems } = riderEntries(
   riderPicks,
@@ -832,6 +841,17 @@ for (const [key, sets] of Object.entries(effects)) {
   await writeFile(join(out, 'effects', `${name}.json`), text);
   effectSets[key] = name;
 }
+const moreEffects = {};
+for (const key of new Set([...Object.keys(effectsMore), ...Object.keys(smartMore)])) {
+  const sets = [
+    ...(effectsMore[key] ?? []),
+    ...(smartMore[key] ? [{ group: 'smart', ...smartMore[key] }] : []),
+  ];
+  const text = JSON.stringify(sets);
+  const name = `more-${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  await writeFile(join(out, 'effects', `${name}.json`), text);
+  moreEffects[key] = name;
+}
 const riderSets = {};
 for (const [key, entry] of Object.entries(riders)) {
   const text = JSON.stringify(entry);
@@ -880,6 +900,7 @@ const byKey = {
   planeTints: planeColors,
   glowTints,
   effectSets,
+  moreEffects,
   spotlights,
 };
 const byHull = { pointLights, pointCones, spotLights, smartLights };
@@ -958,6 +979,7 @@ await writeFile(
     spotLights,
     smartLights,
     riderSets,
+    moreEffects,
     fog,
     fogInWarp,
     flames,

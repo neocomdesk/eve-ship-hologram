@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   curveValue,
   EFFECT_VERTEX_CAP,
+  MORE_VERTEX_CAP,
   assertDriversRead,
   effectDraws,
   write,
@@ -734,8 +735,46 @@ describe('effectEntries', () => {
     expect(effects.frigate__base.map((entry) => entry.meshes[0].vertices.length / 8)).toEqual([
       3000, 96,
     ]);
+    expect(problems).toEqual([]);
+  });
+
+  it('puts a set past the cap in the more sets, up to the vertices they may carry', () => {
+    const big = (path, count) => [
+      path,
+      {
+        vertices: Array.from({ length: count }, () => GEOMETRY.get('res:/geo.gr2').vertices[0]),
+        indices: [0, 0, 0],
+        groups: [[0, 1]],
+      },
+    ];
+    const meshes = new Map([
+      big('res:/a.gr2', 4000),
+      big('res:/b.gr2', MORE_VERTEX_CAP - 10),
+      big('res:/c.gr2', 200),
+      big('res:/d.gr2', 10),
+    ]);
+    const set = (mesh) => ({
+      group: 'fx',
+      draws: { layers: [layer({ mesh, first: 0, count: 1 })], flares: [] },
+    });
+    const { effects, more, carriedMore, problems } = effectEntries(
+      {
+        frigate__base: {
+          centre: [0, 0, 0],
+          size: 1,
+          sets: ['a', 'b', 'c', 'd'].map((name) => set(`res:/${name}.gr2`)),
+        },
+      },
+      meshes,
+      FILES
+    );
+    const counts = (entries) => entries.map((entry) => entry.meshes[0].vertices.length / 8);
+    expect(counts(effects.frigate__base)).toEqual([4000, 10]);
+    expect(counts(more.frigate__base)).toEqual([MORE_VERTEX_CAP - 10]);
+    expect(more.frigate__base[0]).toMatchObject({ group: 'fx' });
+    expect(carriedMore).toEqual({ frigate__base: MORE_VERTEX_CAP - 10 });
     expect(problems).toEqual([
-      'frigate: an effect set of 1097 vertices is left out, past the 4096 a hull may carry',
+      `frigate: an effect set of 200 vertices is left out, past the ${EFFECT_VERTEX_CAP + MORE_VERTEX_CAP} a hull may carry`,
     ]);
   });
 });

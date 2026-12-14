@@ -91,14 +91,14 @@ function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]:
 
 export function packEffects<Texture>(sets: readonly EffectDraws<Texture>[]): {
   vertices: Float32Array;
-  indices: Uint16Array;
+  indices: Uint32Array;
   layers: PackedLayer<Texture>[];
   flares: Float32Array;
   flareCount: number;
 } {
   const meshes = sets.flatMap((set) => set.meshes);
   const vertices = new Float32Array(sum(meshes.map((mesh) => mesh.vertices.length)));
-  const indices = new Uint16Array(sum(meshes.map((mesh) => mesh.indices.length)));
+  const indices = new Uint32Array(sum(meshes.map((mesh) => mesh.indices.length)));
   const layers: PackedLayer<Texture>[] = [];
   let vertexAt = 0;
   let indexAt = 0;

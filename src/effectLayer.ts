@@ -12,7 +12,7 @@ import { effectShaders, flareShaders } from './shaders.ts';
 const FLOAT_BYTES = 4;
 const VERTEX_BYTES = EFFECT_VERTEX_FLOATS * FLOAT_BYTES;
 const FLARE_BYTES = FLARE_FLOATS * FLOAT_BYTES;
-const INDEX_BYTES = 2;
+const INDEX_BYTES = 4;
 const MASK_UNIT = 2;
 const LAYER_UNIFORMS = [
   'fill',
@@ -110,7 +110,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
           gl.uniform1f(at.single, layer.single);
           gl.uniform1f(at.perVertex, layer.twoSided ? 1 : 0);
           gl.uniform1i(at.part, layer.part);
-          gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_SHORT, layer.first * INDEX_BYTES);
+          gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
         }
         gl.bindSampler(MASK_UNIT, null);
         gl.frontFace(gl.CCW);

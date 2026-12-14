@@ -54,6 +54,12 @@ describe('packEffects', () => {
     ]);
   });
 
+  it('indexes past the 65,536 vertices 16 bits can reach', () => {
+    const many = new Array<number>(70000 * EFFECT_VERTEX_FLOATS).fill(0);
+    const { indices } = packEffects([set({ meshes: [{ vertices: many, indices: [] }] }), set()]);
+    expect([...indices]).toEqual([70000, 70001, 70002]);
+  });
+
   it('splits the frame into its turn and its place, and keeps the shader values', () => {
     const [packed] = packEffects([
       set({ layers: [layer({ facing: 1, twoSided: 1, clamp: 1 })] }),

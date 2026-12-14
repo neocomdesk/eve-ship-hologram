@@ -6,6 +6,7 @@ import {
   restSmartLights,
   SMART_BEAM_CAP,
   SMART_FLARE_CAP,
+  SMART_FLARE_MORE,
   smartLightEntries,
   smartLightEntry,
   smartLightMeshes,
@@ -579,6 +580,24 @@ describe('smartLightEntry', () => {
     expect(entry.layers).toHaveLength(SMART_BEAM_CAP);
     expect(entry.flares[0][3]).toBe(SMART_FLARE_CAP + 3);
   });
+
+  it('hands back what passes the caps, largest first, for the more sets', () => {
+    const many = {
+      ...found,
+      flares: Array.from({ length: SMART_FLARE_CAP + 3 }, (_, i) => ({
+        ...found.flares[0],
+        size: [i + 1, 1],
+      })),
+      beams: Array.from({ length: SMART_BEAM_CAP + 2 }, () => found.beams[0]),
+    };
+    const { past } = smartLightEntry(many, MESHES, FILES, [0, 0, 0], 1);
+    expect(past.flares.map((flare) => flare.size[0])).toEqual([3, 2, 1]);
+    expect(past.beams).toHaveLength(2);
+    const more = smartLightEntry(past, MESHES, FILES, [0, 0, 0], 1, 8, { flares: 2, beams: 1 });
+    expect(more.entry.flares).toHaveLength(2);
+    expect(more.entry.layers).toHaveLength(1);
+    expect(more.dropped).toBe(2);
+  });
 });
 
 describe('pickSmartLights', () => {
@@ -646,6 +665,26 @@ describe('pickSmartLights', () => {
     const room = smartLightEntries(picked, MESHES, FILES, { lit__navy: EFFECT_VERTEX_CAP - 4 });
     expect(room.smartLights.lit.navy.layers).toHaveLength(1);
     expect(room.problems).toEqual([]);
+  });
+
+  it('writes the lights past the caps to the more sets, and names only what passes those too', () => {
+    const flare = { at: [0, 0, 0], size: [1, 1], light: [1, 1, 1] };
+    const picked = {
+      big: {
+        centre: [0, 0, 0],
+        size: 1,
+        factions: {
+          navy: {
+            flares: Array.from({ length: SMART_FLARE_CAP + SMART_FLARE_MORE + 2 }, () => flare),
+            beams: [],
+          },
+        },
+      },
+    };
+    const { smartLights, more, problems } = smartLightEntries(picked, MESHES, FILES);
+    expect(smartLights.big.navy.flares).toHaveLength(SMART_FLARE_CAP);
+    expect(more.big__navy.flares).toHaveLength(SMART_FLARE_MORE);
+    expect(problems).toEqual(['big: 2 smart lights past the most a hull may carry']);
   });
 
   it('narrows a flare wider than the hull can take to that width, and counts them', async () => {

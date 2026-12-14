@@ -169,6 +169,7 @@ interface SkinIndex {
   glowTints?: Record<string, number[][]>;
   effectSets?: Record<string, string>;
   riderSets?: Record<string, string>;
+  moreEffects?: Record<string, string>;
   spotlights?: Record<string, string>;
   pointLights?: Record<string, Record<string, unknown>>;
   pointCones?: Record<string, Record<string, unknown>>;
@@ -366,15 +367,16 @@ export async function loadSkin(
         orNull(image(file, 'effects'))
       )
     : [];
-  const setsFile = worn('effectSets', skins?.effectSets?.[own]);
-  const hullSets =
-    setsFile === undefined
+  const effectFile = (file: string | undefined) =>
+    file === undefined
       ? Promise.resolve(null)
       : orNull(
-          fetch(`${source.base}effects/${setsFile}.json`, { signal }).then((response) =>
+          fetch(`${source.base}effects/${file}.json`, { signal }).then((response) =>
             response.ok ? (response.json() as Promise<EffectSet<string>[]>) : null
           )
         );
+  const hullSets = effectFile(worn('effectSets', skins?.effectSets?.[own]));
+  const moreSets = effectFile(worn('moreEffects', skins?.moreEffects?.[own]));
   const ridersFile = skins?.riderSets?.[own];
   const ridersEntry =
     ridersFile === undefined
@@ -385,9 +387,10 @@ export async function loadSkin(
           )
         );
   const riders = ridersEntry.then(readEffectDraws);
-  const wantedEffects = Promise.all([hullSets, riders]).then(async ([loaded, ridden]) => {
+  const wantedEffects = Promise.all([hullSets, riders, moreSets]).then(async ([loaded, ridden, more]) => {
     const sets: EffectSet<string>[] = [
       ...(loaded ?? []),
+      ...(more ?? []),
       ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
     ];
     const files = [
