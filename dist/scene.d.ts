@@ -12,4 +12,6 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, n
     setAlive(alive: boolean): void;
     setFill(value: number): void;
     readonly skinned: boolean;
+    readonly foggy: boolean;
+    dropFog(): void;
 };

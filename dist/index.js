@@ -16,14 +16,14 @@ export function createHologram(urls) {
             return (await loadShips()).ship(typeId) !== undefined;
         },
         async show(canvas, typeId, options = {}) {
-            const { signal = new AbortController().signal, animate = true, ...rest } = options;
+            const { signal = new AbortController().signal, animate = true, particles = true, ...rest } = options;
             const shown = await showShip(canvas, await loadShips(), typeId, {
                 ...rest,
                 signal,
                 pose: loadIdlePose(skins, typeId).catch(() => null),
                 stances: loadStances(skins, typeId, signal).catch(() => null),
             });
-            void loadSkin(skins, typeId, shown.partCount, signal).then((skin) => {
+            void loadSkin(skins, typeId, shown.partCount, signal, particles).then((skin) => {
                 if (skin)
                     shown.applySkin(skin, animate);
             }, () => undefined);

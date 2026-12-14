@@ -860,3 +860,95 @@ void main() {
   colour = texelFetch(light, ivec2(gl_FragCoord.xy), 0);
 }`,
 ];
+
+export const fogShaders: Shaders = [
+  `${common}
+layout(location = 0) in vec4 a0;
+layout(location = 1) in vec4 a1;
+layout(location = 2) in vec4 a2;
+layout(location = 3) in vec4 a3;
+layout(location = 4) in vec4 a4;
+layout(location = 5) in vec4 a5;
+layout(location = 6) in vec4 a6;
+layout(location = 7) in vec4 a7;
+layout(location = 8) in vec4 slot;
+uniform float time;
+uniform vec2 atlas;
+out vec2 at;
+out vec2 cells[2];
+out float blend;
+out float lived;
+
+uint hash(uint x) {
+  x ^= x >> 16;
+  x *= 0x7feb352du;
+  x ^= x >> 15;
+  x *= 0x846ca68bu;
+  return x ^ (x >> 16);
+}
+
+float draw(inout uint state) {
+  state = hash(state);
+  return float(state >> 8) / 16777215.0;
+}
+
+vec2 cellOf(float frame) {
+  return vec2(mod(frame, atlas.x), floor(frame / atlas.x));
+}
+
+void main() {
+  at = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  float rate = a5.x;
+  float since = time - slot.x / rate;
+  float period = slot.y / rate;
+  float cycle = floor(since / period);
+  float age = since - cycle * period;
+  uint state = hash(uint(slot.z) * 7919u + uint(slot.x)) ^ hash(uint(int(cycle) + 1048576));
+  float life = mix(a5.y, a5.z, draw(state));
+  lived = age / life;
+  if (lived >= 1.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  float phi = mix(a3.z, a3.w, draw(state));
+  float theta = mix(a4.x, a4.y, draw(state));
+  vec3 aim = vec3(sin(phi) * cos(theta), -cos(phi), sin(phi) * sin(theta));
+  float reach = mix(a3.x, a3.y, draw(state)) + mix(a4.z, a4.w, draw(state)) * age;
+  float size = mix(mix(a5.w, a6.x, draw(state)), mix(a6.y, a6.z, draw(state)), lived);
+  float turn = mix(a6.w, a7.x, draw(state)) + mix(a7.y, a7.z, draw(state)) * age;
+  mat3 basis = mat3(vec3(a0.w, a1.xy), vec3(a1.zw, a2.x), a2.yzw);
+  vec3 seen = view * (a0.xyz + basis * (aim * reach) - eye);
+  seen.xy += mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * ((at - 0.5) * 2.0 * size);
+  gl_Position = vec4(seen.xy * FOCAL, seen.z - 0.1, seen.z);
+  float frames = atlas.x * atlas.y;
+  float frame = lived * (frames - 1.0);
+  blend = fract(frame);
+  cells[0] = cellOf(floor(frame));
+  cells[1] = cellOf(min(floor(frame) + 1.0, frames - 1.0));
+}`,
+  `${common}
+in vec2 at;
+in vec2 cells[2];
+in float blend;
+in float lived;
+uniform sampler2D flipbook;
+uniform sampler2D ramp;
+uniform vec2 atlas;
+uniform float brightness;
+uniform float fill;
+out vec4 colour;
+
+const float CELL_EDGE = 0.02;
+
+void main() {
+  vec2 inset = mix(vec2(CELL_EDGE), vec2(1.0 - CELL_EDGE), at);
+  vec4 smoke = mix(
+    texture(flipbook, (cells[0] + inset) / atlas),
+    texture(flipbook, (cells[1] + inset) / atlas),
+    blend
+  );
+  vec4 hue = texture(ramp, vec2(lived, 0.5));
+  float cover = smoke.a * hue.a;
+  colour = vec4(hue.rgb * smoke.rgb * hue.a * brightness * fill, cover > 0.004 ? ${PLANE_COVER} : 0.0);
+}`,
+];

@@ -9,6 +9,7 @@ export interface ShowOptions {
     glide?: boolean;
     controls?: HTMLElement | null;
     onLost?: () => void;
+    particles?: boolean;
 }
 export interface ShipView {
     setStance(stance: string, animate?: boolean): void;

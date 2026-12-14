@@ -6,6 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createEffectReader } from './effects.mjs';
+import { createParticleReader } from './particles.mjs';
+import { fogEntries, fogEntry, fogTextures } from './lib/hologramFog.mjs';
 import { createGr2Reader } from './gr2.mjs';
 import { hullTypes, openClient, readHullTables } from './client.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
@@ -310,13 +312,13 @@ for (const [hullName, picked] of Object.entries(decalPicks)) {
   }
 }
 await writeFile(join(raw, 'decals.json'), JSON.stringify(decalManifest));
-async function textureManifest(kind, paths) {
+async function textureManifest(kind, paths, prefix = '') {
   const listed = [];
   for (const resPath of paths) {
     try {
       const file = join(raw, `${kind}_${listed.length}.dds`);
       await writeFile(file, await open(resPath));
-      listed.push({ name: planeFileName(resPath), resPath, file });
+      listed.push({ name: `${prefix}${planeFileName(resPath)}`, resPath, file });
     } catch (error) {
       problems.push(`${kind} texture ${resPath}: ${error.message}`);
     }
@@ -325,14 +327,14 @@ async function textureManifest(kind, paths) {
   return listed;
 }
 
-async function textureFiles(kind, listed) {
+async function textureFiles(kind, listed, folder = `${kind}s`) {
   const files = new Map();
   for (const { name, resPath } of listed) {
-    if (!existsSync(join(out, `${kind}s`, `${name}.webp`))) {
+    if (!existsSync(join(out, folder, `${name}.webp`))) {
       problems.push(`${kind} texture ${resPath}: it could not be converted`);
       continue;
     }
-    files.set(resPath, await hashedFile(`${kind}s`, name));
+    files.set(resPath, await hashedFile(folder, name));
   }
   return files;
 }
@@ -391,6 +393,30 @@ const { picked: smartPicked, problems: smartPickProblems } = await pickSmartLigh
 });
 problems.push(...smartPickProblems);
 const smartParts = smartLightMeshes(smartPicked);
+const particleRows = createParticleReader(open, exists);
+const fogPicked = {};
+const fogLeft = new Map();
+for (const [hull, { sets, controllers, centre, size }] of Object.entries(effectPicks)) {
+  const { rows, problems: rowProblems } = await particleRows({
+    sets: sets.filter((set) => !set.unreadable),
+    controllers,
+  });
+  for (const problem of rowProblems) problems.push(`${hull}: fog: ${problem}`);
+  const wearers = new Set(
+    Object.values(types)
+      .filter(([name]) => name === hull)
+      .map(([, faction]) => faction)
+  );
+  for (const faction of wearers) {
+    const groups = factionGroups[faction] ?? [];
+    const worn = rows.filter((row) => row.groups.some((group) => groups.includes(group)));
+    const { draws, skipped } = fogEntry(worn, centre, size);
+    for (const why of skipped) fogLeft.set(why, (fogLeft.get(why) ?? new Set()).add(hull));
+    if (draws.length > 0) fogPicked[`${hull}__${faction}`] = { draws };
+  }
+}
+for (const [why, hulls] of fogLeft) problems.push(`fog not drawn on ${listed([...hulls])}: ${why}`);
+const fogManifest = await textureManifest('fog', fogTextures(Object.values(fogPicked)), 'fog-');
 const drawnEffects = Object.values(effectDraws).flatMap((pick) =>
   pick.sets.map((set) => set.draws)
 );
@@ -443,6 +469,8 @@ execFileSync(
     join(out, 'normals'),
     join(raw, 'backdrop.json'),
     join(out, 'backdrop'),
+    join(raw, 'fogs.json'),
+    join(out, 'effects'),
   ],
   { stdio: 'inherit' }
 );
@@ -509,6 +537,11 @@ const { smartLights, problems: smartLightProblems } = smartLightEntries(
   effectVertices
 );
 problems.push(...smartLightProblems);
+const { fog, problems: fogProblems } = fogEntries(
+  fogPicked,
+  await textureFiles('fog', fogManifest, 'effects')
+);
+problems.push(...fogProblems);
 const effectSets = {};
 await mkdir(join(out, 'effects'), { recursive: true });
 for (const [key, sets] of Object.entries(effects)) {
@@ -571,6 +604,7 @@ await writeFile(
     effectSets,
     pointLights,
     smartLights,
+    fog,
     occlusion,
     factions,
   })
