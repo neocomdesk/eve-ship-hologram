@@ -20,6 +20,7 @@ export function addControls(
     );
   };
   const touchAction = element.style.touchAction;
+  let touchTilts = false;
   element.style.touchAction = 'pan-y';
   signal.addEventListener('abort', () => (element.style.touchAction = touchAction), { once: true });
   const listen = <Type extends keyof HTMLElementEventMap>(
@@ -37,7 +38,7 @@ export function addControls(
     const pairBefore = pair();
     pointers.set(event.pointerId, event);
     const pairNow = pair();
-    const scale = ROTATION / element.clientWidth;
+    const scale = ROTATION / Math.min(element.clientWidth, element.clientHeight);
     if (pairBefore && pairNow) {
       const { spread, x, y } = pairNow;
       if (pairBefore.spread && spread && spread !== pairBefore.spread) {
@@ -47,7 +48,7 @@ export function addControls(
         camera.rotate((pairBefore.x - x) * scale, (y - pairBefore.y) * scale);
       }
     } else {
-      const pitch = event.pointerType === 'touch' ? 0 : event.y - before.y;
+      const pitch = event.pointerType === 'touch' && !touchTilts ? 0 : event.y - before.y;
       camera.rotate((before.x - event.x) * scale, pitch * scale);
     }
     onMove();
@@ -63,4 +64,8 @@ export function addControls(
     camera.zoom(Math.exp(event.deltaY * (event.ctrlKey ? 0.01 : 0.0015)));
     onMove();
   });
+  return (tilts: boolean) => {
+    touchTilts = tilts;
+    element.style.touchAction = tilts ? 'none' : 'pan-y';
+  };
 }

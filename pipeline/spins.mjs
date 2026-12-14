@@ -8,7 +8,7 @@ import {
   STANCE_MASK,
   turningParts,
 } from './lib/hologramSpins.mjs';
-import { movingParts, NO_MOVING_PARTS, rigidOf } from './lib/hologramMoves.mjs';
+import { bindingStates, movingParts, NO_MOVING_PARTS, rigidOf } from './lib/hologramMoves.mjs';
 
 const HEADER = 'CurveDataHeader_';
 const STILL_SCALES = new Set(['DaIdentity', 'DaConstant32f']);
@@ -107,7 +107,11 @@ export function readSpins({
   engines = [],
 }) {
   if (!hull.isSkinned || (!played.base && !played.layer))
-    return { ...NO_TURNING_PARTS, ...NO_MOVES };
+    return {
+      ...NO_TURNING_PARTS,
+      ...NO_MOVES,
+      states: hull.isSkinned && played.stance ? undefined : [],
+    };
   const animations = file().get('Animations') ?? [];
   const base = played.base ? readLoop(animations, played.base) : null;
   const layer = played.layer ? readLoop(animations, played.layer) : null;
@@ -150,5 +154,13 @@ export function readSpins({
     attached,
     lights,
   };
-  return { ...turningParts(parts), moves: movingParts(parts) };
+  const lacking =
+    (played.base && !base) || (played.layer && !layer) || (played.stance && !stanced);
+  let states;
+  try {
+    if (!lacking) states = bindingStates({ ...parts, size: mesh.size });
+  } catch {
+    states = undefined;
+  }
+  return { ...turningParts(parts), moves: movingParts(parts), states };
 }

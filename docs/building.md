@@ -144,7 +144,7 @@ it; none stops the build.
   refused whole, for that reason. None today.
 - `smart lights drawn without <part> on N hulls (<three of them>)`: the hulls' smart light sets are drawn,
   less that part. Expected today: `the light they cast on the hull` (every hull with a set: the sets' spot
-  and point lamps are not cast) and `the lights on a bone` (about forty hulls). Other parts name a kind of
+  and point lamps are not cast) and `the lights on a moving part` (eleven hulls). Other parts name a kind of
   light or modifier `restSmartLights` in `pipeline/lib/hologramSmartLights.mjs` refuses; draw it there, with
   a test, from what the game does with it.
 - `smart lights drawn without N flares wider than 0.75 of the hull on M hulls (<three of them>)`: the halo

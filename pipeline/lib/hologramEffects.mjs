@@ -1,5 +1,6 @@
 import { MESH_AREAS, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
+import { unheld } from './hologramPointLights.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 
 export const SHADERS = 'res:/graphics/effect/managed/space/specialfx/';
@@ -428,7 +429,7 @@ export function assertDriversRead(root) {
   }
 }
 
-export function effectDraws(root, placement = {}) {
+export function effectDraws(root, placement = {}, states) {
   const layers = [];
   const flares = [];
   const skipped = [];
@@ -451,7 +452,7 @@ export function effectDraws(root, placement = {}) {
         ? (node.localTransform ?? IDENTITY)
         : compose(node.scaling, node.rotation, node.translation);
     const world = multiply(local, parent);
-    const modifiers = (node.transformModifiers ?? []).map((modifier) => modifier.class);
+    const modifiers = unheld(node, states).map((modifier) => modifier.class);
     const card = modifiers.join() === BILLBOARD ? cardOf(node) : null;
     if (card) {
       const size = [0, 1].map((row) => lengthOf(rowOf(world, row)));
@@ -462,7 +463,11 @@ export function effectDraws(root, placement = {}) {
     }
     const unread = modifiers.find((name) => name !== FACING);
     if (unread || (modifiers.length > 0 && node.class !== 'EveChildMesh')) {
-      skipped.push(`the modifier ${unread ?? FACING}`);
+      skipped.push(
+        unread === 'EveChildModifierAttachToBone'
+          ? 'what sits on a moving part'
+          : `the modifier ${unread ?? FACING}`
+      );
       return;
     }
     lights += (node.lights ?? []).length;
@@ -608,6 +613,7 @@ export async function pickEffects({
   factionGroups,
   factionColors = {},
   pointLit = [],
+  bones = {},
 }) {
   const picked = {};
   const left = new Map();
@@ -625,7 +631,12 @@ export async function pickEffects({
         }
         for (const item of set.items) {
           try {
-            const draws = await reader.draws(controllers, item, factionColors[faction]);
+            const draws = await reader.draws(
+              controllers,
+              item,
+              factionColors[faction],
+              bones[hull]
+            );
             for (const part of draws.skipped) note(left, part, hull);
             if (draws.lights > 0 && !pointLit.includes(hull))
               note(left, 'the light they cast on the hull', hull);

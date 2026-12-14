@@ -8,7 +8,7 @@ _Recorded 2026-12-13 · issue #7461._
   over a particle's life is not decoded. Flames, warp fog and fog of other states are not drawn.
 - **`fog.<hull>.<faction>` is a new key in `skins.json`, shaped `{ draws: [{ maps, atlas, brightness, emitters }] }`.**
   `maps` is the flipbook (`TextureMap`) and the colour ramp (`ColorRampMap`), written as RGBA to `effects/` under
-  a `fog-` prefix, so no new folder needs hosting or caching rules. A viewer before 0.1.9 does not read the key
+  a `fog-` prefix, so no new folder needs hosting or caching rules. A viewer before 0.1.12 does not read the key
   and draws the ship as before. Nothing in an older key changes, so the data stays under the same prefix (`hologram-skins/v4/`, which only
   Neocom Desk's `develop` reads; `main` reads `v3/`).
 - **An emitter is 32 numbers, in the hull's unit** (`pipeline/lib/hologramFog.mjs`, `src/fog.ts`): origin, the

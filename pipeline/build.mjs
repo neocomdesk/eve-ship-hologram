@@ -133,6 +133,7 @@ const lightPicks = {};
 const GLOW_DECALS_OFF = [];
 const glowPicks = {};
 const glowsDropped = [];
+const hullBones = {};
 const factionGroups = {};
 const sets = new Map();
 const problems = [];
@@ -165,6 +166,7 @@ const gathered = {
   spins: hullSpins,
   moves: hullMoves,
   stances: hullStances,
+  boneStates: hullBones,
   occlusion: hullOcclusion,
 };
 for (const [i, hullName] of read.entries()) {
@@ -359,6 +361,7 @@ const { picked: effectDraws, problems: effectPickProblems } = await pickEffects(
   types: Object.values(types),
   factionGroups,
   factionColors,
+  bones: hullBones,
   pointLit: Object.keys(lightPicks),
 });
 problems.push(...effectPickProblems);
@@ -368,6 +371,7 @@ const { pointLights, problems: pointLightProblems } = await pickPointLights({
   types: Object.values(types),
   factionGroups,
   factionColors,
+  bones: hullBones,
 });
 problems.push(...pointLightProblems);
 if (glowsDropped.length > 0)
@@ -385,6 +389,7 @@ const { picked: smartPicked, problems: smartPickProblems } = await pickSmartLigh
   types: Object.values(types),
   factionGroups,
   factionColors,
+  bones: hullBones,
 });
 problems.push(...smartPickProblems);
 const smartParts = smartLightMeshes(smartPicked);

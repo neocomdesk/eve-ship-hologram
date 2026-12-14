@@ -411,10 +411,13 @@ export function createScene(
       if (colors !== null) renderShadow();
     }
     stancePending = shifting;
+    const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+    const short = Math.min(width, height);
     const select = ({ program, uniform }: Program) => {
       gl.useProgram(program);
       gl.uniform3fv(uniform('eye'), position);
       gl.uniformMatrix3fv(uniform('view'), false, view);
+      gl.uniform2f(uniform('screenShape'), short / width, short / height);
     };
     light.bind();
     gl.enable(gl.BLEND);
@@ -567,6 +570,9 @@ export function createScene(
       foggy = skin.fog.length > 0;
       renderShadow();
       return reach;
+    },
+    setAlive(alive: boolean) {
+      live = liveness(alive, spins);
     },
     setFill(value: number) {
       fill = value;

@@ -8,6 +8,11 @@ import { isStanceKind } from "./stances.js";
 const FILL_MS = 1300;
 const SUPERSAMPLE = 2;
 const MAX_CANVAS = 2048;
+const MAX_PIXELS = 2048 * 1280;
+export function canvasSize(width, height) {
+    const scale = Math.min(SUPERSAMPLE, MAX_CANVAS / Math.max(width, height, 1), Math.sqrt(MAX_PIXELS / Math.max(width * height, 1)));
+    return [Math.round(width * scale), Math.round(height * scale)];
+}
 export function poseBeforeSkin(pose, signal, scene, posed) {
     return pose.then((idle) => {
         if (idle === null || signal.aborted || scene.skinned)
@@ -48,6 +53,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     let last;
     let fillStart;
     let alive = false;
+    let animated = false;
+    let expanded = false;
     let visible = true;
     const slow = slowFrames();
     const render = (now) => {
@@ -72,7 +79,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         frame ??= requestAnimationFrame(render);
     };
     const observer = new ResizeObserver(() => {
-        canvas.width = canvas.height = Math.min(MAX_CANVAS, Math.round(canvas.clientWidth * SUPERSAMPLE));
+        [canvas.width, canvas.height] = canvasSize(canvas.clientWidth, canvas.clientHeight);
         scene.draw(camera.eye, performance.now() / 1000);
         wake();
     });
@@ -83,8 +90,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             wake();
     });
     visibility.observe(canvas);
-    if (controls !== null)
-        addControls(controls, camera, wake, signal);
+    const touchTilts = controls === null ? null : addControls(controls, camera, wake, signal);
     signal.addEventListener('abort', () => {
         observer.disconnect();
         visibility.disconnect();
@@ -108,8 +114,21 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 camera.refit(reach);
             wake();
         }, () => undefined);
+    const liven = () => {
+        alive = animated && (expanded || !compact);
+        if (scene.skinned)
+            scene.setAlive(alive);
+        wake();
+    };
     return {
         partCount: files.hull.parts.length,
+        setExpanded(on) {
+            if (signal.aborted)
+                return;
+            expanded = on;
+            touchTilts?.(on);
+            liven();
+        },
         setStance(kind, animate) {
             if (signal.aborted || !isStanceKind(kind))
                 return;
@@ -122,7 +141,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                     bitmap?.close();
                 return;
             }
-            alive = animate && !compact;
+            animated = animate;
+            alive = animate && (expanded || !compact);
             camera.refit(scene.setSkin(skin, alive));
             for (const bitmap of skinBitmaps(skin))
                 bitmap?.close();

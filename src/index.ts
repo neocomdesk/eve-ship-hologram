@@ -18,6 +18,7 @@ export interface ShowOptions {
 
 export interface ShipView {
   setStance(stance: string, animate?: boolean): void;
+  setExpanded(expanded: boolean): void;
 }
 
 export interface Hologram {
@@ -61,7 +62,10 @@ export function createHologram(urls: HologramUrls): Hologram {
         },
         () => undefined
       );
-      return { setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt) };
+      return {
+        setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
+        setExpanded: (expanded) => shown.setExpanded(expanded),
+      };
     },
   };
 }

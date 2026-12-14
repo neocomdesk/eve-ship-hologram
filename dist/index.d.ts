@@ -13,6 +13,7 @@ export interface ShowOptions {
 }
 export interface ShipView {
     setStance(stance: string, animate?: boolean): void;
+    setExpanded(expanded: boolean): void;
 }
 export interface Hologram {
     hasShip(typeId: number): Promise<boolean>;

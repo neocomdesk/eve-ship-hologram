@@ -27,7 +27,10 @@ export function createHologram(urls) {
                 if (skin)
                     shown.applySkin(skin, animate);
             }, () => undefined);
-            return { setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt) };
+            return {
+                setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
+                setExpanded: (expanded) => shown.setExpanded(expanded),
+            };
         },
     };
 }

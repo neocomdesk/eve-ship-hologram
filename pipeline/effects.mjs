@@ -28,22 +28,22 @@ export function createEffectReader(open, readGr2) {
     return (await Promise.all(controllers.map((path) => known.get(path)))).flat();
   };
   return {
-    async lights(controllers, item, colors) {
+    async lights(controllers, item, colors, states) {
       const played = await playedAtRest(controllers);
       const root = parseEffectParts(await open(black(item.redFilePath)));
-      return restLights(root, item, played, colors);
+      return restLights(root, item, played, colors, states);
     },
-    async smartLights(item, locatorSets, colors) {
+    async smartLights(item, locatorSets, colors, states) {
       const bytes = await open(black(item.redFilePath));
       if (!bytes.includes(SMART_LIGHT_SET)) return NO_SMART_LIGHTS;
-      return restSmartLights(parseEffectParts(bytes), item, locatorSets, colors);
+      return restSmartLights(parseEffectParts(bytes), item, locatorSets, colors, states);
     },
-    async draws(controllers, item, colors) {
+    async draws(controllers, item, colors, states) {
       const played = await playedAtRest(controllers);
       const root = parseEffectParts(await open(black(item.redFilePath)));
       assertDriversRead(root);
       const { flickers, lacking } = restEffect(root, played, colors);
-      const drawn = effectDraws(root, item);
+      const drawn = effectDraws(root, item, states);
       const uncoloured = lacking.map((name) => `the faction colour ${name}, which a faction lacks`);
       return { ...drawn, skipped: [...drawn.skipped, ...uncoloured], flickers };
     },

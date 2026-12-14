@@ -359,10 +359,13 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
                 renderShadow();
         }
         stancePending = shifting;
+        const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+        const short = Math.min(width, height);
         const select = ({ program, uniform }) => {
             gl.useProgram(program);
             gl.uniform3fv(uniform('eye'), position);
             gl.uniformMatrix3fv(uniform('view'), false, view);
+            gl.uniform2f(uniform('screenShape'), short / width, short / height);
         };
         light.bind();
         gl.enable(gl.BLEND);
@@ -508,6 +511,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             foggy = skin.fog.length > 0;
             renderShadow();
             return reach;
+        },
+        setAlive(alive) {
+            live = liveness(alive, spins);
         },
         setFill(value) {
             fill = value;
