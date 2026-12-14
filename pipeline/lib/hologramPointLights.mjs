@@ -25,7 +25,7 @@ const DDS_HEADER = 128;
 const SAMPLES = 64;
 const NOISE_MEAN = 0.5;
 const SAME = 1e-3;
-const NO_BONE = 0xffffffff;
+const LAST_BONE = 0x7fffffff;
 const INHERITS = 'EveChildInheritProperties';
 const WHITE = [1, 1, 1, 1];
 const ORIGIN = [0, 0, 0];
@@ -39,7 +39,7 @@ const placedIn = (point, frame) =>
     (shift, axis) =>
       shift + point.reduce((sum, value, row) => sum + value * frame[row * 4 + axis], 0)
   );
-export const boned = (index) => index !== undefined && index !== NO_BONE;
+export const boned = (index) => index !== undefined && index <= LAST_BONE;
 const ATTACHED = 'EveChildModifierAttachToBone';
 export const unheld = (node, states) =>
   (node.transformModifiers ?? []).filter(
@@ -67,8 +67,22 @@ export function rideOf(node, states, parts, part, frame) {
     };
   return { part: bones[0] };
 }
+const SRT = 'EveChildModifierSRT';
 export const ridden = (node, states) =>
-  unheld(node, states).filter((modifier) => modifier.class !== ATTACHED);
+  unheld(node, states).filter((modifier) => modifier.class !== ATTACHED && modifier.class !== SRT);
+export function localOf(node) {
+  const own =
+    node.useSRT === false
+      ? (node.localTransform ?? IDENTITY)
+      : compose(node.scaling, node.rotation, node.translation);
+  return (node.transformModifiers ?? [])
+    .filter((modifier) => modifier.class === SRT)
+    .reduce(
+      (placed, { scaling, rotation, translation }) =>
+        multiply(compose(scaling, rotation, translation), placed),
+      own
+    );
+}
 const brightnessOf = ({ light }) => Math.max(...light);
 
 function aimOf(rotation, frame) {
@@ -255,10 +269,7 @@ export function restLights(
       skipped.add('whatever a part of its file that is not read lights');
       return;
     }
-    const local =
-      node.useSRT === false
-        ? (node.localTransform ?? IDENTITY)
-        : compose(node.scaling, node.rotation, node.translation);
+    const local = localOf(node);
     const frame = multiply(local, parent);
     const { part } = rideOf(node, states, parts, carried, frame);
     if (part === null || ridden(node, states).length > 0) {

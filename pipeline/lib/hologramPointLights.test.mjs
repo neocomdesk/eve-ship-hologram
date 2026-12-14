@@ -341,6 +341,24 @@ describe('lights on a moving part', () => {
     expect(skipped).toEqual(['a light on a moving part']);
   });
 
+  it('places a light under a node with an SRT modifier by that modifier, and keeps it still', () => {
+    const root = container({
+      objects: [
+        container({
+          transformModifiers: [
+            { class: 'EveChildModifierSRT', translation: [0, 0, 3] },
+            { class: 'EveChildModifierSRT' },
+          ],
+          lights: [point()],
+        }),
+      ],
+    });
+    const { lights, skipped } = restLights(root, {}, [], colors, states, false, parts);
+    expect(lights.map((lit) => lit.at)).toEqual([[0, 0, 3]]);
+    expect(lights[0].part).toBeUndefined();
+    expect(skipped).toEqual([]);
+  });
+
   it('tags haze, sprite and spotlight lights on a moving part with that part', () => {
     const haze = hazeLights(
       [
@@ -758,6 +776,8 @@ describe('rides', () => {
   it('is nothing on a hull no bone of which ever moves, or without a bone', () => {
     expect(rides(3, [])).toBe(false);
     expect(rides(0xffffffff, ['moving'])).toBe(false);
+    expect(rides(0x80000000, ['moving'])).toBe(false);
+    expect(rides(0x80000000, undefined)).toBe(false);
     expect(rides(undefined, ['moving'])).toBe(false);
   });
 

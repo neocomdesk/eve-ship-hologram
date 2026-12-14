@@ -18,7 +18,7 @@ import {
   uberLayer,
 } from './hologramEffects.mjs';
 import { evaluate } from './hologramExpression.mjs';
-import { onShipFrame, ridden, rideOf, rides, shining } from './hologramPointLights.mjs';
+import { localOf, onShipFrame, ridden, rideOf, rides, shining } from './hologramPointLights.mjs';
 import { COLOR_TYPE_NAMES, round4 } from './hologramSkins.mjs';
 import { unit } from './hologramSpins.mjs';
 
@@ -343,10 +343,7 @@ function settledSmartLights(root, placement, locatorSets, colors, states, parts)
   };
   const walk = (node, parent, carried = 0) => {
     if (hidden(node) || node.unread) return;
-    const local =
-      node.useSRT === false
-        ? (node.localTransform ?? IDENTITY)
-        : compose(node.scaling, node.rotation, node.translation);
+    const local = localOf(node);
     const frame = multiply(local, parent);
     const { part } = rideOf(node, states, parts, carried, frame);
     const turns = part === null || ridden(node, states).length > 0;
