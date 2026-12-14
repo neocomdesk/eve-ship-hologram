@@ -1,4 +1,5 @@
 import { type EffectDraws, type EffectSet } from './effects.js';
+import { type Boosters } from './boosters.js';
 import { type FogDraw } from './fog.js';
 import type { GlowSet } from './glows.js';
 import type { MoveEntry } from './moves.js';
@@ -61,6 +62,7 @@ export interface Skin {
     spins: SpinEntry | null;
     moves: MoveEntry | null;
     engines: number[][];
+    boosters: Boosters<ImageBitmap> | null;
     lights: Light[];
     lightTones: number[][] | null;
     cones: Cone[];
@@ -87,6 +89,8 @@ interface SkinIndex {
     types: Record<string, [hull: string, faction: string]>;
     hulls: Record<string, (string | null)[]>;
     engines?: Record<string, number[][]>;
+    boosters?: Record<string, unknown>;
+    boosterLooks?: unknown;
     lights?: Record<string, Light[]>;
     lightTones?: Record<string, number[][]>;
     cones?: Record<string, Cone[]>;
