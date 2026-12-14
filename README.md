@@ -140,6 +140,7 @@ file cannot be loaded. Options:
 | `glide`    | `true`    | the camera glides in from a wider angle as the ship appears                                       |
 | `controls` | the canvas | the element that takes drag, wheel and pinch input; `null` for none                              |
 | `onLost`   | none      | called when the browser loses the WebGL context (a phone under memory pressure): show a fallback |
+| `particles` | `true`   | draw the ship's fog; `false` skips it and its textures. The viewer also drops fog by itself when frames run slow |
 
 ### `ShipView`
 

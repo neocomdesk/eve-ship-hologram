@@ -16,6 +16,7 @@ from PIL import Image, features
 LIMIT = 2048
 DXGI = {71: "bc1", 72: "bc1", 74: "bc2", 75: "bc2", 77: "bc3", 78: "bc3", 80: "bc4", 81: "bc4", 83: "bc5", 84: "bc5", 98: "bc7", 99: "bc7"}
 FOURCC = {b"DXT1": "bc1", b"DXT3": "bc2", b"DXT5": "bc3", b"ATI1": "bc4", b"BC4U": "bc4", b"ATI2": "bc5", b"BC5U": "bc5"}
+BGRA_MASKS = (32, 0xFF0000, 0xFF00, 0xFF)
 DECODE = {"bc1": decoder.decode_bc1, "bc3": decoder.decode_bc3, "bc4": decoder.decode_bc4, "bc5": decoder.decode_bc5, "bc7": decoder.decode_bc7}
 
 
@@ -32,6 +33,11 @@ def decode(data):
         return "png", np.ascontiguousarray(rgba[:, :, [2, 1, 0, 3]])
     height, width = header(data)
     fourcc = data[84:88]
+    if fourcc == b"\0\0\0\0" and struct.unpack_from("<IIII", data, 88) == BGRA_MASKS:
+        bgra = np.frombuffer(data[128:128 + width * height * 4], dtype=np.uint8).reshape(height, width, 4).copy()
+        if struct.unpack_from("<I", data, 104)[0] == 0:
+            bgra[:, :, 3] = 255
+        return "bgra", bgra
     if fourcc == b"DX10":
         kind, offset = DXGI[struct.unpack_from("<I", data, 128)[0]], 148
     else:
@@ -81,6 +87,7 @@ def sizeof(path):
     return (max(1, round(width * scale)), max(1, round(height * scale)))
 
 
+SMALL_FOG = 256 * 64
 CELL = 256
 DECAL_COLUMN = 16
 MID_GREY = 128
@@ -172,6 +179,16 @@ def plane(entry, out):
     saved(Image.fromarray(layer, "RGB"), out, lossless=True, quality=80, method=4)
 
 
+def fog_texture(entry, out):
+    _, bgra = decode(Path(entry["file"]).read_bytes())
+    rgba = np.ascontiguousarray(bgra[:, :, [2, 1, 0, 3]])
+    image = Image.fromarray(rgba, "RGBA").resize(sizeof(entry["file"]), Image.LANCZOS)
+    if image.width * image.height <= SMALL_FOG:
+        saved(image, out, lossless=True, quality=80, method=4, exact=True)
+    else:
+        saved(image, out, quality=85, alpha_quality=90, method=6, exact=True)
+
+
 def occlusion(entry, out):
     rows = np.frombuffer(Path(entry["file"]).read_bytes(), dtype=np.uint8).reshape(entry["high"], entry["wide"])
     saved(Image.fromarray(np.dstack([rows] * 3), "RGB"), out, lossless=True, quality=80, method=4)
@@ -199,6 +216,7 @@ KINDS = (
     (occlusion, "occlusion"),
     (hull_normal_map, "hull normal map"),
     (backdrop, None),
+    (fog_texture, "fog texture"),
 )
 
 

@@ -1,4 +1,5 @@
 import { readEffectDraws, type EffectDraws, type EffectSet } from './effects.ts';
+import { readFog, type FogDraw } from './fog.ts';
 import type { GlowSet } from './glows.ts';
 import type { MoveEntry } from './moves.ts';
 import type { StanceEntry } from './stances.ts';
@@ -64,6 +65,7 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     ...skin.planes.flatMap((set) => set.maps),
     ...skin.glows.flatMap((set) => set.maps),
     ...skinEffects(skin).flatMap((set) => set.layers.flatMap((layer) => layer.maps)),
+    ...skin.fog.flatMap((draw) => draw.maps),
   ];
 }
 
@@ -99,6 +101,7 @@ export interface Skin {
   glowTints: number[][];
   effects: EffectSet<ImageBitmap>[];
   smartLights: EffectDraws<ImageBitmap> | null;
+  fog: FogDraw<ImageBitmap>[];
   pointLights: unknown;
   occlusion: { map: ImageBitmap; vertices: number } | null;
 }
@@ -123,6 +126,7 @@ interface SkinIndex {
   effectSets?: Record<string, string>;
   pointLights?: Record<string, Record<string, unknown>>;
   smartLights?: Record<string, Record<string, unknown>>;
+  fog?: Record<string, Record<string, unknown>>;
   occlusion?: Record<string, { file?: unknown; vertices?: unknown }>;
   factions: Record<string, SkinColors>;
 }
@@ -187,7 +191,8 @@ export async function loadSkin(
   source: SkinSource,
   typeId: number,
   partCount: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  particles = true
 ): Promise<Skin | null> {
   const skins = await source.index();
   const [hull, faction] = skins?.types[typeId] ?? [];
@@ -252,6 +257,9 @@ export async function loadSkin(
   const planeFiles = [...new Set([...planeSets, ...glowSets].flatMap((set) => set.maps))];
   const wantedPlanes = planeFiles.map((file) => orNull(image(file, 'planes')));
   const smartLights = readEffectDraws(skins?.smartLights?.[hull ?? '']?.[faction ?? '']);
+  const fogDraws = particles ? readFog(skins?.fog?.[hull ?? '']?.[faction ?? '']) : [];
+  const fogFiles = [...new Set(fogDraws.flatMap((draw) => draw.maps))];
+  const wantedFog = fogFiles.map((file) => orNull(image(file, 'effects')));
   const setsFile = skins?.effectSets?.[own];
   const hullSets =
     setsFile === undefined
@@ -281,6 +289,7 @@ export async function loadSkin(
     settledPlanes,
     [settledEffectSets],
     [settledOcclusion],
+    settledFog,
   ] = await Promise.all([
     Promise.allSettled(wanted),
     Promise.allSettled(wantedNormals),
@@ -289,6 +298,7 @@ export async function loadSkin(
     Promise.allSettled(wantedPlanes),
     Promise.allSettled([wantedEffects]),
     Promise.allSettled([wantedOcclusion]),
+    Promise.allSettled(wantedFog),
   ]);
   const effectLoad =
     settledEffectSets.status === 'fulfilled'
@@ -302,6 +312,7 @@ export async function loadSkin(
     ...settledPlanes,
     ...effectLoad.settled,
     settledOcclusion,
+    ...settledFog,
   ];
   const failed = [...all, settledEffectSets].find((result) => result.status === 'rejected');
   if (failed) {
@@ -341,6 +352,15 @@ export async function loadSkin(
     )
   );
   for (const map of effectMaps.values()) if (map && !lit.has(map)) map.close();
+  const fogMaps = new Map(fogFiles.map((file, i) => [file, bitmap(settledFog[i]!)]));
+  const fog = fogDraws.flatMap((draw) => {
+    const [flipbook, ramp] = draw.maps.map((file) => fogMaps.get(file) ?? null);
+    return flipbook && ramp
+      ? [{ ...draw, maps: [flipbook, ramp] as [ImageBitmap, ImageBitmap] }]
+      : [];
+  });
+  const foggy = new Set(fog.flatMap((draw) => draw.maps));
+  for (const map of fogMaps.values()) if (map && !foggy.has(map)) map.close();
   return {
     sets,
     surfaces,
@@ -359,6 +379,7 @@ export async function loadSkin(
     glowTints: glowTints ?? [],
     effects,
     smartLights: smart,
+    fog,
     pointLights: skins?.pointLights?.[hull ?? '']?.[faction ?? ''],
     occlusion:
       shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,

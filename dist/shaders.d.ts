@@ -13,4 +13,5 @@ export declare const effectShaders: Shaders;
 export declare const flareShaders: Shaders;
 export declare const toneShaders: Shaders;
 export declare const copyShaders: Shaders;
+export declare const fogShaders: Shaders;
 export {};

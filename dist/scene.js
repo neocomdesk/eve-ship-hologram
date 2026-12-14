@@ -3,6 +3,7 @@ import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
 import { areaDraws, shownRuns } from "./areaDraws.js";
 import { createEffectLayer } from "./effectLayer.js";
+import { createFogLayer } from "./fogLayer.js";
 import { createGlowLayer } from "./glowLayer.js";
 import { createLightLayer } from "./lightLayer.js";
 import { MAX_LIGHTS } from "./lights.js";
@@ -54,6 +55,8 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const light = createLightBuffer(gl);
     const planes = createPlaneLayer(gl);
     const effects = createEffectLayer(gl);
+    const fog = createFogLayer(gl);
+    let foggy = false;
     const glows = createGlowLayer(gl, hull);
     const lights = createLightLayer(gl, programs.light);
     const textures = {
@@ -332,6 +335,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         glows.draw(select, scroll, fill * fill, glowRuns);
         planes.draw(select, scroll, fill * fill);
         effects.draw(select, scroll, fill * fill);
+        fog.draw(select, scroll, fill * fill);
         light.resolve();
         gl.disable(gl.DEPTH_TEST);
         drawLight(programs.tone);
@@ -500,6 +504,8 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             planes.set(skin.planes, skin.planeTints);
             glows.set(skin.glows, skin.glowTints);
             effects.set(skinEffects(skin));
+            fog.set(skin.fog);
+            foggy = skin.fog.length > 0;
             renderShadow();
             return reach;
         },
@@ -510,6 +516,13 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         },
         get skinned() {
             return colors !== null;
+        },
+        get foggy() {
+            return foggy;
+        },
+        dropFog() {
+            fog.clear();
+            foggy = false;
         },
     };
 }

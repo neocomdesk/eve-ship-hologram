@@ -2,6 +2,7 @@ import type { ShipSet } from './ships.ts';
 import { Camera } from './camera.ts';
 import { addControls } from './controls.ts';
 import { loadFiles } from './load.ts';
+import { slowFrames } from './fog.ts';
 import { createScene } from './scene.ts';
 import { skinBitmaps, type IdlePose, type Skin } from './skin.ts';
 import { isStanceKind, type StanceEntry } from './stances.ts';
@@ -93,8 +94,10 @@ export async function showShip(
   let fillStart: number | undefined;
   let alive = false;
   let visible = true;
+  const slow = slowFrames();
   const render = (now: number) => {
     const elapsed = now - (last ?? now);
+    if (alive && scene.foggy && slow(elapsed)) scene.dropFog();
     const moving = camera.move(elapsed);
     let filling = false;
     if (fillStart !== undefined) {

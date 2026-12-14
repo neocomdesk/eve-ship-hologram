@@ -52,7 +52,7 @@ const STEADY = 1e-3;
 const MAX_PASSES = 16;
 export const EFFECT_VERTEX_CAP = 4096;
 const VERTEX_NUMBERS = 8;
-const AT_REST = { ShipSpeed: () => 0, ShipMaxSpeed: () => 1 };
+export const AT_REST = { ShipSpeed: () => 0, ShipMaxSpeed: () => 1 };
 const EXPRESSION_NUMBERS = ['input1', 'input2', 'input3', 'input4'];
 const TIME_PASSES = /^StateTime\(\)\s*>\s*[\d.]+$/;
 const COMPARES = /^(\w+)\s*(==|!=)\s*(-?[\d.]+)$/;

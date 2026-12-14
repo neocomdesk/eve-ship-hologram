@@ -1,4 +1,5 @@
 import { type EffectDraws, type EffectSet } from './effects.js';
+import { type FogDraw } from './fog.js';
 import type { GlowSet } from './glows.js';
 import type { MoveEntry } from './moves.js';
 import type { StanceEntry } from './stances.js';
@@ -70,6 +71,7 @@ export interface Skin {
     glowTints: number[][];
     effects: EffectSet<ImageBitmap>[];
     smartLights: EffectDraws<ImageBitmap> | null;
+    fog: FogDraw<ImageBitmap>[];
     pointLights: unknown;
     occlusion: {
         map: ImageBitmap;
@@ -99,6 +101,7 @@ interface SkinIndex {
     effectSets?: Record<string, string>;
     pointLights?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;
+    fog?: Record<string, Record<string, unknown>>;
     occlusion?: Record<string, {
         file?: unknown;
         vertices?: unknown;
@@ -113,5 +116,5 @@ export declare function skinSource(base: string): SkinSource;
 export type IdlePose = Pick<Skin, 'spins' | 'moves' | 'lights' | 'engines' | 'cones'>;
 export declare function loadIdlePose(source: SkinSource, typeId: number): Promise<IdlePose | null>;
 export declare function loadStances(source: SkinSource, typeId: number, signal: AbortSignal): Promise<StanceEntry | null>;
-export declare function loadSkin(source: SkinSource, typeId: number, partCount: number, signal: AbortSignal): Promise<Skin | null>;
+export declare function loadSkin(source: SkinSource, typeId: number, partCount: number, signal: AbortSignal, particles?: boolean): Promise<Skin | null>;
 export {};

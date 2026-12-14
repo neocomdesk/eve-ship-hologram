@@ -1,6 +1,6 @@
 {
   "name": "@neocomdesk/eve-ship-hologram",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "EVE Online ships in 3D in the browser, drawn with raw WebGL 2, and the pipeline that builds their files from the game client",
   "license": "MIT",
   "author": "Shawn Dibble",

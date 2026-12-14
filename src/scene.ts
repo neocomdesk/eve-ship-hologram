@@ -11,6 +11,7 @@ import { MAX_DECALS, packDecalBoxes } from './decals.ts';
 import { MAX_ENGINES } from './engines.ts';
 import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
 import { createEffectLayer } from './effectLayer.ts';
+import { createFogLayer } from './fogLayer.ts';
 import { createGlowLayer } from './glowLayer.ts';
 import { createLightLayer } from './lightLayer.ts';
 import { MAX_LIGHTS } from './lights.ts';
@@ -95,6 +96,8 @@ export function createScene(
   const light = createLightBuffer(gl);
   const planes = createPlaneLayer(gl);
   const effects = createEffectLayer(gl);
+  const fog = createFogLayer(gl);
+  let foggy = false;
   const glows = createGlowLayer(gl, hull);
   const lights = createLightLayer(gl, programs.light);
   const textures = {
@@ -385,6 +388,7 @@ export function createScene(
     glows.draw(select, scroll, fill * fill, glowRuns);
     planes.draw(select, scroll, fill * fill);
     effects.draw(select, scroll, fill * fill);
+    fog.draw(select, scroll, fill * fill);
     light.resolve();
     gl.disable(gl.DEPTH_TEST);
     drawLight(programs.tone);
@@ -559,6 +563,8 @@ export function createScene(
       planes.set(skin.planes, skin.planeTints);
       glows.set(skin.glows, skin.glowTints);
       effects.set(skinEffects(skin));
+      fog.set(skin.fog);
+      foggy = skin.fog.length > 0;
       renderShadow();
       return reach;
     },
@@ -569,6 +575,13 @@ export function createScene(
     },
     get skinned() {
       return colors !== null;
+    },
+    get foggy() {
+      return foggy;
+    },
+    dropFog() {
+      fog.clear();
+      foggy = false;
     },
   };
 }

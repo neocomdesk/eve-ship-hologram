@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BlackReader } from './hologramBlack.mjs';
 import {
   EFFECT_CLASSES,
+  PARTICLE_CLASSES,
   parseEffectFile,
   parseEffectParts,
   parseFirst,
@@ -31,6 +32,31 @@ const STRINGS = [
   'Tr2PointLight',
   'radius',
   'objects',
+  'EveChildParticleSystem',
+  'particleEmitters',
+  'particleSystems',
+  'Tr2DynamicEmitter',
+  'rate',
+  'particleSystem',
+  'generators',
+  'Tr2SphereShapeAttributeGenerator',
+  'maxRadius',
+  'Tr2RandomUniformAttributeGenerator',
+  'customName',
+  'sizeDynamic',
+  'maxRange',
+  'Tr2ParticleSystem',
+  'elements',
+  'Tr2ParticleElementDeclaration',
+  'elementType',
+  'dimension',
+  'forces',
+  'Tr2ParticleDragForce',
+  'drag',
+  'maxParticleCount',
+  'Tr2GpuUniqueEmitter',
+  'sizes',
+  'textureIndex',
 ];
 const at = (text) => STRINGS.indexOf(text);
 
@@ -254,5 +280,81 @@ describe('parseFirst', () => {
     expect(parseFirst(bytes, 'Tr2CurveScalar', EFFECT_CLASSES).keys).toHaveLength(2);
     expect(parseFirst(bytes, 'TriCurveSet', EFFECT_CLASSES)).toBeNull();
     expect(parseFirst(bytes, 'Absent', EFFECT_CLASSES)).toBeNull();
+  });
+});
+
+describe('PARTICLE_CLASSES', () => {
+  const smoke = () =>
+    object(
+      1,
+      'EveChildParticleSystem',
+      text('name'),
+      text('root'),
+      text('particleEmitters'),
+      list(
+        object(
+          2,
+          'Tr2DynamicEmitter',
+          text('rate'),
+          f32(4),
+          text('particleSystem'),
+          object(
+            3,
+            'Tr2ParticleSystem',
+            text('elements'),
+            list(
+              object(4, 'Tr2ParticleElementDeclaration', text('elementType'), u32(0)),
+              object(
+                5,
+                'Tr2ParticleElementDeclaration',
+                text('customName'),
+                text('sizeDynamic'),
+                text('dimension'),
+                u32(2)
+              )
+            ),
+            text('forces'),
+            list(object(6, 'Tr2ParticleDragForce', text('drag'), f32(0.5))),
+            text('maxParticleCount'),
+            u32(24)
+          ),
+          text('generators'),
+          list(
+            object(7, 'Tr2SphereShapeAttributeGenerator', text('maxRadius'), f32(75)),
+            object(
+              8,
+              'Tr2RandomUniformAttributeGenerator',
+              text('customName'),
+              text('sizeDynamic'),
+              text('maxRange'),
+              f32(125, 150, 0, 0)
+            )
+          )
+        ),
+        object(9, 'Tr2GpuUniqueEmitter', text('sizes'), f32(5, 5, 15), text('textureIndex'), u32(4))
+      ),
+      text('particleSystems'),
+      list(u32(3))
+    );
+
+  it('reads a particle system, its emitters, generators, element declarations and forces', () => {
+    const root = parseEffectFile(file(smoke()), PARTICLE_CLASSES);
+    const [cpu, gpu] = root.particleEmitters;
+    expect(cpu.rate).toBe(4);
+    expect(cpu.particleSystem).toBe(root.particleSystems[0]);
+    expect(cpu.particleSystem.elements).toEqual([
+      { class: 'Tr2ParticleElementDeclaration', elementType: 0 },
+      { class: 'Tr2ParticleElementDeclaration', customName: 'sizeDynamic', dimension: 2 },
+    ]);
+    expect(cpu.particleSystem.forces).toEqual([{ class: 'Tr2ParticleDragForce', drag: 0.5 }]);
+    expect(cpu.particleSystem.maxParticleCount).toBe(24);
+    expect(cpu.generators[0]).toEqual({ class: 'Tr2SphereShapeAttributeGenerator', maxRadius: 75 });
+    expect(cpu.generators[1].maxRange).toEqual([125, 150, 0, 0]);
+    expect(gpu).toEqual({ class: 'Tr2GpuUniqueEmitter', sizes: [5, 5, 15], textureIndex: 4 });
+  });
+
+  it('leaves the effect build reading what it read before', () => {
+    expect(() => parseEffectFile(file(smoke()))).toThrow('the class EveChildParticleSystem');
+    expect(EFFECT_CLASSES.EveChildParticleSystem).toBeUndefined();
   });
 });
