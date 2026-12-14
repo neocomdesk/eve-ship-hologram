@@ -516,6 +516,7 @@ layout(std140) uniform PointLights {
   vec4 pointHues[${MAX_POINT_LIGHTS}];
   vec4 pointAims[${MAX_POINT_LIGHTS}];
   vec4 pointProfiles[${(MAX_LIGHT_PROFILES * PROFILE_SAMPLES) / 4}];
+  vec4 pointSpreads[${MAX_POINT_LIGHTS}];
 };
 out vec4 colour;
 
@@ -607,6 +608,13 @@ float aimed(vec4 aim, vec3 toLight) {
   return mix(profileAt(base + low), next, at - float(low));
 }
 
+float spread(int i, vec3 toLight) {
+  vec2 cone = pointSpreads[i].xy;
+  if (cone.x <= 0.0) return 1.0;
+  float inside = clamp((-dot(pointAims[i].xyz, toLight) - cone.x) / max(cone.y - cone.x, 1e-4), 0.0, 1.0);
+  return inside * inside;
+}
+
 vec3 pointLit(vec3 surface, vec3 normal) {
   vec3 lit = vec3(0.0);
   for (int i = 0; i < ${MAX_POINT_LIGHTS}; i++) {
@@ -619,7 +627,7 @@ vec3 pointLit(vec3 surface, vec3 normal) {
     vec3 toLight = away * inversesqrt(span);
     float near = 1.0 - far;
     float shed = near * near / (1.0 + POINT_CORE * far) * max(dot(normal, toLight), 0.0);
-    lit += pointHues[i].rgb * shed * aimed(pointAims[i], toLight);
+    lit += pointHues[i].rgb * shed * aimed(pointAims[i], toLight) * spread(i, toLight);
   }
   return cappedLight(lit * surface * (POINT_GAIN / PI));
 }

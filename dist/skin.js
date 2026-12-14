@@ -298,6 +298,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         warpFog,
         pointLights: skins?.pointLights?.[hull ?? '']?.[faction ?? ''],
         pointCones: skins?.pointCones?.[hull ?? '']?.[faction ?? ''],
+        spotLights: skins?.spotLights?.[hull ?? '']?.[faction ?? ''],
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
     };
 }

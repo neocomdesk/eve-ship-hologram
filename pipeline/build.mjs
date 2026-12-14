@@ -417,6 +417,7 @@ problems.push(...effectPickProblems);
 const {
   pointLights,
   pointCones,
+  spotLights,
   problems: pointLightProblems,
 } = await pickPointLights({
   reader: effectReader,
@@ -764,6 +765,7 @@ await writeFile(
     effectSets,
     pointLights,
     pointCones,
+    spotLights,
     smartLights,
     fog,
     fogInWarp,

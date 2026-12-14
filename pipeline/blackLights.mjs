@@ -102,6 +102,21 @@ const spriteLightMembers = {
   lightProfilePath: 'wstring',
 };
 
+const SPOT_LIGHT = 'EveSOFDataSpotLightAttachment';
+const spotLightMembers = {
+  saturation: 'float',
+  intensity: 'float',
+  translation: 3,
+  innerAngleMultiplier: 'float',
+  outerAngleMultiplier: 'float',
+  innerScaleMultiplier: 'float',
+  outerScaleMultiplier: 'float',
+  noiseAmplitude: 'float',
+  noiseFrequency: 'float',
+  noiseOctaves: 'uint',
+  lightProfilePath: 'wstring',
+};
+
 const classes = new Set([
   'EveSOFDataHull',
   'EveSOFDataHullArea',
@@ -133,6 +148,7 @@ export function parseHull(bytes) {
     membersOf: (name) => {
       if (name === PARAMETER) return parameterMembers;
       if (name === SPRITE_LIGHT) return spriteLightMembers;
+      if (name === SPOT_LIGHT) return spotLightMembers;
       return classes.has(name) ? members : undefined;
     },
   }).object();

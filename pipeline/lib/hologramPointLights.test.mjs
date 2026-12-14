@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   hazeLights,
+  spotLightEntry,
+  spotlightLights,
   spriteLights,
   MAX_LIGHT_PROFILES,
   pickPointLights,
@@ -593,6 +595,25 @@ describe('pickPointLights', () => {
     ]);
   });
 
+  it("writes a hull's spotlight lights apart from its point lights, for each faction", async () => {
+    const spot = {
+      transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 0, 0, 0, 0, 1],
+      colorType: 12,
+      coneIntensity: [1],
+      light: { intensity: 1 },
+    };
+    const { pointLights, spotLights } = await pickPointLights({
+      reader,
+      picks: { hulk: pick({ sets: [], spots: [{ items: [spot] }] }) },
+      types: [['hulk', 'blue']],
+      factionGroups: { blue: ['primary'] },
+      factionColors: { blue: { Hull: [1, 1, 1] } },
+    });
+    expect(pointLights).toEqual({});
+    expect(spotLights.hulk.blue).toHaveLength(12);
+    expect(spotLights.hulk.blue.slice(0, 7)).toEqual([0, 0, 0, 0.4, 4, 4, 4]);
+  });
+
   it('names a hull whose lights are too faint to show', async () => {
     const { pointLights, problems } = await pickPointLights({
       reader,
@@ -748,5 +769,98 @@ describe('spriteLights', () => {
       'a sprite light of the faction colour Reactor, which the faction lacks',
       'a sprite light on a moving part',
     ]);
+  });
+});
+
+describe('spotlightLights', () => {
+  const colors = { Hull: [1, 0.5, 0], PrimarySpotlight: [0, 0, 2] };
+  const item = (over = {}, light = {}) => ({
+    transform: [10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 40, 0, 1, 2, 3, 1],
+    colorType: 12,
+    coneIntensity: [0.5],
+    light: { intensity: 4, outerScaleMultiplier: 2, ...light },
+    ...over,
+  });
+
+  it("casts a spotlight item's light from its place along its +Z, as CCP sizes and colours it", () => {
+    const { lights, skipped } = spotlightLights(
+      [{ items: [item({}, { translation: [0, 0, 1] }), item({ light: undefined })] }],
+      colors,
+      ['primary']
+    );
+    expect(skipped).toEqual([]);
+    expect(lights).toHaveLength(1);
+    close(lights[0].at, [1, 2, 4]);
+    close(lights[0].aim, [0, 0, 1]);
+    expect(lights[0].radius).toBe(80);
+    close(lights[0].light, [4 * 0.5 * 80, 2 * 0.5 * 80, 0]);
+    const half = Math.atan(10 / 80);
+    close(lights[0].spread, [Math.cos(half), Math.cos(half / 2)]);
+  });
+
+  it('turns the cone and the offset with the item, and takes its angle multipliers', () => {
+    const turned = [0, 0, -20, 0, 0, 10, 0, 0, 20, 0, 0, 0, 0, 0, 0, 1];
+    const { lights } = spotlightLights(
+      [
+        {
+          items: [
+            item(
+              { transform: turned },
+              { translation: [0, 0, 2], innerAngleMultiplier: 1, outerAngleMultiplier: 2 }
+            ),
+          ],
+        },
+      ],
+      colors,
+      ['primary']
+    );
+    close(lights[0].aim, [1, 0, 0]);
+    close(lights[0].at, [2, 0, 0]);
+    const half = Math.atan(20 / 40);
+    close(lights[0].spread, [Math.cos(2 * half), Math.cos(half)]);
+  });
+
+  it('names the lights it leaves out and keeps to the shown groups', () => {
+    const { lights, skipped } = spotlightLights(
+      [
+        { skinned: true, items: [item({ boneIndex: 3 }), item({ boneIndex: 0 })] },
+        { items: [item({ colorType: 14 }), item({}, { unreadable: true })] },
+        { visibilityGroup: 'police', items: [item()] },
+      ],
+      colors,
+      ['primary'],
+      ['still', 'still', 'still', 'turns']
+    );
+    expect(lights).toHaveLength(1);
+    expect(skipped.toSorted()).toEqual([
+      'a spotlight light it could not read',
+      'a spotlight light of the faction colour Reactor, which the faction lacks',
+      'a spotlight light on a moving part',
+    ]);
+  });
+});
+
+describe('spotLightEntry', () => {
+  const spot = (level, at = [0, 0, 0]) => ({
+    at,
+    radius: 2,
+    light: [level, 0, 0],
+    aim: [0, 0, 1],
+    spread: [0.9, 0.95],
+  });
+
+  it('writes each spot as place, reach, light, aim and the cosines of its cone, brightest first', () => {
+    const { entry, dropped } = spotLightEntry([spot(2), spot(5, [2, 0, 0])], [0, 0, 0], 2);
+    expect(dropped).toBe(0);
+    expect(entry).toEqual([
+      1, 0, 0, 1, 5, 0, 0, 0, 0, 1, 0.9, 0.95, 0, 0, 0, 1, 2, 0, 0, 0, 0, 1, 0.9, 0.95,
+    ]);
+  });
+
+  it('keeps the brightest the hull may carry and leaves out the faint', () => {
+    const many = Array.from({ length: POINT_LIGHT_CAP + 3 }, (_, i) => spot(2 + i));
+    const { entry, dropped } = spotLightEntry([...many, spot(POINT_LIGHT_FLOOR / 2)], [0, 0, 0], 1);
+    expect(entry).toHaveLength(POINT_LIGHT_CAP * 12);
+    expect(dropped).toBe(3);
   });
 });
