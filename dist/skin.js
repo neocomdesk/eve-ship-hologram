@@ -3,6 +3,7 @@ import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
 import { readSpotlights } from "./spotlights.js";
 import { wornColors } from "./paints.js";
+import { loadOpaques } from "./turretLoad.js";
 const isSlot = (slot) => Number.isInteger(slot) && slot >= 0 && slot <= 3;
 export function turretMaterials({ materials, turretUsage }) {
     if (!Array.isArray(turretUsage) || turretUsage.length !== 4 || !turretUsage.every(isSlot))
@@ -30,6 +31,7 @@ export function skinBitmaps(skin) {
         skin.boosters?.gradient,
         ...skin.spotlights.flatMap((set) => [set.cone, set.glow]),
         ...skin.pattern.map((layer) => layer.mask),
+        ...skin.opaques.flatMap((placed) => placed.turret.maps),
     ];
 }
 export function skinEffects(skin) {
@@ -160,6 +162,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const wantedOcclusion = shadingFile !== null && shadedVertices !== null
         ? orNull(image(shadingFile, 'occlusion'))
         : Promise.resolve(null);
+    const wantedOpaques = loadOpaques(source.base, worn('opaqueParts', skins?.opaqueParts?.[hull ?? '']?.[faction ?? '']), signal);
     const planeTints = worn('planeTints', skins?.planeTints?.[own]);
     const planeSets = planeTints ? (skins?.planes?.[hull ?? ''] ?? []) : [];
     const glowTints = worn('glowTints', skins?.glowTints?.[own]);
@@ -378,6 +381,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         pointCones: worn('pointCones', skins?.pointCones?.[hull ?? '']?.[faction ?? '']),
         spotLights: worn('spotLights', skins?.spotLights?.[hull ?? '']?.[faction ?? '']),
         riderLamps: (await ridersEntry)?.lamps ?? null,
+        opaques: await wantedOpaques,
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
         pattern: (paint?.pattern ?? []).flatMap((layer, i) => {
             const mask = bitmap(settledPattern[i]);

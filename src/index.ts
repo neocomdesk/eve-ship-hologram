@@ -33,6 +33,7 @@ export interface ShipView {
 export interface Hologram {
   hasShip(typeId: number): Promise<boolean>;
   hasWarp(typeId: number): Promise<boolean>;
+  hasWarpClip(typeId: number): Promise<boolean>;
   skinsFor(typeId: number): Promise<SkinChoice[]>;
   show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }
@@ -55,7 +56,10 @@ export function createHologram(urls: HologramUrls): Hologram {
     async hasShip(typeId) {
       return (await loadShips()).ship(typeId) !== undefined;
     },
-    hasWarp: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
+    async hasWarp(typeId) {
+      return (await loadShips()).ship(typeId) !== undefined;
+    },
+    hasWarpClip: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
     skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
     async show(canvas, typeId, options = {}) {
       const {

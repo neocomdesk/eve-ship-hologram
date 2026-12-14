@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { skinSource } from './skin.ts';
-import { turretLoader } from './turretLoad.ts';
+import { loadOpaques, turretLoader } from './turretLoad.ts';
 
 const BASE = 'https://ships.example/';
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -18,7 +18,13 @@ const INDEX = {
     },
   ],
 };
-const MOUNTS = { locator_turret_: [[1, 0, ...IDENTITY], [2, 0, ...IDENTITY], [2, 3, ...IDENTITY]] };
+const MOUNTS = {
+  locator_turret_: [
+    [1, 0, ...IDENTITY],
+    [2, 0, ...IDENTITY],
+    [2, 3, ...IDENTITY],
+  ],
+};
 const HULL_PACKER: string = '../pipeline/lib/hologramHull.mjs';
 const { packHull } = (await import(HULL_PACKER)) as {
   packHull: (mesh: unknown) => { bytes: Uint8Array<ArrayBuffer> };
@@ -87,9 +93,9 @@ describe('turretLoader', () => {
     expect(placed?.mounts.count).toBe(2);
     expect(placed?.turret.clip).toBe(-0.5);
     expect(placed?.turret.mesh.indices).toHaveLength(3);
-    expect(placed?.turret.maps.map((map) => (map as { name?: string } | null)?.name ?? null)).toEqual(
-      ['albedo', 'surface', null]
-    );
+    expect(
+      placed?.turret.maps.map((map) => (map as { name?: string } | null)?.name ?? null)
+    ).toEqual(['albedo', 'surface', null]);
   });
 
   it('reads the index, the mounts and each model once across fits', async () => {
@@ -125,5 +131,44 @@ describe('turretLoader', () => {
     const load = turretLoader(skinSource(BASE), 587, signal);
     expect(await load([486])).toEqual([]);
     expect(close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('loadOpaques', () => {
+  const SOLID = [
+    {
+      mesh: 'auto-1.cccc',
+      set: 'auto-2.dddd',
+      normal: 'auto-2.nnnn.n',
+      mounts: [[0, 2, ...IDENTITY]],
+    },
+  ];
+  beforeEach(() => {
+    files['turrets/opaque-1111.json'] = SOLID;
+    files['sets/auto-2.nnnn.n.webp'] = 'normal';
+  });
+
+  it('places a hull solid parts on their mount, riding the part the file names', async () => {
+    const placed = await loadOpaques(BASE, 'opaque-1111', signal);
+    expect(placed).toHaveLength(1);
+    expect(placed[0]?.mounts.count).toBe(1);
+    expect(placed[0]?.mounts.data[25]).toBe(2);
+    expect(fetched()).toEqual([
+      'turrets/opaque-1111.json',
+      'turrets/auto-1.cccc.hull',
+      'sets/auto-2.dddd.webp',
+      'sets/auto-2.nnnn.n.webp',
+    ]);
+  });
+
+  it('draws nothing, without a request or an error, for a hull with none', async () => {
+    expect(await loadOpaques(BASE, undefined, signal)).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await loadOpaques(BASE, 'missing', signal)).toEqual([]);
+  });
+
+  it('skips a part that is malformed or whose files are missing', async () => {
+    files['turrets/opaque-1111.json'] = [{ mesh: 'x' }, { ...SOLID[0], mesh: 'gone' }, 7];
+    expect(await loadOpaques(BASE, 'opaque-1111', signal)).toEqual([]);
   });
 });

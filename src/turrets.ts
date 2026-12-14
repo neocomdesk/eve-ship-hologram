@@ -45,7 +45,7 @@ export interface PackedMounts {
   mirrored: number;
 }
 
-const isMount = (row: unknown): row is number[] =>
+export const isMount = (row: unknown): row is number[] =>
   Array.isArray(row) &&
   row.length === MOUNT_ROW &&
   row.every((value) => typeof value === 'number' && Number.isFinite(value));
