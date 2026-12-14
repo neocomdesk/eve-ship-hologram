@@ -41,13 +41,24 @@ import { cachedShading } from './lib/shadingCache.mjs';
 import { restPlaced } from './lib/hologramMoves.mjs';
 import { dropFloatingPieces } from '../src/floatingPieces.ts';
 import { DISTANCE } from '../src/camera.ts';
-import { turretMounts } from './lib/hologramTurrets.mjs';
+import { LOCATOR, turretMounts } from './lib/hologramTurrets.mjs';
 import { boosterRows } from './lib/hologramBoosters.mjs';
 
 const lightSets = (hull) => [
   ...readSpriteSets(hull),
   ...spriteLineSprites(hull?.spriteLineSets ?? []),
 ];
+
+function turretJoints(hull, file) {
+  if (!hull.isSkinned) return new Map();
+  return new Map(
+    (file().get('Skeletons')?.[0]?.get('Bones') ?? []).flatMap((bone) => {
+      const name = String(bone.get('Name')).toLowerCase();
+      const inverse = bone.get('InverseWorldTransform');
+      return LOCATOR.test(name) && inverse?.length === 16 ? [[name, inverse]] : [];
+    })
+  );
+}
 
 const { cacheDir, out, client, pointLightsOff, glowDecalsOff } = workerData;
 const { open, exists } = await openClient(cacheDir, client);
@@ -250,7 +261,7 @@ async function readHull(hullName) {
     } catch (error) {
       problems.push(`${hullName}: its plane sets could not be read (${error.message})`);
     }
-    const mounts = turretMounts(hull.locatorTurrets, partOf);
+    const mounts = turretMounts(hull.locatorTurrets, partOf, turretJoints(hull, file));
     if (mounts) found.turrets = await savedFile('turrets', hullName, JSON.stringify(mounts), 'json');
     try {
       const whole = shown();
