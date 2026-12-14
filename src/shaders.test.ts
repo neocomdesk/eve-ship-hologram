@@ -14,8 +14,14 @@ describe('shader sources', () => {
 
   it.each(stages)('%s declares each global name once', (_, source) => {
     const names = [
-      ...source.matchAll(/^(?:uniform|in|out|const)\s+(?:highp\s+|mediump\s+|lowp\s+)?\w+\s+(\w+)/gm),
+      ...source.matchAll(
+        /^(?:uniform|in|out|const)\s+(?:highp\s+|mediump\s+|lowp\s+)?\w+\s+(\w+)/gm
+      ),
     ].map((match) => match[1]);
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
+  });
+
+  it.each(stages)('%s takes the normal map tilt as baked, with no gain', (_, source) => {
+    expect(source).not.toMatch(/texture\(normalMap, at\)\.xy \* 2\.0 - 1\.0\)?\s*\*/);
   });
 });
