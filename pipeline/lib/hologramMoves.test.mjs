@@ -888,13 +888,13 @@ describe('movingParts', () => {
       each.name,
       track(parked, {
         degree: 1,
-        knots: Array.from({ length: 3001 }, (_, i) => i / 30),
-        controls: Array.from({ length: 3001 }, (_, i) => [1 + 0.04 * (i % 2), i / 300, 0]),
+        knots: Array.from({ length: 301 }, (_, i) => i / 30),
+        controls: Array.from({ length: 301 }, (_, i) => [1 + 0.04 * (i % 2), i / 30, 0]),
       }),
     ];
     const busy = hull(1, wavy);
-    busy.base.duration = 100;
-    const found = movingParts(busy);
+    busy.base.duration = 10;
+    const found = movingParts({ ...busy, maxKeys: 64 });
     expect(found.problem).toBeNull();
     expect(found.entry.bones).toHaveLength(1);
     expect(found.notes.at(-1)).toMatch(

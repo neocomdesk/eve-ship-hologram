@@ -512,10 +512,11 @@ function fittedMoves(parts, bound, loose) {
     measured.map((clip) => clip.follows),
     still
   );
+  const maxKeys = parts.maxKeys ?? MAX_KEYS;
   const idleKeys = (found) => keysIn({ bones: found.bones.map((clips) => clips[0]) });
   const stanceKeys = (found) => keysIn({ bones: found.bones.flat() });
   const tooManyKeys = (found) =>
-    (idleKeys(found) > MAX_KEYS && `${idleKeys(found)} keys, more than ${MAX_KEYS}`) ||
+    (idleKeys(found) > maxKeys && `${idleKeys(found)} keys, more than ${maxKeys}`) ||
     (stanceKeys(found) > MAX_STANCE_KEYS &&
       `${stanceKeys(found)} stance keys, more than ${MAX_STANCE_KEYS}`);
   const listed = listedParts(
@@ -574,7 +575,7 @@ function fittedMoves(parts, bound, loose) {
       ...kept,
       ...(shared > 0 ? [`${shared} vertices two parts share follow one of them`] : []),
       ...(loose > 1
-        ? [`its keys are fitted ${loose} times looser, to stay under ${MAX_KEYS}`]
+        ? [`its keys are fitted ${loose} times looser, to stay under ${maxKeys}`]
         : []),
     ],
     held,
