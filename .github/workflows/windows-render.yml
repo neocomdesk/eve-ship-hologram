@@ -1,0 +1,50 @@
+name: Windows render
+
+on:
+  push:
+    branches: [fix/win-d3d11]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        dist: [v0.1.20]
+        launch:
+          - { name: shell-d3d11, channel: '', angle: d3d11 }
+          - { name: shell-warp, channel: '', angle: d3d11-warp }
+          - { name: chromium-d3d11, channel: chromium, angle: d3d11 }
+          - { name: chrome-d3d11, channel: chrome, angle: d3d11 }
+    name: ${{ matrix.dist }} ${{ matrix.launch.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-save --no-package-lock playwright@1.62.1
+      - run: npx playwright install chromium
+      - name: dist from ${{ matrix.dist }}
+        shell: bash
+        run: |
+          mkdir -p tagged
+          git archive ${{ matrix.dist }} dist | tar -x -C tagged
+      - name: render
+        shell: bash
+        env:
+          DEBUG: pw:browser
+          CHANNEL: ${{ matrix.launch.channel }}
+          ANGLE: ${{ matrix.launch.angle }}
+        run: node scripts/render-check/check.mjs tagged/dist out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: render-${{ matrix.dist }}-${{ matrix.launch.name }}
+          path: out
