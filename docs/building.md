@@ -358,7 +358,7 @@ coordinates), `parts` (per `<hull>__<faction>` of the wearer, the hull's sets wi
 `resPathInsert` applied, present only when they differ from the type's own), and `normals` and `surfaces` for those sets.
 Only the type's paint changes: decals and logos, plane and glow tints, effects, point and smart lights, spotlights and
 fog stay those of the type's own faction; the sprite lights take the SKIN faction's colours. A client from before the key ignores it. See
-`decisions/20261214-180000-the-ship-wears-ccps-skins.md`.
+`decisions/20261214-184500-the-ship-wears-ccps-skins.md`.
 
 `pointCones.<hull>.<faction>` is `{ aims, profiles }`, present when a kept light is a lamp with a light
 profile. `aims` is four numbers a light, in the order of `pointLights`: the direction the lamp faces in the
