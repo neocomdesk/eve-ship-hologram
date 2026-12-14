@@ -6,6 +6,7 @@ import {
   entryVertices,
   everyNode,
   FLARE,
+  hidden,
   IDENTITY,
   lengthOf,
   listed,
@@ -22,7 +23,7 @@ import { unit } from './hologramSpins.mjs';
 
 export const SMART_FLARE_CAP = 96;
 export const SMART_BEAM_CAP = 24;
-export const WIDEST_FLARE = 0.75;
+export const WIDEST_FLARE = 0.5;
 const BEAM_SHADER = `${SHADERS}ubershaderinstanced.fx`;
 const BEAM_OPTIONS = { ...DRAWN_OPTIONS, UBER_DEPTH: ['UBER_DEPTH_OFF', 'UBER_DEPTH_ON'] };
 const TURNS_TO_EYE = 2;
@@ -204,7 +205,7 @@ function beamOf(group, color, place) {
 
 function drawnGroups(groups, shared, colors, out, places) {
   for (const group of groups ?? []) {
-    if (!group || group.display === false) continue;
+    if (!group || hidden(group)) continue;
     try {
       if (group.unread) throw new Error('a light of a kind that is not read');
       const own = shared && !group.useFactionColor ? shared : group.customColor;
@@ -258,7 +259,7 @@ export function restSmartLights(root, placement = {}, locatorSets = [], colors =
     useSRT: true,
   };
   const walk = (node, parent) => {
-    if (node.display === false || node.unread) return;
+    if (hidden(node) || node.unread) return;
     const local =
       node.useSRT === false
         ? (node.localTransform ?? IDENTITY)

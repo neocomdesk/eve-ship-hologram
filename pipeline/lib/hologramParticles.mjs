@@ -2,6 +2,7 @@ import {
   AT_REST,
   compose,
   curveValue,
+  hidden,
   multiply,
   restActions,
   rowOf,
@@ -296,9 +297,9 @@ function shownAtRest(node, bindings, control) {
       if (values) return values[0] > 0;
     }
   } catch {
-    return node.display !== false && node.display !== 0;
+    return !hidden(node);
   }
-  return node.display !== false && node.display !== 0;
+  return !hidden(node);
 }
 
 const highest = (rate) => Math.max(0, ...[rate ?? 0].flat());

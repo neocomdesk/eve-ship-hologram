@@ -365,7 +365,11 @@ const { picked: effectDraws, problems: effectPickProblems } = await pickEffects(
   pointLit: Object.keys(lightPicks),
 });
 problems.push(...effectPickProblems);
-const { pointLights, problems: pointLightProblems } = await pickPointLights({
+const {
+  pointLights,
+  pointCones,
+  problems: pointLightProblems,
+} = await pickPointLights({
   reader: effectReader,
   picks: lightPicks,
   types: Object.values(types),
@@ -603,6 +607,7 @@ await writeFile(
     glowTints,
     effectSets,
     pointLights,
+    pointCones,
     smartLights,
     fog,
     occlusion,

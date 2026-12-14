@@ -16,6 +16,8 @@ const THIRD_MAP_LEVEL = 0.5;
 const FACING = 'EveChildModifierCameraOrientedRotationConstrained';
 const INHERITS = 'EveChildInheritProperties';
 export const SMART_LIGHT_SET = 'EveChildSmartLightSet';
+export const hidden = (node) =>
+  node.display === false || (typeof node.display === 'number' && !(node.display > 0));
 export const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const DEFAULTS = {
   scaling: [1, 1, 1],
@@ -389,11 +391,11 @@ export function uberLayer(area, effect, drawn = DRAWN_OPTIONS) {
 const OTHER_AREAS = MESH_AREAS.filter((list) => list !== 'additiveAreas');
 
 function meshLayers(mesh, skipped) {
-  if (mesh.display === false) return [];
+  if (hidden(mesh)) return [];
   const other = OTHER_AREAS.find((list) => (mesh[list] ?? []).length > 0);
   if (other) skipped.push(`a mesh's ${other}`);
   return (mesh.additiveAreas ?? []).flatMap((area) => {
-    if (area.display === false) return [];
+    if (hidden(area)) return [];
     const path = area.effect?.effectFilePath;
     try {
       if (path !== UBER && path !== TWO_SIDED && path !== PLAIN)
@@ -409,8 +411,8 @@ function meshLayers(mesh, skipped) {
 }
 
 function cardOf(node) {
-  if (node.class !== 'EveChildMesh' || node.mesh?.display === false) return null;
-  const areas = (node.mesh?.additiveAreas ?? []).filter((area) => area.display !== false);
+  if (node.class !== 'EveChildMesh' || (node.mesh && hidden(node.mesh))) return null;
+  const areas = (node.mesh?.additiveAreas ?? []).filter((area) => !hidden(area));
   return areas.length === 1 && areas[0].effect?.effectFilePath === CARD ? areas[0].effect : null;
 }
 
@@ -442,7 +444,7 @@ export function effectDraws(root, placement = {}, states) {
     useSRT: true,
   };
   const walk = (node, parent) => {
-    if (node.display === false) return;
+    if (hidden(node)) return;
     if (node.unread) {
       skipped.push(`a ${node.class} it could not read`);
       return;

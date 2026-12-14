@@ -7,7 +7,7 @@ import {
   restEffect,
   SMART_LIGHT_SET,
 } from './lib/hologramEffects.mjs';
-import { restLights } from './lib/hologramPointLights.mjs';
+import { profileSamples, restLights } from './lib/hologramPointLights.mjs';
 import { restSmartLights } from './lib/hologramSmartLights.mjs';
 
 const PLAYS = 'Tr2ActionPlayCurveSet';
@@ -16,6 +16,7 @@ const black = (path) => path.replace(/\.red$/i, '.black');
 
 export function createEffectReader(open, readGr2) {
   const known = new Map();
+  const profiles = new Map();
   const playedBy = async (path) => {
     const bytes = await open(black(path));
     if (!bytes.includes(PLAYS)) return [];
@@ -30,8 +31,19 @@ export function createEffectReader(open, readGr2) {
   return {
     async lights(controllers, item, colors, states) {
       const played = await playedAtRest(controllers);
-      const root = parseEffectParts(await open(black(item.redFilePath)));
-      return restLights(root, item, played, colors, states);
+      const bytes = await open(black(item.redFilePath));
+      const root = parseEffectParts(bytes);
+      try {
+        assertDriversRead(root);
+        restEffect(root, played, colors);
+        return restLights(root, item, played, colors, states, true);
+      } catch {
+        return restLights(parseEffectParts(bytes), item, played, colors, states);
+      }
+    },
+    profile(path) {
+      if (!profiles.has(path)) profiles.set(path, open(path).then(profileSamples));
+      return profiles.get(path);
     },
     async smartLights(item, locatorSets, colors, states) {
       const bytes = await open(black(item.redFilePath));
