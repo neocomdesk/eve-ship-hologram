@@ -203,6 +203,7 @@ export const lightShaders = [
     `${common}
 layout(location = 0) in vec4 place;
 layout(location = 1) in vec4 shine;
+layout(location = 2) in vec4 tint;
 uniform float time;
 uniform vec3 centre;
 uniform float size;
@@ -219,12 +220,13 @@ void main() {
   vec3 toEye = normalize(eye - spot.xyz);
   vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));
   vec3 up = cross(toEye, side);
-  float reach = min(spot.w, 0.08) * 0.14;
+  hue = tint.rgb;
+  float reach = max(hue.r, max(hue.g, hue.b)) > 0.0 ? min(spot.w, 0.08) * 0.14 : 0.0;
   vec3 point = spot.xyz + toEye * reach + (side * corner.x + up * corner.y) * reach;
-  float kind = look.x;
-  hue = kind == 1.0 ? vec3(1.0, 0.12, 0.08) : kind == 7.0 ? vec3(1.0, 0.7, 0.35) : vec3(0.78, 0.9, 1.0);
   float rate = look.y;
-  level = rate <= 0.0 ? 0.55 : smoothstep(0.35, 0.65, 0.5 + 0.5 * sin(6.2832 * (time * rate * 2.0 + look.z)));
+  float peak = rate < 0.002 ? 1.0 : rate * 0.05;
+  float cycle = fract(time * rate + look.z);
+  level = 1.0 + (cycle < peak ? cycle / peak : cycle < rate * 0.2 ? 1.0 - (cycle - peak) / (rate * 0.2 - peak) : 0.0);
   at = corner;
   gl_Position = project(point);
 }`,
@@ -235,9 +237,81 @@ in float level;
 uniform float fill;
 out vec4 colour;
 void main() {
-  float amount = pow(max(0.0, 1.0 - length(at)), 2.6);
-  colour = vec4(hue * amount * level * 1.3 * fill, 1.0);
+  float amount = pow(max(0.0, 1.0 - length(at)), 2.6) * 4.5;
+  colour = vec4(hue * amount * level * fill, 1.0);
 }`,
+];
+const spotlightInstance = `
+layout(location = 0) in vec4 rowX;
+layout(location = 1) in vec4 rowY;
+layout(location = 2) in vec4 rowZ;
+layout(location = 3) in vec4 sprite;
+layout(location = 4) in vec4 coneHue;
+layout(location = 5) in vec4 flareHue;
+layout(location = 6) in vec4 spriteHue;
+uniform vec3 centre;
+uniform float size;
+${spinOf(MAX_LIGHT_BONES)}
+const vec2 CORNERS[6] = vec2[6](vec2(0.0), vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0));
+out vec2 at;
+out vec3 hue;
+`;
+const spotlightFragment = `${common}
+in vec2 at;
+in vec3 hue;
+uniform sampler2D map;
+uniform float fill;
+out vec4 colour;
+void main() {
+  colour = vec4(texture(map, at).rgb * hue * fill, 1.0);
+}`;
+export const spotlightConeShaders = [
+    `${common}
+${spotlightInstance}
+uniform float zOffset;
+void main() {
+  int quad = gl_VertexID / 6;
+  vec2 corner = CORNERS[gl_VertexID % 6];
+  float turn = float(quad) * 0.7853982;
+  float around = 3.1415927 * corner.x + turn;
+  vec3 point = rowX.xyz * cos(around) + rowY.xyz * sin(around) + rowZ.xyz * (zOffset + corner.y) + vec3(rowX.w, rowY.w, rowZ.w);
+  vec3 normal = rowX.xyz * cos(turn + 1.5707963) + rowY.xyz * sin(turn + 1.5707963);
+  int follows = int(sprite.w);
+  if (follows > 0) {
+    point = (placedBy(point * size + centre, follows) - centre) / size;
+    normal = turnedBy(normal, follows);
+  }
+  at = vec2(corner.x, 1.0 - corner.y);
+  hue = coneHue.rgb * abs(dot(normalize(eye - point), normalize(normal)));
+  gl_Position = project(point);
+}`,
+    spotlightFragment,
+];
+export const spotlightGlowShaders = [
+    `${common}
+${spotlightInstance}
+void main() {
+  int quad = gl_VertexID / 6;
+  vec2 corner = CORNERS[gl_VertexID % 6];
+  vec3 source = vec3(rowX.w, rowY.w, rowZ.w);
+  vec3 axis = rowZ.xyz;
+  int follows = int(sprite.w);
+  if (follows > 0) {
+    source = (placedBy(source * size + centre, follows) - centre) / size;
+    axis = turnedBy(axis, follows);
+  }
+  vec3 toEye = normalize(eye - source);
+  float facing = dot(toEye, normalize(axis));
+  vec2 extent = quad == 0 ? sprite.xx * min(max(0.15, facing), 1.0) : sprite.yz * clamp(facing, 0.0, 1.0);
+  vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));
+  vec3 up = cross(toEye, side);
+  vec2 offset = (corner - 0.5) * extent;
+  vec3 point = source + toEye * max(extent.x, extent.y) * 0.5 + side * offset.x + up * offset.y;
+  at = vec2(corner.x, 1.0 - corner.y);
+  hue = quad == 0 ? spriteHue.rgb : flareHue.rgb;
+  gl_Position = project(point);
+}`,
+    spotlightFragment,
 ];
 export const engineShaders = [
     `${common}

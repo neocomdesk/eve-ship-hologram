@@ -28,6 +28,7 @@ import {
   coneBones,
   pickLights,
   lightBones,
+  lightTones,
   triangleAreas,
   hullTriangles,
   areaRuns,
@@ -106,13 +107,17 @@ async function readHull(hullName) {
     const boosters = boosterRows(hull.booster?.items, centre, size, found.engines);
     if (boosters.length > 0) found.boosters = boosters;
     try {
-      const picked = pickCones(readSpotlightSets(hull), centre, size);
+      const sets = readSpotlightSets(hull);
+      const picked = pickCones(sets, centre, size);
       if (picked.length > 0) found.cones = picked;
+      if (sets.length > 0) found.spotlights = { sets, sof6: hull.sof6 === true, centre, size };
     } catch (error) {
       problems.push(`${hullName}: its spotlights could not be read (${error.message})`);
     }
     try {
       found.lights = pickLights(readSpriteSets(hull), centre, size);
+      const tones = lightTones(readSpriteSets(hull), hull.sof6 === true);
+      if (tones) found.lightTones = tones;
     } catch (error) {
       found.lights = [];
       problems.push(`${hullName}: its lights could not be read (${error.message})`);

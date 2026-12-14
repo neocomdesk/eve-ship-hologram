@@ -7,7 +7,8 @@ import { createEffectLayer } from "./effectLayer.js";
 import { createFogLayer } from "./fogLayer.js";
 import { createGlowLayer } from "./glowLayer.js";
 import { createLightLayer } from "./lightLayer.js";
-import { MAX_LIGHTS } from "./lights.js";
+import { createSpotlightLayer } from "./spotlightLayer.js";
+import { lightHues, MAX_LIGHTS } from "./lights.js";
 import { createPlaneLayer } from "./planeLayer.js";
 import { createTurretLayer } from "./turretLayer.js";
 import { packPointLights } from "./pointLights.js";
@@ -76,6 +77,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     let foggy = false;
     const glows = createGlowLayer(gl, hull);
     const lights = createLightLayer(gl, programs.light);
+    const spotlights = createSpotlightLayer(gl);
     const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
     const textures = {
         nebula: createTexture(gl, nebula),
@@ -119,7 +121,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     gl.uniform1i(programs.skin.uniform('occlusionMap'), 7);
     gl.uniform3fv(programs.skin.uniform('shadowRight'), SHADOW_RIGHT);
     gl.uniform3fv(programs.skin.uniform('shadowUp'), SHADOW_UP);
-    for (const followed of [programs.light, programs.engine]) {
+    for (const followed of [programs.light, programs.engine, ...spotlights.programs]) {
         gl.useProgram(followed.program);
         gl.uniform3fv(followed.uniform('centre'), hull.centre);
         gl.uniform1f(followed.uniform('size'), hull.size);
@@ -161,7 +163,12 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         shifts: spun.uniform('boneShifts'),
     });
     const spinPrograms = [programs.hull, programs.skin, programs.shadow, glows.program].map(posedBy);
-    const riderPrograms = [programs.light, programs.engine, ...boosters.programs].map(posedBy);
+    const riderPrograms = [
+        programs.light,
+        programs.engine,
+        ...boosters.programs,
+        ...spotlights.programs,
+    ].map(posedBy);
     const lightPose = stillPose(MAX_LIGHT_BONES);
     let lightBones = new Uint8Array(0);
     const setReach = (reach) => {
@@ -206,6 +213,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             0,
         ]);
         boosters.place((engine) => (engine < 0 ? 0 : (follows[riderStart.engines + engine] ?? 0)));
+        spotlights.follow((cone) => follows[riderStart.cones + cone] ?? 0);
     };
     const poseSpins = (posed, seconds, now = seconds) => {
         posed.pose(seconds);
@@ -355,7 +363,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             gl.uniform1f(programs.engine.uniform('mode'), 1);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, engines.length);
         }
-        if (cones.length > 0) {
+        if (spotlights.count > 0)
+            spotlights.draw(select, fill * fill);
+        else if (cones.length > 0) {
             select(programs.engine);
             gl.uniform4fv(programs.engine.uniform('engines'), cones.map(([x, y, z, length]) => [x, y, z, length * CONE_LENGTH]).flat());
             gl.uniform4fv(programs.engine.uniform('cones'), coneLooks);
@@ -554,7 +564,8 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             engines = skin.engines.slice(0, MAX_ENGINES);
             boosters.set(skin.boosters);
             cones = skin.cones.slice(0, 8);
-            lights.set(skin.lights);
+            lights.set(skin.lights, lightHues(skin.lights, skin.colors.lightColors, skin.lightTones));
+            spotlights.set(skin.spotlights);
             const reach = setPose(skin);
             lookRiders();
             live = liveness(turns, spins);

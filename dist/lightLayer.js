@@ -6,7 +6,7 @@ export function createLightLayer(gl, program) {
     const buffer = gl.createBuffer();
     gl.bindVertexArray(vertexArray);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    for (const attribute of [0, 1]) {
+    for (const attribute of [0, 1, 2]) {
         gl.enableVertexAttribArray(attribute);
         gl.vertexAttribPointer(attribute, 4, gl.FLOAT, false, BYTES, attribute * 16);
         gl.vertexAttribDivisor(attribute, 1);
@@ -19,8 +19,8 @@ export function createLightLayer(gl, program) {
         gl.bufferData(gl.ARRAY_BUFFER, packed, gl.STATIC_DRAW);
     };
     return {
-        set(lights) {
-            packed = packLights(lights);
+        set(lights, hues) {
+            packed = packLights(lights, hues);
             upload();
         },
         follow(slots) {

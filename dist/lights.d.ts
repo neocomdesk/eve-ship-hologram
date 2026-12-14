@@ -1,4 +1,7 @@
 import type { Light } from './skin.js';
 export declare const MAX_LIGHTS = 1024;
-export declare const LIGHT_VALUES = 8;
-export declare function packLights(lights: readonly Light[]): Float32Array<ArrayBuffer>;
+export declare const LIGHT_VALUES = 12;
+type Rgb = [number, number, number];
+export declare function lightHues(lights: readonly Light[], palette: readonly Rgb[] | undefined, tones: readonly number[][] | null): Rgb[];
+export declare function packLights(lights: readonly Light[], hues: readonly Rgb[]): Float32Array<ArrayBuffer>;
+export {};
