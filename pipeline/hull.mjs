@@ -130,18 +130,6 @@ async function readHull(hullName) {
       problems.push(`${hullName}: its lights could not be read (${error.message})`);
     }
     try {
-      const picked = pickPlanes(readPlaneSets(hull), centre, size, hull.sof6 === true);
-      if (picked.sets.length > 0) found.planes = picked;
-      if (picked.unreadable > 0)
-        problems.push(`${hullName}: ${picked.unreadable} plane sets/items could not be read`);
-      if (picked.unmapped > 0)
-        problems.push(
-          `${hullName}: ${picked.unmapped} plane sets name no texture, so are not drawn`
-        );
-    } catch (error) {
-      problems.push(`${hullName}: its plane sets could not be read (${error.message})`);
-    }
-    try {
       found.decals = { sets: readDecalSets(hull), centre, size };
       if (!glowDecalsOff.includes(hullName)) {
         const picked = pickGlows(found.decals.sets, centre, size);
@@ -242,6 +230,24 @@ async function readHull(hullName) {
       for (const note of spins.moves.notes) problems.push(`${hullName}: ${note}`);
     } catch (error) {
       problems.push(`${hullName}: its turning parts could not be read (${error.message})`);
+    }
+    try {
+      const picked = pickPlanes(
+        readPlaneSets(hull),
+        centre,
+        size,
+        hull.sof6 === true,
+        found.boneStates
+      );
+      if (picked.sets.length > 0) found.planes = picked;
+      if (picked.unreadable > 0)
+        problems.push(`${hullName}: ${picked.unreadable} plane sets/items could not be read`);
+      if (picked.unmapped > 0)
+        problems.push(
+          `${hullName}: ${picked.unmapped} plane sets name no texture, so are not drawn`
+        );
+    } catch (error) {
+      problems.push(`${hullName}: its plane sets could not be read (${error.message})`);
     }
     const mounts = turretMounts(hull.locatorTurrets, partOf);
     if (mounts) found.turrets = await savedFile('turrets', hullName, JSON.stringify(mounts), 'json');
