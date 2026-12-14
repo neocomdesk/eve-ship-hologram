@@ -2,7 +2,7 @@ import { DECAL_COLUMN, MAX_DECALS } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
 import { LIGHT_SAMPLES } from "./gl.js";
 import { GLOWS_PER_DRAW } from "./glows.js";
-import { MAX_POINT_LIGHTS, POINT_KNEE, POINT_PEAK } from "./pointLights.js";
+import { MAX_LIGHT_PROFILES, MAX_POINT_LIGHTS, POINT_KNEE, POINT_PEAK, PROFILE_SAMPLES, } from "./pointLights.js";
 import { MAX_BONES, MAX_LIGHT_BONES } from "./pose.js";
 const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
 const common = `#version 300 es
@@ -398,8 +398,12 @@ uniform float fill;
 uniform float reach;
 uniform float shadowReach;
 uniform int pointCount;
-uniform vec4 pointSpots[${MAX_POINT_LIGHTS}];
-uniform vec3 pointHues[${MAX_POINT_LIGHTS}];
+layout(std140) uniform PointLights {
+  vec4 pointSpots[${MAX_POINT_LIGHTS}];
+  vec4 pointHues[${MAX_POINT_LIGHTS}];
+  vec4 pointAims[${MAX_POINT_LIGHTS}];
+  vec4 pointProfiles[${(MAX_LIGHT_PROFILES * PROFILE_SAMPLES) / 4}];
+};
 out vec4 colour;
 
 const float PI = 3.14159265;
@@ -407,6 +411,7 @@ const float POINT_GAIN = 0.2;
 const float POINT_CORE = 8.0;
 const float POINT_KNEE = ${POINT_KNEE.toFixed(4)};
 const float POINT_PEAK = ${POINT_PEAK.toFixed(4)};
+const int PROFILE_SAMPLES = ${PROFILE_SAMPLES};
 const float PAINT_GLOSS = 0.4;
 const vec3 PAINT_FRESNEL = vec3(0.039);
 const vec3 DUST_FRESNEL = vec3(0.019, 0.017, 0.014);
@@ -476,6 +481,19 @@ vec3 cappedLight(vec3 shed) {
   return shed * ((POINT_KNEE + room * (1.0 - exp((POINT_KNEE - most) / room))) / most);
 }
 
+float profileAt(int index) {
+  return pointProfiles[index / 4][index % 4];
+}
+
+float aimed(vec4 aim, vec3 toLight) {
+  if (aim.w < 0.0) return 1.0;
+  float at = (0.5 + 0.5 * dot(aim.xyz, toLight)) * float(PROFILE_SAMPLES - 1);
+  int low = min(int(at), PROFILE_SAMPLES - 1);
+  int base = int(aim.w + 0.5) * PROFILE_SAMPLES;
+  float next = profileAt(base + min(low + 1, PROFILE_SAMPLES - 1));
+  return mix(profileAt(base + low), next, at - float(low));
+}
+
 vec3 pointLit(vec3 surface, vec3 normal) {
   vec3 lit = vec3(0.0);
   for (int i = 0; i < ${MAX_POINT_LIGHTS}; i++) {
@@ -488,7 +506,7 @@ vec3 pointLit(vec3 surface, vec3 normal) {
     vec3 toLight = away * inversesqrt(span);
     float near = 1.0 - far;
     float shed = near * near / (1.0 + POINT_CORE * far) * max(dot(normal, toLight), 0.0);
-    lit += pointHues[i] * shed;
+    lit += pointHues[i].rgb * shed * aimed(pointAims[i], toLight);
   }
   return cappedLight(lit * surface * (POINT_GAIN / PI));
 }

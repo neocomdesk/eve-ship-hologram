@@ -106,6 +106,11 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     gl.uniformBlockBinding(programs.skin.program, decalBlock, 0);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, decalBuffer);
     gl.bufferData(gl.UNIFORM_BUFFER, packDecalBoxes([]), gl.STATIC_DRAW);
+    const pointBuffer = gl.createBuffer();
+    const pointBlock = gl.getUniformBlockIndex(programs.skin.program, 'PointLights');
+    gl.uniformBlockBinding(programs.skin.program, pointBlock, 1);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, pointBuffer);
+    gl.bufferData(gl.UNIFORM_BUFFER, packPointLights(null).block, gl.STATIC_DRAW);
     gl.uniform1i(programs.skin.uniform('surface'), 6);
     gl.uniform1i(programs.skin.uniform('occlusionMap'), 7);
     gl.uniform3fv(programs.skin.uniform('shadowRight'), SHADOW_RIGHT);
@@ -530,11 +535,11 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             lights.follow(follows);
             draws = areaDraws(partTriangles, skin.areaRuns, pieces.source);
             glowRuns = shownRuns(draws, skinTextures.map((texture) => texture !== null));
-            const pointLights = packPointLights(skin.pointLights);
+            const pointLights = packPointLights(skin.pointLights, skin.pointCones);
             gl.useProgram(programs.skin.program);
             gl.uniform1i(programs.skin.uniform('pointCount'), pointLights.count);
-            gl.uniform4fv(programs.skin.uniform('pointSpots'), pointLights.spots);
-            gl.uniform3fv(programs.skin.uniform('pointHues'), pointLights.hues);
+            gl.bindBuffer(gl.UNIFORM_BUFFER, pointBuffer);
+            gl.bufferData(gl.UNIFORM_BUFFER, pointLights.block, gl.STATIC_DRAW);
             planes.set(skin.planes, skin.planeTints);
             glows.set(skin.glows, skin.glowTints);
             effects.set(skinEffects(skin));

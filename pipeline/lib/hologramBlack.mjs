@@ -9,7 +9,7 @@ export function stringTables(bytes) {
     tables.push(bytes.toString(encoding, offset + 6, end).split('\0'));
     offset = end;
   }
-  return { strings: tables[0], dataStart: offset };
+  return { strings: tables[0], wstrings: tables[1], dataStart: offset };
 }
 
 export const floatsAt = (bytes, at, count) =>
@@ -17,9 +17,10 @@ export const floatsAt = (bytes, at, count) =>
 
 export class BlackReader {
   constructor(bytes, { membersOf, strict = false, structs = {}, lenient = false }) {
-    const { strings, dataStart } = stringTables(bytes);
+    const { strings, wstrings, dataStart } = stringTables(bytes);
     this.bytes = bytes;
     this.strings = strings;
+    this.wstrings = wstrings;
     this.offset = dataStart;
     this.membersOf = membersOf;
     this.strict = strict;
@@ -75,6 +76,7 @@ export class BlackReader {
     if (kind === 'float') return this.bytes.readFloatLE(at);
     if (kind === 'uint') return this.bytes.readUInt32LE(at);
     if (kind === 'bool') return this.bytes[at] !== 0;
+    if (kind === 'wstring') return this.wstrings[this.bytes.readUInt16LE(at)];
     return this.strings[this.bytes.readUInt16LE(at)];
   }
 

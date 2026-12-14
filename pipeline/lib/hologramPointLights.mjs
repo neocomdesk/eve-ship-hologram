@@ -2,7 +2,9 @@ import {
   compose,
   curveValue,
   everyNode,
+  hidden,
   IDENTITY,
+  lengthOf,
   listed,
   multiply,
   playedRange,
@@ -13,8 +15,12 @@ import {
 } from './hologramEffects.mjs';
 import { COLOR_TYPE_NAMES, round4, round5 } from './hologramSkins.mjs';
 
-export const POINT_LIGHT_CAP = 16;
+export const POINT_LIGHT_CAP = 32;
 export const POINT_LIGHT_FLOOR = 1;
+export const MAX_LIGHT_PROFILES = 4;
+export const PROFILE_SAMPLES = 32;
+const R16F = 111;
+const DDS_HEADER = 128;
 const SAMPLES = 64;
 const NOISE_MEAN = 0.5;
 const SAME = 1e-3;
@@ -42,6 +48,35 @@ export const rides = (index, states) =>
   boned(index) && (states === undefined || (states.length > 0 && states[index] !== 'still'));
 const brightnessOf = ({ light }) => Math.max(...light);
 
+function aimOf(rotation, frame) {
+  const aim = rowOf(multiply(compose(undefined, rotation), frame), 2);
+  const length = lengthOf(aim);
+  return length > 0 ? aim.map((value) => value / length) : null;
+}
+
+function half(bits) {
+  const exponent = (bits >> 10) & 31;
+  const fraction = bits & 1023;
+  const size =
+    exponent === 0 ? (fraction / 1024) * 2 ** -14 : 2 ** (exponent - 15) * (1 + fraction / 1024);
+  return bits >> 15 ? -size : size;
+}
+
+export function profileSamples(bytes) {
+  const wide = bytes.length >= DDS_HEADER ? bytes.readUInt32LE(16) : 0;
+  if (
+    bytes.toString('latin1', 0, 4) !== 'DDS ' ||
+    bytes.readUInt32LE(84) !== R16F ||
+    wide < 2 ||
+    bytes.length < DDS_HEADER + wide * 2
+  )
+    throw new Error('a light profile that is not a row of 16-bit floats');
+  return Array.from({ length: PROFILE_SAMPLES }, (_, i) => {
+    const texel = Math.round((i / (PROFILE_SAMPLES - 1)) * (wide - 1));
+    return round4(Math.max(0, half(bytes.readUInt16LE(DDS_HEADER + texel * 2))));
+  });
+}
+
 function shining(
   { color = WHITE, brightness = 1, radius = 0, noiseAmplitude = 0, scaleBrightness = true },
   reach = OWN_SCALE
@@ -52,9 +87,10 @@ function shining(
   return { radius: wide, light: color.slice(0, 3).map((value) => value * level) };
 }
 
-function sourceValue(binding, time, colors) {
+function sourceValue(binding, time, colors, atRest) {
   const source = binding.sourceObject;
-  if (source.unread || source.class === 'Tr2CurveColorMixer') throw new Error(UNREAD_DRIVER);
+  if (source.unread || (!atRest && source.class === 'Tr2CurveColorMixer'))
+    throw new Error(UNREAD_DRIVER);
   if (source.class === INHERITS) {
     const color = colors[binding.sourceAttribute];
     if (!color)
@@ -70,7 +106,7 @@ function sourceValue(binding, time, colors) {
   }
 }
 
-function settled(light, bound, frame, colors) {
+function settled(light, bound, frame, colors, atRest) {
   const reach = reachOf(frame);
   const samples = bound.length > 0 ? SAMPLES : 1;
   const sum = { at: [0, 0, 0], radius: 0, light: [0, 0, 0] };
@@ -81,7 +117,7 @@ function settled(light, bound, frame, colors) {
       write(
         now,
         binding.destinationAttribute ?? '',
-        sourceValue(binding, time, colors),
+        sourceValue(binding, time, colors, atRest),
         binding.scale ?? 1,
         binding.offset ?? NO_OFFSET
       );
@@ -94,7 +130,9 @@ function settled(light, bound, frame, colors) {
       sum.light[axis] += lit.light[axis] / samples;
     }
   }
-  return sum;
+  if (!light.lightProfilePath) return sum;
+  const aim = aimOf(light.rotation ?? [0, 0, 0, 1], frame);
+  return aim ? { ...sum, aim, profile: light.lightProfilePath } : sum;
 }
 
 const partsOf = (root) => everyNode(root, (node) => (node.objects ?? []).filter(Boolean));
@@ -150,18 +188,26 @@ function restDrivers(nodes, played) {
   };
 }
 
-function restLight(light, { bound, steered, blind, sourceless }, frame, colors, states) {
+function restLight(light, { bound, steered, blind, sourceless }, frame, colors, states, atRest) {
   if (!light || light.unread) throw new Error('a light it could not read');
+  const lamp = atRest && Boolean(light.lightProfilePath);
   if (light.class !== 'Tr2PointLight') throw new Error('a spot light');
   if (rides(light.boneIndex, states)) throw new Error('a light on a moving part');
   if (blind || sourceless.has(light)) throw new Error(UNREAD_DRIVER);
   const own = bound.filter(({ binding }) => binding.destinationObject === light);
-  if (steered.has(light) || own.some(({ binding }) => steered.has(binding)))
+  if (!lamp && (steered.has(light) || own.some(({ binding }) => steered.has(binding))))
     throw new Error('a light driven by what the ship does');
-  return settled(light, own, frame, colors);
+  return settled(light, own, frame, colors, lamp);
 }
 
-export function restLights(root, placement = {}, played = [], colors = {}, states) {
+export function restLights(
+  root,
+  placement = {},
+  played = [],
+  colors = {},
+  states,
+  atRest = false
+) {
   const drivers = restDrivers(partsOf(root), played);
   const lights = [];
   const skipped = new Set();
@@ -173,7 +219,7 @@ export function restLights(root, placement = {}, played = [], colors = {}, state
     useSRT: true,
   };
   const walk = (node, parent) => {
-    if (node.display === false) return;
+    if (hidden(node)) return;
     if (node.unread) {
       skipped.add('whatever a part of its file that is not read lights');
       return;
@@ -189,7 +235,7 @@ export function restLights(root, placement = {}, played = [], colors = {}, state
     const frame = multiply(local, parent);
     for (const light of node.lights ?? []) {
       try {
-        const lit = restLight(light, drivers, frame, colors, states);
+        const lit = restLight(light, drivers, frame, colors, states, atRest);
         if (lit.radius > 0 && brightnessOf(lit) > 0) lights.push(lit);
       } catch (error) {
         skipped.add(error.message);
@@ -245,12 +291,32 @@ export function hazeLights(sets, colors, groups, states) {
 
 function joinLights(lights) {
   const joined = new Map();
-  for (const { at, radius, light } of lights) {
-    const place = [...at, radius].map(round4).join();
+  for (const lit of lights) {
+    const place = [...lit.at, lit.radius, ...(lit.aim ?? [])].map(round4).join() + lit.profile;
     const before = joined.get(place)?.light ?? [0, 0, 0];
-    joined.set(place, { at, radius, light: light.map((value, i) => value + before[i]) });
+    joined.set(place, { ...lit, light: lit.light.map((value, i) => value + before[i]) });
   }
   return [...joined.values()];
+}
+
+function lightCones(kept) {
+  const profiles = [...new Set(kept.flatMap(({ profile }) => profile ?? []))];
+  const shown = kept.filter(
+    ({ profile }) => !profile || profiles.indexOf(profile) < MAX_LIGHT_PROFILES
+  );
+  if (!shown.some(({ profile }) => profile)) return { shown, cones: null };
+  const curves = new Map(shown.map(({ profile, curve }) => [profile, curve]));
+  curves.delete(undefined);
+  const order = [...curves.keys()];
+  return {
+    shown,
+    cones: {
+      aims: shown.flatMap(({ aim, profile }) =>
+        profile ? [...aim.map(round4), order.indexOf(profile)] : [0, 0, 0, -1]
+      ),
+      profiles: [...curves.values()],
+    },
+  };
 }
 
 export function pointLightEntry(lights, centre, size) {
@@ -262,10 +328,13 @@ export function pointLightEntry(lights, centre, size) {
   const next = ranked[POINT_LIGHT_CAP];
   const same = (light) => brightnessOf(light) - brightnessOf(next) <= SAME * brightnessOf(next);
   if (next && !same(kept[0])) while (same(kept.at(-1))) kept.pop();
+  const { shown, cones } = lightCones(kept);
   return {
     dropped: ranked.length - kept.length,
     faint: joined.length - ranked.length,
-    entry: kept.flatMap(({ at, radius, light }) => [
+    profiled: kept.length - shown.length,
+    cones,
+    entry: shown.flatMap(({ at, radius, light }) => [
       ...at.map((value, axis) => round5((value - centre[axis]) / size)),
       round5(radius / size),
       ...light.map(round4),
@@ -282,6 +351,7 @@ export async function pickPointLights({
   bones = {},
 }) {
   const pointLights = {};
+  const pointCones = {};
   const left = new Map();
   const note = (what, hull) => left.set(what, (left.get(what) ?? new Set()).add(hull));
   for (const [hull, pick] of Object.entries(picks)) {
@@ -317,14 +387,32 @@ export async function pickPointLights({
           }
         }
       }
-      const { entry, dropped, faint } = pointLightEntry(found, pick.centre, pick.size);
+      const profiled = [];
+      for (const light of found) {
+        if (!light.profile) profiled.push(light);
+        else
+          try {
+            profiled.push({ ...light, curve: await reader.profile(light.profile) });
+          } catch (error) {
+            note(error.message, hull);
+          }
+      }
+      const { entry, cones, dropped, faint, profiled: unprofiled } = pointLightEntry(
+        profiled,
+        pick.centre,
+        pick.size
+      );
       if (entry.length > 0) (pointLights[hull] ??= {})[faction] = entry;
+      if (cones) (pointCones[hull] ??= {})[faction] = cones;
+      if (unprofiled > 0)
+        note(`a light of more than the ${MAX_LIGHT_PROFILES} light profiles a hull may carry`, hull);
       if (faint > 0) note(`too faint to show, under a level of ${POINT_LIGHT_FLOOR}`, hull);
       if (dropped > 0) note(`the dimmest, past the ${POINT_LIGHT_CAP} a hull may carry`, hull);
     }
   }
   return {
     pointLights,
+    pointCones,
     problems: [...left].map(
       ([what, names]) => `point lights left out on ${listed([...names])}: ${what}`
     ),

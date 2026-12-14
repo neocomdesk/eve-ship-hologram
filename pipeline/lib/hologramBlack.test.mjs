@@ -10,6 +10,7 @@ import {
   readSpotlightSets,
   readSpriteSets,
 } from '../blackLights.mjs';
+import { BlackReader } from './hologramBlack.mjs';
 
 const LISTS = new Set([
   'controllers',
@@ -325,5 +326,30 @@ describe('readChildSets', () => {
       { unreadable: false, visibilityGroup: 'primary', items: [{ redFilePath: 'd.red' }] },
     ]);
     expect(readChildSets(undefined)).toEqual([]);
+  });
+});
+
+describe('BlackReader', () => {
+  it("reads a wide string from the file's second string table", () => {
+    const word = (value) => Buffer.from(new Uint16Array([value]).buffer);
+    const long = (value) => Buffer.from(new Uint32Array([value]).buffer);
+    const table = (names, encoding) => {
+      const body = Buffer.from(names.join('\0') + '\0', encoding);
+      return Buffer.concat([long(2 + body.length), Buffer.alloc(2), body]);
+    };
+    const body = Buffer.concat([word(0), word(1), word(0)]);
+    const bytes = Buffer.concat([
+      Buffer.alloc(8),
+      table(['Lamp', 'path'], 'latin1'),
+      table(['res:/ies/a.dds'], 'utf16le'),
+      long(1),
+      long(body.length),
+      body,
+    ]);
+    const reader = new BlackReader(bytes, {
+      membersOf: () => ({ path: 'wstring' }),
+      strict: true,
+    });
+    expect(reader.object()).toEqual({ class: 'Lamp', path: 'res:/ies/a.dds' });
   });
 });

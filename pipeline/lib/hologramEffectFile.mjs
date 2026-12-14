@@ -280,6 +280,8 @@ export const EFFECT_CLASSES = {
   Tr2PointLight: {
     name: 'string',
     position: 3,
+    rotation: 4,
+    lightProfilePath: 'wstring',
     radius: 'float',
     innerRadius: 'float',
     color: 4,
