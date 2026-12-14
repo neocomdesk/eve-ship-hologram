@@ -29,6 +29,7 @@ import {
   pickLights,
   lightBones,
   lightTones,
+  spriteLineSprites,
   triangleAreas,
   hullTriangles,
   areaRuns,
@@ -39,8 +40,14 @@ import { pickGlows } from './lib/hologramGlows.mjs';
 import { cachedShading } from './lib/shadingCache.mjs';
 import { restPlaced } from './lib/hologramMoves.mjs';
 import { dropFloatingPieces } from '../src/floatingPieces.ts';
+import { DISTANCE } from '../src/camera.ts';
 import { turretMounts } from './lib/hologramTurrets.mjs';
 import { boosterRows } from './lib/hologramBoosters.mjs';
+
+const lightSets = (hull) => [
+  ...readSpriteSets(hull),
+  ...spriteLineSprites(hull?.spriteLineSets ?? []),
+];
 
 const { cacheDir, out, client, pointLightsOff, glowDecalsOff } = workerData;
 const { open, exists } = await openClient(cacheDir, client);
@@ -115,8 +122,8 @@ async function readHull(hullName) {
       problems.push(`${hullName}: its spotlights could not be read (${error.message})`);
     }
     try {
-      found.lights = pickLights(readSpriteSets(hull), centre, size);
-      const tones = lightTones(readSpriteSets(hull), hull.sof6 === true);
+      found.lights = pickLights(lightSets(hull), centre, size, DISTANCE * hull.boundingSphere[3]);
+      const tones = lightTones(lightSets(hull), hull.sof6 === true);
       if (tones) found.lightTones = tones;
     } catch (error) {
       found.lights = [];
@@ -206,7 +213,7 @@ async function readHull(hullName) {
         mesh,
         shown,
         attached: coneBones(readSpotlightSets(hull)),
-        lights: lightBones(readSpriteSets(hull)),
+        lights: lightBones(lightSets(hull)),
         engines: found.engines,
       });
       partOf = spins.partOf;

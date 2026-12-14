@@ -80,6 +80,10 @@ const members = {
   glowColorType: 'uint',
   boosterGainInfluence: 'bool',
   light: 'object',
+  spacing: 1,
+  blinkPhaseShift: 1,
+  isCircle: 'bool',
+  falloff: 1,
 };
 
 const PARAMETER = 'EveSOFDataParameter';
@@ -92,6 +96,8 @@ const classes = new Set([
   'EveSOFDataHullController',
   'EveSOFDataHullSpriteSet',
   'EveSOFDataHullSpriteSetItem',
+  'EveSOFDataHullSpriteLineSet',
+  'EveSOFDataHullSpriteLineSetItem',
   'EveSOFDataHullSpotlightSet',
   'EveSOFDataHullSpotlightSetItem',
   'EveSOFDataHullDecalSet',
