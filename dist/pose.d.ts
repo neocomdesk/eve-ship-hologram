@@ -1,4 +1,5 @@
 export declare const MAX_BONES = 64;
+export declare const MAX_TURRET_BONES = 20;
 export declare const MAX_SPINS = 16;
 export declare const MAX_LIGHT_BONES = 64;
 export interface Posed {

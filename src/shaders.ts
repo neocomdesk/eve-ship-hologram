@@ -9,7 +9,7 @@ import {
   POINT_PEAK,
   PROFILE_SAMPLES,
 } from './pointLights.ts';
-import { MAX_BONES, MAX_LIGHT_BONES } from './pose.ts';
+import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from './pose.ts';
 
 const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
 const common = `#version 300 es
@@ -52,10 +52,22 @@ vec3 placedBy(vec3 position, int index) {
 const mount = `
 layout(location = 4) in mat4 mount;
 layout(location = 8) in mat3 mountNormal;
+layout(location = 11) in float turretBone;
 uniform bool mounted;
+uniform vec4 turretTurns[${MAX_TURRET_BONES + 1}];
+uniform vec3 turretShifts[${MAX_TURRET_BONES + 1}];
+
+vec3 turretTurned(vec3 arm) {
+  vec4 turn = turretTurns[int(turretBone)];
+  return arm + 2.0 * cross(turn.xyz, cross(turn.xyz, arm) + turn.w * arm);
+}
+
+vec3 turretPlaced(vec3 position) {
+  return turretTurned(position) + turretShifts[int(turretBone)];
+}
 
 vec3 mounting(vec3 position) {
-  return mounted ? (mount * vec4(position, 1.0)).xyz : position;
+  return mounted ? (mount * vec4(turretPlaced(position), 1.0)).xyz : position;
 }
 `;
 const spin = `
@@ -379,14 +391,14 @@ out float lampLit;
 out float aboveBase;
 void main() {
   vec3 placing = mounting(position);
-  vec3 facing = mounted ? mountNormal * normal : normal;
+  vec3 facing = mounted ? mountNormal * turretTurned(normal) : normal;
   point = (placed(placing) - centre) / size;
   lampLit = bone < 0.5 ? 1.0 : 0.0;
   rest = (placing - centre) / size;
   smoothNormal = turned(facing);
   restNormal = facing;
   at = uv;
-  aboveBase = mounted ? position.y - baseClip : 1.0;
+  aboveBase = mounted ? turretPlaced(position).y - baseClip : 1.0;
   ivec2 shaded = textureSize(occlusionMap, 0);
   int spot = min(gl_VertexID, shaded.x * shaded.y - 1);
   open = mounted ? 1.0 : texelFetch(occlusionMap, ivec2(spot % shaded.x, spot / shaded.x), 0).r;

@@ -247,6 +247,7 @@ export function createScene(
   const warpLayer = clipLayer<WarpKind>(WARP_CLIPS, 'rest');
   const layers: ClipLayer<string>[] = [stanceLayer, warpLayer];
   let clipsPending = false;
+  let turretsPending = false;
   const layersMoving = (seconds: number) => {
     let moving = false;
     for (let i = 0; i < layers.length; i++)
@@ -465,11 +466,13 @@ export function createScene(
   const draw = ({ position, view }: Eye, seconds = 0) => {
     time = seconds;
     const shifting = layersMoving(seconds);
-    if (spins !== null && (live.posing || shifting || clipsPending)) {
-      poseSpins(spins, live.posing ? seconds : null, seconds);
-      if (colors !== null) renderShadow();
-    }
+    const turretsShifting = turrets.moving(seconds);
+    turrets.pose(seconds, live.animating ? seconds : null);
+    const hullPosed = spins !== null && (live.posing || shifting || clipsPending);
+    if (hullPosed && spins !== null) poseSpins(spins, live.posing ? seconds : null, seconds);
+    if (colors !== null && (hullPosed || turretsShifting || turretsPending)) renderShadow();
     clipsPending = shifting;
+    turretsPending = turretsShifting;
     const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
     const short = Math.min(width, height);
     const select = ({ program, uniform }: Program) => {
@@ -593,10 +596,13 @@ export function createScene(
     setWarps: (entry: StanceEntry | null) => setClips(warpLayer, entry),
     setStance: (kind: StanceKind, animate: boolean, seconds: number) =>
       requestClip(stanceLayer, kind, animate, seconds),
-    setWarp: (kind: WarpKind, animate: boolean, seconds: number) =>
-      requestClip(warpLayer, kind, animate, seconds),
+    setWarp: (kind: WarpKind, animate: boolean, seconds: number) => {
+      requestClip(warpLayer, kind, animate, seconds);
+      turrets.setWarp(kind, animate, seconds);
+      turretsPending = true;
+    },
     shifting(seconds: number) {
-      return clipsPending || layersMoving(seconds);
+      return clipsPending || turretsPending || layersMoving(seconds) || turrets.moving(seconds);
     },
     setSkin(skin: Skin, turns: boolean) {
       for (const texture of [
@@ -650,6 +656,7 @@ export function createScene(
     },
     setTurrets(placed: PlacedTurrets[]) {
       turrets.set(placed);
+      turrets.pose(time, null);
       if (colors !== null) renderShadow();
     },
     setAlive(alive: boolean) {

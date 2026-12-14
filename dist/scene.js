@@ -179,6 +179,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const warpLayer = clipLayer(WARP_CLIPS, 'rest');
     const layers = [stanceLayer, warpLayer];
     let clipsPending = false;
+    let turretsPending = false;
     const layersMoving = (seconds) => {
         let moving = false;
         for (let i = 0; i < layers.length; i++)
@@ -387,12 +388,15 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const draw = ({ position, view }, seconds = 0) => {
         time = seconds;
         const shifting = layersMoving(seconds);
-        if (spins !== null && (live.posing || shifting || clipsPending)) {
+        const turretsShifting = turrets.moving(seconds);
+        turrets.pose(seconds, live.animating ? seconds : null);
+        const hullPosed = spins !== null && (live.posing || shifting || clipsPending);
+        if (hullPosed && spins !== null)
             poseSpins(spins, live.posing ? seconds : null, seconds);
-            if (colors !== null)
-                renderShadow();
-        }
+        if (colors !== null && (hullPosed || turretsShifting || turretsPending))
+            renderShadow();
         clipsPending = shifting;
+        turretsPending = turretsShifting;
         const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
         const short = Math.min(width, height);
         const select = ({ program, uniform }) => {
@@ -505,9 +509,13 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         setStances: (entry) => setClips(stanceLayer, entry),
         setWarps: (entry) => setClips(warpLayer, entry),
         setStance: (kind, animate, seconds) => requestClip(stanceLayer, kind, animate, seconds),
-        setWarp: (kind, animate, seconds) => requestClip(warpLayer, kind, animate, seconds),
+        setWarp: (kind, animate, seconds) => {
+            requestClip(warpLayer, kind, animate, seconds);
+            turrets.setWarp(kind, animate, seconds);
+            turretsPending = true;
+        },
         shifting(seconds) {
-            return clipsPending || layersMoving(seconds);
+            return clipsPending || turretsPending || layersMoving(seconds) || turrets.moving(seconds);
         },
         setSkin(skin, turns) {
             for (const texture of [
@@ -557,6 +565,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         },
         setTurrets(placed) {
             turrets.set(placed);
+            turrets.pose(time, null);
             if (colors !== null)
                 renderShadow();
         },

@@ -43,10 +43,13 @@ async function loadModel(base, model, signal) {
     const packed = response.body.pipeThrough(new DecompressionStream('gzip'));
     const mesh = unpackHull(await new Response(packed).arrayBuffer());
     const optional = (file) => file ? bitmap(`${base}sets/${file}.webp`, signal).catch(() => null) : Promise.resolve(null);
-    const [skin, surface, normal] = await Promise.allSettled([
+    const [skin, surface, normal, pose] = await Promise.allSettled([
         bitmap(`${base}sets/${model.set}.webp`, signal),
         optional(model.surface),
         optional(model.normal),
+        typeof model.pose === 'string'
+            ? json(`${base}turrets/${model.pose}.json`, signal)
+            : null,
     ]);
     const ready = (map) => map.status === 'fulfilled' ? map.value : null;
     if (skin.status === 'rejected') {
@@ -58,6 +61,7 @@ async function loadModel(base, model, signal) {
         mesh,
         maps: [skin.value, ready(surface), ready(normal)],
         clip: typeof model.clip === 'number' ? model.clip : NO_CLIP,
+        pose: pose.status === 'fulfilled' ? pose.value : null,
     };
 }
 export function turretLoader(source, typeId, signal) {

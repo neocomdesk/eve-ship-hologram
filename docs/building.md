@@ -77,6 +77,7 @@ out/
   warps/          <hull>.<hash>.json       the way into warp, the warp pose and the way out
   turrets/        <hull>.<hash>.json       the hull's turret mounts
                   <model>.<hash>.hull      a turret's mesh, as a hull file
+                  <model>-pose.<hash>.json a turret's rest pose and the way it packs for warp
                   index.<hash>.json        module type to turret model
   backdrop/       nebula-0..5.webp, grid.webp   the scene behind and below the ship
 ```

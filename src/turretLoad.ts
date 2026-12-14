@@ -13,6 +13,7 @@ export interface LoadedTurret {
   mesh: Hull;
   maps: [skin: ImageBitmap, surface: ImageBitmap | null, normal: ImageBitmap | null];
   clip: number;
+  pose: unknown;
 }
 
 export interface PlacedTurrets {
@@ -69,10 +70,13 @@ async function loadModel(
   const mesh = unpackHull(await new Response(packed).arrayBuffer());
   const optional = (file: string | undefined) =>
     file ? bitmap(`${base}sets/${file}.webp`, signal).catch(() => null) : Promise.resolve(null);
-  const [skin, surface, normal] = await Promise.allSettled([
+  const [skin, surface, normal, pose] = await Promise.allSettled([
     bitmap(`${base}sets/${model.set}.webp`, signal),
     optional(model.surface),
     optional(model.normal),
+    typeof model.pose === 'string'
+      ? json<unknown>(`${base}turrets/${model.pose}.json`, signal)
+      : null,
   ]);
   const ready = (map: PromiseSettledResult<ImageBitmap | null>) =>
     map.status === 'fulfilled' ? map.value : null;
@@ -85,6 +89,7 @@ async function loadModel(
     mesh,
     maps: [skin.value, ready(surface), ready(normal)],
     clip: typeof model.clip === 'number' ? model.clip : NO_CLIP,
+    pose: pose.status === 'fulfilled' ? pose.value : null,
   };
 }
 
