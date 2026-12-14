@@ -92,6 +92,20 @@ describe('fogEntry', () => {
     expect(skipped).toEqual(['a Tr2GpuUniqueEmitter', 'a system drawn in additiveAreas']);
   });
 
+  it('draws the fog of a ship in warp from the rates warp gives it', () => {
+    const rows = [
+      row({ state: 'off', rates: [0], warpRates: [2] }),
+      row({ rates: [0.5], warpRates: [0] }),
+      row({ state: 'hidden', rates: [0], warpRates: [4] }),
+      row({ state: 'off', rates: [0], warpRates: [null] }),
+      row({ rates: [0.5], warpRates: [3], hiddenInWarp: true }),
+    ];
+    const { draws } = fogEntry(rows, [0, 0, 0], 1, true);
+    expect(draws).toHaveLength(1);
+    expect(draws[0].emitters[0][20]).toBe(2);
+    expect(fogEntry(rows, [0, 0, 0], 1).draws[0].emitters[0][20]).toBe(0.5);
+  });
+
   it('holds a hull to its particle cap', () => {
     const rows = Array.from({ length: 70 }, () => row({ rates: [1], emitters: [steam(1)] }));
     const { draws, skipped } = fogEntry(rows, [0, 0, 0], 1);
