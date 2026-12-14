@@ -29,7 +29,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     signal.addEventListener('abort', free, { once: true });
     canvas.addEventListener('webglcontextlost', (event) => {
         event.preventDefault();
-        onLost?.();
+        if (!signal.aborted)
+            onLost?.();
     });
     let scene;
     let files;
