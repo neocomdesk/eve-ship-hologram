@@ -104,8 +104,10 @@ async function readHull(hullName) {
     found.engines = readEngines(file, hull);
     const { centre, size } = hullFrame(hull);
     try {
-      const picked = pickCones(readSpotlightSets(hull), centre, size);
+      const sets = readSpotlightSets(hull);
+      const picked = pickCones(sets, centre, size);
       if (picked.length > 0) found.cones = picked;
+      if (sets.length > 0) found.spotlights = { sets, sof6: hull.sof6 === true, centre, size };
     } catch (error) {
       problems.push(`${hullName}: its spotlights could not be read (${error.message})`);
     }

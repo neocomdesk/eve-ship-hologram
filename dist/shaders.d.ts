@@ -3,6 +3,8 @@ export declare const nebulaShaders: Shaders;
 export declare const hullShaders: Shaders;
 export declare const shadowShaders: Shaders;
 export declare const lightShaders: Shaders;
+export declare const spotlightConeShaders: Shaders;
+export declare const spotlightGlowShaders: Shaders;
 export declare const engineShaders: Shaders;
 export declare const gridShaders: Shaders;
 export declare const finishShaders: Shaders;
