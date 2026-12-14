@@ -119,6 +119,8 @@ export async function planPaints({
     (layer.source === 4 && faction && (await patternDefault(faction))) || UNNAMED_MATERIAL;
   const missingMasks = new Set();
   const sets = [];
+  const skinPairs = new Map();
+  const lookKeys = new Map();
   const masks = new Set();
   const entries = new Map();
   for (const [set, typeIds] of covered) {
@@ -181,6 +183,13 @@ export async function planPaints({
     }
     for (const type of kept) {
       const [hull, typeFaction] = types[type];
+      if (look.faction && look.faction !== typeFaction) {
+        skinPairs.set(`${hull}__${look.faction}`, [hull, look.faction]);
+        lookKeys.set(set, {
+          ...lookKeys.get(set),
+          [`${hull}__${typeFaction}`]: `${hull}__${look.faction}`,
+        });
+      }
       const parts = hullParts[hull];
       if (!parts) continue;
       const faction = look.faction ?? typeFaction;
@@ -194,10 +203,11 @@ export async function planPaints({
     }
     entries.set(set, entry);
   }
-  return { choices, entries, sets, masks: [...masks] };
+  return { choices, entries, sets, masks: [...masks], skinPairs: [...skinPairs.values()], lookKeys };
 }
 
 export async function writePaints({
+  looks,
   out,
   plan,
   shipTypes,
@@ -227,7 +237,7 @@ export async function writePaints({
   await mkdir(folder, { recursive: true });
   const files = {};
   for (const [set, entry] of plan.entries) {
-    const written = { ...entry };
+    const written = { ...entry, ...(looks.has(set) ? { looks: looks.get(set) } : {}) };
     if (entry.pattern) {
       const layers = entry.pattern.layers.map((layer) => {
         if (!layer) return null;

@@ -80,7 +80,7 @@ import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
 import { readTurretModels } from './turrets.mjs';
 import { planPaints, writePaints } from './paints.mjs';
-import { recordName } from './lib/hologramPaints.mjs';
+import { recordName, wornLooks } from './lib/hologramPaints.mjs';
 
 const USAGE = `Usage: node pipeline/build.mjs [options]
 
@@ -313,29 +313,6 @@ for (const faction of new Set(Object.values(types).map(([, name]) => name))) {
   }
 }
 
-for (const [hullName, faction] of Object.values(types)) {
-  const hull = hullDecals[hullName];
-  const key = `${hullName}__${faction}`;
-  if (!hull || key in decalPicks) continue;
-  const picked = pickDecals(
-    hull.sets,
-    hull.centre,
-    hull.size,
-    factionLogos[faction] ?? {},
-    factionGroups[faction] ?? []
-  );
-  if (picked.length > 0) decalPicks[key] = picked;
-}
-
-for (const [hullName, faction] of Object.values(types)) {
-  const parts = hullParts[hullName];
-  if (!parts) continue;
-  const worn = parts.map((set) => set && factionSet(set, inserts[faction], exists));
-  const own = worn.some((set, i) => set !== parts[i]);
-  for (const set of worn) if (set) sets.set(set.name, set);
-  hulls[own ? `${hullName}__${faction}` : hullName] = worn.map((set) => set?.name ?? null);
-}
-for (const { set } of turretModels.values()) sets.set(set.name, set);
 const paintPlan = await planPaints({
   tables,
   types,
@@ -349,6 +326,59 @@ const paintPlan = await planPaints({
   readSurface,
   problems,
 });
+const typePairs = Object.values(types);
+const typeKeys = new Set(typePairs.map(([hull, faction]) => `${hull}__${faction}`));
+for (const faction of new Set(paintPlan.skinPairs.map(([, name]) => name))) {
+  if (faction in factionLogos) continue;
+  try {
+    const bytes = await open(recordFile('factions', faction));
+    const colors = parseFactionColors(bytes);
+    factionLogos[faction] = parseFactionLogos(bytes);
+    if (colors) factionColors[faction] = colors;
+    factionPlanes[faction] = parseFactionPlanes(bytes);
+    factionSpots[faction] = parseFactionSpotlights(bytes);
+    factionGroups[faction] = parseFactionGroups(bytes);
+  } catch (error) {
+    problems.push(`SKIN faction ${faction}: ${error.message}`);
+  }
+}
+const lookPairs = [
+  ...typePairs,
+  ...paintPlan.skinPairs.filter(([hull, faction]) => !typeKeys.has(`${hull}__${faction}`)),
+];
+const decalAliases = {};
+for (const [hullName, faction] of lookPairs) {
+  const hull = hullDecals[hullName];
+  const key = `${hullName}__${faction}`;
+  if (!hull || key in decalPicks) continue;
+  const picked = pickDecals(
+    hull.sets,
+    hull.centre,
+    hull.size,
+    factionLogos[faction] ?? {},
+    factionGroups[faction] ?? []
+  );
+  if (picked.length === 0) continue;
+  const same = typeKeys.has(key)
+    ? undefined
+    : typePairs.find(
+        ([name, own]) =>
+          name === hullName &&
+          JSON.stringify(decalPicks[`${name}__${own}`]) === JSON.stringify(picked)
+      );
+  if (same) decalAliases[key] = `${same[0]}__${same[1]}`;
+  else decalPicks[key] = picked;
+}
+
+for (const [hullName, faction] of Object.values(types)) {
+  const parts = hullParts[hullName];
+  if (!parts) continue;
+  const worn = parts.map((set) => set && factionSet(set, inserts[faction], exists));
+  const own = worn.some((set, i) => set !== parts[i]);
+  for (const set of worn) if (set) sets.set(set.name, set);
+  hulls[own ? `${hullName}__${faction}` : hullName] = worn.map((set) => set?.name ?? null);
+}
+for (const { set } of turretModels.values()) sets.set(set.name, set);
 for (const set of paintPlan.sets) sets.set(set.name, set);
 
 const raw = join(out, '.raw');
@@ -446,7 +476,7 @@ await rm(join(out, 'occlusion'), { recursive: true, force: true });
 const { picked: effectDraws, problems: effectPickProblems } = await pickEffects({
   reader: effectReader,
   picks: effectPicks,
-  types: Object.values(types),
+  types: lookPairs,
   factionGroups,
   factionColors,
   bones: hullBones,
@@ -460,7 +490,7 @@ const {
 } = await pickSmartLights({
   reader: effectReader,
   picks: smartPicks,
-  types: Object.values(types),
+  types: lookPairs,
   factionGroups,
   factionColors,
   bones: hullBones,
@@ -474,7 +504,7 @@ const {
 } = await pickPointLights({
   reader: effectReader,
   picks: lightPicks,
-  types: Object.values(types),
+  types: lookPairs,
   factionGroups,
   factionColors,
   bones: hullBones,
@@ -579,7 +609,7 @@ for (const path of new Set([...effectMeshes(drawnEffects), ...smartParts.meshes]
   }
 }
 const spotlightPicks = {};
-for (const [hullName, faction] of Object.values(types)) {
+for (const [hullName, faction] of lookPairs) {
   const hull = hullSpotlights[hullName];
   const key = `${hullName}__${faction}`;
   if (!hull || key in spotlightPicks) continue;
@@ -703,13 +733,13 @@ const {
   planes,
   tints: planeColors,
   problems: planeProblems,
-} = planeEntries(planePicks, planeFiles, Object.values(types), factionColors, factionPlanes);
+} = planeEntries(planePicks, planeFiles, lookPairs, factionColors, factionPlanes);
 problems.push(...planeProblems);
 const {
   planes: glows,
   tints: glowTints,
   problems: glowProblems,
-} = planeEntries(glowPicks, planeFiles, Object.values(types), factionColors, {}, 'glow decal');
+} = planeEntries(glowPicks, planeFiles, lookPairs, factionColors, {}, 'glow decal');
 problems.push(...glowProblems);
 const effectFiles = await textureFiles('effect', effectManifest);
 const {
@@ -803,7 +833,39 @@ for (const [hullName, ship] of Object.entries(shipHulls)) {
 }
 for (const [typeId, hullName] of Object.entries(shipTypes))
   if (!shipHulls[hullName]) delete shipTypes[typeId];
+const byKey = {
+  decals: decalEntries,
+  decalSurfaces,
+  planeTints: planeColors,
+  glowTints,
+  effectSets,
+  spotlights,
+};
+const byHull = { pointLights, pointCones, spotLights, smartLights };
+const lookOf = (key) => {
+  const [hull, faction] = key.split('__');
+  return {
+    ...Object.fromEntries(
+      Object.entries(byKey).map(([field, map]) => [
+        field,
+        map[field.startsWith('decal') ? (decalAliases[key] ?? key) : key],
+      ])
+    ),
+    ...Object.fromEntries(Object.entries(byHull).map(([field, map]) => [field, map[hull]?.[faction]])),
+  };
+};
+const looks = wornLooks(paintPlan.lookKeys, lookOf);
+for (const [hull, faction] of lookPairs) {
+  const key = `${hull}__${faction}`;
+  if (typeKeys.has(key)) continue;
+  for (const map of Object.values(byKey)) delete map[key];
+  for (const map of Object.values(byHull)) {
+    delete map[hull]?.[faction];
+    if (map[hull] && Object.keys(map[hull]).length === 0) delete map[hull];
+  }
+}
 const paintIndex = await writePaints({
+  looks,
   out,
   plan: paintPlan,
   shipTypes,

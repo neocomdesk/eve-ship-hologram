@@ -22,6 +22,7 @@ export interface Paint {
   normals: Record<string, string>;
   surfaces: Record<string, string>;
   pattern: PatternLayer<string>[];
+  look: Record<string, unknown> | null;
 }
 
 interface PaintIndex {
@@ -35,6 +36,7 @@ interface PaintFile {
   parts?: Record<string, (string | null)[]>;
   normals?: Record<string, string>;
   surfaces?: Record<string, string>;
+  looks?: Record<string, Record<string, unknown>>;
   pattern?: {
     layers?: unknown[];
     hulls?: Record<string, (number[] | null)[]>;
@@ -128,6 +130,7 @@ export function paintSource(skins: SkinSource): Paints {
         normals: worn.normals ?? {},
         surfaces: worn.surfaces ?? {},
         pattern: patternLayers(worn.pattern, hull),
+        look: worn.looks?.[`${hull}__${faction}`] ?? null,
       };
     },
   };
