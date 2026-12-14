@@ -1,9 +1,11 @@
 import { showShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
-import { hasClips, loadClips, loadIdlePose, loadSkin, skinSource } from './skin.ts';
+import { paintSource, type SkinChoice } from './paints.ts';
+import { hasClips, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from './skin.ts';
 import { turretLoader } from './turretLoad.ts';
 
 export type { HologramUrls } from './ships.ts';
+export type { SkinChoice } from './paints.ts';
 export { STANCE_KINDS, type StanceKind } from './stances.ts';
 
 export interface ShowOptions {
@@ -17,6 +19,7 @@ export interface ShowOptions {
   onLost?: () => void;
   particles?: boolean;
   highSlots?: ReadonlyArray<number | null>;
+  skin?: number | null;
 }
 
 export interface ShipView {
@@ -24,11 +27,13 @@ export interface ShipView {
   setWarp(warp: boolean, animate?: boolean): void;
   setExpanded(expanded: boolean): void;
   setHighSlots(slots: ReadonlyArray<number | null>): void;
+  setSkin(materialSetId: number | null): void;
 }
 
 export interface Hologram {
   hasShip(typeId: number): Promise<boolean>;
   hasWarp(typeId: number): Promise<boolean>;
+  skinsFor(typeId: number): Promise<SkinChoice[]>;
   show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }
 
@@ -36,6 +41,7 @@ export function createHologram(urls: HologramUrls): Hologram {
   const resolved = folders(urls);
   const base = resolved.baseUrl;
   const skins = skinSource(base);
+  const paints = paintSource(skins);
   let ships: Promise<ShipSet> | null = null;
   const loadShips = () =>
     (ships ??= fetchShipIndex(base).then(
@@ -50,11 +56,13 @@ export function createHologram(urls: HologramUrls): Hologram {
       return (await loadShips()).ship(typeId) !== undefined;
     },
     hasWarp: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
+    skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
     async show(canvas, typeId, options = {}) {
       const {
         signal = new AbortController().signal,
         animate = true,
         particles = true,
+        skin,
         ...rest
       } = options;
       const shown = await showShip(canvas, await loadShips(), typeId, {
@@ -65,17 +73,39 @@ export function createHologram(urls: HologramUrls): Hologram {
         warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
         turrets: turretLoader(skins, typeId, signal),
       });
-      void loadSkin(skins, typeId, shown.partCount, signal, particles).then(
-        (skin) => {
-          if (skin) shown.applySkin(skin, animate);
-        },
-        () => undefined
-      );
+      let wearing = new AbortController();
+      signal.addEventListener('abort', () => wearing.abort(), { once: true });
+      const wear = (materialSetId: number | null | undefined) => {
+        wearing.abort();
+        const request = (wearing = new AbortController());
+        const loading = request.signal;
+        const paint =
+          materialSetId == null
+            ? Promise.resolve(null)
+            : paints.paint(typeId, materialSetId, loading).catch(() => null);
+        void paint
+          .then((worn) => loadSkin(skins, typeId, shown.partCount, loading, particles, worn))
+          .then(
+            (loaded) => {
+              if (!loaded) return;
+              if (request.signal.aborted) {
+                for (const bitmap of skinBitmaps(loaded)) bitmap?.close();
+                return;
+              }
+              shown.applySkin(loaded, animate);
+            },
+            () => undefined
+          );
+      };
+      wear(skin);
       return {
         setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
         setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
         setExpanded: (expanded) => shown.setExpanded(expanded),
         setHighSlots: (slots) => shown.setHighSlots(slots),
+        setSkin: (materialSetId) => {
+          if (!signal.aborted) wear(materialSetId);
+        },
       };
     },
   };

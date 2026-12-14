@@ -16,6 +16,7 @@ import { recessShading, skinEffects, turretMaterials, } from "./skin.js";
 import { dropFloatingPieces } from "./floatingPieces.js";
 import { unpackMoves } from "./moves.js";
 import { copyBones, lightSlots, liveness, loopTimes, MAX_LIGHT_BONES, placedVertices, posedReach, stillPose, } from "./pose.js";
+import { createPatterns } from "./patterns.js";
 import { unpackSpins } from "./spins.js";
 import { isShift, overlayParts, STANCE_CLIPS, StanceDirector, unpackClips, WARP_CLIPS, } from "./stances.js";
 const clipLayer = (names, kind) => ({
@@ -278,6 +279,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     let skinSurfaces = [];
     const plainSurface = createPlainTexture(gl, PLAIN_SURFACE);
     const openEverywhere = createPlainTexture(gl, OPEN_EVERYWHERE);
+    const patterns = createPatterns(gl, programs.skin, openEverywhere);
     let occlusionTexture = null;
     let decalTexture = null;
     let decalCount = 0;
@@ -305,6 +307,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             if (type === painted)
                 return;
             painted = type;
+            patterns.patterned(type !== TURRET_PAINT);
             const { materials, glow } = type === TURRET_PAINT
                 ? { ...hullPaint, materials: turretMaterials(hullPaint) }
                 : (hullPaint.areas?.[type] ?? hullPaint);
@@ -333,6 +336,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         gl.activeTexture(gl.TEXTURE7);
         gl.bindTexture(gl.TEXTURE_2D, occlusionTexture ?? openEverywhere);
         gl.uniform1i(programs.skin.uniform('decalCount'), decalCount);
+        patterns.bind();
         gl.activeTexture(gl.TEXTURE0);
         draws.forEach((ranges, i) => {
             const texture = skinTextures[i];
@@ -596,6 +600,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             gl.uniform1i(programs.skin.uniform('pointCount'), pointLights.count);
             gl.bindBuffer(gl.UNIFORM_BUFFER, pointBuffer);
             gl.bufferData(gl.UNIFORM_BUFFER, pointLights.block, gl.STATIC_DRAW);
+            patterns.set(skin.pattern);
             planes.set(skin.planes, skin.planeTints);
             glows.set(skin.glows, skin.glowTints);
             effects.set(skinEffects(skin));

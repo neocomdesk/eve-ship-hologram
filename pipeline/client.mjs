@@ -48,13 +48,23 @@ const rows = (text) =>
 export async function readHullTables() {
   const files = await readCcpStaticDataFiles(
     SDE_CACHE_DIR,
-    ['types.jsonl', 'groups.jsonl', 'graphics.jsonl'],
+    [
+      'types.jsonl',
+      'groups.jsonl',
+      'graphics.jsonl',
+      'skins.jsonl',
+      'skinMaterials.jsonl',
+      'graphicMaterialSets.jsonl',
+    ],
     USER_AGENT
   );
   return {
     types: rows(files['types.jsonl']),
     groups: rows(files['groups.jsonl']),
     graphics: rows(files['graphics.jsonl']),
+    skins: rows(files['skins.jsonl']),
+    skinMaterials: rows(files['skinMaterials.jsonl']),
+    materialSets: rows(files['graphicMaterialSets.jsonl']),
   };
 }
 

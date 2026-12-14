@@ -6,6 +6,7 @@ import type { MoveEntry } from './moves.js';
 import type { StanceEntry } from './stances.js';
 import type { SpinEntry } from './spins.js';
 import { type SpotlightSet } from './spotlights.js';
+import { type Paint, type PatternLayer } from './paints.js';
 type Rgb = [number, number, number];
 export interface SkinMaterial {
     diffuse: Rgb;
@@ -88,6 +89,7 @@ export interface Skin {
         map: ImageBitmap;
         vertices: number;
     } | null;
+    pattern: PatternLayer<ImageBitmap>[];
 }
 interface SkinIndex {
     types: Record<string, [hull: string, faction: string]>;
@@ -128,6 +130,7 @@ interface SkinIndex {
     factions: Record<string, SkinColors>;
     turrets?: Record<string, string>;
     turretIndex?: string;
+    paints?: string;
 }
 export interface SkinSource {
     base: string;
@@ -140,5 +143,5 @@ type ClipFolder = 'stances' | 'warps';
 export declare const hasClips: (source: SkinSource, typeId: number, folder: ClipFolder) => Promise<boolean>;
 export declare function loadClips(source: SkinSource, typeId: number, signal: AbortSignal, folder?: ClipFolder): Promise<StanceEntry | null>;
 export declare const loadStances: (source: SkinSource, typeId: number, signal: AbortSignal) => Promise<StanceEntry | null>;
-export declare function loadSkin(source: SkinSource, typeId: number, partCount: number, signal: AbortSignal, particles?: boolean): Promise<Skin | null>;
+export declare function loadSkin(source: SkinSource, typeId: number, partCount: number, signal: AbortSignal, particles?: boolean, paint?: Paint | null): Promise<Skin | null>;
 export {};
