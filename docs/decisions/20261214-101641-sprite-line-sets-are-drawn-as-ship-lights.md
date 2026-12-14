@@ -22,5 +22,6 @@ _Recorded 2026-12-14._
 - **The data is the `lights` key it was**: more rows, each the same 7 numbers, and `lightTones` and the light
   riders in `moves` stay row for row. A client from before draws them as they are.
 - **Not done.** The light a line item casts on the hull (sof6 `item.light`, `EveSpriteLight`) is not cast. `minScale`
-  is not used (as for sprite sets, the size is `maxScale`). The CarbonEngineJS render of the Deathless shows its
-  colour-type-0 runway lines red where this draws them the faction's primary colour; left as CCP's data reads.
+  is not used (as for sprite sets, the size is `maxScale`). A line item that names no colour type takes colour
+  type 0, the faction's primary colour, as the class default says; not checked pixel for pixel against
+  CarbonEngineJS.
