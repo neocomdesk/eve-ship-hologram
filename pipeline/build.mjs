@@ -8,6 +8,17 @@ import { parseArgs } from 'node:util';
 import { createEffectReader } from './effects.mjs';
 import { createParticleReader } from './particles.mjs';
 import { fogEntries, fogEntry, fogTextures } from './lib/hologramFog.mjs';
+import {
+  BOOSTER_SPRITE,
+  FLAME_NOISE,
+  GLOW_NOISE,
+  boosterEntries,
+  boosterLook,
+  boosterTextures,
+  flameNoise,
+  glowNoise,
+  raceBooster,
+} from './lib/hologramBoosters.mjs';
 import { createGr2Reader } from './gr2.mjs';
 import { hullTypes, openClient, readHullTables } from './client.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
@@ -34,6 +45,7 @@ import {
   parseFactionLogos,
   SET_MAPS,
   spotlightColors,
+  lightColorsOf,
   parseFactionAreas,
   areaTypesOf,
   parseMaterial,
@@ -60,6 +72,11 @@ import {
   smartLightMeshes,
 } from './lib/hologramSmartLights.mjs';
 import { MAX_GLOW_PAIRS, MAX_GLOWS } from './lib/hologramGlows.mjs';
+import {
+  parseFactionSpotlights,
+  pickSpotlights,
+  spotlightTextures,
+} from './lib/hologramSpotlights.mjs';
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
 import { readTurretModels } from './turrets.mjs';
@@ -102,11 +119,14 @@ await Promise.all(
 const only = values.only ? new Set(values.only.split(',')) : null;
 const shipTypes = {};
 const types = {};
+const boosterRaces = {};
 for (const [typeId, hullName] of typeHulls) {
   if (only && !only.has(hullName)) continue;
   shipTypes[typeId] = hullName;
   const faction = tables.graphics.get(tables.types.get(typeId).graphicID ?? 0)?.sofFactionName;
   if (faction) types[typeId] = [hullName, faction];
+  const race = tables.graphics.get(tables.types.get(typeId).graphicID ?? 0)?.sofRaceName;
+  if (faction && race) (boosterRaces[hullName] ??= {})[faction] ??= race;
 }
 
 const hulls = {};
@@ -114,8 +134,12 @@ const shipHulls = {};
 const hullParts = {};
 const inserts = {};
 const engines = {};
+const hullBoosters = {};
 const lights = {};
+const hullLightTones = {};
 const cones = {};
+const hullSpotlights = {};
+const factionSpots = {};
 const hullDecals = {};
 const hullAreas = {};
 const hullOcclusion = {};
@@ -160,8 +184,11 @@ const found = await mapOnWorkers(
 const gathered = {
   shipHull: shipHulls,
   engines,
+  boosters: hullBoosters,
   cones,
+  spotlights: hullSpotlights,
   lights,
+  lightTones: hullLightTones,
   planes: planePicks,
   decals: hullDecals,
   glows: glowPicks,
@@ -228,6 +255,7 @@ for (const faction of new Set(Object.values(types).map(([, name]) => name))) {
     factionLogos[faction] = parseFactionLogos(bytes);
     if (colors) factionColors[faction] = colors;
     factionPlanes[faction] = parseFactionPlanes(bytes);
+    factionSpots[faction] = parseFactionSpotlights(bytes);
     factionGroups[faction] = parseFactionGroups(bytes);
     inserts[faction] = parseResPathInsert(bytes);
     const areas = parseFactionAreas(bytes);
@@ -248,6 +276,7 @@ for (const faction of new Set(Object.values(types).map(([, name]) => name))) {
       factions[faction] = {
         ...(spotlight ? { spotlight } : {}),
         ...(turretUsage ? { turretUsage } : {}),
+        lightColors: lightColorsOf(colors),
         glow: colors[area.glow] ?? [0, 0, 0],
         materials: await Promise.all(area.materials.map(readSurface)),
       };
@@ -455,6 +484,33 @@ for (const [hull, { sets, controllers, centre, size }] of Object.entries(effectP
 }
 for (const [why, hulls] of fogLeft) problems.push(`fog not drawn on ${listed([...hulls])}: ${why}`);
 const fogManifest = await textureManifest('fog', fogTextures(Object.values(fogPicked)), 'fog-');
+const raceLooks = {};
+for (const race of new Set(
+  Object.keys(hullBoosters).flatMap((hull) => Object.values(boosterRaces[hull] ?? {}))
+)) {
+  try {
+    const look = boosterLook(
+      raceBooster(await open(`res:/dx9/model/spaceobjectfactory/races/${race}.black`))
+    );
+    if (look) raceLooks[race] = look;
+    else problems.push(`booster race ${race}: it names no flame maps, so it keeps the old engine glow`);
+  } catch (error) {
+    problems.push(`booster race ${race}: ${error.message}, so it keeps the old engine glow`);
+  }
+}
+const boosterManifest = await textureManifest(
+  'booster',
+  Object.keys(raceLooks).length > 0 ? boosterTextures(raceLooks, BOOSTER_SPRITE) : [],
+  'booster-'
+);
+const boosterNoise = {};
+try {
+  boosterNoise.glow = glowNoise(await open(GLOW_NOISE));
+  boosterNoise.flame = flameNoise(await open(FLAME_NOISE));
+} catch (error) {
+  problems.push(`booster noise: ${error.message}, so every hull keeps the old engine glow`);
+}
+await writeFile(join(raw, 'fogs.json'), JSON.stringify([...fogManifest, ...boosterManifest]));
 const drawnEffects = Object.values(effectDraws).flatMap((pick) =>
   pick.sets.map((set) => set.draws)
 );
@@ -466,8 +522,24 @@ for (const path of new Set([...effectMeshes(drawnEffects), ...smartParts.meshes]
     problems.push(`effect mesh ${path}: ${error.message}`);
   }
 }
+const spotlightPicks = {};
+for (const [hullName, faction] of Object.values(types)) {
+  const hull = hullSpotlights[hullName];
+  const key = `${hullName}__${faction}`;
+  if (!hull || key in spotlightPicks) continue;
+  const picked = pickSpotlights({
+    ...hull,
+    colors: factionColors[faction] ?? {},
+    factionSpots: factionSpots[faction] ?? {},
+  });
+  if (picked.length > 0) spotlightPicks[key] = picked;
+}
 const effectManifest = await textureManifest('effect', [
-  ...new Set([...effectTextures(drawnEffects), ...smartParts.textures]),
+  ...new Set([
+    ...effectTextures(drawnEffects),
+    ...smartParts.textures,
+    ...spotlightTextures(Object.values(spotlightPicks)),
+  ]),
 ]);
 const backdropManifest = [];
 const backdropRaw = async (name, pixels, size, channels, resize) => {
@@ -601,6 +673,24 @@ const { fog, problems: fogProblems } = fogEntries(
   await textureFiles('fog', fogManifest, 'effects')
 );
 problems.push(...fogProblems);
+const boosterFiles = await textureFiles('booster', boosterManifest, 'effects');
+const { boosterLooks, problems: boosterProblems } = boosterNoise.flame
+  ? boosterEntries({
+      looks: raceLooks,
+      sprite: BOOSTER_SPRITE,
+      files: boosterFiles,
+      glow: boosterNoise.glow,
+      flame: boosterNoise.flame,
+    })
+  : { boosterLooks: null, problems: [] };
+problems.push(...boosterProblems);
+const boosters = {};
+for (const [hull, items] of Object.entries(hullBoosters)) {
+  const races = Object.fromEntries(
+    Object.entries(boosterRaces[hull] ?? {}).filter(([, race]) => boosterLooks?.races[race])
+  );
+  if (Object.keys(races).length > 0) boosters[hull] = { items, races };
+}
 const effectSets = {};
 await mkdir(join(out, 'effects'), { recursive: true });
 for (const [key, sets] of Object.entries(effects)) {
@@ -608,6 +698,19 @@ for (const [key, sets] of Object.entries(effects)) {
   const name = `${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
   await writeFile(join(out, 'effects', `${name}.json`), text);
   effectSets[key] = name;
+}
+const spotlights = {};
+for (const [key, sets] of Object.entries(spotlightPicks)) {
+  const drawn = sets
+    .filter((set) => effectFiles.has(set.cone) && effectFiles.has(set.glow))
+    .map((set) => ({ ...set, cone: effectFiles.get(set.cone), glow: effectFiles.get(set.glow) }));
+  if (drawn.length < sets.length)
+    problems.push(`${key}: a spotlight set lacks its cone or glow texture, so it is not drawn`);
+  if (drawn.length === 0) continue;
+  const text = JSON.stringify(drawn);
+  const name = `spotlights-${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  await writeFile(join(out, 'effects', `${name}.json`), text);
+  spotlights[key] = name;
 }
 const occlusion = {};
 for (const { name } of occlusionManifest) {
@@ -647,8 +750,12 @@ await writeFile(
     types,
     hulls,
     engines,
+    boosters,
+    ...(boosterLooks ? { boosterLooks } : {}),
     lights,
+    lightTones: hullLightTones,
     cones,
+    spotlights,
     normals,
     surfaces: surfaceFiles,
     areas: hullAreas,

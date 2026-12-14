@@ -1,9 +1,11 @@
 import { readEffectDraws, type EffectDraws, type EffectSet } from './effects.ts';
+import { readBoosters, type Boosters } from './boosters.ts';
 import { readFog, type FogDraw } from './fog.ts';
 import type { GlowSet } from './glows.ts';
 import type { MoveEntry } from './moves.ts';
 import type { StanceEntry } from './stances.ts';
 import type { SpinEntry } from './spins.ts';
+import { readSpotlights, type SpotlightSet } from './spotlights.ts';
 type Rgb = [number, number, number];
 
 export interface SkinMaterial {
@@ -23,6 +25,7 @@ export interface SkinColors extends AreaColors {
   spotlight?: Rgb[];
   turretUsage?: number[];
   pattern?: unknown;
+  lightColors?: Rgb[];
 }
 
 export interface HullPattern {
@@ -109,6 +112,10 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     ...skin.glows.flatMap((set) => set.maps),
     ...skinEffects(skin).flatMap((set) => set.layers.flatMap((layer) => layer.maps)),
     ...skin.fog.flatMap((draw) => draw.maps),
+    skin.boosters?.sprite,
+    skin.boosters?.shape,
+    skin.boosters?.gradient,
+    ...skin.spotlights.flatMap((set) => [set.cone, set.glow]),
   ];
 }
 
@@ -135,8 +142,11 @@ export interface Skin {
   spins: SpinEntry | null;
   moves: MoveEntry | null;
   engines: number[][];
+  boosters: Boosters<ImageBitmap> | null;
   lights: Light[];
+  lightTones: number[][] | null;
   cones: Cone[];
+  spotlights: SpotlightSet<ImageBitmap>[];
   decals: { atlas: ImageBitmap; items: SkinDecal[] } | null;
   planes: PlaneSet<ImageBitmap>[];
   planeTints: number[][];
@@ -155,7 +165,10 @@ interface SkinIndex {
   types: Record<string, [hull: string, faction: string]>;
   hulls: Record<string, (string | null)[]>;
   engines?: Record<string, number[][]>;
+  boosters?: Record<string, unknown>;
+  boosterLooks?: unknown;
   lights?: Record<string, Light[]>;
+  lightTones?: Record<string, number[][]>;
   cones?: Record<string, Cone[]>;
   normals?: Record<string, string>;
   surfaces?: Record<string, string>;
@@ -170,6 +183,7 @@ interface SkinIndex {
   glows?: Record<string, GlowSet<string>[]>;
   glowTints?: Record<string, number[][]>;
   effectSets?: Record<string, string>;
+  spotlights?: Record<string, string>;
   pointLights?: Record<string, Record<string, unknown>>;
   pointCones?: Record<string, Record<string, unknown>>;
   smartLights?: Record<string, Record<string, unknown>>;
@@ -329,6 +343,12 @@ export async function loadSkin(
   const fogDraws = particles ? readFog(skins?.fog?.[hull ?? '']?.[faction ?? '']) : [];
   const fogFiles = [...new Set(fogDraws.flatMap((draw) => draw.maps))];
   const wantedFog = fogFiles.map((file) => orNull(image(file, 'effects')));
+  const boosterEntry = readBoosters(skins?.boosters?.[hull ?? ''], skins?.boosterLooks, faction);
+  const wantedBoosters = boosterEntry
+    ? [boosterEntry.sprite, boosterEntry.shape, boosterEntry.gradient].map((file) =>
+        orNull(image(file, 'effects'))
+      )
+    : [];
   const setsFile = skins?.effectSets?.[own];
   const hullSets =
     setsFile === undefined
@@ -350,6 +370,20 @@ export async function loadSkin(
     const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
     return { sets, files, settled };
   });
+  const spotlightFile = skins?.spotlights?.[own];
+  const spotlightSets =
+    spotlightFile === undefined
+      ? Promise.resolve([])
+      : orNull(
+          fetch(`${source.base}effects/${spotlightFile}.json`, { signal }).then((response) =>
+            response.ok ? (response.json() as Promise<unknown>) : null
+          )
+        ).then(readSpotlights);
+  const wantedSpotlights = spotlightSets.then(async (sets) => {
+    const files = [...new Set(sets.flatMap((set) => [set.cone, set.glow]))];
+    const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
+    return { sets, files, settled };
+  });
   const [
     settled,
     settledNormals,
@@ -359,6 +393,8 @@ export async function loadSkin(
     [settledEffectSets],
     [settledOcclusion],
     settledFog,
+    settledBoosters,
+    [settledSpotlightSets],
   ] = await Promise.all([
     Promise.allSettled(wanted),
     Promise.allSettled(wantedNormals),
@@ -368,12 +404,19 @@ export async function loadSkin(
     Promise.allSettled([wantedEffects]),
     Promise.allSettled([wantedOcclusion]),
     Promise.allSettled(wantedFog),
+    Promise.allSettled(wantedBoosters),
+    Promise.allSettled([wantedSpotlights]),
   ]);
   const effectLoad =
     settledEffectSets.status === 'fulfilled'
       ? settledEffectSets.value
       : { sets: [], files: [], settled: [] };
+  const spotlightLoad =
+    settledSpotlightSets.status === 'fulfilled'
+      ? settledSpotlightSets.value
+      : { sets: [], files: [], settled: [] };
   const all = [
+    ...spotlightLoad.settled,
     ...settled,
     ...settledNormals,
     ...settledSurfaces,
@@ -382,8 +425,11 @@ export async function loadSkin(
     ...effectLoad.settled,
     settledOcclusion,
     ...settledFog,
+    ...settledBoosters,
   ];
-  const failed = [...all, settledEffectSets].find((result) => result.status === 'rejected');
+  const failed = [...all, settledEffectSets, settledSpotlightSets].find(
+    (result) => result.status === 'rejected'
+  );
   if (failed) {
     for (const result of all) if (result.status === 'fulfilled') result.value?.close();
     throw failed.reason;
@@ -424,7 +470,17 @@ export async function loadSkin(
       set.layers.flatMap((layer) => layer.maps)
     )
   );
-  for (const map of effectMaps.values()) if (map && !lit.has(map)) map.close();
+  const spotlightMaps = new Map(
+    spotlightLoad.files.map((file, i) => [file, bitmap(spotlightLoad.settled[i]!)])
+  );
+  const spotlights = spotlightLoad.sets.flatMap((set) => {
+    const cone = spotlightMaps.get(set.cone);
+    const glow = spotlightMaps.get(set.glow);
+    return cone && glow ? [{ ...set, cone, glow }] : [];
+  });
+  const spotlit = new Set(spotlights.flatMap((set) => [set.cone, set.glow]));
+  for (const map of spotlightMaps.values()) if (map && !spotlit.has(map)) map.close();
+  for (const map of effectMaps.values()) if (map && !lit.has(map) && !spotlit.has(map)) map.close();
   const fogMaps = new Map(fogFiles.map((file, i) => [file, bitmap(settledFog[i]!)]));
   const fog = fogDraws.flatMap((draw) => {
     const [flipbook, ramp] = draw.maps.map((file) => fogMaps.get(file) ?? null);
@@ -434,6 +490,12 @@ export async function loadSkin(
   });
   const foggy = new Set(fog.flatMap((draw) => draw.maps));
   for (const map of fogMaps.values()) if (map && !foggy.has(map)) map.close();
+  const [sprite, shape, gradient] = settledBoosters.map(bitmap);
+  const boosters =
+    boosterEntry && sprite && shape && gradient
+      ? { ...boosterEntry, sprite, shape, gradient }
+      : null;
+  if (!boosters) for (const map of [sprite, shape, gradient]) map?.close();
   return {
     sets,
     surfaces,
@@ -443,8 +505,11 @@ export async function loadSkin(
     spins: skins?.spins?.[hull ?? ''] ?? null,
     moves: skins?.moves?.[hull ?? ''] ?? null,
     engines: skins?.engines?.[hull ?? ''] ?? [],
+    boosters,
     lights: skins?.lights?.[hull ?? ''] ?? [],
+    lightTones: skins?.lightTones?.[hull ?? ''] ?? null,
     cones: skins?.cones?.[hull ?? ''] ?? [],
+    spotlights,
     decals: atlas && decalEntry ? { atlas, items: decalEntry.items } : null,
     planes,
     planeTints: planeTints ?? [],

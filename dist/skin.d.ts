@@ -1,9 +1,11 @@
 import { type EffectDraws, type EffectSet } from './effects.js';
+import { type Boosters } from './boosters.js';
 import { type FogDraw } from './fog.js';
 import type { GlowSet } from './glows.js';
 import type { MoveEntry } from './moves.js';
 import type { StanceEntry } from './stances.js';
 import type { SpinEntry } from './spins.js';
+import { type SpotlightSet } from './spotlights.js';
 type Rgb = [number, number, number];
 export interface SkinMaterial {
     diffuse: Rgb;
@@ -20,6 +22,7 @@ export interface SkinColors extends AreaColors {
     spotlight?: Rgb[];
     turretUsage?: number[];
     pattern?: unknown;
+    lightColors?: Rgb[];
 }
 export interface HullPattern {
     mask: string;
@@ -71,8 +74,11 @@ export interface Skin {
     spins: SpinEntry | null;
     moves: MoveEntry | null;
     engines: number[][];
+    boosters: Boosters<ImageBitmap> | null;
     lights: Light[];
+    lightTones: number[][] | null;
     cones: Cone[];
+    spotlights: SpotlightSet<ImageBitmap>[];
     decals: {
         atlas: ImageBitmap;
         items: SkinDecal[];
@@ -98,7 +104,10 @@ interface SkinIndex {
     types: Record<string, [hull: string, faction: string]>;
     hulls: Record<string, (string | null)[]>;
     engines?: Record<string, number[][]>;
+    boosters?: Record<string, unknown>;
+    boosterLooks?: unknown;
     lights?: Record<string, Light[]>;
+    lightTones?: Record<string, number[][]>;
     cones?: Record<string, Cone[]>;
     normals?: Record<string, string>;
     surfaces?: Record<string, string>;
@@ -116,6 +125,7 @@ interface SkinIndex {
     glows?: Record<string, GlowSet<string>[]>;
     glowTints?: Record<string, number[][]>;
     effectSets?: Record<string, string>;
+    spotlights?: Record<string, string>;
     pointLights?: Record<string, Record<string, unknown>>;
     pointCones?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;

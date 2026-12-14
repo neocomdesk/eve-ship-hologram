@@ -80,6 +80,8 @@ const members = {
   lowestLodVisible: 'uint',
   buildFilter: 'uint',
   glowColorType: 'uint',
+  boosterGainInfluence: 'bool',
+  light: 'object',
 };
 
 const PARAMETER = 'EveSOFDataParameter';
@@ -197,6 +199,9 @@ export function readSpotlightSets(hull) {
     name: set.name,
     skinned: set.skinned === true,
     visibilityGroup: set.visibilityGroup,
+    coneTextureResPath: set.coneTextureResPath,
+    glowTextureResPath: set.glowTextureResPath,
+    zOffset: set.zOffset,
     items: set.items ?? [],
   }));
 }
