@@ -3,6 +3,7 @@ import {
   curveValue,
   EFFECT_VERTEX_CAP,
   effectDraws,
+  uberLayer,
   effectEntries,
   effectEntry,
   effectMeshes,
@@ -42,7 +43,10 @@ const state = (name, transitions = [], actions = []) => ({
 
 describe('restActions', () => {
   it('follows a controller to the state a ship at rest settles in', () => {
-    const play = { class: 'Tr2ActionPlayCurveSet', curveSetName: 'ShipStandard' };
+    const play = {
+      class: 'Tr2ActionPlayCurveSet',
+      curveSetName: 'ShipStandard',
+    };
     const states = [
       state('start', [['branch', 'StateTime() > 0.05']]),
       state('branch', [
@@ -67,7 +71,9 @@ describe('restActions', () => {
 
   it('stays in a state whose way out it cannot read', () => {
     const held = state('held', [['gone', 'IsAnimationPlaying("")==0']], [{ class: 'A' }]);
-    const actions = restActions({ stateMachines: [{ states: [held, state('gone')] }] });
+    const actions = restActions({
+      stateMachines: [{ states: [held, state('gone')] }],
+    });
     expect(actions.map(({ action }) => action.class)).toEqual(['A']);
   });
 });
@@ -106,8 +112,17 @@ describe('curveValue', () => {
 });
 
 function drivenEffect() {
-  const fresnel = { class: 'Tr2Vector4Parameter', name: 'FresnelFactors', value: [0.1, 0, 0.5, 0] };
-  const quad = { class: 'EveChildQuad', name: 'flare', brightness: 0, translation: [1, 0, 0] };
+  const fresnel = {
+    class: 'Tr2Vector4Parameter',
+    name: 'FresnelFactors',
+    value: [0.1, 0, 0.5, 0],
+  };
+  const quad = {
+    class: 'EveChildQuad',
+    name: 'flare',
+    brightness: 0,
+    translation: [1, 0, 0],
+  };
   const mesh = { class: 'EveChildMesh', name: 'arc', scaling: [3, 1, 3] };
   const energy = scalar('Energy', [0, 1], [0.375, 1], [5, 0]);
   const place = {
@@ -118,8 +133,16 @@ function drivenEffect() {
   const lit = bind(energy, fresnel, 'value.y', { scale: 0 });
   const shone = bind(energy, quad, 'brightness', { scale: 0 });
   const strength = scalar('Control', [0, 0], [1, 1]);
-  const noise = { class: 'TriPerlinCurve', name: 'noise', offset: 0.25, scale: 2 };
-  const flicker = bind(noise, fresnel, 'value.x', { scale: 0.5, offset: [1, 0, 0, 0] });
+  const noise = {
+    class: 'TriPerlinCurve',
+    name: 'noise',
+    offset: 0.25,
+    scale: 2,
+  };
+  const flicker = bind(noise, fresnel, 'value.x', {
+    scale: 0.5,
+    offset: [1, 0, 0, 0],
+  });
   const root = {
     class: 'EveChildContainer',
     name: 'root',
@@ -142,7 +165,11 @@ function drivenEffect() {
           bind(null, quad, 'brightness'),
         ],
       },
-      { name: 'Unplayed', playOnLoad: false, bindings: [bind(energy, mesh, 'scaling.x')] },
+      {
+        name: 'Unplayed',
+        playOnLoad: false,
+        bindings: [bind(energy, mesh, 'scaling.x')],
+      },
     ],
     controllers: [
       {
@@ -178,7 +205,11 @@ function drivenEffect() {
 }
 
 const NORMAL = [
-  { class: 'Tr2ActionPlayCurveSet', curveSetName: 'ShipStandard', rangeName: 'NormalLoop' },
+  {
+    class: 'Tr2ActionPlayCurveSet',
+    curveSetName: 'ShipStandard',
+    rangeName: 'NormalLoop',
+  },
 ];
 
 describe('curveValue of an expression', () => {
@@ -232,24 +263,36 @@ describe('restEffect', () => {
   it('leaves alone what no controller plays', () => {
     const { root, fresnel, quad } = drivenEffect();
     restEffect(root, [
-      { class: 'Tr2ActionPlayCurveSet', curveSetName: 'ShipStandard', rangeName: 'Absent' },
+      {
+        class: 'Tr2ActionPlayCurveSet',
+        curveSetName: 'ShipStandard',
+        rangeName: 'Absent',
+      },
     ]);
     expect(fresnel.value[1]).toBe(0);
     expect(quad.brightness).toBe(0);
   });
 
-  it('refuses an effect that moves at rest or is driven by what the ship does', () => {
+  it('holds a curve that moves at rest still, and counts it', () => {
     const moving = drivenEffect().root;
-    expect(() =>
-      restEffect(moving, [
-        { class: 'Tr2ActionPlayCurveSet', curveSetName: 'ShipStandard', rangeName: 'Warp' },
-      ])
-    ).toThrow('its curve Energy moves');
+    const played = [
+      {
+        class: 'Tr2ActionPlayCurveSet',
+        curveSetName: 'ShipStandard',
+        rangeName: 'Warp',
+      },
+    ];
+    expect(restEffect(moving, played).flickers).toBeGreaterThan(0);
+  });
+
+  it('refuses an effect driven by what the ship does', () => {
     const driven = drivenEffect().root;
     driven.controllers[0].stateMachines[0].states[0].actions[0].value = 'Damage()*2';
     expect(() => restEffect(driven, NORMAL)).toThrow('drives it by Damage()*2');
     const other = drivenEffect().root;
-    other.controllers[0].stateMachines[0].states[0].actions.push({ class: 'Tr2ActionOverlay' });
+    other.controllers[0].stateMachines[0].states[0].actions.push({
+      class: 'Tr2ActionOverlay',
+    });
     expect(() => restEffect(other, NORMAL)).toThrow('Tr2ActionOverlay');
   });
 
@@ -265,7 +308,11 @@ describe('restEffect', () => {
     };
     expect(restEffect(chained)).toEqual({ flickers: 0 });
     expect(quad.brightness).toBe(2);
-    const grows = { class: 'Tr2CurveScalar', name: 'Grows', keys: [{ time: 0, value: 1 }] };
+    const grows = {
+      class: 'Tr2CurveScalar',
+      name: 'Grows',
+      keys: [{ time: 0, value: 1 }],
+    };
     const loop = {
       class: 'EveChildContainer',
       curveSets: [
@@ -326,7 +373,9 @@ describe('effectDraws', () => {
         },
       ],
     };
-    const { layers, lights, skipped } = effectDraws(root, { translation: [0, 1, 0] });
+    const { layers, lights, skipped } = effectDraws(root, {
+      translation: [0, 1, 0],
+    });
     expect(lights).toBe(3);
     expect(skipped).toEqual([]);
     expect(layers).toHaveLength(1);
@@ -391,14 +440,20 @@ describe('effectDraws', () => {
   });
 
   it('drops what is dark or flat at rest, without a word', () => {
-    const dark = uber({ parameters: [{ name: 'FresnelFactors', value: [0.1, 0, 0, 0] }] });
+    const dark = uber({
+      parameters: [{ name: 'FresnelFactors', value: [0.1, 0, 0, 0] }],
+    });
     const { layers, flares, skipped } = effectDraws({
       class: 'EveChildContainer',
       objects: [
         meshNode([{ effect: dark }]),
         meshNode([{ effect: uber() }], { scaling: [1, 1, 0] }),
         meshNode([{ effect: uber() }], { display: false }),
-        { class: 'EveChildQuad', brightness: 0, effect: { effectFilePath: `${FX}flarequad.fx` } },
+        {
+          class: 'EveChildQuad',
+          brightness: 0,
+          effect: { effectFilePath: `${FX}flarequad.fx` },
+        },
       ],
     });
     expect([layers, flares, skipped]).toEqual([[], [], []]);
@@ -442,11 +497,16 @@ describe('effectDraws', () => {
         meshNode([{ effect: uber({ options: [['UBER_DEPTH', 'UBER_DEPTH_ON']] }) }]),
         meshNode([{ effect: uber({ resources: [] }) }]),
         meshNode([{ effect: uber({ resources: [] }) }]),
-        meshNode([], { transformModifiers: [{ class: 'EveChildModifierHalo' }] }),
+        meshNode([], {
+          transformModifiers: [{ class: 'EveChildModifierHalo' }],
+        }),
         { ...meshNode([]), mesh: { opaqueAreas: [{}] } },
         quad('res:/quad.fx'),
         quad(`${FX}flarequad.fx`, { rotation: [0, 0, HALF, HALF] }),
-        { class: 'EveChildSmartLightSet', objects: [meshNode([{ effect: uber() }])] },
+        {
+          class: 'EveChildSmartLightSet',
+          objects: [meshNode([{ effect: uber() }])],
+        },
         { class: 'EveChildUnknown' },
       ],
     });
@@ -533,7 +593,10 @@ describe('effectEntry', () => {
     expect(lost).toBe(2);
     expect(entry).toEqual({
       meshes: [
-        { vertices: [1, 2, 3, 0, 1, 0, 0.25, 0.75], indices: GEOMETRY.get('res:/geo.gr2').indices },
+        {
+          vertices: [1, 2, 3, 0, 1, 0, 0.25, 0.75],
+          indices: GEOMETRY.get('res:/geo.gr2').indices,
+        },
       ],
       layers: [
         {
@@ -559,10 +622,17 @@ describe('effectEntry', () => {
 describe('effectEntries', () => {
   it('keys the sets by hull and tells each faction which groups it shows', () => {
     const draws = { layers: [layer()], flares: [] };
-    const lacking = { layers: [layer({ maps: ['res:/gone.dds'] })], flares: [] };
+    const lacking = {
+      layers: [layer({ maps: ['res:/gone.dds'] })],
+      flares: [],
+    };
     const picked = {
       frigate: { centre: [0, 0, 0], size: 1, sets: [{ group: 'fx', draws }] },
-      cruiser: { centre: [0, 0, 0], size: 1, sets: [{ group: 'primary', draws: lacking }] },
+      cruiser: {
+        centre: [0, 0, 0],
+        size: 1,
+        sets: [{ group: 'primary', draws: lacking }],
+      },
     };
     const { effects, problems } = effectEntries(
       picked,
@@ -635,7 +705,12 @@ describe('pickEffects', () => {
     flickers: 0,
     ...over,
   });
-  const pick = (...sets) => ({ sets, controllers: ['res:/c.red'], centre: [0, 0, 0], size: 1 });
+  const pick = (...sets) => ({
+    sets,
+    controllers: ['res:/c.red'],
+    centre: [0, 0, 0],
+    size: 1,
+  });
   const items = (visibilityGroup, ...paths) => ({
     visibilityGroup,
     items: paths.map((redFilePath) => ({ redFilePath })),
@@ -648,7 +723,11 @@ describe('pickEffects', () => {
         asked.push([controllers, item.redFilePath]);
         if (item.redFilePath === 'bad.red') throw new Error('the class Odd is not read');
         if (item.redFilePath === 'dark.red') return drawn({ layers: [], skipped: ['a Spark'] });
-        return drawn({ lights: 2, flickers: 1, skipped: ['a Spark', 'a turned flare'] });
+        return drawn({
+          lights: 2,
+          flickers: 1,
+          skipped: ['a Spark', 'a turned flare'],
+        });
       },
     };
     const { picked, problems } = await pickEffects({
@@ -657,7 +736,10 @@ describe('pickEffects', () => {
         frigate: pick(items('fx', 'lit.red', 'bad.red'), items('hidden', 'unseen.red')),
         cruiser: pick(items('primary', 'lit.red')),
         barge: pick(items('primary', 'bad.red', 'dark.red')),
-        hauler: pick(items('primary', 'bad.red'), { ...items('primary'), unreadable: true }),
+        hauler: pick(items('primary', 'bad.red'), {
+          ...items('primary'),
+          unreadable: true,
+        }),
         shuttle: pick(items('fx', 'lit.red')),
       },
       types: [
@@ -686,7 +768,7 @@ describe('pickEffects', () => {
       'effects drawn without a Spark on 2 hulls (frigate, cruiser)',
       'effects drawn without a turned flare on 2 hulls (frigate, cruiser)',
       'effects drawn without the light they cast on the hull on 1 hulls (frigate)',
-      'effects drawn without their flicker, held at its middle value on 2 hulls (frigate, cruiser)',
+      'effects drawn without their flicker, held still on 2 hulls (frigate, cruiser)',
       'effects drawn in part on 1 hulls (frigate): the class Odd is not read',
       'effects not drawn on 1 hulls (barge): a Spark',
       'effects not drawn on 2 hulls (barge, hauler): the class Odd is not read',
@@ -734,5 +816,68 @@ describe('parseFactionGroups', () => {
     const bytes = file(u32(77), u32(5), u32(7), u32(groups.length), groups, u32(0));
     expect(parseFactionGroups(bytes)).toEqual(['primary', 'soctbase_fx']);
     expect(parseFactionGroups(file(u32(0)))).toEqual([]);
+  });
+});
+
+describe('effects the Perseverance hangar and vents use', () => {
+  const sized = (class_, areas, over = {}) =>
+    meshNode(areas, { class: class_, scaling: [30, 20, 20], translation: [1, 2, 3], ...over });
+  const only = (node) => effectDraws({ class: 'EveChildContainer', objects: [node] });
+  const textured = (path, parameters, resources) => ({
+    index: 0,
+    effect: { effectFilePath: `${FX}${path}`, parameters, resources },
+  });
+
+  it('draws a layer of three maps with two of them, at the level the third leaves', () => {
+    const three = uber({ options: [['DIFFUSE_MAP_COUNT', 'THREE']] });
+    const layer = uberLayer({ index: 0 }, three);
+    expect(layer.maps).toEqual(uberLayer({ index: 0 }, uber()).maps);
+    expect(layer.color).toEqual([0.1, 0.3, 0.35]);
+  });
+
+  it('draws a plain textured mesh as one even layer against a white mask', () => {
+    const area = textured(
+      'texturecolor.fx',
+      [
+        { name: 'DiffuseColor', value: [0.2, 0.4, 0.6, 1] },
+        { name: 'Brightness', value: [2, 0, 0, 0] },
+        { name: 'TextureScaling', value: [3, 4, 1, 1] },
+        { name: 'TextureTranslation', value: [5, 6, 0, 0] },
+      ],
+      [{ name: 'DiffuseMap', resourcePath: 'res:/radial.dds' }]
+    );
+    const { layers, skipped } = only(meshNode([area]));
+    expect(skipped).toEqual([]);
+    expect(layers[0].maps).toEqual(['res:/radial.dds', 'res:/texture/global/white.dds']);
+    expect(layers[0].color).toEqual([0.4, 0.8, 1.2]);
+    expect(layers[0].fresnel).toEqual([0, 1, 0]);
+    expect(layers[0].transforms[0]).toEqual([5, 6, 3, 4]);
+  });
+
+  it('draws a glow card that turns to the eye as a flare', () => {
+    const area = textured(
+      'lensflares/flare.fx',
+      [
+        { name: 'DiffuseColor', value: [0.2, 0.4, 0.6, 1] },
+        { name: 'Brightness', value: [0.5, 0, 0, 0] },
+      ],
+      []
+    );
+    const card = sized('EveChildMesh', [area], {
+      transformModifiers: [{ class: 'EveChildModifierBillboard2D' }],
+    });
+    const { flares, layers, skipped } = only(card);
+    expect(skipped).toEqual([]);
+    expect(layers).toEqual([]);
+    expect(flares).toEqual([{ at: [1, 2, 3], size: [30, 20], light: [0.1, 0.2, 0.3] }]);
+  });
+
+  it.each([
+    ['curve set', { curveSets: [{ unread: true }] }],
+    ['binding', { curveSets: [{ bindings: [{ unread: true }] }] }],
+    ['curve', { curveSets: [{ bindings: [{ sourceObject: { unread: true } }] }] }],
+    ['controller', { controllers: [{ unread: true }] }],
+  ])('refuses an effect with a %s it could not read', (_, driven) => {
+    expect(() => restEffect({ class: 'EveChildContainer', ...driven })).toThrow('could not read');
   });
 });

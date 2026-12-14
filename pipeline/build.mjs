@@ -358,6 +358,7 @@ const { picked: effectDraws, problems: effectPickProblems } = await pickEffects(
   picks: effectPicks,
   types: Object.values(types),
   factionGroups,
+  factionColors,
   pointLit: Object.keys(lightPicks),
 });
 problems.push(...effectPickProblems);

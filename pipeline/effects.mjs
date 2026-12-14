@@ -32,10 +32,10 @@ export function createEffectReader(open, readGr2) {
       if (!bytes.includes(SMART_LIGHT_SET)) return NO_SMART_LIGHTS;
       return restSmartLights(parseEffectParts(bytes), item, locatorSets, colors);
     },
-    async draws(controllers, item) {
+    async draws(controllers, item, colors) {
       const played = await playedAtRest(controllers);
-      const root = parseEffectFile(await open(black(item.redFilePath)));
-      const { flickers } = restEffect(root, played);
+      const root = parseEffectParts(await open(black(item.redFilePath)));
+      const { flickers } = restEffect(root, played, colors);
       return { ...effectDraws(root, item), flickers };
     },
     async mesh(path) {
