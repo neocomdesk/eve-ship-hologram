@@ -1,6 +1,6 @@
-import { type MoveEntry } from './moves.js';
-import { MAX_TURRET_BONES } from './pose.js';
-import { type StanceEntry, type WarpKind } from './stances.js';
+import { type MoveEntry } from "./moves.ts";
+import { MAX_TURRET_BONES } from "./pose.ts";
+import { type StanceEntry, type WarpKind } from "./stances.ts";
 export declare const TURRET_LOCATOR = "locator_turret_";
 export { MAX_TURRET_BONES };
 export declare const INSTANCE_FLOATS = 26;
@@ -39,7 +39,7 @@ export interface PackedMounts {
     mirrored: number;
 }
 export declare const isMount: (row: unknown) => row is number[];
-export declare function mountRows(mounts: TurretMounts, locator: string, slot: number): number[][];
+export declare function mountRows(mounts: TurretMounts, locator: string, slot: number, nth?: number): number[][];
 export declare function turretPlacements(slots: HighSlots, index: TurretIndex, mounts: TurretMounts): Map<number, number[][]>;
 export declare function determinant(m: ArrayLike<number>, at?: number): number;
 export declare function normalMatrix(m: ArrayLike<number>, out: Float32Array, at?: number): void;
