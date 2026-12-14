@@ -149,6 +149,7 @@ const hullMoves = {};
 const hullStances = {};
 const hullWarps = {};
 const hullTurrets = {};
+const hullBlocked = {};
 let loopedHulls = 0;
 let otherwiseMoving = 0;
 let heldBones = 0;
@@ -216,6 +217,7 @@ const gathered = {
   turrets: hullTurrets,
   boneStates: hullBones,
   occlusion: hullOcclusion,
+  blocked: hullBlocked,
 };
 for (const [i, hullName] of read.entries()) {
   const hull = found[i];
@@ -925,6 +927,7 @@ await writeFile(
     turrets: hullTurrets,
     turretIndex: turretIndexFile,
     paints: paintIndex,
+    blockedMaterials: hullBlocked,
   })
 );
 console.log(

@@ -165,3 +165,18 @@ export function wornLooks(lookKeys, lookOf) {
   }
   return looks;
 }
+
+export function blockedByType(areas) {
+  const seen = new Map();
+  for (const area of areas) {
+    const type = area.areaType ?? 0;
+    seen.set(type, (seen.get(type) ?? new Set()).add(area.blockedMaterials ?? 0));
+  }
+  const masks = {};
+  const mixed = [];
+  for (const [type, values] of seen) {
+    if (values.size > 1) mixed.push(type);
+    else if ([...values][0] !== 0) masks[type] = [...values][0];
+  }
+  return { masks, mixed };
+}

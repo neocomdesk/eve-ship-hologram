@@ -181,6 +181,7 @@ interface SkinIndex {
   turrets?: Record<string, string>;
   turretIndex?: string;
   paints?: string;
+  blockedMaterials?: Record<string, Record<string, number>>;
 }
 
 export interface SkinSource {
@@ -269,7 +270,13 @@ export async function loadSkin(
   const worn = <Value>(field: string, plain: Value | undefined): Value | undefined =>
     look !== null && field in look ? ((look[field] ?? undefined) as Value | undefined) : plain;
   const ownColors = faction === undefined ? undefined : skins?.factions[faction];
-  const colors = ownColors && wornColors(paint?.colors ?? ownColors, paint?.materials ?? null);
+  const colors =
+    ownColors &&
+    wornColors(
+      paint?.colors ?? ownColors,
+      paint?.materials ?? null,
+      skins?.blockedMaterials?.[hull ?? '']
+    );
   if (!names || !colors || names.length !== partCount) return null;
   const cache = new Map<string, Promise<ImageBitmap>>();
   const image = (file: string, folder = 'sets') => {

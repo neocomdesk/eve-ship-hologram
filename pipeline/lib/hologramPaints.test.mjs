@@ -4,6 +4,7 @@ import {
   materialSetLook,
   recordName,
   wornLooks,
+  blockedByType,
   parsePattern,
   patternLayers,
   patternPlaces,
@@ -292,5 +293,22 @@ describe('wornLooks', () => {
     const same = { decals: 'x' };
     const looks = wornLooks(new Map([[3, { a__b: 'a__c' }]]), () => same);
     expect(looks.get(3)).toEqual({ a__b: {} });
+  });
+});
+
+describe('blockedByType', () => {
+  it("gives each area type the SKIN material slots its areas block, when they all agree", () => {
+    const areas = [
+      { areaType: 0 },
+      { areaType: 1, blockedMaterials: 1 },
+      { areaType: 1, blockedMaterials: 1 },
+      { areaType: 3, blockedMaterials: 12 },
+    ];
+    expect(blockedByType(areas)).toEqual({ masks: { 1: 1, 3: 12 }, mixed: [] });
+  });
+
+  it('blocks nothing on a type whose areas disagree, and names it', () => {
+    const areas = [{ areaType: 3, blockedMaterials: 12 }, { areaType: 3 }, { blockedMaterials: 2 }];
+    expect(blockedByType(areas)).toEqual({ masks: { 0: 2 }, mixed: [3] });
   });
 });

@@ -76,16 +76,23 @@ export function patternLayers(file: PaintFile['pattern'], hull: string): Pattern
   });
 }
 
-export function wornColors(colors: SkinColors, materials: Paint['materials']): SkinColors {
+export function wornColors(
+  colors: SkinColors,
+  materials: Paint['materials'],
+  blocked: Record<string, number> = {}
+): SkinColors {
   if (!materials) return colors;
-  const worn = <Area extends AreaColors>(area: Area): Area => ({
-    ...area,
-    materials: area.materials.map((material, i) => materials[i] ?? material) as Area['materials'],
+  const worn = (area: AreaColors, mask = 0): AreaColors => ({
+    glow: area.glow,
+    materials: area.materials.map((material, i) =>
+      mask & (1 << i) ? material : (materials[i] ?? material)
+    ) as AreaColors['materials'],
   });
-  const areas = colors.areas
-    ? Object.fromEntries(Object.entries(colors.areas).map(([type, area]) => [type, worn(area)]))
-    : undefined;
-  return { ...worn(colors), ...(areas ? { areas } : {}) };
+  const types = new Set([...Object.keys(colors.areas ?? {}), ...Object.keys(blocked)]);
+  const areas = Object.fromEntries(
+    [...types].map((type) => [type, worn(colors.areas?.[type] ?? colors, blocked[type])])
+  );
+  return { ...colors, ...worn(colors), ...(types.size > 0 ? { areas } : {}) };
 }
 
 export interface Paints {
