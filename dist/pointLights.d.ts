@@ -10,6 +10,7 @@ export interface PackedPointLights {
     hues: Float32Array;
     aims: Float32Array;
     profiles: Float32Array;
+    spreads: Float32Array;
 }
-export declare function packPointLights(entry: unknown, cones?: unknown): PackedPointLights;
+export declare function packPointLights(entry: unknown, cones?: unknown, spotEntry?: unknown): PackedPointLights;
 export declare function cappedLight(shed: readonly number[]): number[];

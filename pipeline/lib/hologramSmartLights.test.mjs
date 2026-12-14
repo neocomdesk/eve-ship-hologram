@@ -220,7 +220,7 @@ describe('restSmartLights', () => {
     expect({ flares, beams, lamps, skipped }).toEqual({
       flares: [],
       beams: [],
-      lamps: 0,
+      lamps: [],
       skipped: [],
     });
   });
@@ -326,12 +326,43 @@ describe('restSmartLights', () => {
     ]);
   });
 
-  it('counts the real lights it does not cast', () => {
+  it('casts a lamp from its offset on each locator, along the locator +Y, as wide as the locator', () => {
+    const lamp = {
+      customColor: [1, 0.5, 0, 1],
+      brightness: 2,
+      radius: 40,
+      staticOffsetTranslation: [0, 2, 0],
+    };
     const { lamps } = rest([
-      { class: 'EveSmartLightPointLight' },
-      { class: 'EveSmartLightSpotLight' },
+      { class: 'EveSmartLightPointLight', ...lamp },
+      { class: 'EveSmartLightSpotLight', ...lamp, outerAngle: 60, innerAngle: 30 },
+      { class: 'EveSmartLightPointLight', ...lamp, radius: 0 },
     ]);
-    expect(lamps).toBe(2);
+    expect(lamps).toHaveLength(2);
+    for (const cast of lamps) {
+      close(cast.at, [1, 2, 5]);
+      close(cast.aim, [0, 0, 1]);
+      expect(cast.radius).toBeCloseTo(20);
+      close(cast.light, [40, 20, 0]);
+    }
+    expect(lamps[0].spread).toEqual([0, 0]);
+    close(lamps[1].spread, [0.5, Math.cos(Math.PI / 6)]);
+  });
+
+  it("turns a lamp by the locator's rotation first, then by its own", () => {
+    const half = Math.SQRT1_2;
+    const { lamps } = rest(
+      [
+        {
+          class: 'EveSmartLightSpotLight',
+          radius: 1,
+          outerAngle: 10,
+          staticOffsetRotation: [half, 0, 0, half],
+        },
+      ],
+      [{ name: 'spots', locators: [{ position: [0, 0, 0], rotation: [0, 0, half, half] }] }]
+    );
+    close(lamps[0].aim, [-1, 0, 0]);
   });
 
   it('reads the locators a set carries itself, placed by the file', () => {
@@ -518,12 +549,12 @@ describe('pickSmartLights', () => {
   const part = rest([
     quad({ customColor: [1, 1, 1, 1] }),
     beam(),
-    { class: 'EveSmartLightSpotLight' },
+    { class: 'EveSmartLightSpotLight', radius: 10, outerAngle: 30 },
   ]);
   const reader = {
     smartLights: async (item) => {
       if (item.redFilePath === 'lost') throw new Error('it is not among the files');
-      return item.redFilePath === 'none' ? { flares: [], beams: [], lamps: 0, skipped: [] } : part;
+      return item.redFilePath === 'none' ? { flares: [], beams: [], lamps: [], skipped: [] } : part;
     },
   };
   const pick = (path, visibilityGroup = 'primary') => ({
@@ -541,7 +572,7 @@ describe('pickSmartLights', () => {
   const types = Object.keys(picks).map((hull) => [hull, 'navy']);
 
   it('gathers the lights of the sets a faction shows, per hull and faction', async () => {
-    const { picked, problems } = await pickSmartLights({
+    const { picked, lamps, problems } = await pickSmartLights({
       reader,
       picks,
       types,
@@ -550,8 +581,8 @@ describe('pickSmartLights', () => {
     });
     expect(Object.keys(picked)).toEqual(['lit']);
     expect(picked.lit.factions.navy.flares).toHaveLength(1);
+    expect(lamps.lit.navy).toHaveLength(1);
     expect(problems).toEqual([
-      'smart lights drawn without the light they cast on the hull on 1 hulls (lit)',
       'smart lights not drawn on 1 hulls (gone): it is not among the files',
     ]);
     expect(smartLightMeshes(picked)).toEqual({

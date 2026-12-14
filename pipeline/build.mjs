@@ -436,8 +436,22 @@ const { picked: effectDraws, problems: effectPickProblems } = await pickEffects(
 });
 problems.push(...effectPickProblems);
 const {
+  picked: smartPicked,
+  lamps: smartLamps,
+  problems: smartPickProblems,
+} = await pickSmartLights({
+  reader: effectReader,
+  picks: smartPicks,
+  types: Object.values(types),
+  factionGroups,
+  factionColors,
+  bones: hullBones,
+});
+problems.push(...smartPickProblems);
+const {
   pointLights,
   pointCones,
+  spotLights,
   problems: pointLightProblems,
 } = await pickPointLights({
   reader: effectReader,
@@ -446,6 +460,7 @@ const {
   factionGroups,
   factionColors,
   bones: hullBones,
+  lamps: smartLamps,
 });
 problems.push(...pointLightProblems);
 if (glowsDropped.length > 0)
@@ -457,15 +472,6 @@ problems.push(
   ...unflownProblems('point lights', POINT_LIGHTS_OFF, flownHulls),
   ...unflownProblems('glow decals', GLOW_DECALS_OFF, flownHulls)
 );
-const { picked: smartPicked, problems: smartPickProblems } = await pickSmartLights({
-  reader: effectReader,
-  picks: smartPicks,
-  types: Object.values(types),
-  factionGroups,
-  factionColors,
-  bones: hullBones,
-});
-problems.push(...smartPickProblems);
 const smartParts = smartLightMeshes(smartPicked);
 const particleRows = createParticleReader(open, exists);
 const fogPicked = {};
@@ -796,6 +802,7 @@ await writeFile(
     effectSets,
     pointLights,
     pointCones,
+    spotLights,
     smartLights,
     fog,
     fogInWarp,

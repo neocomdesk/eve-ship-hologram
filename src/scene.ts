@@ -694,7 +694,7 @@ export function createScene(
         draws,
         skinTextures.map((texture) => texture !== null)
       );
-      const pointLights = packPointLights(skin.pointLights, skin.pointCones);
+      const pointLights = packPointLights(skin.pointLights, skin.pointCones, skin.spotLights);
       gl.useProgram(programs.skin.program);
       gl.uniform1i(programs.skin.uniform('pointCount'), pointLights.count);
       gl.bindBuffer(gl.UNIFORM_BUFFER, pointBuffer);

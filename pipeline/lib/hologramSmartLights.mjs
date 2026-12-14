@@ -17,7 +17,7 @@ import {
   uberLayer,
 } from './hologramEffects.mjs';
 import { evaluate } from './hologramExpression.mjs';
-import { rides, unheld } from './hologramPointLights.mjs';
+import { rides, shining, unheld } from './hologramPointLights.mjs';
 import { COLOR_TYPE_NAMES, round4 } from './hologramSkins.mjs';
 import { unit } from './hologramSpins.mjs';
 
@@ -34,7 +34,9 @@ const LUMA = [0.299, 0.587, 0.114];
 const SHARE = 'EveSmartLightColorShareGroup';
 const QUAD = 'EveSmartLightQuad';
 const BEAM = 'EveSmartLightMesh';
-const LAMPS = ['EveSmartLightPointLight', 'EveSmartLightSpotLight'];
+const SPOT_LAMP = 'EveSmartLightSpotLight';
+const LAMPS = ['EveSmartLightPointLight', SPOT_LAMP];
+const DEGREE = Math.PI / 180;
 const COLOR = 'EveSmartLightAttributeModifierColor';
 const NOISE = 'EveSmartLightAttributeModifierNoise';
 const LISTENER = 'EveSmartLightAttributeModifierControllerVariableListener';
@@ -166,6 +168,8 @@ function placements(set, locatorSets, frame, states) {
     places: still.map((place) => ({
       scale: place.scaling ?? UNIT,
       turned: multiply(compose(UNIT, place.rotation, place.position ?? ORIGIN), frame),
+      rotation: place.rotation,
+      frame,
     })),
   };
 }
@@ -182,6 +186,29 @@ function flareOf(quad, color, fade, place) {
     light: color.map((value) => value * brightness),
     aim: unit(rowOf(place.turned, 1)),
     fade: fade && { ...fade, toward: fade.toward.map((value) => value * brightness) },
+  };
+}
+
+function lampOf(group, color, place) {
+  const turned = multiply(
+    multiply(compose(UNIT, place.rotation), compose(UNIT, group.staticOffsetRotation)),
+    place.frame
+  );
+  const widest = Math.max(...[0, 1, 2].map((row) => lengthOf(rowOf(place.frame, row))));
+  const lit = shining({
+    color,
+    brightness: group.brightness ?? 1,
+    radius: (group.radius ?? 0) * Math.max(...place.scale) * widest,
+  });
+  const spread =
+    group.class === SPOT_LAMP
+      ? [group.outerAngle ?? 0, group.innerAngle ?? 0].map((angle) => Math.cos(angle * DEGREE))
+      : [0, 0];
+  return {
+    at: moved(group.staticOffsetTranslation ?? ORIGIN, place.turned),
+    ...lit,
+    aim: unit(rowOf(turned, 1)),
+    spread,
   };
 }
 
@@ -215,7 +242,10 @@ function drawnGroups(groups, shared, colors, out, places) {
         if (fade) throw unseen();
         drawnGroups(group.lightGroups, color, colors, out, places);
       } else if (LAMPS.includes(group.class)) {
-        if (!dark(color)) out.lamps += places.length;
+        if (fade) throw unseen();
+        if (group.lightProfilePath) out.skipped.add('the light profile of a lamp');
+        const lamps = places.map((place) => lampOf(group, color, place));
+        if (!dark(color)) out.lamps.push(...lamps.filter((lamp) => lamp.radius > 0));
       } else if (group.class === QUAD) {
         if (group.effect?.effectFilePath !== FLARE || group.softQuad)
           throw new Error('a flare drawn by a shader that is not read');
@@ -249,7 +279,7 @@ function steeredParts(root) {
 }
 
 export function restSmartLights(root, placement = {}, locatorSets = [], colors = {}, states) {
-  const out = { flares: [], beams: [], lamps: 0, skipped: new Set() };
+  const out = { flares: [], beams: [], lamps: [], skipped: new Set() };
   const { blind, steered } = steeredParts(root);
   const placed = {
     ...root,
@@ -331,6 +361,7 @@ export async function pickSmartLights({
   bones = {},
 }) {
   const picked = {};
+  const lamps = {};
   const left = new Map();
   const refused = new Map();
   const wide = { flares: 0, hulls: new Set() };
@@ -341,7 +372,7 @@ export async function pickSmartLights({
     for (const faction of factions) {
       const colors = factionColors[faction];
       const groups = factionGroups[faction] ?? [];
-      const found = { flares: [], beams: [], lamps: 0 };
+      const found = { flares: [], beams: [], lamps: [] };
       for (const set of sets) {
         if (!groups.includes(set.visibilityGroup)) continue;
         if (set.unreadable) {
@@ -351,11 +382,11 @@ export async function pickSmartLights({
         for (const item of set.items) {
           try {
             const part = await reader.smartLights(item, locatorSets, colors ?? {}, bones[hull]);
-            const drawn = part.flares.length + part.beams.length + part.lamps;
+            const drawn = part.flares.length + part.beams.length + part.lamps.length;
             if (drawn > 0 && !colors) throw new Error(`the faction ${faction} has no colours`);
             found.flares.push(...part.flares);
             found.beams.push(...part.beams);
-            found.lamps += part.lamps;
+            found.lamps.push(...part.lamps);
             for (const reason of part.skipped) note(reason, hull);
           } catch (error) {
             note(error.message, hull, refused);
@@ -370,7 +401,7 @@ export async function pickSmartLights({
         wide.hulls.add(hull);
         return { ...flare, size: flare.size.map((side) => (side * widest) / width) };
       });
-      if (found.lamps > 0) note('the light they cast on the hull', hull);
+      if (found.lamps.length > 0) (lamps[hull] ??= {})[faction] = found.lamps;
       if (found.flares.length + found.beams.length > 0)
         (picked[hull] ??= { centre, size, factions: {} }).factions[faction] = found;
     }
@@ -378,6 +409,7 @@ export async function pickSmartLights({
   const lines = (notes, word) => [...notes].map(([what, names]) => word(listed([...names]), what));
   return {
     picked,
+    lamps,
     problems: [
       ...lines(left, (hulls, what) => `smart lights drawn without ${what} on ${hulls}`),
       ...(wide.flares > 0

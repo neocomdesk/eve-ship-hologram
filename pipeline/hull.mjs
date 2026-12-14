@@ -181,6 +181,7 @@ async function readHull(hullName) {
           sets: readChildSets(hull),
           haze: readHazeSets(hullBytes),
           sprites: hull.sof6 === true ? readSpriteSets(hull) : [],
+          spots: hull.sof6 === true ? readSpotlightSets(hull) : [],
           controllers: readControllers(hull),
           centre,
           size,

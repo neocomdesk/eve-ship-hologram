@@ -84,6 +84,7 @@ export interface Skin {
     warpFog: FogDraw<ImageBitmap>[] | null;
     pointLights: unknown;
     pointCones: unknown;
+    spotLights: unknown;
     occlusion: {
         map: ImageBitmap;
         vertices: number;
@@ -118,6 +119,7 @@ interface SkinIndex {
     spotlights?: Record<string, string>;
     pointLights?: Record<string, Record<string, unknown>>;
     pointCones?: Record<string, Record<string, unknown>>;
+    spotLights?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;
     fog?: Record<string, Record<string, unknown>>;
     fogInWarp?: Record<string, Record<string, unknown>>;

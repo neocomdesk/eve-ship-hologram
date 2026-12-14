@@ -65,7 +65,7 @@ describe('packPointLights with cones', () => {
     expect([...packed.aims.slice(0, 8)]).toEqual([0, 1, 0, 0, 1, 0, 0, 1]);
     expect(packed.profiles[0]).toBe(0.5);
     expect(packed.profiles[PROFILE_SAMPLES]).toBe(1);
-    expect(packed.block).toHaveLength(MAX_POINT_LIGHTS * 12 + MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
+    expect(packed.block).toHaveLength(MAX_POINT_LIGHTS * 16 + MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
   });
 
   it('lights a lamp all round when its cone cannot be read', () => {
@@ -81,6 +81,34 @@ describe('packPointLights with cones', () => {
       { aims: [0, 1, 0, 0], profiles: [[1]] },
     ])
       expect([...packPointLights(light(1), cones).aims.slice(0, 4)]).toEqual(omni);
+  });
+});
+
+describe('packPointLights with spotlight lights', () => {
+  const spot = (x: number, level = 1) => [x, 0, 0, 0.5, level, 0, 0, 0, 0, 2, 0.8, 0.9];
+
+  it('adds each spot after the point lights, aimed along its axis and with the cosines of its cone', () => {
+    const packed = packPointLights(light(1), undefined, spot(2));
+    expect(packed.count).toBe(2);
+    expect([...packed.spots.slice(4, 8)]).toEqual([2, 0, 0, 0.5]);
+    expect([...packed.hues.slice(4, 8)]).toEqual([1, 0, 0, 0]);
+    expect([...packed.aims.slice(0, 8)]).toEqual([0, 0, 0, -1, 0, 0, 1, -1]);
+    expect([...packed.spreads.slice(0, 8)].map((value) => Math.round(value * 10) / 10)).toEqual([
+      0, 0, 0, 0, 0.8, 0.9, 0, 0,
+    ]);
+  });
+
+  it('keeps the brightest of both kinds when they pass the loop', () => {
+    const points = Array.from({ length: MAX_POINT_LIGHTS }, (_, i) => light(i, 2)).flat();
+    const packed = packPointLights(points, undefined, [...spot(100, 5), ...spot(101, 1)]);
+    expect(packed.count).toBe(MAX_POINT_LIGHTS);
+    expect(packed.spots[0]).toBe(100);
+    expect([...packed.spots].includes(101)).toBe(false);
+  });
+
+  it('drops a spot it cannot read', () => {
+    for (const spots of [[...spot(1), 3], [1, 0, 0, 0.5, 1, 0, 0, 0, 0, 0, 0.8, 0.9], 'x'])
+      expect(packPointLights(undefined, undefined, spots).count).toBe(0);
   });
 });
 
