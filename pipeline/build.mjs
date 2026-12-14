@@ -510,6 +510,14 @@ const { smartLights, problems: smartLightProblems } = smartLightEntries(
   effectVertices
 );
 problems.push(...smartLightProblems);
+const effectSets = {};
+await mkdir(join(out, 'effects'), { recursive: true });
+for (const [hull, sets] of Object.entries(effects.hulls)) {
+  const text = JSON.stringify(sets);
+  const name = `${hull}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  await writeFile(join(out, 'effects', `${name}.json`), text);
+  effectSets[hull] = name;
+}
 const occlusion = {};
 for (const { name } of occlusionManifest) {
   if (!existsSync(join(out, 'occlusion', `${name}.webp`))) {
@@ -561,7 +569,8 @@ await writeFile(
     planeTints: planeColors,
     glows,
     glowTints,
-    effects,
+    effectSets,
+    effectGroups: effects.groups,
     pointLights,
     smartLights,
     occlusion,

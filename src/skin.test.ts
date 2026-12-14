@@ -26,8 +26,7 @@ async function freshSkin() {
   return {
     ...skin,
     loadIdlePose: (typeId: number) => skin.loadIdlePose(source, typeId),
-    loadStances: (typeId: number, signal: AbortSignal) =>
-      skin.loadStances(source, typeId, signal),
+    loadStances: (typeId: number, signal: AbortSignal) => skin.loadStances(source, typeId, signal),
     loadSkin: (typeId: number, partCount: number, signal: AbortSignal) =>
       skin.loadSkin(source, typeId, partCount, signal),
   };
@@ -387,13 +386,12 @@ describe('loadSkin', () => {
     const hidden = { group: 'event', meshes: [], flares: [], layers: [layer(['e.44'])] };
     const withEffects = {
       ...index,
-      effects: {
-        hulls: { mf4_t1: [shown, hidden], gone: [shown] },
-        groups: { minmatarbase: ['primary', 'fx'] },
-      },
+      effectSets: { mf4_t1: 'mf4_t1.77', gone: 'gone.88' },
+      effectGroups: { minmatarbase: ['primary', 'fx'] },
     };
     fetchMock.mockImplementation(async (url: string) => {
       if (url.endsWith('skins.json')) return json(withEffects);
+      if (url.endsWith('/effects/mf4_t1.77.json')) return json([shown, hidden]);
       if (url.endsWith('gone.33.webp')) return { ok: false, status: 404 };
       return { ok: true, blob: async () => new Blob() };
     });
@@ -409,24 +407,26 @@ describe('loadSkin', () => {
     const urls = fetchMock.mock.calls.map(([url]) => url as string);
     expect(urls.filter((url) => url.endsWith('/effects/a.11.webp'))).toHaveLength(1);
     expect(urls.some((url) => url.includes('e.44'))).toBe(false);
+    expect(urls.some((url) => url.includes('gone.88'))).toBe(false);
   });
 
   it('adds the smart lights of the hull in the faction, after its effects', async () => {
     const lights = { meshes: [], flares: [[2]], layers: [smartLayer(['s.55'])] };
     const withLights = {
       ...index,
-      effects: {
-        hulls: { mf4_t1: [{ group: 'fx', meshes: [], flares: [[1]], layers: [] }] },
-        groups: { minmatarbase: ['fx'] },
-      },
+      effectSets: { mf4_t1: 'mf4_t1.77' },
+      effectGroups: { minmatarbase: ['fx'] },
       smartLights: {
         mf4_t1: { minmatarbase: lights, other: lights },
         gone: { minmatarbase: lights },
       },
     };
-    fetchMock.mockImplementation(async (url: string) =>
-      url.endsWith('skins.json') ? json(withLights) : { ok: true, blob: async () => new Blob() }
-    );
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('skins.json')) return json(withLights);
+      if (url.endsWith('.json'))
+        return json([{ group: 'fx', meshes: [], flares: [[1]], layers: [] }]);
+      return { ok: true, blob: async () => new Blob() };
+    });
     const { loadSkin, skinBitmaps, skinEffects } = await freshSkin();
     const skin = await loadSkin(587, 2, new AbortController().signal);
     expect(skin?.effects.map((set) => set.flares)).toEqual([[[1]]]);
@@ -464,14 +464,14 @@ describe('loadSkin', () => {
   });
 
   it('has no effects for skins built before them, or a faction that shows none', async () => {
-    const unshown = {
-      ...index,
-      effects: { hulls: { mf4_t1: [{ group: 'fx', layers: [] }] }, groups: {} },
-    };
-    for (const served of [index, unshown]) {
-      fetchMock.mockImplementation(async (url: string) =>
-        url.endsWith('skins.json') ? json(served) : { ok: true, blob: async () => new Blob() }
-      );
+    const unshown = { ...index, effectSets: { mf4_t1: 'mf4_t1.77' }, effectGroups: {} };
+    const missing = { ...unshown, effectGroups: { minmatarbase: ['fx'] } };
+    for (const served of [index, unshown, missing]) {
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url.endsWith('skins.json')) return json(served);
+        if (url.endsWith('.json')) return { ok: false, status: 404 };
+        return { ok: true, blob: async () => new Blob() };
+      });
       const { loadSkin } = await freshSkin();
       expect((await loadSkin(587, 2, new AbortController().signal))?.effects).toEqual([]);
     }

@@ -794,6 +794,7 @@ layout(location = 2) in vec4 aim;
 layout(location = 3) in vec4 turn;
 out vec2 at;
 out vec3 hue;
+flat out int soft;
 
 const float QUARTER_TURNS = 0.63661977;
 
@@ -804,18 +805,21 @@ void main() {
   float front = max(0.0, dot(normalize(eye - place.xyz), aim.xyz));
   float away = aim.w > 0.0 ? 1.0 - front : front;
   hue = mix(glow.yzw, turn.xyz, away * turn.w) * (1.0 - abs(aim.w) * away) * ahead * ahead;
-  seen.xy += (at - 0.5) * vec2(place.w, glow.x);
+  soft = int(place.w < 0.0);
+  seen.xy += (at - 0.5) * vec2(abs(place.w), glow.x);
   gl_Position = vec4(seen.xy * FOCAL, seen.z - 0.1, seen.z);
 }`,
   `${common}
 in vec2 at;
 in vec3 hue;
+flat in int soft;
 uniform float fill;
 out vec4 colour;
 
 void main() {
   float reach = min(length(2.0 * (at - 0.5)), 1.0);
-  float glare = (1.0 / (reach + 0.001) - 0.999001) * 1.001;
+  float glare =
+    soft == 1 ? (1.0 - reach) * (1.0 - reach) : (1.0 / (reach + 0.001) - 0.999001) * 1.001;
   colour = vec4(hue * glare * fill, ${PLANE_COVER});
 }`,
 ];

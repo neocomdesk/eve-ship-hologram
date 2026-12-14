@@ -871,7 +871,9 @@ describe('effects the Perseverance hangar and vents use', () => {
     const { flares, layers, skipped } = only(card);
     expect(skipped).toEqual([]);
     expect(layers).toEqual([]);
-    expect(flares).toEqual([{ at: [1, 2, 3], size: [30, 20], light: [0.1, 0.2, 0.3] }]);
+    expect(flares).toEqual([{ at: [1, 2, 3], size: [30, 20], light: [0.1, 0.2, 0.3], soft: true }]);
+    const { entry } = effectEntry(only(card), new Map(), new Map(), [0, 0, 0], 10);
+    expect(entry.flares[0].slice(3, 5)).toEqual([-3, 2]);
   });
 
   it.each([

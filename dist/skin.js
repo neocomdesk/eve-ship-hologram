@@ -124,9 +124,13 @@ export async function loadSkin(source, typeId, partCount, signal) {
     const glowSets = glowTints ? (skins?.glows?.[hull ?? ''] ?? []) : [];
     const planeFiles = [...new Set([...planeSets, ...glowSets].flatMap((set) => set.maps))];
     const wantedPlanes = planeFiles.map((file) => orNull(image(file, 'planes')));
-    const shownGroups = skins?.effects?.groups[faction ?? ''] ?? [];
+    const shownGroups = skins?.effectGroups?.[faction ?? ''] ?? [];
+    const setsFile = shownGroups.length > 0 ? skins?.effectSets?.[hull ?? ''] : undefined;
+    const hullSets = setsFile === undefined
+        ? null
+        : await orNull(fetch(`${source.base}effects/${setsFile}.json`, { signal }).then((response) => response.ok ? response.json() : null));
     const smartLights = readEffectDraws(skins?.smartLights?.[hull ?? '']?.[faction ?? '']);
-    const effectSets = (skins?.effects?.hulls[hull ?? ''] ?? []).filter((set) => shownGroups.includes(set.group));
+    const effectSets = (hullSets ?? []).filter((set) => shownGroups.includes(set.group));
     const effectFiles = [
         ...new Set([...effectSets, ...(smartLights ? [smartLights] : [])].flatMap((set) => set.layers.flatMap((layer) => layer.maps))),
     ];

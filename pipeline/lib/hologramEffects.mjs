@@ -453,7 +453,7 @@ export function effectDraws(root, placement = {}) {
       const size = [0, 1].map((row) => lengthOf(rowOf(world, row)));
       const light = tinted(valuesOf(card, PLAIN_DEFAULTS));
       if (size[0] * size[1] > 0 && light.some((value) => value > 0))
-        flares.push({ at: rowOf(world, 3), size, light });
+        flares.push({ at: rowOf(world, 3), size, light, soft: true });
       return;
     }
     const unread = modifiers.find((name) => name !== FACING);
@@ -543,9 +543,9 @@ export function effectEntry(draws, meshes, files, centre, size) {
           scrolls: layer.scrolls.flat().map(round4),
         };
       }),
-      flares: draws.flares.map(({ at, size: [width, height], light }) => [
+      flares: draws.flares.map(({ at, size: [width, height], light, soft }) => [
         ...at.map((value, axis) => round5((value - centre[axis]) / size)),
-        round5(width / size),
+        round5((soft ? -width : width) / size),
         round5(height / size),
         ...light.map(round4),
       ]),

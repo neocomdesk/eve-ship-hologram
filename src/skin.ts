@@ -120,7 +120,8 @@ interface SkinIndex {
   planeTints?: Record<string, number[][]>;
   glows?: Record<string, GlowSet<string>[]>;
   glowTints?: Record<string, number[][]>;
-  effects?: { hulls: Record<string, EffectSet<string>[]>; groups: Record<string, string[]> };
+  effectSets?: Record<string, string>;
+  effectGroups?: Record<string, string[]>;
   pointLights?: Record<string, Record<string, unknown>>;
   smartLights?: Record<string, Record<string, unknown>>;
   occlusion?: Record<string, { file?: unknown; vertices?: unknown }>;
@@ -156,10 +157,7 @@ export function skinSource(base: string): SkinSource {
 
 export type IdlePose = Pick<Skin, 'spins' | 'moves' | 'lights' | 'engines' | 'cones'>;
 
-export async function loadIdlePose(
-  source: SkinSource,
-  typeId: number
-): Promise<IdlePose | null> {
+export async function loadIdlePose(source: SkinSource, typeId: number): Promise<IdlePose | null> {
   const skins = await source.index();
   const [hull] = skins?.types[typeId] ?? [];
   if (hull === undefined) return null;
@@ -254,11 +252,18 @@ export async function loadSkin(
   const glowSets = glowTints ? (skins?.glows?.[hull ?? ''] ?? []) : [];
   const planeFiles = [...new Set([...planeSets, ...glowSets].flatMap((set) => set.maps))];
   const wantedPlanes = planeFiles.map((file) => orNull(image(file, 'planes')));
-  const shownGroups = skins?.effects?.groups[faction ?? ''] ?? [];
+  const shownGroups = skins?.effectGroups?.[faction ?? ''] ?? [];
+  const setsFile = shownGroups.length > 0 ? skins?.effectSets?.[hull ?? ''] : undefined;
+  const hullSets =
+    setsFile === undefined
+      ? null
+      : await orNull(
+          fetch(`${source.base}effects/${setsFile}.json`, { signal }).then((response) =>
+            response.ok ? (response.json() as Promise<EffectSet<string>[]>) : null
+          )
+        );
   const smartLights = readEffectDraws(skins?.smartLights?.[hull ?? '']?.[faction ?? '']);
-  const effectSets = (skins?.effects?.hulls[hull ?? ''] ?? []).filter((set) =>
-    shownGroups.includes(set.group)
-  );
+  const effectSets = (hullSets ?? []).filter((set) => shownGroups.includes(set.group));
   const effectFiles = [
     ...new Set(
       [...effectSets, ...(smartLights ? [smartLights] : [])].flatMap((set) =>
