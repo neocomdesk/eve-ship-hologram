@@ -16,7 +16,7 @@ import {
   uberLayer,
 } from './hologramEffects.mjs';
 import { evaluate } from './hologramExpression.mjs';
-import { boned } from './hologramPointLights.mjs';
+import { rides, unheld } from './hologramPointLights.mjs';
 import { COLOR_TYPE_NAMES, round4 } from './hologramSkins.mjs';
 import { unit } from './hologramSpins.mjs';
 
@@ -144,7 +144,7 @@ function settled(color, modifiers, colors, strength = 1) {
   return { color: now, fade };
 }
 
-function placements(set, locatorSets, frame) {
+function placements(set, locatorSets, frame, states) {
   const method = set.distribution;
   if (!method || method.unread) throw new Error('a light set placed in a way that is not read');
   if ([...(method.spawnModifiers ?? []), ...(method.lifetimeModifiers ?? [])].length > 0)
@@ -159,7 +159,7 @@ function placements(set, locatorSets, frame) {
       .filter((locators) => locators.name === source.locatorSetName)
       .flatMap((locators) => locators.locators);
   });
-  const still = found.filter((place) => !boned(place.boneIndex));
+  const still = found.filter((place) => !rides(place.boneIndex, states));
   return {
     onBones: found.length - still.length,
     places: still.map((place) => ({
@@ -247,7 +247,7 @@ function steeredParts(root) {
   };
 }
 
-export function restSmartLights(root, placement = {}, locatorSets = [], colors = {}) {
+export function restSmartLights(root, placement = {}, locatorSets = [], colors = {}, states) {
   const out = { flares: [], beams: [], lamps: 0, skipped: new Set() };
   const { blind, steered } = steeredParts(root);
   const placed = {
@@ -266,22 +266,21 @@ export function restSmartLights(root, placement = {}, locatorSets = [], colors =
     const frame = multiply(local, parent);
     if (node.class === SMART_LIGHT_SET) {
       try {
-        if ((node.transformModifiers ?? []).length > 0)
-          throw new Error('a light set on a part that turns');
+        if (unheld(node, states).length > 0) throw new Error('a light set on a part that turns');
         if (
           blind ||
           modifiersOf({ lightGroups: node.lightGroups }).some((part) => steered.has(part))
         )
           throw new Error('a light set driven by a curve');
-        const { places, onBones } = placements(node, locatorSets, frame);
-        if (onBones > 0) out.skipped.add('the lights on a bone');
+        const { places, onBones } = placements(node, locatorSets, frame, states);
+        if (onBones > 0) out.skipped.add('the lights on a moving part');
         if (places.length > 0) drawnGroups(node.lightGroups, null, colors, out, places);
       } catch (error) {
         out.skipped.add(error.message);
       }
       return;
     }
-    if ((node.transformModifiers ?? []).length > 0) return;
+    if (unheld(node, states).length > 0) return;
     for (const child of node.objects ?? []) if (child) walk(child, frame);
   };
   walk(placed, IDENTITY);
@@ -322,7 +321,14 @@ export function smartLightEntry(found, meshes, files, centre, size, room = EFFEC
   };
 }
 
-export async function pickSmartLights({ reader, picks, types, factionGroups, factionColors }) {
+export async function pickSmartLights({
+  reader,
+  picks,
+  types,
+  factionGroups,
+  factionColors,
+  bones = {},
+}) {
   const picked = {};
   const left = new Map();
   const refused = new Map();
@@ -343,7 +349,7 @@ export async function pickSmartLights({ reader, picks, types, factionGroups, fac
         }
         for (const item of set.items) {
           try {
-            const part = await reader.smartLights(item, locatorSets, colors ?? {});
+            const part = await reader.smartLights(item, locatorSets, colors ?? {}, bones[hull]);
             const drawn = part.flares.length + part.beams.length + part.lamps;
             if (drawn > 0 && !colors) throw new Error(`the faction ${faction} has no colours`);
             found.flares.push(...part.flares);

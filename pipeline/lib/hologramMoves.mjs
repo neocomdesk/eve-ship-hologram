@@ -272,6 +272,22 @@ export function hullMoves({
   };
 }
 
+export function bindingStates({ bones, bindings, base, layer, stances = [], size }) {
+  const clips = stances.length > 0 ? stances : [undefined];
+  return bindings.map((name) => {
+    const index = bones.findIndex((bone) => bone.name === name);
+    if (index < 0) return 'moving';
+    const found = clips.map((stance) =>
+      hullMoves({ bones, base, layer, stance, drawn: new Set([index]), size })
+    );
+    if (found.some((clip) => clip.refused)) return 'moving';
+    const tracks = found.map((clip) => JSON.stringify(clip.tracks[index]));
+    if (tracks.every((track) => track === 'null')) return 'still';
+    const held = found[0].tracks[index]?.duration === 0 && new Set(tracks).size === 1;
+    return held ? 'posed' : 'moving';
+  });
+}
+
 export function moveRow(track, unit) {
   if (!track) return null;
   const whole = (value) => Math.round(value) || 0;

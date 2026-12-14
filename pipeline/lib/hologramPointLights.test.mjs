@@ -6,6 +6,7 @@ import {
   POINT_LIGHT_CAP,
   POINT_LIGHT_FLOOR,
   restLights,
+  rides,
   unflownProblems,
 } from './hologramPointLights.mjs';
 import { MAX_POINT_LIGHTS } from '../../src/pointLights';
@@ -257,7 +258,7 @@ describe('restLights', () => {
     expect(lights).toHaveLength(1);
     expect(skipped.toSorted()).toEqual(
       [
-        'a light bound to a bone',
+        'a light on a moving part',
         'a light driven by a part of its file that is not read',
         'a light driven by what the ship does',
         'a light it could not read',
@@ -329,9 +330,9 @@ describe('hazeLights', () => {
     );
     expect(lights).toHaveLength(1);
     expect(skipped.toSorted()).toEqual([
-      'a haze light bound to a bone',
       'a haze light it could not read',
       'a haze light of the faction colour Reactor, which the faction lacks',
+      'a haze light on a moving part',
       'a haze light that follows the engines',
       'a haze light whose colour is thinned',
     ]);
@@ -515,5 +516,22 @@ describe('unflownProblems', () => {
     expect(unflownProblems('glow decals', ['nyx', 'nix', 'hulc'], flown)).toEqual([
       'glow decals are switched off for nix, hulc, which no ship flies: check the name',
     ]);
+  });
+});
+
+describe('rides', () => {
+  it('is only what sits on a bone that leaves its bind pose', () => {
+    const states = ['still', 'moving', 'posed'];
+    expect([0, 1, 2, 7].map((bone) => rides(bone, states))).toEqual([false, true, true, true]);
+  });
+
+  it('is nothing on a hull no bone of which ever moves, or without a bone', () => {
+    expect(rides(3, [])).toBe(false);
+    expect(rides(0xffffffff, ['moving'])).toBe(false);
+    expect(rides(undefined, ['moving'])).toBe(false);
+  });
+
+  it('is anything on a bone of a hull whose bones are not known', () => {
+    expect(rides(0, undefined)).toBe(true);
   });
 });

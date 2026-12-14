@@ -33,6 +33,13 @@ const placedIn = (point, frame) =>
       shift + point.reduce((sum, value, row) => sum + value * frame[row * 4 + axis], 0)
   );
 export const boned = (index) => index !== undefined && index !== NO_BONE;
+const ATTACHED = 'EveChildModifierAttachToBone';
+export const unheld = (node, states) =>
+  (node.transformModifiers ?? []).filter(
+    (modifier) => modifier.class !== ATTACHED || rides(modifier.boneIndex ?? 0, states)
+  );
+export const rides = (index, states) =>
+  boned(index) && (states === undefined || (states.length > 0 && states[index] !== 'still'));
 const brightnessOf = ({ light }) => Math.max(...light);
 
 function shining(
@@ -143,10 +150,10 @@ function restDrivers(nodes, played) {
   };
 }
 
-function restLight(light, { bound, steered, blind, sourceless }, frame, colors) {
+function restLight(light, { bound, steered, blind, sourceless }, frame, colors, states) {
   if (!light || light.unread) throw new Error('a light it could not read');
   if (light.class !== 'Tr2PointLight') throw new Error('a spot light');
-  if (boned(light.boneIndex)) throw new Error('a light bound to a bone');
+  if (rides(light.boneIndex, states)) throw new Error('a light on a moving part');
   if (blind || sourceless.has(light)) throw new Error(UNREAD_DRIVER);
   const own = bound.filter(({ binding }) => binding.destinationObject === light);
   if (steered.has(light) || own.some(({ binding }) => steered.has(binding)))
@@ -154,7 +161,7 @@ function restLight(light, { bound, steered, blind, sourceless }, frame, colors) 
   return settled(light, own, frame, colors);
 }
 
-export function restLights(root, placement = {}, played = [], colors = {}) {
+export function restLights(root, placement = {}, played = [], colors = {}, states) {
   const drivers = restDrivers(partsOf(root), played);
   const lights = [];
   const skipped = new Set();
@@ -171,7 +178,7 @@ export function restLights(root, placement = {}, played = [], colors = {}) {
       skipped.add('whatever a part of its file that is not read lights');
       return;
     }
-    if ((node.transformModifiers ?? []).length > 0) {
+    if (unheld(node, states).length > 0) {
       if (holdsLights(node)) skipped.add('a light on a part that turns');
       return;
     }
@@ -182,7 +189,7 @@ export function restLights(root, placement = {}, played = [], colors = {}) {
     const frame = multiply(local, parent);
     for (const light of node.lights ?? []) {
       try {
-        const lit = restLight(light, drivers, frame, colors);
+        const lit = restLight(light, drivers, frame, colors, states);
         if (lit.radius > 0 && brightnessOf(lit) > 0) lights.push(lit);
       } catch (error) {
         skipped.add(error.message);
@@ -194,16 +201,16 @@ export function restLights(root, placement = {}, played = [], colors = {}) {
   return { lights, skipped: [...skipped] };
 }
 
-function hazeSkipReason(item, light, name, colors) {
+function hazeSkipReason(item, light, name, colors, states) {
   if (item.unreadable || !light || light.unreadable) return 'a haze light it could not read';
-  if (boned(item.boneIndex)) return 'a haze light bound to a bone';
+  if (rides(item.boneIndex, states)) return 'a haze light on a moving part';
   if (item.boosterGainInfluence) return 'a haze light that follows the engines';
   if ((light.saturation ?? 1) !== 1) return 'a haze light whose colour is thinned';
   if (!colors[name]) return `a haze light of the faction colour ${name}, which the faction lacks`;
   return null;
 }
 
-export function hazeLights(sets, colors, groups) {
+export function hazeLights(sets, colors, groups, states) {
   const lights = [];
   const skipped = new Set();
   for (const set of sets) {
@@ -217,7 +224,7 @@ export function hazeLights(sets, colors, groups) {
       const frame = compose(undefined, item.rotation, item.position);
       const scale = Math.max(...(item.scaling ?? [1]));
       for (const light of item.lights ?? []) {
-        const reason = hazeSkipReason(item, light, name, colors);
+        const reason = hazeSkipReason(item, light, name, colors, states);
         if (reason) {
           skipped.add(reason);
           continue;
@@ -266,7 +273,14 @@ export function pointLightEntry(lights, centre, size) {
   };
 }
 
-export async function pickPointLights({ reader, picks, types, factionGroups, factionColors }) {
+export async function pickPointLights({
+  reader,
+  picks,
+  types,
+  factionGroups,
+  factionColors,
+  bones = {},
+}) {
   const pointLights = {};
   const left = new Map();
   const note = (what, hull) => left.set(what, (left.get(what) ?? new Set()).add(hull));
@@ -279,7 +293,7 @@ export async function pickPointLights({ reader, picks, types, factionGroups, fac
         note(`the faction ${faction} has no colours`, hull);
         continue;
       }
-      const haze = hazeLights(pick.haze, colors, groups);
+      const haze = hazeLights(pick.haze, colors, groups, bones[hull]);
       const found = [...haze.lights];
       for (const part of haze.skipped) note(part, hull);
       for (const set of pick.sets) {
@@ -290,7 +304,12 @@ export async function pickPointLights({ reader, picks, types, factionGroups, fac
         }
         for (const item of set.items) {
           try {
-            const { lights, skipped } = await reader.lights(pick.controllers, item, colors);
+            const { lights, skipped } = await reader.lights(
+              pick.controllers,
+              item,
+              colors,
+              bones[hull]
+            );
             found.push(...lights);
             for (const part of skipped) note(part, hull);
           } catch (error) {

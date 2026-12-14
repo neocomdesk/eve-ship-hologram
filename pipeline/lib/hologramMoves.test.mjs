@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bindingStates,
   hullMoves,
   isBound,
   keyedTrack,
@@ -301,6 +302,45 @@ const bound = (bones) =>
       position = position.map((value, axis) => value + bones[i].position[axis]);
     return { ...each, placed: inverse({ rotation: identity, position }) };
   });
+
+describe('bindingStates', () => {
+  const bones = bound([
+    bone('Root', -1, [0, 0, 0]),
+    bone('Hatch', 0, [0, 5, 0]),
+    bone('Fan', 0, [5, 0, 0]),
+    bone('Door', 0, [-5, 0, 0]),
+  ]);
+  const base = {
+    duration: 4,
+    tracks: new Map([
+      ['Hatch', track(constant(about([1, 0, 0], 0.5)), constant([0, 5, 0]))],
+      ['Fan', track(turning([0, 0, 1], 1, 4), constant([5, 0, 0]))],
+    ]),
+  };
+  const stance = {
+    duration: 4,
+    tracks: new Map([['Door', track(constant(identity), constant([-9, 0, 0]))]]),
+  };
+  const states = (more = {}) =>
+    bindingStates({
+      bones,
+      bindings: ['Door', 'Fan', 'Hatch', 'Root', 'Gone'],
+      base,
+      layer: null,
+      size: 50,
+      ...more,
+    });
+
+  it('tells, by the place in the mesh list, a bone at its bind pose from one posed or moving', () => {
+    expect(states()).toEqual(['still', 'moving', 'posed', 'still', 'moving']);
+  });
+
+  it('counts a bone a stance moves as moving', () => {
+    const stanced = bones.map((each) => ({ ...each, stanced: each.name === 'Door' }));
+    const rest = { duration: 4, tracks: new Map() };
+    expect(states({ bones: stanced, stances: [rest, stance, rest] })[0]).toBe('moving');
+  });
+});
 
 describe('hullMoves', () => {
   const bones = bound([

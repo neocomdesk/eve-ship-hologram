@@ -363,7 +363,7 @@ describe('restSmartLights', () => {
       [{ name: 'spots', locators: [...SPOTS[0].locators, { position: [0, 0, 0], boneIndex: 3 }] }]
     );
     expect(flares).toHaveLength(1);
-    expect(skipped).toEqual(['the lights on a bone']);
+    expect(skipped).toEqual(['the lights on a moving part']);
   });
 
   it('refuses a set whose lights come and go, or that a curve drives', () => {
