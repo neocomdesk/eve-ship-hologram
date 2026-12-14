@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { packPlanes, PLANE_FLOATS, scrolled } from './planes.ts';
+import { blinked, packPlanes, PLANE_FLOATS, scrolled } from './planes.ts';
 
 const plane = (
   over: Partial<Record<'at' | 'turn' | 'size', number[]>> = {},
@@ -88,7 +88,13 @@ describe('packPlanes', () => {
       data: new Float32Array(0),
       runs: [],
       rates: new Float32Array(0),
+      blinks: new Float32Array(0),
     });
+  });
+
+  it("keeps a plane's blink after its tint, and CCP's steady default for one without", () => {
+    const { blinks } = packPlanes([{ items: [[...plane(), 0.5, 0.25, 0.75, 4], plane()] }], []);
+    expect([...blinks]).toEqual([0.5, 0.25, 0.75, 4, 1, 0, 1, 0]);
   });
 
   it('keeps how fast each plane scrolls its two layers', () => {
@@ -107,5 +113,40 @@ describe('scrolled', () => {
   it('stays exact after hours, where a single float of time would not', () => {
     const [value] = scrolled(new Float32Array(1), Float32Array.of(0.5), 360000.5);
     expect(value).toBeCloseTo(0.25, 6);
+  });
+});
+
+describe('blinked', () => {
+  const at = (blink: number[], time: number) =>
+    blinked(new Float32Array(1), Float32Array.from(blink), time)[0]!;
+
+  it('is steady for no blink and for a mode the game does not know', () => {
+    expect(at([1, 0, 1, 0], 0.3)).toBe(1);
+    expect(at([1, 0, 1, 9], 0.3)).toBe(1);
+  });
+
+  it('flashes up over a twentieth of the rate and down by a fifth, then stays dark (mode 1)', () => {
+    expect(at([1, 0, 1, 1], 0.025)).toBeCloseTo(0.5);
+    expect(at([1, 0, 1, 1], 0.05)).toBeCloseTo(1);
+    expect(at([1, 0, 1, 1], 0.125)).toBeCloseTo(0.5);
+    expect(at([1, 0, 1, 1], 0.5)).toBe(0);
+    expect(at([1, 0.5, 1, 1], 0.525)).toBeCloseTo(0.5);
+  });
+
+  it('ramps up (mode 2) and down (mode 3) once a period, the phase added to the time', () => {
+    expect(at([0.5, 0, 1, 2], 1)).toBeCloseTo(0.5);
+    expect(at([0.5, 1, 1, 2], 0.5)).toBeCloseTo(0.75);
+    expect(at([0.5, 0, 1, 3], 1)).toBeCloseTo(0.5);
+    expect(at([0.5, 1, 1, 3], 0.5)).toBeCloseTo(0.25);
+  });
+
+  it('pulses as a sine between dark and full (mode 4)', () => {
+    expect(at([1, 0, 1, 4], 0)).toBeCloseTo(0.5);
+    expect(at([1, 0, 1, 4], 0.25)).toBeCloseTo(1);
+    expect(at([1, 0.25, 1, 4], 0.5)).toBeCloseTo(0);
+  });
+
+  it('stays exact after hours', () => {
+    expect(at([1, 0, 1, 4], 360000.25)).toBeCloseTo(1, 6);
   });
 });

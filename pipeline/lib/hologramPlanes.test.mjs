@@ -193,6 +193,47 @@ describe('pickPlanes', () => {
     });
   });
 
+  it('draws a bone-bound set on a hull whose bones are known, without the planes on moving bones', () => {
+    const sets = [
+      {
+        ...FIELD,
+        skinned: true,
+        items: [
+          { ...ITEM, boneIndex: 0 },
+          { ...ITEM, boneIndex: 1 },
+          { ...ITEM, boneIndex: 2 },
+          ITEM,
+        ],
+      },
+    ];
+    const picked = pickPlanes(sets, [0, 0, 0], 1, true, ['still', 'turns', 'still']);
+    expect(picked.sets[0].items).toHaveLength(3);
+    expect(picked.sets[0].items.map((item) => item[0])).toEqual([10, 10, 10]);
+    expect(pickPlanes(sets, [0, 0, 0], 1, true, []).sets[0].items).toHaveLength(4);
+    expect(pickPlanes(sets, [0, 0, 0], 1, true).sets).toEqual([]);
+  });
+
+  it("adds a blinking plane's rate, phase, duty cycle and mode, with CCP's defaults", () => {
+    const picked = pickPlanes(
+      [
+        {
+          ...FIELD,
+          items: [
+            { ...ITEM, blinkMode: 4 },
+            { ...ITEM, blinkMode: 1, rate: [0.5], phase: [0.25], dutyCycle: [0.1] },
+          ],
+        },
+      ],
+      [0, 0, 0],
+      1,
+      true
+    );
+    expect(picked.sets[0].items.map((item) => item.slice(27))).toEqual([
+      [1, 0, 1, 4],
+      [0.5, 0.25, 0.1, 1],
+    ]);
+  });
+
   it('leaves out a plane without an area, and a set left empty by it', () => {
     const flat = { ...ITEM, scaling: [0, 8, 1] };
     expect(pickPlanes([{ ...FIELD, items: [flat] }], [0, 0, 0], 1, true).sets).toEqual([]);
