@@ -3,5 +3,5 @@ import { type Program } from './gl.js';
 export declare function createEffectLayer(gl: WebGL2RenderingContext): {
     programs: Program[];
     set(sets: readonly EffectDraws<ImageBitmap>[]): void;
-    draw(select: (program: Program) => void, time: number, fill: number, warp?: number): void;
+    draw(select: (program: Program) => void, time: number, fill: number): void;
 };

@@ -23,10 +23,6 @@ vec3 unshoulder(vec3 colour) {
   return pow(-log(1.0 - pow(min(colour, vec3(0.999)), vec3(SHOULDER))), vec3(1.0 / SHOULDER));
 }
 
-vec4 picking(int i) {
-  return vec4(equal(ivec4(i), ivec4(0, 1, 2, 3)));
-}
-
 vec4 project(vec3 point) {
   vec3 seen = view * (point - eye);
   return vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
@@ -622,7 +618,7 @@ vec3 cappedLight(vec3 shed) {
 }
 
 float profileAt(int index) {
-  return dot(pointProfiles[index / 4], picking(index % 4));
+  return pointProfiles[index / 4][index % 4];
 }
 
 float aimed(vec4 aim, vec3 toLight) {
@@ -688,7 +684,7 @@ void main() {
     vec3 slotF = slotFresnel[i];
     float slotG = slotGloss[i];
     for (int l = 0; l < 2; l++) {
-      float laid = dot(cover, picking(l).xy) * dot(patternTargets[l], picking(i));
+      float laid = cover[l] * patternTargets[l][i];
       int source = patternSource[l];
       slotD = mix(slotD, source < 4 ? slotDiffuse[min(source, 3)] : patternDiffuse[l], laid);
       slotF = mix(slotF, source < 4 ? slotFresnel[min(source, 3)] : patternFresnel[l], laid);
@@ -1294,7 +1290,7 @@ float noiseAt(float u) {
   float t = texel - float(below);
   int a = (below + 128) % 128;
   int b = (below + 129) % 128;
-  return mix(dot(glowNoise[a / 4], picking(a % 4)), dot(glowNoise[b / 4], picking(b % 4)), t);
+  return mix(glowNoise[a / 4][a % 4], glowNoise[b / 4][b % 4], t);
 }
 void main() {
   vec3 point = riding(a0.xyz, int(a1.w));

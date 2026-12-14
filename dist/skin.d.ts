@@ -82,7 +82,6 @@ export interface Skin {
     glowTints: number[][];
     effects: EffectSet<ImageBitmap>[];
     smartLights: EffectDraws<ImageBitmap> | null;
-    warpLights: EffectSet<ImageBitmap>[] | null;
     fog: FogDraw<ImageBitmap>[];
     warpFog: FogDraw<ImageBitmap>[] | null;
     flames: Particles<ImageBitmap>;
@@ -90,7 +89,6 @@ export interface Skin {
     pointLights: unknown;
     pointCones: unknown;
     spotLights: unknown;
-    riderLamps: unknown;
     occlusion: {
         map: ImageBitmap;
         vertices: number;
@@ -127,8 +125,6 @@ interface SkinIndex {
     glowTints?: Record<string, number[][]>;
     effectSets?: Record<string, string>;
     riderSets?: Record<string, string>;
-    moreEffects?: Record<string, string>;
-    smartLightsInWarp?: Record<string, string>;
     spotlights?: Record<string, string>;
     pointLights?: Record<string, Record<string, unknown>>;
     pointCones?: Record<string, Record<string, unknown>>;
