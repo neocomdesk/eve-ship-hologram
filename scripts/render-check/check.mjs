@@ -113,7 +113,7 @@ for (const type of HULLS) {
   const skin = skins.find((choice) => choice.materialSetId != null);
   if (skin) {
     await page.evaluate((id) => window.view.setSkin(id), skin.materialSetId);
-    await page.waitForTimeout(6000);
+    await page.waitForTimeout(20000);
     shares.push(await shipShare(page, `${out}/${type}-skin.png`));
     switched++;
   }
