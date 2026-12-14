@@ -24,4 +24,8 @@ describe('shader sources', () => {
   it.each(stages)('%s takes the normal map tilt as baked, with no gain', (_, source) => {
     expect(source).not.toMatch(/texture\(normalMap, at\)\.xy \* 2\.0 - 1\.0\)?\s*\*/);
   });
+
+  it.each(stages)('%s picks no vector component by a variable index', (_, source) => {
+    expect(source.match(/\w+\[[^\]]+\]\[(?!\d+\])[^\]]+\]/g) ?? []).toEqual([]);
+  });
 });

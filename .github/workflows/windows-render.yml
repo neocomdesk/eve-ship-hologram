@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dist: [v0.1.16, v0.1.17, v0.1.18, v0.1.19, v0.1.20]
+        dist: [HEAD, v0.1.16, v0.1.17, v0.1.20]
     name: ${{ matrix.dist }}
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +41,7 @@ jobs:
       - name: fxc
         if: always()
         shell: bash
-        run: node scripts/render-check/fxc.mjs out/621-skin.hlsl
+        run: node scripts/render-check/fxc.mjs out/*.hlsl
       - uses: actions/upload-artifact@v4
         if: always()
         with:

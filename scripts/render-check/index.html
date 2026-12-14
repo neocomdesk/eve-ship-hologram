@@ -7,6 +7,6 @@ canvas.addEventListener('webglcontextlost', () => (window.lost = true));
 const hologram = createHologram({ baseUrl: '/data/' });
 window.hologram = hologram;
 window.shown = hologram
-  .show(canvas, Number(new URLSearchParams(location.search).get('type')), { particles: false })
+  .show(canvas, Number(new URLSearchParams(location.search).get('type')))
   .then((view) => ((window.view = view), (window.ready = true)), (error) => (window.failed = String(error)));
 </script></body></html>

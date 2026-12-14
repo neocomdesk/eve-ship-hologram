@@ -80,12 +80,12 @@ for (const type of HULLS) {
   page.on('pageerror', (e) => log.push(`pageerror: ${e.message}`));
   await page.addInitScript(() => {
     const compile = WebGL2RenderingContext.prototype.compileShader;
+    window.hlsl = [];
     WebGL2RenderingContext.prototype.compileShader = function (shader) {
       compile.call(this, shader);
-      const source = this.getShaderSource(shader);
-      if (source.includes('decalCount')) {
-        window.skinHlsl = this.getExtension('WEBGL_debug_shaders')?.getTranslatedShaderSource(shader) ?? null;
-      }
+      if (this.getShaderParameter(shader, this.SHADER_TYPE) !== this.FRAGMENT_SHADER) return;
+      const translated = this.getExtension('WEBGL_debug_shaders')?.getTranslatedShaderSource(shader);
+      if (translated && !window.hlsl.includes(translated)) window.hlsl.push(translated);
     };
   });
   await page.goto(`http://localhost:${port}/?type=${type}`);
@@ -98,15 +98,15 @@ for (const type of HULLS) {
   await page.waitForTimeout(8000);
   const shares = [await shipShare(page, `${out}/${type}-0.png`)];
   const ready = await page.evaluate(() => !!window.ready && !window.lost);
-  const skins = ready ? await page.evaluate((t) => window.hologram.skinsFor(t), type) : [];
+  const skins = ready ? await page.evaluate((t) => window.hologram.skinsFor?.(t) ?? [], type) : [];
   const skin = skins.find((choice) => choice.materialSetId != null);
   if (skin) {
     await page.evaluate((id) => window.view.setSkin(id), skin.materialSetId);
     await page.waitForTimeout(6000);
     shares.push(await shipShare(page, `${out}/${type}-skin.png`));
   }
-  const state = await page.evaluate(() => ({ failed: window.failed ?? null, lost: !!window.lost, hlsl: window.skinHlsl ?? null }));
-  if (state.hlsl) await writeFile(`${out}/${type}-skin.hlsl`, state.hlsl);
+  const state = await page.evaluate(() => ({ failed: window.failed ?? null, lost: !!window.lost, hlsl: window.hlsl }));
+  for (const [i, text] of state.hlsl.entries()) await writeFile(`${out}/${type}-${i}.hlsl`, text);
   console.log(JSON.stringify({ type, renderer, skin: skin?.materialSetId ?? null, shares, failed: state.failed, lost: state.lost }));
   for (const line of log) if (/^(error|warning)/.test(line) || BAD.test(line)) console.log(`  ${line}`);
   if (RENDERER && !renderer.includes(RENDERER)) problems.push(`${type}: renderer ${renderer}`);
