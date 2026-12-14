@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { stringTables } from './hologramBlack.mjs';
+import { BlackReader, stringTables } from './hologramBlack.mjs';
 import { HULL_STRIDE } from './hologramVectors.mjs';
 import { MAX_ENGINES } from '../../src/engines.ts';
 
@@ -50,6 +50,68 @@ export function parseMaterialUsage(bytes) {
     if (value <= 3 && member) usage[slot[1] - 1] = value;
   }
   return usage.every((value, i) => value === i) ? null : usage;
+}
+
+const PATTERN_LAYER_CLASS = 'EveSOFDataPatternLayer';
+const PATTERN_MATERIAL = 'defaultPatternLayer1MaterialName';
+const PATTERN_LAYER = {
+  textureName: 'string',
+  textureResFilePath: 'string',
+  projectionTypeU: 'uint',
+  projectionTypeV: 'uint',
+  materialSource: 'uint',
+  isTargetMtl1: 'bool',
+  isTargetMtl2: 'bool',
+  isTargetMtl3: 'bool',
+  isTargetMtl4: 'bool',
+};
+const PROJECTION_CLAMP = 1;
+const MATERIAL_NAME = /^[\w-]+$/;
+
+export function parseFactionPattern(bytes) {
+  const { strings, dataStart } = stringTables(bytes);
+  const classId = strings.indexOf(PATTERN_LAYER_CLASS);
+  if (classId < 0) return null;
+  let layer = null;
+  for (let at = dataStart; at + 10 <= bytes.length && !layer; at++) {
+    const fits =
+      bytes.readUInt32LE(at) !== 0 &&
+      bytes.readUInt16LE(at + 8) === classId &&
+      at + 8 + bytes.readUInt32LE(at + 4) <= bytes.length;
+    if (!fits) continue;
+    const reader = new BlackReader(bytes, {
+      membersOf: (name) => (name === PATTERN_LAYER_CLASS ? PATTERN_LAYER : undefined),
+    });
+    reader.offset = at;
+    layer = reader.object();
+  }
+  if (!layer?.textureResFilePath || layer.unreadable) return null;
+  const nameId = strings.indexOf(PATTERN_MATERIAL);
+  let material = null;
+  for (let at = dataStart; nameId >= 0 && at + 4 <= bytes.length; at++) {
+    const name = bytes.readUInt16LE(at) === nameId ? strings[bytes.readUInt16LE(at + 2)] : null;
+    if (name && MATERIAL_NAME.test(name)) material = name;
+  }
+  return {
+    mask: layer.textureResFilePath,
+    clamp: [layer.projectionTypeU === PROJECTION_CLAMP, layer.projectionTypeV === PROJECTION_CLAMP],
+    source: layer.materialSource ?? 0,
+    targets: [1, 2, 3, 4].map((slot) => (layer[`isTargetMtl${slot}`] === false ? 0 : 1)),
+    material,
+  };
+}
+
+export function patternRows(transform) {
+  const { position = [0, 0, 0], scaling, rotation = [0, 0, 0, 1], isMirrored } = transform ?? {};
+  if (!scaling || scaling[1] === 0 || scaling[2] === 0) return null;
+  const turned = rotationRows(rotation);
+  const row = (k) => {
+    const axis = [0, 1, 2].map((i) => turned[i][k] / (2 * scaling[k]));
+    return [...axis, 0.5 - axis.reduce((sum, value, i) => sum + value * position[i], 0)].map(
+      (value) => Math.round(value * 1e7) / 1e7 || 0
+    );
+  };
+  return [...row(1), ...row(2), isMirrored ? 1 : 0];
 }
 
 export function spotlightColors(colors) {

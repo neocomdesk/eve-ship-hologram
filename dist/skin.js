@@ -1,5 +1,27 @@
 import { readEffectDraws } from "./effects.js";
 import { readFog } from "./fog.js";
+const PATTERN_ROWS = 9;
+const isNumbers = (value, length) => Array.isArray(value) && value.length === length && value.every(Number.isFinite);
+export function hullPattern(rows, entry) {
+    if (!isNumbers(rows, PATTERN_ROWS) || !entry || typeof entry !== 'object')
+        return null;
+    const { mask, clamp, targets, material, slot } = entry;
+    if (typeof mask !== 'string' || !isNumbers(targets, 4))
+        return null;
+    if (!Array.isArray(clamp) || clamp.length !== 2)
+        return null;
+    const own = material && typeof material === 'object' ? material : null;
+    if (!own && !isSlot(slot))
+        return null;
+    return {
+        mask,
+        rows,
+        clamp: clamp.map(Boolean),
+        targets,
+        material: own,
+        slot: own ? -1 : slot,
+    };
+}
 const isSlot = (slot) => Number.isInteger(slot) && slot >= 0 && slot <= 3;
 export function turretMaterials({ materials, turretUsage }) {
     if (!Array.isArray(turretUsage) || turretUsage.length !== 4 || !turretUsage.every(isSlot))
@@ -14,6 +36,7 @@ export function skinBitmaps(skin) {
         ...skin.normals,
         skin.decals?.atlas,
         skin.occlusion?.map,
+        skin.pattern?.map,
         ...skin.planes.flatMap((set) => set.maps),
         ...skin.glows.flatMap((set) => set.maps),
         ...skinEffects(skin).flatMap((set) => set.layers.flatMap((layer) => layer.maps)),
@@ -136,7 +159,13 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const planeSets = planeTints ? (skins?.planes?.[hull ?? ''] ?? []) : [];
     const glowTints = skins?.glowTints?.[own];
     const glowSets = glowTints ? (skins?.glows?.[hull ?? ''] ?? []) : [];
-    const planeFiles = [...new Set([...planeSets, ...glowSets].flatMap((set) => set.maps))];
+    const pattern = hullPattern(skins?.patterns?.[hull ?? ''], colors.pattern);
+    const planeFiles = [
+        ...new Set([
+            ...[...planeSets, ...glowSets].flatMap((set) => set.maps),
+            ...(pattern ? [pattern.mask] : []),
+        ]),
+    ];
     const wantedPlanes = planeFiles.map((file) => orNull(image(file, 'planes')));
     const smartLights = readEffectDraws(skins?.smartLights?.[hull ?? '']?.[faction ?? '']);
     const fogDraws = particles ? readFog(skins?.fog?.[hull ?? '']?.[faction ?? '']) : [];
@@ -197,7 +226,11 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     });
     const planes = mapped(planeSets);
     const glows = mapped(glowSets);
-    const shown = new Set([...planes, ...glows].flatMap((set) => set.maps));
+    const patternMap = pattern ? (planeMaps.get(pattern.mask) ?? null) : null;
+    const shown = new Set([
+        ...[...planes, ...glows].flatMap((set) => set.maps),
+        ...(patternMap ? [patternMap] : []),
+    ]);
     for (const map of planeMaps.values())
         if (map && !shown.has(map))
             map.close();
@@ -245,5 +278,6 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         pointLights: skins?.pointLights?.[hull ?? '']?.[faction ?? ''],
         pointCones: skins?.pointCones?.[hull ?? '']?.[faction ?? ''],
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
+        pattern: pattern && patternMap ? { ...pattern, map: patternMap } : null,
     };
 }

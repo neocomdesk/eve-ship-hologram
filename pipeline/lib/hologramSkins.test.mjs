@@ -4,6 +4,8 @@ import { MAX_ENGINES } from '../../src/engines.ts';
 import {
   parseFactionColors,
   parseMaterialUsage,
+  parseFactionPattern,
+  patternRows,
   factionSet,
   insertedPath,
   parseResPathInsert,
@@ -72,6 +74,95 @@ function factionFile(members) {
   body.copy(object, 10);
   return Buffer.concat([Buffer.alloc(8), table(names, 'latin1'), table([], 'utf16le'), object]);
 }
+
+function patternFile({ layer = true, material = 'sanshabase_blend_02' } = {}) {
+  const names = [
+    'EveSOFDataFaction',
+    'defaultPattern',
+    'EveSOFDataPatternLayer',
+    'textureResFilePath',
+    'res:/texture/projection/gradient.dds',
+    'projectionTypeU',
+    'projectionTypeV',
+    'materialSource',
+    'isTargetMtl1',
+    'isTargetMtl3',
+    'defaultPatternLayer1MaterialName',
+    material,
+  ];
+  const u16 = (value) => Buffer.from(Uint16Array.of(value).buffer);
+  const u32 = (value) => Buffer.from(Uint32Array.of(value).buffer);
+  const members = Buffer.concat([
+    u16(3),
+    u16(4),
+    u16(5),
+    u32(1),
+    u16(6),
+    u32(0),
+    u16(7),
+    u32(4),
+    u16(8),
+    Buffer.from([0]),
+    u16(9),
+    Buffer.from([1]),
+  ]);
+  const inner = Buffer.concat([u32(2), u32(2 + members.length), u16(2), members]);
+  const body = Buffer.concat([
+    ...(layer ? [u16(1), inner] : []),
+    u16(10),
+    u16(11),
+  ]);
+  const object = Buffer.concat([u32(1), u32(2 + body.length), u16(0), body]);
+  return Buffer.concat([Buffer.alloc(8), table(names, 'latin1'), table([], 'utf16le'), object]);
+}
+
+describe('parseFactionPattern', () => {
+  it("reads the faction's default pattern layer and its material", () => {
+    expect(parseFactionPattern(patternFile())).toEqual({
+      mask: 'res:/texture/projection/gradient.dds',
+      clamp: [true, false],
+      source: 4,
+      targets: [0, 1, 1, 1],
+      material: 'sanshabase_blend_02',
+    });
+  });
+
+  it('is null for a faction with no pattern layer', () => {
+    expect(parseFactionPattern(patternFile({ layer: false }))).toBeNull();
+    expect(parseFactionPattern(factionFile([]))).toBeNull();
+  });
+});
+
+describe('patternRows', () => {
+  const at = (rows, [x, y, z]) => [
+    rows[0] * x + rows[1] * y + rows[2] * z + rows[3],
+    rows[4] * x + rows[5] * y + rows[6] * z + rows[7],
+  ];
+
+  it("maps the box's y and z half extents onto the mask's 0 to 1", () => {
+    const rows = patternRows({ position: [0, 0, -10], scaling: [0.1, 20, 5] });
+    expect(at(rows, [0, 0, -10])).toEqual([0.5, 0.5]);
+    expect(at(rows, [3, 20, -10])).toEqual([1, 0.5]);
+    expect(at(rows, [0, -20, -15])).toEqual([0, 0]);
+    expect(rows[8]).toBe(0);
+  });
+
+  it('turns with the box and keeps the mirror flag', () => {
+    const quarter = Math.SQRT1_2;
+    const rows = patternRows({
+      scaling: [1, 2, 2],
+      rotation: [quarter, 0, 0, quarter],
+      isMirrored: true,
+    });
+    expect(at(rows, [0, 0, 2]).map((value) => Math.round(value * 1000) / 1000)).toEqual([1, 0.5]);
+    expect(rows[8]).toBe(1);
+  });
+
+  it('is null without a box that has a y and z extent', () => {
+    expect(patternRows(undefined)).toBeNull();
+    expect(patternRows({ scaling: [1, 0, 1] })).toBeNull();
+  });
+});
 
 describe('parseMaterialUsage', () => {
   it("reads which material each turret slot takes from the faction's last members", () => {

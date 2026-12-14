@@ -32,6 +32,7 @@ import {
   hullTriangles,
   areaRuns,
   partSets,
+  patternRows,
 } from './lib/hologramSkins.mjs';
 import { pickPlanes } from './lib/hologramPlanes.mjs';
 import { pickGlows } from './lib/hologramGlows.mjs';
@@ -227,6 +228,8 @@ async function readHull(hullName) {
     } catch (error) {
       problems.push(`${hullName}: its turning parts could not be read (${error.message})`);
     }
+    const pattern = patternRows(hull.defaultPattern?.transformLayer1);
+    if (pattern) found.pattern = pattern;
     const mounts = turretMounts(hull.locatorTurrets, partOf);
     if (mounts) found.turrets = await savedFile('turrets', hullName, JSON.stringify(mounts), 'json');
     try {

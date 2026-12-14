@@ -19,7 +19,17 @@ export interface SkinColors extends AreaColors {
     areas?: Record<string, AreaColors>;
     spotlight?: Rgb[];
     turretUsage?: number[];
+    pattern?: unknown;
 }
+export interface HullPattern {
+    mask: string;
+    rows: number[];
+    clamp: boolean[];
+    targets: number[];
+    material: SkinMaterial | null;
+    slot: number;
+}
+export declare function hullPattern(rows: unknown, entry: unknown): HullPattern | null;
 export declare function turretMaterials({ materials, turretUsage }: SkinColors): AreaColors['materials'];
 export type Cone = [
     x: number,
@@ -80,6 +90,9 @@ export interface Skin {
         map: ImageBitmap;
         vertices: number;
     } | null;
+    pattern: (HullPattern & {
+        map: ImageBitmap;
+    }) | null;
 }
 interface SkinIndex {
     types: Record<string, [hull: string, faction: string]>;
@@ -114,6 +127,7 @@ interface SkinIndex {
     factions: Record<string, SkinColors>;
     turrets?: Record<string, string>;
     turretIndex?: string;
+    patterns?: Record<string, unknown>;
 }
 export interface SkinSource {
     base: string;

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { turretMaterials, type SkinColors, type SkinMaterial } from './skin.ts';
+import { hullPattern, turretMaterials, type SkinColors, type SkinMaterial } from './skin.ts';
 
 const colors = { glow: [1, 0, 0], materials: [] };
 const index = {
@@ -541,5 +541,34 @@ describe('turretMaterials', () => {
     expect(turretMaterials(colors)).toBe(colors.materials);
     expect(turretMaterials({ ...colors, turretUsage: [1, 0] })).toBe(colors.materials);
     expect(turretMaterials({ ...colors, turretUsage: [1, 0, 2, 4] })).toBe(colors.materials);
+  });
+});
+
+describe('hullPattern', () => {
+  const rows = [0, 0.5, 0, 0.5, 0, 0, 0.1, 0.6, 1];
+  const material = { diffuse: [1, 0, 0], fresnel: [0, 0, 0], dust: [0, 0, 0], gloss: 0.5 };
+  const pattern = { mask: 'gradient-abc.1234', clamp: [true, false], targets: [0, 0, 1, 0], material };
+
+  it("pairs the hull's projection with the faction's default pattern", () => {
+    expect(hullPattern(rows, pattern)).toEqual({ ...pattern, rows, slot: -1 });
+    const { material: _material, ...bySlot } = pattern;
+    void _material;
+    expect(hullPattern(rows, { ...bySlot, slot: 2 })).toEqual({
+      ...bySlot,
+      rows,
+      material: null,
+      slot: 2,
+    });
+  });
+
+  it('is null without both halves, or with either malformed', () => {
+    expect(hullPattern(undefined, pattern)).toBeNull();
+    expect(hullPattern(rows, undefined)).toBeNull();
+    expect(hullPattern(rows.slice(1), pattern)).toBeNull();
+    expect(hullPattern(rows, { ...pattern, targets: [1, 1] })).toBeNull();
+    expect(hullPattern(rows, { ...pattern, mask: 3 })).toBeNull();
+    const { material: _material, ...noSource } = pattern;
+    void _material;
+    expect(hullPattern(rows, noSource)).toBeNull();
   });
 });
