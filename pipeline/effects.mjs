@@ -1,6 +1,12 @@
 import { groupsOf, indicesOf } from './boosters.mjs';
 import { parseEffectFile, parseEffectParts } from './lib/hologramEffectFile.mjs';
-import { effectDraws, restActions, restEffect, SMART_LIGHT_SET } from './lib/hologramEffects.mjs';
+import {
+  assertDriversRead,
+  effectDraws,
+  restActions,
+  restEffect,
+  SMART_LIGHT_SET,
+} from './lib/hologramEffects.mjs';
 import { restLights } from './lib/hologramPointLights.mjs';
 import { restSmartLights } from './lib/hologramSmartLights.mjs';
 
@@ -32,11 +38,14 @@ export function createEffectReader(open, readGr2) {
       if (!bytes.includes(SMART_LIGHT_SET)) return NO_SMART_LIGHTS;
       return restSmartLights(parseEffectParts(bytes), item, locatorSets, colors);
     },
-    async draws(controllers, item) {
+    async draws(controllers, item, colors) {
       const played = await playedAtRest(controllers);
-      const root = parseEffectFile(await open(black(item.redFilePath)));
-      const { flickers } = restEffect(root, played);
-      return { ...effectDraws(root, item), flickers };
+      const root = parseEffectParts(await open(black(item.redFilePath)));
+      assertDriversRead(root);
+      const { flickers, lacking } = restEffect(root, played, colors);
+      const drawn = effectDraws(root, item);
+      const uncoloured = lacking.map((name) => `the faction colour ${name}, which a faction lacks`);
+      return { ...drawn, skipped: [...drawn.skipped, ...uncoloured], flickers };
     },
     async mesh(path) {
       const [mesh] = readGr2(await open(path)).get('Meshes');

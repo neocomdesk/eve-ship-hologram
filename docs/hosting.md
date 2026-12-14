@@ -46,6 +46,8 @@ Example for an S3 bucket with the AWS CLI (CORS is set once on the bucket):
 ```sh
 aws s3 sync out/ s3://your-bucket/ships/ --exclude "*.json" --exclude "backdrop/*" \
   --cache-control "public, max-age=31536000, immutable"
+aws s3 sync out/ s3://your-bucket/ships/ --exclude "*" --include "effects/*.json" --include "stances/*.json" \
+  --cache-control "public, max-age=31536000, immutable"
 aws s3 sync out/backdrop/ s3://your-bucket/ships/backdrop/ --cache-control "public, max-age=86400"
 aws s3 cp out/ships.json s3://your-bucket/ships/ships.json --cache-control "public, max-age=300" --content-type application/json
 aws s3 cp out/skins.json s3://your-bucket/ships/skins.json --cache-control "public, max-age=300" --content-type application/json

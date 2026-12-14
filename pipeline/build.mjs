@@ -358,6 +358,7 @@ const { picked: effectDraws, problems: effectPickProblems } = await pickEffects(
   picks: effectPicks,
   types: Object.values(types),
   factionGroups,
+  factionColors,
   pointLit: Object.keys(lightPicks),
 });
 problems.push(...effectPickProblems);
@@ -500,7 +501,7 @@ const {
   effects,
   carried: effectVertices,
   problems: effectProblems,
-} = effectEntries(effectDraws, effectGeometry, effectFiles, Object.values(types), factionGroups);
+} = effectEntries(effectDraws, effectGeometry, effectFiles);
 problems.push(...effectProblems);
 const { smartLights, problems: smartLightProblems } = smartLightEntries(
   smartPicked,
@@ -509,6 +510,14 @@ const { smartLights, problems: smartLightProblems } = smartLightEntries(
   effectVertices
 );
 problems.push(...smartLightProblems);
+const effectSets = {};
+await mkdir(join(out, 'effects'), { recursive: true });
+for (const [key, sets] of Object.entries(effects)) {
+  const text = JSON.stringify(sets);
+  const name = `${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  await writeFile(join(out, 'effects', `${name}.json`), text);
+  effectSets[key] = name;
+}
 const occlusion = {};
 for (const { name } of occlusionManifest) {
   if (!existsSync(join(out, 'occlusion', `${name}.webp`))) {
@@ -560,7 +569,7 @@ await writeFile(
     planeTints: planeColors,
     glows,
     glowTints,
-    effects,
+    effectSets,
     pointLights,
     smartLights,
     occlusion,

@@ -181,8 +181,8 @@ it; none stops the build.
   `planeTints.<hull>__<faction>` entry with one colour per tint; the files it names are in `planes/`. In the viewer
   the hangar openings glow in the faction's forcefield colour and the texture drifts. A hull whose only plane
   sets are SKIN or event ones (the Orca) has neither entry, which is right.
-- `effects.hulls` lists the Apotheosis, Gnosis, Praxis and Sunesis hulls (`soctf1_t1`, `soctbc1_t1`, `soctb1_t1`,
-  `soctde1_t1`) and `effects.groups.soctbase` is `["primary", "soctbase_fx"]`; the files the layers name are in
+- `effectSets` names a file for about 126 hulls, among them the Apotheosis, Gnosis, Praxis and Sunesis (`soctf1_t1`,
+  `soctbc1_t1`, `soctb1_t1`, `soctde1_t1`); the files the layers name are in
   `effects/`. In the viewer a pale blue sheet fills the ship's ring, its texture drifting, and thin arcs join the
   pylons.
 - `pointLights` has an entry for about 121 hulls, per faction, among them the six mining barges and exhumers
@@ -282,11 +282,11 @@ Plane textures are a third kind of file: `planes/<name>-<path hash>.<content has
 whatever hulls use it (about 35), in colour, lossless, at the texture's own size. A set in `planes` names three of
 them (the two layers and the mask).
 
-Effect textures are a fourth, converted the same way into `effects/` (12 today). `effects.hulls.<hull>` is a list
-of child files, each with the `group` that shows it, its `meshes` (position, normal and texture coordinate per
+Effect textures are a fourth, converted the same way into `effects/`. `effectSets.<hull>__<faction>` names
+`effects/<hull>.<hash>.json` (factions that draw alike share one), fetched only when that hull is shown: a list of child files, each with the `group` that shows it, its `meshes` (position, normal and texture coordinate per
 vertex, in the hull's own normalised space), its `layers` (a range of a mesh, a 3×4 `frame`, the shader's
 colour, edge factors, texture transforms and scrolls, and two or three texture names) and its `flares` (place,
-size and light). `effects.groups.<faction>` lists the groups that faction shows.
+size and light; a negative width is a soft glow card, which fades evenly to its edge).
 
 Recess shading is a fifth: `occlusion/<hull>.<hash>.webp`, one per hull (5 to 25 KB), lossless grey, 256 wide,
 one pixel a vertex in the hull's own vertex order (row by row, padded with white). A pixel is how much of the

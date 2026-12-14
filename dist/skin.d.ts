@@ -96,10 +96,7 @@ interface SkinIndex {
     planeTints?: Record<string, number[][]>;
     glows?: Record<string, GlowSet<string>[]>;
     glowTints?: Record<string, number[][]>;
-    effects?: {
-        hulls: Record<string, EffectSet<string>[]>;
-        groups: Record<string, string[]>;
-    };
+    effectSets?: Record<string, string>;
     pointLights?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;
     occlusion?: Record<string, {

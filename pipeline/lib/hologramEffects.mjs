@@ -6,7 +6,14 @@ export const SHADERS = 'res:/graphics/effect/managed/space/specialfx/';
 const UBER = `${SHADERS}ubershader.fx`;
 const TWO_SIDED = `${SHADERS}ubershadertwosided.fx`;
 export const FLARE = `${SHADERS}flarequad.fx`;
+const CARD = `${SHADERS}lensflares/flare.fx`;
+const PLAIN = `${SHADERS}texturecolor.fx`;
+const WHITE = 'res:/texture/global/white.dds';
+const BILLBOARD = 'EveChildModifierBillboard2D';
+const EVEN_LIGHT = [0, 1, 0];
+const THIRD_MAP_LEVEL = 0.5;
 const FACING = 'EveChildModifierCameraOrientedRotationConstrained';
+const INHERITS = 'EveChildInheritProperties';
 export const SMART_LIGHT_SET = 'EveChildSmartLightSet';
 export const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const DEFAULTS = {
@@ -30,10 +37,13 @@ export const DRAWN_OPTIONS = {
   VARIATION: ['REGULAR'],
   COLOR_TYPE: ['DEFAULT'],
   UBER_DEPTH: ['UBER_DEPTH_OFF'],
-  DIFFUSE_MAP_COUNT: ['ONE', 'TWO'],
+  DIFFUSE_MAP_COUNT: ['ONE', 'TWO', 'THREE'],
   MASK_TEXTURE_SAMPLING: ['WRAP', 'CLAMP'],
   MASK_TRANSFORM: ['OFF', 'ON'],
   BINDLESS: ['OFF', 'ON'],
+  BINDLESS_RENDERING: ['BINDLESS_RENDERING_DISABLED'],
+  V5_DEBUG: ['OFF'],
+  SPACE_OBJECT_CLIPPING: ['SOC_DISABLED'],
 };
 const QUIET_ACTIONS = ['Tr2ActionPlaySound', 'Tr2ActionPlayMeshAnimation', 'Tr2ActionSetValue'];
 const MAX_HOPS = 8;
@@ -110,7 +120,20 @@ export function scalarAt(curve, time) {
   return hermite(from, to, length, along);
 }
 
+const MIXER = 'Tr2CurveColorMixer';
+const LUMA = [0.2126, 0.7152, 0.0722];
+
+function mixed({ color1 = [1, 1, 1, 1], color2, lerpValue = 0, saturation = 1, brightness = 1 }) {
+  const color = color1.map((value, i) => value + ((color2?.[i] ?? value) - value) * lerpValue);
+  const grey = LUMA.reduce((sum, weight, i) => sum + weight * color[i], 0);
+  return [
+    ...color.slice(0, 3).map((value) => (grey + (value - grey) * saturation) * brightness),
+    color[3],
+  ];
+}
+
 export function curveValue(curve, time) {
+  if (curve.class === MIXER) return mixed(curve);
   if (curve.class === 'Tr2CurveScalar') return scalarAt(curve, time);
   if (curve.class === 'Tr2CurveVector3')
     return [curve.x, curve.y, curve.z].map((axis) => scalarAt(axis, time));
@@ -137,13 +160,11 @@ function lastKey(curve) {
   return Math.max(0, ...channels.flatMap((channel) => channel?.keys?.at(-1)?.time ?? []));
 }
 
-function assertSteady(curve, from, to) {
+function moves(curve, from, to) {
   const first = [curveValue(curve, from)].flat();
-  for (let sample = 1; sample <= SAMPLES; sample++) {
-    const value = [curveValue(curve, from + ((to - from) * sample) / SAMPLES)].flat();
-    if (value.some((part, i) => Math.abs(part - first[i]) > STEADY))
-      throw new Error(`its curve ${curve.name} moves while the ship is at rest`);
-  }
+  return Array.from({ length: SAMPLES }, (_, i) => from + ((to - from) * (i + 1)) / SAMPLES).some(
+    (time) => [curveValue(curve, time)].flat().some((part, i) => Math.abs(part - first[i]) > STEADY)
+  );
 }
 
 export function write(target, path, value, scale, offset) {
@@ -151,10 +172,11 @@ export function write(target, path, value, scale, offset) {
   const axis = part ? 'xyzw'.indexOf(part) : -1;
   const before = target[name];
   if (axis >= 0) {
-    target[name] = [...(before ?? DEFAULTS[name])];
+    target[name] = [...(before ?? DEFAULTS[name] ?? [0, 0, 0, 0])];
     target[name][axis] = value * scale + offset[0];
   } else if (Array.isArray(value)) {
     const old = before ?? DEFAULTS[name] ?? value;
+    if (!Array.isArray(old)) throw new Error('a binding that puts a vector in a number');
     target[name] = old.map((kept, i) => (i < value.length ? value[i] * scale + offset[i] : kept));
   } else target[name] = value * scale + offset[0];
   return [target[name]].flat().some((part, i) => part !== [before].flat()[i]);
@@ -184,16 +206,26 @@ export function playedRange(set, plays) {
   return ranges[0] ?? null;
 }
 
-export function restEffect(root, played = []) {
+function boundValue({ sourceObject, sourceAttribute }, time, colors) {
+  if (sourceObject.class !== INHERITS) return curveValue(sourceObject, time);
+  return colors[sourceAttribute];
+}
+
+export function restEffect(root, played = [], colors = {}) {
   const nodes = everyNode(root);
   const steps = [];
   const plays = [...played];
   for (const controller of nodes.flatMap((node) => node.controllers ?? [])) {
     for (const { action, variables } of restActions(controller)) {
+      if (action.unread && !QUIET_ACTIONS.includes(action.class))
+        throw new Error(`a controller's ${action.class} is not read`);
       if (action.class === 'Tr2ActionPlayCurveSet') plays.push(action);
       else if (action.class === 'Tr2ActionAnimateCurveSet') {
         if (action.curveSet)
-          steps.push({ set: action.curveSet, time: standing(action.value, variables) });
+          steps.push({
+            set: action.curveSet,
+            time: standing(action.value, variables),
+          });
       } else if (!QUIET_ACTIONS.includes(action.class))
         throw new Error(`a controller's ${action.class} is not read`);
     }
@@ -205,9 +237,8 @@ export function restEffect(root, played = []) {
     const [from, to] = range;
     const sources = new Set((set.bindings ?? []).map((binding) => binding.sourceObject));
     for (const curve of sources) {
-      if (!curve) continue;
-      if (curve.class === 'TriPerlinCurve') flickers += 1;
-      assertSteady(curve, from, to);
+      if (!curve || curve.class === INHERITS || curve.class === MIXER) continue;
+      if (curve.class === 'TriPerlinCurve' || moves(curve, from, to)) flickers += 1;
     }
     steps.push({ set, time: from });
   }
@@ -216,22 +247,28 @@ export function restEffect(root, played = []) {
       .filter((binding) => binding.sourceObject && binding.destinationObject)
       .map((binding) => ({ binding, time }))
   );
+  const lacking = new Set();
   const settle = () =>
-    bound.filter(({ binding, time }) =>
-      write(
-        binding.destinationObject,
-        binding.destinationAttribute ?? '',
-        curveValue(binding.sourceObject, time),
-        binding.scale ?? 1,
-        binding.offset ?? [0, 0, 0, 0]
-      )
-    ).length;
+    bound.filter(({ binding, time }) => {
+      const value = boundValue(binding, time, colors);
+      if (value === undefined) lacking.add(binding.sourceAttribute);
+      return (
+        value !== undefined &&
+        write(
+          binding.destinationObject,
+          binding.destinationAttribute ?? '',
+          value,
+          binding.scale ?? 1,
+          binding.offset ?? [0, 0, 0, 0]
+        )
+      );
+    }).length;
   let pass = 0;
   while (settle() > 0) {
     pass += 1;
     if (pass === MAX_PASSES) throw new Error('its bindings never settle');
   }
-  return { flickers };
+  return { flickers, lacking: [...lacking] };
 }
 
 export function compose(scaling = DEFAULTS.scaling, rotation = DEFAULTS.rotation, translation) {
@@ -270,19 +307,56 @@ function volume(matrix) {
   );
 }
 
+const valuesOf = (effect, defaults) => ({
+  ...defaults,
+  ...Object.fromEntries((effect.constParameters ?? []).map(({ name, value }) => [name, value])),
+  ...Object.fromEntries((effect.parameters ?? []).map(({ name, value }) => [name, value])),
+});
+
+const mapsOf = (effect) =>
+  Object.fromEntries(
+    (effect.resources ?? []).map(({ name, resourcePath }) => [name, resourcePath])
+  );
+
+const tinted = ({ DiffuseColor, Brightness }) =>
+  DiffuseColor.slice(0, 3).map((value) => value * Brightness[0]);
+
+const PLAIN_DEFAULTS = {
+  DiffuseColor: [1, 1, 1, 1],
+  Brightness: [1, 0, 0, 0],
+  TextureScaling: [1, 1, 1, 1],
+  TextureTranslation: [0, 0, 0, 0],
+};
+
+function plainLayer(area, effect) {
+  const values = valuesOf(effect, PLAIN_DEFAULTS);
+  const map = mapsOf(effect).DiffuseMap;
+  if (!map) throw new Error('a layer that names no texture');
+  const { TextureTranslation: at, TextureScaling: scale } = values;
+  return {
+    first: area.index ?? 0,
+    count: area.count ?? 1,
+    twoSided: false,
+    clamp: false,
+    maps: [map, WHITE],
+    color: tinted(values),
+    fresnel: EVEN_LIGHT,
+    transforms: [
+      [at[0], at[1], scale[0], scale[1]],
+      UBER_DEFAULTS.TextureTransform2,
+      UBER_DEFAULTS.MaskTransform,
+    ],
+    scrolls: [UBER_DEFAULTS.TextureScroll1, UBER_DEFAULTS.TextureScroll2, UBER_DEFAULTS.MaskScroll],
+  };
+}
+
 export function uberLayer(area, effect, drawn = DRAWN_OPTIONS) {
   const options = Object.fromEntries(effect.options ?? []);
   for (const [option, value] of Object.entries(options)) {
     if (!drawn[option]?.includes(value)) throw new Error(`the shader option ${option}=${value}`);
   }
-  const values = {
-    ...UBER_DEFAULTS,
-    ...Object.fromEntries((effect.constParameters ?? []).map(({ name, value }) => [name, value])),
-    ...Object.fromEntries((effect.parameters ?? []).map(({ name, value }) => [name, value])),
-  };
-  const maps = Object.fromEntries(
-    (effect.resources ?? []).map(({ name, resourcePath }) => [name, resourcePath])
-  );
+  const values = valuesOf(effect, UBER_DEFAULTS);
+  const maps = mapsOf(effect);
   const twoSided = effect.effectFilePath === TWO_SIDED;
   const single = !twoSided && options.DIFFUSE_MAP_COUNT === 'ONE';
   const wanted = single ? ['DiffuseMap1', 'MaskMap'] : ['DiffuseMap1', 'DiffuseMap2', 'MaskMap'];
@@ -294,7 +368,9 @@ export function uberLayer(area, effect, drawn = DRAWN_OPTIONS) {
     twoSided,
     clamp: twoSided || options.MASK_TEXTURE_SAMPLING === 'CLAMP',
     maps: wanted.map((name) => maps[name]),
-    color: values.DiffuseColor.slice(0, 3),
+    color: values.DiffuseColor.slice(0, 3).map(
+      (value) => value * (options.DIFFUSE_MAP_COUNT === 'THREE' ? THIRD_MAP_LEVEL : 1)
+    ),
     fresnel: values.FresnelFactors.slice(0, 3),
     transforms: [
       values.TextureTransform1,
@@ -319,15 +395,37 @@ function meshLayers(mesh, skipped) {
     if (area.display === false) return [];
     const path = area.effect?.effectFilePath;
     try {
-      if (path !== UBER && path !== TWO_SIDED) throw new Error(`the shader ${path}`);
+      if (path !== UBER && path !== TWO_SIDED && path !== PLAIN)
+        throw new Error(`the shader ${path}`);
       if (area.reversed) throw new Error('a mesh area drawn inside out');
-      const layer = uberLayer(area, area.effect);
+      const layer = path === PLAIN ? plainLayer(area, area.effect) : uberLayer(area, area.effect);
       return layer.fresnel[1] === 0 ? [] : [{ ...layer, mesh: mesh.geometryResPath }];
     } catch (error) {
       skipped.push(error.message);
       return [];
     }
   });
+}
+
+function cardOf(node) {
+  if (node.class !== 'EveChildMesh' || node.mesh?.display === false) return null;
+  const areas = (node.mesh?.additiveAreas ?? []).filter((area) => area.display !== false);
+  return areas.length === 1 && areas[0].effect?.effectFilePath === CARD ? areas[0].effect : null;
+}
+
+export function assertDriversRead(root) {
+  const seen = new Set();
+  const check = (driver) => {
+    if (typeof driver !== 'object' || driver === null || seen.has(driver)) return;
+    seen.add(driver);
+    if (driver.unread) throw new Error('something that drives it that it could not read');
+    for (const [key, part] of Object.entries(driver))
+      if (key !== 'destinationObject' && key !== 'actions') check(part);
+  };
+  for (const node of everyNode(root)) {
+    check(node.controllers);
+    check(node.curveSets);
+  }
 }
 
 export function effectDraws(root, placement = {}) {
@@ -344,12 +442,24 @@ export function effectDraws(root, placement = {}) {
   };
   const walk = (node, parent) => {
     if (node.display === false) return;
+    if (node.unread) {
+      skipped.push(`a ${node.class} it could not read`);
+      return;
+    }
     const local =
       node.useSRT === false
         ? (node.localTransform ?? IDENTITY)
         : compose(node.scaling, node.rotation, node.translation);
     const world = multiply(local, parent);
     const modifiers = (node.transformModifiers ?? []).map((modifier) => modifier.class);
+    const card = modifiers.join() === BILLBOARD ? cardOf(node) : null;
+    if (card) {
+      const size = [0, 1].map((row) => lengthOf(rowOf(world, row)));
+      const light = tinted(valuesOf(card, PLAIN_DEFAULTS));
+      if (size[0] * size[1] > 0 && light.some((value) => value > 0))
+        flares.push({ at: rowOf(world, 3), size, light, soft: true });
+      return;
+    }
     const unread = modifiers.find((name) => name !== FACING);
     if (unread || (modifiers.length > 0 && node.class !== 'EveChildMesh')) {
       skipped.push(`the modifier ${unread ?? FACING}`);
@@ -437,9 +547,9 @@ export function effectEntry(draws, meshes, files, centre, size) {
           scrolls: layer.scrolls.flat().map(round4),
         };
       }),
-      flares: draws.flares.map(({ at, size: [width, height], light }) => [
+      flares: draws.flares.map(({ at, size: [width, height], light, soft }) => [
         ...at.map((value, axis) => round5((value - centre[axis]) / size)),
-        round5(width / size),
+        round5((soft ? -width : width) / size),
         round5(height / size),
         ...light.map(round4),
       ]),
@@ -460,22 +570,21 @@ export function parseFactionGroups(bytes) {
 export const entryVertices = (entry) =>
   entry.meshes.reduce((sum, mesh) => sum + mesh.vertices.length, 0) / VERTEX_NUMBERS;
 
-export function effectEntries(picked, meshes, files, types, factionGroups) {
-  const hulls = {};
+export function effectEntries(picked, meshes, files) {
+  const effects = {};
   const carriedBy = {};
-  const problems = [];
-  for (const [hull, { centre, size, sets }] of Object.entries(picked)) {
+  const problems = new Set();
+  for (const [key, { centre, size, sets }] of Object.entries(picked)) {
+    const [hull] = key.split('__');
     let carried = 0;
     const entries = sets
       .map(({ group, draws }) => {
         const { entry, lost } = effectEntry(draws, meshes, files, centre, size);
         if (lost > 0)
-          problems.push(
-            `${hull}: ${lost} effect layers lack a mesh or a texture, so are not drawn`
-          );
+          problems.add(`${hull}: ${lost} effect layers lack a mesh or a texture, so are not drawn`);
         const vertices = entryVertices(entry);
         if (carried + vertices > EFFECT_VERTEX_CAP) {
-          problems.push(
+          problems.add(
             `${hull}: an effect set of ${vertices} vertices is left out, past the ${EFFECT_VERTEX_CAP} a hull may carry`
           );
           return { group, layers: [], flares: [] };
@@ -484,55 +593,57 @@ export function effectEntries(picked, meshes, files, types, factionGroups) {
         return { group, ...entry };
       })
       .filter((entry) => entry.layers.length + entry.flares.length > 0);
-    if (entries.length > 0) hulls[hull] = entries;
-    carriedBy[hull] = carried;
+    if (entries.length > 0) effects[key] = entries;
+    carriedBy[key] = carried;
   }
-  const groups = {};
-  for (const [hull, faction] of types) {
-    if (!hulls[hull] || groups[faction]) continue;
-    groups[faction] = (factionGroups[faction] ?? []).filter((group) =>
-      Object.values(hulls).some((sets) => sets.some((set) => set.group === group))
-    );
-  }
-  return { effects: { hulls, groups }, carried: carriedBy, problems };
+  return { effects, carried: carriedBy, problems: [...problems] };
 }
 
 export const listed = (names) => `${names.length} hulls (${names.slice(0, 3).join(', ')})`;
 
-export async function pickEffects({ reader, picks, types, factionGroups, pointLit = [] }) {
+export async function pickEffects({
+  reader,
+  picks,
+  types,
+  factionGroups,
+  factionColors = {},
+  pointLit = [],
+}) {
   const picked = {};
   const left = new Map();
   const refused = new Map();
   const note = (notes, what, hull) => notes.set(what, (notes.get(what) ?? new Set()).add(hull));
   for (const [hull, { sets, controllers, centre, size }] of Object.entries(picks)) {
-    const groups = new Set(
-      types.filter(([name]) => name === hull).flatMap(([, faction]) => factionGroups[faction] ?? [])
-    );
-    for (const set of sets) {
-      if (!groups.has(set.visibilityGroup)) continue;
-      if (set.unreadable) {
-        note(refused, 'a child set could not be read', hull);
-        continue;
-      }
-      for (const item of set.items) {
-        try {
-          const draws = await reader.draws(controllers, item);
-          for (const part of draws.skipped) note(left, part, hull);
-          if (draws.lights > 0 && !pointLit.includes(hull))
-            note(left, 'the light they cast on the hull', hull);
-          if (draws.flickers > 0) note(left, 'their flicker, held at its middle value', hull);
-          if (draws.layers.length + draws.flares.length === 0) continue;
-          picked[hull] ??= { centre, size, sets: [] };
-          picked[hull].sets.push({ group: set.visibilityGroup, draws });
-        } catch (error) {
-          note(refused, error.message, hull);
+    const wearers = new Set(types.filter(([name]) => name === hull).map(([, faction]) => faction));
+    for (const faction of wearers) {
+      const groups = factionGroups[faction] ?? [];
+      for (const set of sets) {
+        if (!groups.includes(set.visibilityGroup)) continue;
+        if (set.unreadable) {
+          note(refused, 'a child set could not be read', hull);
+          continue;
+        }
+        for (const item of set.items) {
+          try {
+            const draws = await reader.draws(controllers, item, factionColors[faction]);
+            for (const part of draws.skipped) note(left, part, hull);
+            if (draws.lights > 0 && !pointLit.includes(hull))
+              note(left, 'the light they cast on the hull', hull);
+            if (draws.flickers > 0) note(left, 'their flicker, held still', hull);
+            if (draws.layers.length + draws.flares.length === 0) continue;
+            picked[`${hull}__${faction}`] ??= { centre, size, sets: [] };
+            picked[`${hull}__${faction}`].sets.push({ group: set.visibilityGroup, draws });
+          } catch (error) {
+            note(refused, error.message, hull);
+          }
         }
       }
     }
   }
+  const drawnHulls = new Set(Object.keys(picked).map((key) => key.split('__')[0]));
   const lines = (notes, drawn, word) =>
     [...notes].flatMap(([what, hulls]) => {
-      const names = [...hulls].filter((hull) => Boolean(picked[hull]) === drawn);
+      const names = [...hulls].filter((hull) => drawnHulls.has(hull) === drawn);
       return names.length > 0 ? [word(listed(names), what)] : [];
     });
   const undrawn = (hulls, reason) => `effects not drawn on ${hulls}: ${reason}`;

@@ -124,32 +124,41 @@ export async function loadSkin(source, typeId, partCount, signal) {
     const glowSets = glowTints ? (skins?.glows?.[hull ?? ''] ?? []) : [];
     const planeFiles = [...new Set([...planeSets, ...glowSets].flatMap((set) => set.maps))];
     const wantedPlanes = planeFiles.map((file) => orNull(image(file, 'planes')));
-    const shownGroups = skins?.effects?.groups[faction ?? ''] ?? [];
     const smartLights = readEffectDraws(skins?.smartLights?.[hull ?? '']?.[faction ?? '']);
-    const effectSets = (skins?.effects?.hulls[hull ?? ''] ?? []).filter((set) => shownGroups.includes(set.group));
-    const effectFiles = [
-        ...new Set([...effectSets, ...(smartLights ? [smartLights] : [])].flatMap((set) => set.layers.flatMap((layer) => layer.maps))),
-    ];
-    const wantedEffects = effectFiles.map((file) => orNull(image(file, 'effects')));
-    const [settled, settledNormals, settledSurfaces, [settledAtlas], settledPlanes, settledEffects, [settledOcclusion],] = await Promise.all([
+    const setsFile = skins?.effectSets?.[own];
+    const hullSets = setsFile === undefined
+        ? Promise.resolve(null)
+        : orNull(fetch(`${source.base}effects/${setsFile}.json`, { signal }).then((response) => response.ok ? response.json() : null));
+    const wantedEffects = hullSets.then(async (loaded) => {
+        const sets = loaded ?? [];
+        const files = [
+            ...new Set([...sets, ...(smartLights ? [smartLights] : [])].flatMap((set) => set.layers.flatMap((layer) => layer.maps))),
+        ];
+        const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
+        return { sets, files, settled };
+    });
+    const [settled, settledNormals, settledSurfaces, [settledAtlas], settledPlanes, [settledEffectSets], [settledOcclusion],] = await Promise.all([
         Promise.allSettled(wanted),
         Promise.allSettled(wantedNormals),
         Promise.allSettled(wantedSurfaces),
         Promise.allSettled([wantedDecals]),
         Promise.allSettled(wantedPlanes),
-        Promise.allSettled(wantedEffects),
+        Promise.allSettled([wantedEffects]),
         Promise.allSettled([wantedOcclusion]),
     ]);
+    const effectLoad = settledEffectSets.status === 'fulfilled'
+        ? settledEffectSets.value
+        : { sets: [], files: [], settled: [] };
     const all = [
         ...settled,
         ...settledNormals,
         ...settledSurfaces,
         settledAtlas,
         ...settledPlanes,
-        ...settledEffects,
+        ...effectLoad.settled,
         settledOcclusion,
     ];
-    const failed = all.find((result) => result.status === 'rejected');
+    const failed = [...all, settledEffectSets].find((result) => result.status === 'rejected');
     if (failed) {
         for (const result of all)
             if (result.status === 'fulfilled')
@@ -173,12 +182,12 @@ export async function loadSkin(source, typeId, partCount, signal) {
     for (const map of planeMaps.values())
         if (map && !shown.has(map))
             map.close();
-    const effectMaps = new Map(effectFiles.map((file, i) => [file, bitmap(settledEffects[i])]));
+    const effectMaps = new Map(effectLoad.files.map((file, i) => [file, bitmap(effectLoad.settled[i])]));
     const drawn = (set) => set.layers.flatMap((layer) => {
         const maps = layer.maps.flatMap((file) => effectMaps.get(file) ?? []);
         return maps.length === layer.maps.length ? [{ ...layer, maps }] : [];
     });
-    const effects = effectSets.map((set) => ({ ...set, layers: drawn(set) }));
+    const effects = effectLoad.sets.map((set) => ({ ...set, layers: drawn(set) }));
     const smart = smartLights ? { ...smartLights, layers: drawn(smartLights) } : null;
     const lit = new Set([...effects, ...(smart ? [smart] : [])].flatMap((set) => set.layers.flatMap((layer) => layer.maps)));
     for (const map of effectMaps.values())

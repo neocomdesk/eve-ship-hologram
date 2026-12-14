@@ -65,7 +65,12 @@ const MODIFIER = {
 };
 const BUCKET = { ...MODIFIER, attributeModifiers: 'list' };
 
-const CHANNEL = { name: 'string', keys: 'keys', timeOffset: 'float', timeScale: 'float' };
+const CHANNEL = {
+  name: 'string',
+  keys: 'keys',
+  timeOffset: 'float',
+  timeScale: 'float',
+};
 const ENDS = { extrapolationBefore: 'uint', extrapolationAfter: 'uint' };
 
 const stringAt = (row, at, strings) => strings[row.readUInt16LE(at)];
@@ -77,7 +82,10 @@ const STRUCTS = {
   },
   constants: {
     size: 24,
-    read: (row, strings) => ({ name: stringAt(row, 0, strings), value: floatsAt(row, 8, 4) }),
+    read: (row, strings) => ({
+      name: stringAt(row, 0, strings),
+      value: floatsAt(row, 8, 4),
+    }),
   },
   locators: {
     size: 48,
@@ -117,7 +125,11 @@ export const EFFECT_CLASSES = {
     displayFilter: 'uint',
     alwaysOn: 'bool',
   },
-  EveChildSmartLightSet: { ...CHILD, distribution: 'object', lightGroups: 'list' },
+  EveChildSmartLightSet: {
+    ...CHILD,
+    distribution: 'object',
+    lightGroups: 'list',
+  },
   EveBaseDistributionMethod: {
     placementGenerators: 'list',
     spawnTriggers: 'list',
@@ -144,7 +156,11 @@ export const EFFECT_CLASSES = {
     staticQuadScale: 3,
   },
   EveSmartLightPointLight: POINT_GROUP,
-  EveSmartLightSpotLight: { ...POINT_GROUP, innerAngle: 'float', outerAngle: 'float' },
+  EveSmartLightSpotLight: {
+    ...POINT_GROUP,
+    innerAngle: 'float',
+    outerAngle: 'float',
+  },
   EveSmartLightMesh: {
     ...LIGHT_GROUP,
     mesh: 'object',
@@ -217,12 +233,31 @@ export const EFFECT_CLASSES = {
     ...AREAS,
   },
   Tr2DirectInstanceData: { aabbMin: 3, aabbMax: 3, count: 'uint' },
-  EveChildMesh: { ...CHILD, mesh: 'object', sortValueOffset: 'float', sortValueScale: 'float' },
+  EveChildMesh: {
+    ...CHILD,
+    mesh: 'object',
+    sortValueOffset: 'float',
+    sortValueScale: 'float',
+  },
   EveChildQuad: { ...CHILD, effect: 'object', color: 4, brightness: 'float' },
   EveChildInheritProperties: {},
+  Tr2CurveColorMixer: {
+    name: 'string',
+    color1: 4,
+    color2: 4,
+    lerpValue: 'float',
+    saturation: 'float',
+    brightness: 'float',
+    currentValue: 4,
+  },
   EveChildModifierCameraOrientedRotationConstrained: {},
   EveChildModifierHalo: {},
-  Tr2Mesh: { name: 'string', display: 'bool', geometryResPath: 'string', ...AREAS },
+  Tr2Mesh: {
+    name: 'string',
+    display: 'bool',
+    geometryResPath: 'string',
+    ...AREAS,
+  },
   Tr2MeshArea: {
     name: 'string',
     display: 'bool',
@@ -279,9 +314,18 @@ export const EFFECT_CLASSES = {
     playOnLoad: 'bool',
     useSimTimeRebase: 'bool',
   },
-  Tr2CurveSetRange: { name: 'string', startTime: 'float', endTime: 'float', looped: 'bool' },
+  Tr2CurveSetRange: {
+    name: 'string',
+    startTime: 'float',
+    endTime: 'float',
+    looped: 'bool',
+  },
   Tr2CurveScalar: { ...CHANNEL, ...ENDS },
-  Tr2CurveScalarExpression: { name: 'string', expression: 'string', ...EXPRESSION_INPUTS },
+  Tr2CurveScalarExpression: {
+    name: 'string',
+    expression: 'string',
+    ...EXPRESSION_INPUTS,
+  },
   Tr2CurveEulerRotationExpression: {
     name: 'string',
     expressionYaw: 'string',
@@ -340,7 +384,11 @@ export const EFFECT_CLASSES = {
     enumValues: 'string',
   },
   Tr2ActionAnimateCurveSet: { value: 'string', curveSet: 'object' },
-  Tr2ActionPlayCurveSet: { curveSetName: 'string', rangeName: 'string', syncToRange: 'bool' },
+  Tr2ActionPlayCurveSet: {
+    curveSetName: 'string',
+    rangeName: 'string',
+    syncToRange: 'bool',
+  },
   Tr2ActionPlayMeshAnimation: {
     animation: 'string',
     mask: 'string',
