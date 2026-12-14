@@ -80,6 +80,7 @@ export function paintSource(skins) {
                 normals: worn.normals ?? {},
                 surfaces: worn.surfaces ?? {},
                 pattern: patternLayers(worn.pattern, hull),
+                look: worn.looks?.[`${hull}__${faction}`] ?? null,
             };
         },
     };

@@ -3,6 +3,7 @@ import {
   factionPatternMaterial,
   materialSetLook,
   recordName,
+  wornLooks,
   parsePattern,
   patternLayers,
   patternPlaces,
@@ -274,5 +275,22 @@ describe('factionPatternMaterial', () => {
     );
     expect(factionPatternMaterial(faction({ description: 'sansha' }))).toBeNull();
     expect(factionPatternMaterial(faction({ defaultPatternLayer1MaterialName: '' }))).toBeNull();
+  });
+});
+
+describe('wornLooks', () => {
+  it("keeps only what the SKIN faction's look changes, with null where it has none", () => {
+    const shown = {
+      gb2_t1__gallentebase: { decals: 'federation', planeTints: [[0, 0, 1]], pointLights: 'lit' },
+      gb2_t1__quafe: { decals: 'quafe', planeTints: [[0, 0, 1]], pointLights: undefined },
+    };
+    const looks = wornLooks(new Map([[3, { gb2_t1__gallentebase: 'gb2_t1__quafe' }]]), (key) => shown[key]);
+    expect(looks.get(3)).toEqual({ gb2_t1__gallentebase: { decals: 'quafe', pointLights: null } });
+  });
+
+  it('gives an empty look where the SKIN faction changes nothing, so the type keeps its own', () => {
+    const same = { decals: 'x' };
+    const looks = wornLooks(new Map([[3, { a__b: 'a__c' }]]), () => same);
+    expect(looks.get(3)).toEqual({ a__b: {} });
   });
 });

@@ -148,3 +148,20 @@ export function factionPatternMaterial(bytes) {
     if (bytes.readUInt16LE(at) === id) return strings[bytes.readUInt16LE(at + 2)] || null;
   return null;
 }
+
+export function wornLooks(lookKeys, lookOf) {
+  const looks = new Map();
+  for (const [set, keys] of lookKeys) {
+    const worn = {};
+    for (const [own, key] of Object.entries(keys)) {
+      const [plain, skin] = [lookOf(own), lookOf(key)];
+      worn[own] = Object.fromEntries(
+        Object.keys(skin)
+          .filter((field) => JSON.stringify(plain[field]) !== JSON.stringify(skin[field]))
+          .map((field) => [field, skin[field] ?? null])
+      );
+    }
+    looks.set(set, worn);
+  }
+  return looks;
+}

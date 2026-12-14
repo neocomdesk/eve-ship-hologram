@@ -361,10 +361,14 @@ the turrets), `pattern` (`layers`: two entries, `null` or `{ mask, modes, source
 for its own `material`, `targets` how much it covers each slot; `hulls`: per hull, a layer's nine numbers or `null`:
 two rows of four that turn a hull-space position (its `x` made positive first when the ninth is 1) into the mask's
 coordinates), `parts` (per `<hull>__<faction>` of the wearer, the hull's sets with the SKIN's
-`resPathInsert` applied, present only when they differ from the type's own), and `normals` and `surfaces` for those sets.
-Only the type's paint changes: decals and logos, plane and glow tints, effects, point and smart lights, spotlights and
-fog stay those of the type's own faction; the sprite lights take the SKIN faction's colours. A client from before the key ignores it. See
-`decisions/20261214-184500-the-ship-wears-ccps-skins.md`.
+`resPathInsert` applied, present only when they differ from the type's own), `normals` and `surfaces` for those sets,
+`pattern.hullMaterials` (per hull, a layer's own material where it differs from the layer's), and `looks` (per
+`<hull>__<faction>` of a wearer whose faction the SKIN replaces: what the SKIN faction changes, each key as the index
+keys it for that pair — `decals`, `decalSurfaces`, `planeTints`, `glowTints`, `effectSets`, `spotlights`,
+`pointLights`, `pointCones`, `spotLights`, `smartLights` — `null` where the SKIN faction has none; a key left out is
+the type's own; `{}` changes nothing). Their decal atlases, effect and spotlight files are in `decals/` and
+`effects/`. Fog and flames stay the type's own faction's. A client from before these keys ignores them. See
+`decisions/20261214-184500-the-ship-wears-ccps-skins.md` and `decisions/20261214-220000-a-skin-wears-its-factions-logos-and-lights.md`.
 
 `pointCones.<hull>.<faction>` is `{ aims, profiles }`, present when a kept light is a lamp with a light
 profile. `aims` is four numbers a light, in the order of `pointLights`: the direction the lamp faces in the
