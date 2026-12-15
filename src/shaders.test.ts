@@ -29,3 +29,9 @@ describe('shader sources', () => {
     expect(source.match(/\w+\[[^\]]+\]\[(?!\d+\])[^\]]+\]/g) ?? []).toEqual([]);
   });
 });
+
+describe('maskShaders', () => {
+  it('weights its light by the texture and tint opacity, so transparent parts add none', () => {
+    expect(shaders.maskShaders[1]).toContain('shine(texel.rgb * tint.rgb * opacity,');
+  });
+});
