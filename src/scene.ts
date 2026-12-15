@@ -484,6 +484,7 @@ export function createScene(
   let sweep = 1;
   let dip = 1;
   let time = 0;
+  let glowClock = 0;
   let engines: number[][] = [];
   let cones: Cone[] = [];
   let space = 0;
@@ -592,7 +593,7 @@ export function createScene(
       gl.uniform1f(programs.engine.uniform('mode'), 2);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cones.length);
     }
-    lights.draw(select, time, fill * fill * dip);
+    lights.draw(select, time, fill * fill * dip, warpAt(time));
     gl.depthMask(true);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
@@ -604,11 +605,11 @@ export function createScene(
     drawPaint(select, look, false);
     if (before !== null) drawPaint(select, before, true);
     const scroll = live.animating ? time : 0;
-    const shown = fill * fill * dip;
-    glows.draw(select, scroll, shown, glowRuns);
-    planes.draw(select, scroll, shown, !live.animating);
-    effects.draw(select, scroll, shown, warpAt(time));
     const warped = warpAt(time);
+    const shown = fill * fill * dip;
+    glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
+    planes.draw(select, scroll, shown, !live.animating);
+    effects.draw(select, scroll, shown, warped);
     const fogMix = warpMix(warped, warpFogged);
     if (fogMix.rest > 0) fog.draw(select, scroll, fill * fill * fogMix.rest);
     if (fogMix.inWarp > 0) warpFog.draw(select, scroll, fill * fill * fogMix.inWarp);
@@ -630,6 +631,7 @@ export function createScene(
     gl.disable(gl.BLEND);
   };
   const draw = ({ position, view }: Eye, seconds = 0) => {
+    glowClock += Math.max(0, seconds - time) * (1 - warpAt(seconds));
     time = seconds;
     const shifting = layersMoving(seconds);
     const turretsShifting = turrets.moving(seconds);

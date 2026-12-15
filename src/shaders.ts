@@ -10,6 +10,7 @@ import {
   PROFILE_SAMPLES,
 } from './pointLights.ts';
 import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from './pose.ts';
+import { warpLightGlsl } from './warpMix.ts';
 
 const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
 const common = `#version 300 es
@@ -238,6 +239,7 @@ layout(location = 0) in vec4 place;
 layout(location = 1) in vec4 shine;
 layout(location = 2) in vec4 tint;
 uniform float time;
+uniform float warp;
 uniform vec3 centre;
 uniform float size;
 ${spinOf(MAX_LIGHT_BONES)}
@@ -253,8 +255,9 @@ void main() {
   vec3 toEye = normalize(eye - spot.xyz);
   vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));
   vec3 up = cross(toEye, side);
-  hue = tint.rgb;
-  float reach = max(hue.r, max(hue.g, hue.b)) > 0.0 ? min(spot.w, 0.08) * 0.14 : 0.0;
+  float lit = max(tint.r, max(tint.g, tint.b));
+  hue = mix(tint.rgb, ${warpLightGlsl} * lit, warp);
+  float reach = lit > 0.0 ? min(spot.w, 0.08) * 0.14 : 0.0;
   vec3 point = spot.xyz + toEye * reach + (side * corner.x + up * corner.y) * reach;
   float rate = look.y;
   float peak = rate < 0.002 ? 1.0 : rate * 0.05;
@@ -876,6 +879,7 @@ uniform vec4 looks[${GLOWS_PER_DRAW}];
 uniform vec4 moved[${GLOWS_PER_DRAW}];
 uniform vec3 hues[${GLOWS_PER_DRAW}];
 uniform float fill;
+uniform float warp;
 out vec4 colour;
 
 const float TURN = 6.2831853;
@@ -924,7 +928,8 @@ void main() {
     vec2 still = 1.0 - look.zw;
     vec2 slid = spun(slidPlace(at, look.zw, moved[i].xy) - 0.5, moved[i]) + 0.5;
     float level = textureGrad(glow, slid, spun(atX * still, moved[i]), spun(atY * still, moved[i])).r;
-    light += hues[i] * (pow(level, GLOW_POWER) * cover);
+    vec3 hue = mix(hues[i], ${warpLightGlsl} * max(hues[i].r, max(hues[i].g, hues[i].b)), warp);
+    light += hue * (pow(level, GLOW_POWER) * cover);
   }
   colour = vec4(light * fill, 0.0);
 }`,

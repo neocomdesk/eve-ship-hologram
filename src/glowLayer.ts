@@ -5,7 +5,7 @@ import { moveGlows, packGlows, type PackedGlows } from './glows.ts';
 import { glowShaders } from './shaders.ts';
 import type { Skin } from './skin.ts';
 
-const UNIFORMS = ['fill', 'count', 'rows', 'looks', 'hues', 'moved'] as const;
+const UNIFORMS = ['fill', 'warp', 'count', 'rows', 'looks', 'hues', 'moved'] as const;
 const NEARER = -1;
 const INDEX_BYTES = 4;
 
@@ -37,7 +37,8 @@ export function createGlowLayer(
       select: (program: Program) => void,
       time: number,
       fill: number,
-      runs: readonly TriangleRun[]
+      runs: readonly TriangleRun[],
+      warp: number
     ) {
       if (drawn.length === 0) return;
       gl.bindVertexArray(null);
@@ -47,6 +48,7 @@ export function createGlowLayer(
       gl.polygonOffset(NEARER, NEARER);
       select(program);
       gl.uniform1f(at.fill, fill);
+      gl.uniform1f(at.warp, warp);
       for (const set of drawn) {
         for (let unit = 0; unit < set.maps.length; unit++) {
           gl.activeTexture(gl.TEXTURE0 + unit);
