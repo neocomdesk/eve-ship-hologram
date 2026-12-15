@@ -8,7 +8,6 @@ export interface LoadedTurret {
     pose: unknown;
 }
 export interface PlacedTurrets {
-    model: number;
     turret: LoadedTurret;
     mounts: PackedMounts;
 }
