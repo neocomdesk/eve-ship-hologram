@@ -327,6 +327,9 @@ export function bindingStates({ bones, bindings, base, layer, stances = [], warp
   });
 }
 
+export const flownStates = (parts, size, idle, moves) =>
+  moves.warp ? bindingStates({ ...parts, size }) : idle;
+
 export const bindingParts = (bones, bindings, numbers) =>
   bindings.map((name) => numbers[bones.findIndex((bone) => bone.name === name)] ?? 0);
 

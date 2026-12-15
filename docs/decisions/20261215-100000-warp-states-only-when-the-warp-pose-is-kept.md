@@ -1,0 +1,7 @@
+# Scope decisions — Warp-aware bone states only when the warp pose is kept
+
+_Recorded 2026-12-15. Part of neocom-desk #7482. Follows `20261215-020000-lights-on-parts-that-move-only-in-warp-ride-them.md`._
+
+- **Cause (`cca1_t1`).** `found.boneStates` counted the warp clips, but `readMoves` leaves the warp pose out when it is too close to the idle pose to show, so the `moves` entry and `boneParts` had no part for a bone only warp moves. A smart light on that bone (the two primary spotlight locators, bones 24 and 25) rode a bone with no part and was skipped as "on a moving part".
+- **Fix.** `flownStates` takes the warp clips into the states only when `moves.warp` is in the entry; otherwise the idle states stand, and a bone that does not move in the kept poses is still. On `cca1_t1` the build line "smart lights drawn without the lights on a moving part" is gone and 16 more flares are found per bone pair (104 to 120 before the 0.12 narrowing line).
+- **Left out, with the cause for the six off-frame hulls.** `EveChildModifierAttachToBone` composes `bone × (local × parent)` (carbonengine/trinity `EveChildContainer::DoUpdateAsyncronous`, `EveChildModifierAttachToBone::ApplyTransform`), so the bone moves the node in the node's own frame. Riding in ship space is exact only for an identity frame; otherwise the ship-space motion is `F⁻¹ B F`. Doing that needs a derived part per (part, frame) in `moves`, `stances` and `warps`, or a frame per rider in the rider shaders. Planes on warp-only bones need a part per plane in the plane shader. None is done here.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bindingParts,
   bindingStates,
+  flownStates,
   hullMoves,
   isBound,
   keyedTrack,
@@ -356,6 +357,13 @@ describe('bindingStates', () => {
   it('counts a bone only a warp clip moves as moving', () => {
     expect(states()[0]).toBe('still');
     expect(states({ warps: [stance] })[0]).toBe('moving');
+  });
+
+  it('counts the warp clips only when the warp pose made it into the moves', () => {
+    const parts = { bones, bindings: ['Door'], base, layer: null, warps: [stance] };
+    const idle = ['still'];
+    expect(flownStates(parts, 50, idle, { warp: null })).toBe(idle);
+    expect(flownStates(parts, 50, idle, { warp: { bones: [1] } })).toEqual(['moving']);
   });
 });
 
