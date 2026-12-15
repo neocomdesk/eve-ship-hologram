@@ -7,6 +7,7 @@ import {
   hullSpins,
   isStill,
   MAX_SPINS,
+  partEntry,
   SPIN_FIT,
   spinEntry,
   turningParts,
@@ -813,6 +814,16 @@ describe('spinEntry', () => {
   it('lists no lights when none follows a turn', () => {
     const { entry } = spinEntry([null, null, spin(4), null], source, shown([0, 1]), [null, null]);
     expect(entry).toEqual({ bones: [[4, 0, 0.1235, 0, 0, 1, 0.5]], vertices: [0, 1, 1, 1] });
+  });
+
+  it('numbers a bone that carries only planes, though no shown vertex sits on it', () => {
+    const rows = [null, null, null, spin(4)].map((s) => s && [...s.pivot, ...s.axis, s.rate]);
+    const bare = partEntry(rows, source, shown([0, 1]));
+    expect(bare.entry).toBeNull();
+    expect(bare.numbers).toEqual([0, 0, 0, 0]);
+    const carried = partEntry(rows, source, shown([0, 1]), [], false, [3]);
+    expect(carried.numbers).toEqual([0, 0, 0, 1]);
+    expect(carried.entry.bones).toHaveLength(1);
   });
 
   it('has no entry when no shown vertex turns', () => {

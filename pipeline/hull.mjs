@@ -35,7 +35,7 @@ import {
   areaRuns,
   partSets,
 } from './lib/hologramSkins.mjs';
-import { pickPlanes } from './lib/hologramPlanes.mjs';
+import { pickPlanes, planeBones } from './lib/hologramPlanes.mjs';
 import { pickGlows } from './lib/hologramGlows.mjs';
 import { cachedShading } from './lib/shadingCache.mjs';
 import { restPlaced } from './lib/hologramMoves.mjs';
@@ -223,6 +223,7 @@ async function readHull(hullName) {
         shown,
         attached: coneBones(readSpotlightSets(hull)),
         lights: lightBones(lightSets(hull)),
+        planes: planeBones(readPlaneSets(hull)),
         engines: found.engines,
       });
       partOf = spins.partOf;

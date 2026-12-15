@@ -22,7 +22,6 @@ export interface LoadedTurret {
 }
 
 export interface PlacedTurrets {
-  model: number;
   turret: LoadedTurret;
   mounts: PackedMounts;
 }
@@ -159,7 +158,7 @@ export function turretLoader(source: SkinSource, typeId: number, signal: AbortSi
           models.set(model, turret);
         }
         const ready = await turret;
-        return ready ? [{ model, turret: ready, mounts: packMounts(rows) }] : [];
+        return ready ? [{ turret: ready, mounts: packMounts(rows) }] : [];
       })
     );
     return loaded.flat();
@@ -187,10 +186,10 @@ export async function loadOpaques(
   const entries = await json<unknown>(`${base}turrets/${file}.json`, signal).catch(() => null);
   if (!Array.isArray(entries)) return [];
   const placed = await Promise.all(
-    entries.map(async (entry, model) => {
+    entries.map(async (entry) => {
       if (!isSolid(entry)) return [];
       const turret = await loadModel(base, entry, signal).catch(() => null);
-      return turret ? [{ model, turret, mounts: packMounts(entry.mounts) }] : [];
+      return turret ? [{ turret, mounts: packMounts(entry.mounts) }] : [];
     })
   );
   return placed.flat();
