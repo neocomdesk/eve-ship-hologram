@@ -13,6 +13,7 @@ export interface ShipIndex {
 export interface Backdrop {
   nebula: string[];
   grid: string;
+  sky(name: string): string[];
 }
 
 export interface ShipSet {
@@ -36,6 +37,8 @@ function backdropOf({ backdropUrl }: Required<HologramUrls>): Backdrop {
   return {
     nebula: Array.from({ length: NEBULA_FACES }, (_, i) => `${backdropUrl}nebula-${i}.webp`),
     grid: `${backdropUrl}grid.webp`,
+    sky: (name) =>
+      Array.from({ length: NEBULA_FACES }, (_, i) => `${backdropUrl}sky-${name}-${i}.webp`),
   };
 }
 

@@ -1,5 +1,24 @@
 import { dropFloatingPieces } from "./floatingPieces.js";
 import { unpackHull } from "./hull.js";
+export async function loadFaces(urls, signal) {
+    const settled = await Promise.allSettled(urls.map(async (url) => {
+        const response = await fetch(url, { signal });
+        if (!response.ok)
+            throw new Error(`${url}: ${response.status}`);
+        return createImageBitmap(await response.blob(), {
+            colorSpaceConversion: 'none',
+            premultiplyAlpha: 'none',
+        });
+    }));
+    const faces = settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+    const failed = settled.find((result) => result.status === 'rejected');
+    if (failed) {
+        for (const bitmap of faces)
+            bitmap.close();
+        throw failed.reason;
+    }
+    return faces;
+}
 export async function loadFiles(hologram, typeId, signal) {
     const ship = hologram.ship(typeId);
     if (ship === undefined)

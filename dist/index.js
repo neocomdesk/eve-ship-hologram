@@ -1,3 +1,4 @@
+import { loadFaces } from "./load.js";
 import { showShip } from "./show.js";
 import { fetchShipIndex, folders, readHologram } from "./ships.js";
 import { paintSource } from "./paints.js";
@@ -24,9 +25,11 @@ export function createHologram(urls) {
         hasWarpClip: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
         skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
         async show(canvas, typeId, options = {}) {
-            const { signal = new AbortController().signal, animate = true, particles = true, skin, ...rest } = options;
-            const shown = await showShip(canvas, await loadShips(), typeId, {
+            const { signal = new AbortController().signal, animate = true, particles = true, skin, background = 'default', ...rest } = options;
+            const set = await loadShips();
+            const shown = await showShip(canvas, set, typeId, {
                 ...rest,
+                transparent: background === 'transparent',
                 signal,
                 pose: loadIdlePose(skins, typeId).catch(() => null),
                 stances: loadClips(skins, typeId, signal).catch(() => null),
@@ -42,7 +45,7 @@ export function createHologram(urls) {
                 const paint = materialSetId == null
                     ? Promise.resolve(null)
                     : paints.paint(typeId, materialSetId, loading).catch(() => null);
-                void paint
+                return paint
                     .then((worn) => loadSkin(skins, typeId, shown.partCount, loading, particles, worn))
                     .then((loaded) => {
                     if (!loaded)
@@ -55,17 +58,35 @@ export function createHologram(urls) {
                     shown.applySkin(loaded, animate);
                 }, () => undefined);
             };
-            wear(skin);
+            void wear(skin);
+            let backing = new AbortController();
+            signal.addEventListener('abort', () => backing.abort(), { once: true });
+            const back = async (next, fade) => {
+                backing.abort();
+                const request = (backing = new AbortController());
+                if (next === 'default' || next === 'transparent') {
+                    shown.setBackground(null, next === 'transparent', fade);
+                    return;
+                }
+                const faces = await loadFaces(set.backdrop.sky(next), request.signal).catch(() => null);
+                if (request.signal.aborted) {
+                    for (const bitmap of faces ?? [])
+                        bitmap.close();
+                    return;
+                }
+                shown.setBackground(faces, false, fade);
+            };
+            if (background !== 'default' && background !== 'transparent')
+                await back(background, false);
             return {
                 setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
                 setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
                 setExpanded: (expanded) => shown.setExpanded(expanded),
                 setHighSlots: (slots) => shown.setHighSlots(slots),
                 setSubsystems: (ids) => shown.setSubsystems(ids),
-                setSkin: (materialSetId) => {
-                    if (!signal.aborted)
-                        wear(materialSetId);
-                },
+                setSkin: (materialSetId) => (signal.aborted ? Promise.resolve() : wear(materialSetId)),
+                setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
+                capture: () => shown.capture(),
             };
         },
     };

@@ -3,6 +3,14 @@ import { decodeBlock } from './bc6h.mjs';
 export const NEBULA_FILE = 'res:/dx9/scene/fitting/fitting_cube.dds';
 export const GRID_FILE = 'res:/texture/sprite/grid.dds';
 export const NEBULA_SIZE = 1024;
+export const SKY_SIZE = 2048;
+export const SKIES = {
+  amarr: 'res:/dx9/scene/universe/a03_cube.dds',
+  caldari: 'res:/dx9/scene/universe/c03_cube.dds',
+  gallente: 'res:/dx9/scene/universe/g04_cube.dds',
+  minmatar: 'res:/dx9/scene/universe/m01_cube.dds',
+  jove: 'res:/dx9/scene/universe/j01_cube.dds',
+};
 export const NEBULA_FACE_SIZE = 384;
 export const GRID_SIZE = 32;
 const NEBULA_FACES = 6;
@@ -16,8 +24,8 @@ function exposeLight(light) {
   return Math.round(255 * (1 - Math.exp(-(srgb ** SHOULDER))) ** (1 / SHOULDER));
 }
 
-function nebulaFace(blocks) {
-  const pixels = Buffer.alloc(NEBULA_SIZE ** 2 * 3);
+function nebulaFace(blocks, size) {
+  const pixels = Buffer.alloc(size ** 2 * 3);
   const exposed = new Map();
   const expose = (light) => {
     let value = exposed.get(light);
@@ -28,11 +36,11 @@ function nebulaFace(blocks) {
     return value;
   };
   let offset = 0;
-  for (let y = 0; y < NEBULA_SIZE; y += 4) {
-    for (let x = 0; x < NEBULA_SIZE; x += 4, offset += 16) {
+  for (let y = 0; y < size; y += 4) {
+    for (let x = 0; x < size; x += 4, offset += 16) {
       decodeBlock(blocks.subarray(offset, offset + 16)).forEach((pixel, i) => {
         pixel.forEach((light, channel) => {
-          pixels[((y + (i >> 2)) * NEBULA_SIZE + x + (i % 4)) * 3 + channel] = expose(light);
+          pixels[((y + (i >> 2)) * size + x + (i % 4)) * 3 + channel] = expose(light);
         });
       });
     }
@@ -40,9 +48,9 @@ function nebulaFace(blocks) {
   return pixels;
 }
 
-export function nebulaFaces(dds) {
+export function nebulaFaces(dds, size = NEBULA_SIZE) {
   return Array.from({ length: NEBULA_FACES }, (_, face) =>
-    nebulaFace(dds.subarray(DX10_HEADER + face * NEBULA_SIZE ** 2))
+    nebulaFace(dds.subarray(DX10_HEADER + face * size ** 2), size)
   );
 }
 

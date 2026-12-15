@@ -16,6 +16,7 @@ export interface ShowOptions {
     warp?: boolean;
     highSlots?: HighSlots;
     subsystems?: ReadonlyArray<number>;
+    transparent?: boolean;
     turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
 }
 export interface ShownShip {
@@ -25,6 +26,8 @@ export interface ShownShip {
     setExpanded: (expanded: boolean) => void;
     setHighSlots: (slots: HighSlots) => void;
     setSubsystems: (subsystems: ReadonlyArray<number>) => void;
+    setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
+    capture: () => Promise<Blob>;
     partCount: number;
 }
 export declare function canvasSize(width: number, height: number, supersample?: number): [number, number];
@@ -34,5 +37,5 @@ interface PosedScene {
     setPose(idle: IdlePose): number;
 }
 export declare function poseBeforeSkin(pose: Promise<IdlePose | null>, signal: AbortSignal, scene: PosedScene, posed: (reach: number) => void): Promise<void>;
-export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, highSlots, subsystems, turrets, }: ShowOptions): Promise<ShownShip>;
+export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, highSlots, subsystems, transparent, turrets, }: ShowOptions): Promise<ShownShip>;
 export {};

@@ -9,6 +9,7 @@ export interface ShipIndex {
 export interface Backdrop {
     nebula: string[];
     grid: string;
+    sky(name: string): string[];
 }
 export interface ShipSet {
     ship(typeId: number): ShipFiles | undefined;

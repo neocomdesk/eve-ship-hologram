@@ -81,7 +81,7 @@ out/
                   index.<hash>.json        module type to turret model
   paints/         index.<hash>.json        every type's CCP SKINs
                   <material set>.<hash>.json   one SKIN's look
-  backdrop/       nebula-0..5.webp, grid.webp   the scene behind and below the ship
+  backdrop/       nebula-0..5.webp, sky-<race>-0..5.webp, grid.webp   the scene behind and below the ship
 ```
 
 Every file under a folder carries a hash of its content in its name, except `backdrop/`; `ships.json` and

@@ -140,6 +140,7 @@ export const nebulaShaders: Shaders = [
 in vec2 at;
 uniform samplerCube nebula;
 uniform float space;
+uniform float weight;
 out vec4 colour;
 
 float starHash(vec3 cell) {
@@ -160,7 +161,7 @@ vec3 deepSpace(vec3 direction) {
 void main() {
   vec3 direction = vec3(at / (FOCAL * screenShape), 1.0) * view;
   vec3 cloud = unshoulder(textureGrad(nebula, direction, dFdx(direction), dFdy(direction)).rgb);
-  colour = vec4(cloud * mix(1.0, 0.7, space) * mix(vec3(1.0), vec3(0.75, 1.05, 1.25), space) + deepSpace(direction) * space, 0.0);
+  colour = vec4((cloud * mix(1.0, 0.7, space) * mix(vec3(1.0), vec3(0.75, 1.05, 1.25), space) + deepSpace(direction) * space) * weight, 0.0);
 }`,
 ];
 export const hullShaders: Shaders = [
@@ -428,6 +429,7 @@ in vec3 point;
 uniform sampler2D grid;
 uniform float cell;
 uniform float space;
+uniform float weight;
 out vec4 colour;
 
 const vec2 LINES = vec2(0.86, 0.98);
@@ -435,7 +437,7 @@ const vec2 LINES = vec2(0.86, 0.98);
 void main() {
   float light = pow(texture(grid, point.xz / cell + LINES).r, 1.174);
   float fade = 1.0 / (1.0 + exp((distance(point, eye) - 13.8) / 3.0));
-  colour = vec4(light * fade * (1.0 - space) * vec3(0.953, 1.205, 1.561), 0.0);
+  colour = vec4(light * fade * (1.0 - space) * weight * vec3(0.953, 1.205, 1.561), 0.0);
 }`,
 ];
 export const finishShaders: Shaders = [
@@ -443,6 +445,7 @@ export const finishShaders: Shaders = [
   `${common}
 uniform sampler2D light;
 uniform sampler2D mean;
+uniform float clear;
 out vec4 colour;
 
 const float BRIGHT_SHIP = 0.041;
@@ -452,7 +455,9 @@ void main() {
   float ship = textureLod(mean, vec2(0.5), 20.0).a;
   float dim = min(1.0, pow(BRIGHT_SHIP / max(ship, 1e-4), DIMMING));
   vec4 here = texelFetch(light, ivec2(gl_FragCoord.xy), 0);
-  colour = vec4(shoulder((here.rgb - here.a) * dim + here.a), 1.0);
+  vec3 shown = shoulder((here.rgb - here.a) * dim + here.a);
+  float cover = clamp(max(here.a, max(shown.r, max(shown.g, shown.b))), 0.0, 1.0);
+  colour = mix(vec4(shown, 1.0), vec4(shown * cover, cover), clear);
 }`,
 ];
 
