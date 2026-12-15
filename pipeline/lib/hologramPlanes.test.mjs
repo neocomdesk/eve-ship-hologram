@@ -213,6 +213,34 @@ describe('pickPlanes', () => {
     expect(pickPlanes(sets, [0, 0, 0], 1, true).sets).toEqual([]);
   });
 
+  it('gives a plane on a moving bone the part that moves it, and drops one whose bone has no part', () => {
+    const sets = [
+      {
+        ...FIELD,
+        skinned: true,
+        items: [
+          { ...ITEM, boneIndex: 0 },
+          { ...ITEM, boneIndex: 1 },
+          { ...ITEM, boneIndex: 2, blinkMode: 4 },
+        ],
+      },
+    ];
+    const picked = pickPlanes(sets, [0, 0, 0], 1, true, ['still', 'moving', 'moving'], [0, 0, 5]);
+    const items = picked.sets[0].items;
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveLength(27);
+    expect(items[1].slice(27)).toEqual([1, 0, 1, 4, 5]);
+    const steady = pickPlanes(
+      [{ ...FIELD, skinned: true, items: [{ ...ITEM, boneIndex: 1 }] }],
+      [0, 0, 0],
+      1,
+      true,
+      ['still', 'still'],
+      [0, 3]
+    );
+    expect(steady.sets[0].items[0].slice(27)).toEqual([1, 0, 1, 0, 3]);
+  });
+
   it("adds a blinking plane's rate, phase, duty cycle and mode, with CCP's defaults", () => {
     const picked = pickPlanes(
       [

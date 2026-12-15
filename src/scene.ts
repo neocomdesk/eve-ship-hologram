@@ -230,6 +230,7 @@ export function createScene(
     programs.light,
     programs.engine,
     ...spotlights.programs,
+    ...planes.programs,
     ...effects.programs,
   ]) {
     gl.useProgram(followed.program);
@@ -277,6 +278,7 @@ export function createScene(
     programs.skin,
     programs.shadow,
     glows.program,
+    ...planes.programs,
     ...effects.programs,
   ].map(posedBy);
   const riderPrograms = [

@@ -12,6 +12,7 @@ export function createPlaneLayer(gl) {
     const buffer = gl.createBuffer();
     const scrollBuffer = gl.createBuffer();
     const fadeBuffer = gl.createBuffer();
+    const partBuffer = gl.createBuffer();
     const textures = createTextureMemo(gl);
     let rates = new Float32Array(0);
     let offsets = new Float32Array(0);
@@ -20,6 +21,7 @@ export function createPlaneLayer(gl) {
     let anyBlink = false;
     let drawn = [];
     return {
+        programs: [planes],
         set(sets, tints) {
             textures.clear();
             for (const { vertexArray } of drawn)
@@ -33,6 +35,8 @@ export function createPlaneLayer(gl) {
             anyBlink = blinks.some((value, i) => i % 4 === 3 && value !== 0);
             gl.bindBuffer(gl.ARRAY_BUFFER, fadeBuffer);
             gl.bufferData(gl.ARRAY_BUFFER, fades, gl.DYNAMIC_DRAW);
+            gl.bindBuffer(gl.ARRAY_BUFFER, partBuffer);
+            gl.bufferData(gl.ARRAY_BUFFER, packed.parts, gl.STATIC_DRAW);
             gl.bindBuffer(gl.ARRAY_BUFFER, scrollBuffer);
             gl.bufferData(gl.ARRAY_BUFFER, offsets, gl.DYNAMIC_DRAW);
             gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -54,6 +58,10 @@ export function createPlaneLayer(gl) {
                 gl.enableVertexAttribArray(ATTRIBUTES + 1);
                 gl.vertexAttribPointer(ATTRIBUTES + 1, 1, gl.FLOAT, false, 4, first * 4);
                 gl.vertexAttribDivisor(ATTRIBUTES + 1, 1);
+                gl.bindBuffer(gl.ARRAY_BUFFER, partBuffer);
+                gl.enableVertexAttribArray(ATTRIBUTES + 2);
+                gl.vertexAttribPointer(ATTRIBUTES + 2, 1, gl.FLOAT, false, 4, first * 4);
+                gl.vertexAttribDivisor(ATTRIBUTES + 2, 1);
                 gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
                 return {
                     vertexArray,

@@ -227,8 +227,8 @@ async function readHull(hullName) {
       });
       partOf = spins.partOf;
       found.held = spins.held;
-      found.boneStates = spins.flownStates ?? spins.states;
       idleStates = spins.states;
+      found.boneStates = spins.flownStates ?? spins.states;
       if (spins.boneParts?.some((part) => part > 0)) found.boneParts = spins.boneParts;
       if (spins.entry) found.spins = spins.entry;
       moves = spins.moves.entry;
@@ -259,7 +259,8 @@ async function readHull(hullName) {
         centre,
         size,
         hull.sof6 === true,
-        idleStates
+        idleStates,
+        found.boneParts
       );
       if (picked.sets.length > 0) found.planes = picked;
       if (picked.unreadable > 0)

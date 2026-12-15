@@ -11,6 +11,7 @@ export declare function packPlanes(sets: readonly {
     runs: PlaneRun[];
     rates: Float32Array;
     blinks: Float32Array;
+    parts: Float32Array;
 };
 export declare function scrolled(out: Float32Array, rates: Float32Array, time: number): Float32Array;
 export declare function blinked(out: Float32Array, blinks: Float32Array, time: number): Float32Array;
