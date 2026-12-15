@@ -1,0 +1,25 @@
+import type { Eye } from './camera.js';
+import type { Files } from './load.js';
+import type { PlacedTurrets } from './turretLoad.js';
+import { type IdlePose, type Skin } from './skin.js';
+import { type StanceEntry, type StanceKind, type WarpKind } from './stances.js';
+export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, normalMaps, nebula, grid }: Files): {
+    draw: ({ position, view }: Eye, seconds?: number) => void;
+    setPose: (idle: IdlePose) => number;
+    setStances: (entry: StanceEntry | null) => number | null;
+    setWarps: (entry: StanceEntry | null) => number | null;
+    setStance: (kind: StanceKind, animate: boolean, seconds: number) => void;
+    setWarp: (kind: WarpKind, animate: boolean, seconds: number) => void;
+    shifting(seconds: number): boolean;
+    setSkin(skin: Skin, turns: boolean, keep?: boolean): number;
+    setLayers(skin: Skin): void;
+    setSweep(value: number, layers?: number): void;
+    setTurrets(placed: PlacedTurrets[]): void;
+    setOpaques(placed: PlacedTurrets[]): void;
+    setAlive(alive: boolean): void;
+    setBackground(faces: ImageBitmap[] | null, clear: boolean, fade: boolean): void;
+    setFill(value: number): void;
+    readonly skinned: boolean;
+    readonly foggy: boolean;
+    dropFog(): void;
+};

@@ -1,0 +1,39 @@
+import { type HologramUrls } from './ships.js';
+import { type SkinChoice } from './paints.js';
+export type { HologramUrls } from './ships.js';
+export type { SkinChoice } from './paints.js';
+export { STANCE_KINDS, type StanceKind } from './stances.js';
+export type Background = 'default' | 'transparent' | (string & {});
+export interface ShowOptions {
+    signal?: AbortSignal;
+    stance?: string;
+    warp?: boolean;
+    animate?: boolean;
+    compact?: boolean;
+    glide?: boolean;
+    controls?: HTMLElement | null;
+    onLost?: () => void;
+    particles?: boolean;
+    highSlots?: ReadonlyArray<number | null>;
+    subsystems?: ReadonlyArray<number>;
+    skin?: number | null;
+    background?: Background;
+}
+export interface ShipView {
+    setStance(stance: string, animate?: boolean): void;
+    setWarp(warp: boolean, animate?: boolean): void;
+    setExpanded(expanded: boolean): void;
+    setHighSlots(slots: ReadonlyArray<number | null>): void;
+    setSubsystems(subsystems: ReadonlyArray<number>): void;
+    setSkin(materialSetId: number | null): Promise<void>;
+    setBackground(background: Background): Promise<void>;
+    capture(): Promise<Blob>;
+}
+export interface Hologram {
+    hasShip(typeId: number): Promise<boolean>;
+    hasWarp(typeId: number): Promise<boolean>;
+    hasWarpClip(typeId: number): Promise<boolean>;
+    skinsFor(typeId: number): Promise<SkinChoice[]>;
+    show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
+}
+export declare function createHologram(urls: HologramUrls): Hologram;

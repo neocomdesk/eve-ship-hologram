@@ -1,0 +1,168 @@
+import { type EffectDraws, type EffectSet } from './effects.js';
+import { type Boosters } from './boosters.js';
+import { type FogDraw, type Particles } from './fog.js';
+import type { GlowSet } from './glows.js';
+import type { MoveEntry } from './moves.js';
+import type { StanceEntry } from './stances.js';
+import type { SpinEntry } from './spins.js';
+import { type SpotlightSet } from './spotlights.js';
+import { type Paint, type PatternLayer } from './paints.js';
+import { type PlacedTurrets } from './turretLoad.js';
+import type { Subsystems } from './turrets.js';
+type Rgb = [number, number, number];
+export interface SkinMaterial {
+    diffuse: Rgb;
+    fresnel: Rgb;
+    dust: Rgb;
+    gloss: number;
+}
+export interface AreaColors {
+    materials: [SkinMaterial, SkinMaterial, SkinMaterial, SkinMaterial];
+    glow: Rgb;
+}
+export interface SkinColors extends AreaColors {
+    areas?: Record<string, AreaColors>;
+    spotlight?: Rgb[];
+    turretUsage?: number[];
+    lightColors?: Rgb[];
+}
+export declare function turretMaterials({ materials, turretUsage }: SkinColors): AreaColors['materials'];
+export type Cone = [
+    x: number,
+    y: number,
+    z: number,
+    length: number,
+    width: number,
+    intensity: number,
+    tone: number
+];
+export type Light = [
+    x: number,
+    y: number,
+    z: number,
+    size: number,
+    kind: number,
+    rate: number,
+    phase: number
+];
+export interface SkinDecal {
+    rows: number[];
+    axis: number[];
+}
+export interface PlaneSet<Texture> {
+    maps: Texture[];
+    haze: number;
+    atlas: number;
+    items: number[][];
+}
+export declare function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[];
+export declare function skinEffects(skin: Skin): readonly EffectDraws<ImageBitmap>[];
+export declare function recessShading(occlusion: Skin['occlusion'], vertices: number, tallest: number): ImageBitmap | null;
+export interface Skin {
+    sets: (ImageBitmap | null)[];
+    surfaces: (ImageBitmap | null)[];
+    normals: (ImageBitmap | null)[];
+    colors: SkinColors;
+    areaRuns: number[][] | null;
+    spins: SpinEntry | null;
+    moves: MoveEntry | null;
+    engines: number[][];
+    boosters: Boosters<ImageBitmap> | null;
+    lights: Light[];
+    lightTones: number[][] | null;
+    cones: Cone[];
+    spotlights: SpotlightSet<ImageBitmap>[];
+    decals: {
+        atlas: ImageBitmap;
+        items: SkinDecal[];
+        surface: ImageBitmap | null;
+        repeats: number[];
+    } | null;
+    planes: PlaneSet<ImageBitmap>[];
+    planeTints: number[][];
+    glows: GlowSet<ImageBitmap>[];
+    glowTints: number[][];
+    effects: EffectSet<ImageBitmap>[];
+    smartLights: EffectDraws<ImageBitmap> | null;
+    warpLights: EffectSet<ImageBitmap>[] | null;
+    fog: FogDraw<ImageBitmap>[];
+    warpFog: FogDraw<ImageBitmap>[] | null;
+    flames: Particles<ImageBitmap>;
+    warpFlames: Particles<ImageBitmap> | null;
+    pointLights: unknown;
+    pointCones: unknown;
+    spotLights: unknown;
+    riderLamps: unknown;
+    occlusion: {
+        map: ImageBitmap;
+        vertices: number;
+    } | null;
+    pattern: PatternLayer<ImageBitmap>[];
+    opaques: PlacedTurrets[];
+}
+interface SkinIndex {
+    types: Record<string, [hull: string, faction: string]>;
+    hulls: Record<string, (string | null)[]>;
+    engines?: Record<string, number[][]>;
+    boosters?: Record<string, unknown>;
+    boosterLooks?: unknown;
+    lights?: Record<string, Light[]>;
+    lightTones?: Record<string, number[][]>;
+    cones?: Record<string, Cone[]>;
+    normals?: Record<string, string>;
+    surfaces?: Record<string, string>;
+    areas?: Record<string, number[][]>;
+    spins?: Record<string, SpinEntry>;
+    moves?: Record<string, MoveEntry>;
+    stances?: Record<string, string>;
+    warps?: Record<string, string>;
+    decals?: Record<string, {
+        file: string;
+        items: SkinDecal[];
+    }>;
+    decalSurfaces?: Record<string, {
+        file: string;
+        repeats: number[];
+    }>;
+    planes?: Record<string, PlaneSet<string>[]>;
+    planeTints?: Record<string, number[][]>;
+    glows?: Record<string, GlowSet<string>[]>;
+    glowTints?: Record<string, number[][]>;
+    effectSets?: Record<string, string>;
+    riderSets?: Record<string, string>;
+    moreEffects?: Record<string, string>;
+    smartLightsInWarp?: Record<string, string>;
+    spotlights?: Record<string, string>;
+    pointLights?: Record<string, Record<string, unknown>>;
+    pointCones?: Record<string, Record<string, unknown>>;
+    spotLights?: Record<string, Record<string, unknown>>;
+    smartLights?: Record<string, Record<string, unknown>>;
+    fog?: Record<string, Record<string, unknown>>;
+    fogInWarp?: Record<string, Record<string, unknown>>;
+    flames?: Record<string, Record<string, unknown>>;
+    flamesInWarp?: Record<string, Record<string, unknown>>;
+    occlusion?: Record<string, {
+        file?: unknown;
+        vertices?: unknown;
+    }>;
+    factions: Record<string, SkinColors>;
+    turrets?: Record<string, string>;
+    turretIndex?: string;
+    subsystems?: Subsystems;
+    opaqueParts?: Record<string, Record<string, string>>;
+    paints?: string;
+    blockedMaterials?: Record<string, Record<string, number>>;
+}
+export interface SkinSource {
+    base: string;
+    index(): Promise<SkinIndex | null>;
+}
+export declare function skinSource(base: string): SkinSource;
+export type IdlePose = Pick<Skin, 'spins' | 'moves' | 'lights' | 'engines' | 'cones'>;
+export declare function loadIdlePose(source: SkinSource, typeId: number): Promise<IdlePose | null>;
+type ClipFolder = 'stances' | 'warps';
+export declare const hasClips: (source: SkinSource, typeId: number, folder: ClipFolder) => Promise<boolean>;
+export declare function loadClips(source: SkinSource, typeId: number, signal: AbortSignal, folder?: ClipFolder): Promise<StanceEntry | null>;
+export declare const loadStances: (source: SkinSource, typeId: number, signal: AbortSignal) => Promise<StanceEntry | null>;
+export declare function loadSkin(source: SkinSource, typeId: number, partCount: number, signal: AbortSignal, particles?: boolean, paint?: Paint | null): Promise<Skin | null>;
+export {};
