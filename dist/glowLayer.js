@@ -1,7 +1,7 @@
 import { addingLight, createProgram, createTextureMemo } from "./gl.js";
 import { moveGlows, packGlows } from "./glows.js";
 import { glowShaders } from "./shaders.js";
-const UNIFORMS = ['fill', 'count', 'rows', 'looks', 'hues', 'moved'];
+const UNIFORMS = ['fill', 'warp', 'count', 'rows', 'looks', 'hues', 'moved'];
 const NEARER = -1;
 const INDEX_BYTES = 4;
 export function createGlowLayer(gl, hull) {
@@ -22,7 +22,7 @@ export function createGlowLayer(gl, hull) {
                 maps: [textures.of(set.maps[0]), textures.of(set.maps[1])],
             }));
         },
-        draw(select, time, fill, runs) {
+        draw(select, time, fill, runs, warp) {
             if (drawn.length === 0)
                 return;
             gl.bindVertexArray(null);
@@ -32,6 +32,7 @@ export function createGlowLayer(gl, hull) {
             gl.polygonOffset(NEARER, NEARER);
             select(program);
             gl.uniform1f(at.fill, fill);
+            gl.uniform1f(at.warp, warp);
             for (const set of drawn) {
                 for (let unit = 0; unit < set.maps.length; unit++) {
                     gl.activeTexture(gl.TEXTURE0 + unit);
