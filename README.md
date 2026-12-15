@@ -138,7 +138,7 @@ file cannot be loaded. Options:
 | `stance`   | none      | `'defense'`, `'propulsion'` or `'sharpshooter'`: the form of a T3 destroyer; other values do nothing |
 | `warp`     | `false`   | start in the warp pose, for a ship that has one (see `hasWarp`)                                  |
 | `animate`  | `true`    | fade the skin in and run the idle animation; pass `false` for reduced motion                      |
-| `compact`  | `false`   | no idle animation (for small or secondary views); the ship still turns when dragged               |
+| `compact`  | `false`   | small view: draws at 1.5x not 2x and at 30 frames a second until `setExpanded(true)`; still animates               |
 | `glide`    | `true`    | the camera glides in from a wider angle as the ship appears                                       |
 | `controls` | the canvas | the element that takes drag, wheel and pinch input; `null` for none                              |
 | `onLost`   | none      | called when the browser loses the WebGL context (a phone under memory pressure): show a fallback |

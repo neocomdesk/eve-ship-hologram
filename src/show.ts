@@ -37,16 +37,27 @@ export interface ShownShip {
 }
 
 const SUPERSAMPLE = 2;
+const LITE_SUPERSAMPLE = 1.5;
+const LITE_FRAME_MS = 1000 / 30;
+const LITE_SLOW_MS = 55;
 const MAX_CANVAS = 2048;
 const MAX_PIXELS = 2048 * 1280;
 
-export function canvasSize(width: number, height: number): [number, number] {
+export function canvasSize(
+  width: number,
+  height: number,
+  supersample = SUPERSAMPLE
+): [number, number] {
   const scale = Math.min(
-    SUPERSAMPLE,
+    supersample,
     MAX_CANVAS / Math.max(width, height, 1),
     Math.sqrt(MAX_PIXELS / Math.max(width * height, 1))
   );
   return [Math.round(width * scale), Math.round(height * scale)];
+}
+
+export function skipsFrame(lite: boolean, busy: boolean, now: number, drawnAt: number): boolean {
+  return lite && !busy && now - drawnAt < LITE_FRAME_MS - 4;
 }
 
 interface PosedScene {
@@ -137,8 +148,17 @@ export async function showShip(
   let animated = false;
   let expanded = false;
   let visible = true;
-  const slow = slowFrames();
+  let drawnAt = -Infinity;
+  let busy = false;
+  const lite = () => compact && !expanded;
+  const slowFull = slowFrames();
+  const slowLite = slowFrames(LITE_SLOW_MS);
   const render = (now: number) => {
+    if (skipsFrame(lite(), busy, now, drawnAt)) {
+      frame = requestAnimationFrame(render);
+      return;
+    }
+    drawnAt = now;
     const elapsed = now - (last ?? now);
     const moving = camera.move(elapsed);
     let filling = false;
@@ -158,6 +178,8 @@ export async function showShip(
       if (!filling) switching = null;
     }
     scene.draw(camera.eye, now / 1000);
+    busy = moving || filling;
+    const slow = lite() ? slowLite : slowFull;
     if (alive && !moving && !filling && scene.foggy && slow(elapsed)) scene.dropFog();
     const again = moving || filling || (alive && visible) || scene.shifting(now / 1000);
     last = again ? now : undefined;
@@ -167,11 +189,16 @@ export async function showShip(
     frame ??= requestAnimationFrame(render);
   };
 
-  const observer = new ResizeObserver(() => {
-    [canvas.width, canvas.height] = canvasSize(canvas.clientWidth, canvas.clientHeight);
+  const resize = () => {
+    [canvas.width, canvas.height] = canvasSize(
+      canvas.clientWidth,
+      canvas.clientHeight,
+      lite() ? LITE_SUPERSAMPLE : SUPERSAMPLE
+    );
     scene.draw(camera.eye, performance.now() / 1000);
     wake();
-  });
+  };
+  const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   const visibility = new IntersectionObserver(([entry]) => {
     visible = entry?.isIntersecting ?? true;
@@ -229,7 +256,7 @@ export async function showShip(
   if (highSlots) placeTurrets();
 
   const liven = () => {
-    alive = animated && (expanded || !compact);
+    alive = animated;
     if (scene.skinned) scene.setAlive(alive);
     wake();
   };
@@ -239,6 +266,7 @@ export async function showShip(
       if (signal.aborted) return;
       expanded = on;
       touchTilts?.(on);
+      resize();
       liven();
     },
     setStance(kind, animate) {
@@ -267,7 +295,7 @@ export async function showShip(
         return;
       }
       animated = animate;
-      alive = animate && (expanded || !compact);
+      alive = animate;
       const step = nextSkinStep(scene.skinned, animate, switching);
       if (switching?.pending) closeSkin(switching.pending);
       camera.refit(scene.setSkin(skin, alive, step.keep));
