@@ -418,6 +418,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         gl.uniform1f(programs.skin.uniform('fill'), sweep < 1 ? sweep : fill);
         gl.uniform1f(programs.skin.uniform('before'), old ? 1 : 0);
         gl.uniform1f(programs.skin.uniform('time'), time);
+        gl.uniform1f(programs.skin.uniform('warp'), warpAt(time));
         gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, worn.decalBuffer);
         gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, worn.pointBuffer);
         gl.uniform1i(programs.skin.uniform('pointCount'), worn.pointCount);

@@ -529,6 +529,7 @@ uniform vec3 slotFresnel[4];
 uniform vec3 slotDust[4];
 uniform float slotGloss[4];
 uniform vec3 glowColor;
+uniform float warp;
 uniform sampler2D decals;
 uniform sampler2D decalSurfaces;
 uniform int decalCount;
@@ -780,7 +781,7 @@ void main() {
   if (pointCount > 0) light += lampLit * pointLit(diffuse + fresnel, normal);
 
   float pulse = 0.78 + 0.22 * sin(time * 3.0 + hash(floor(rest * 70.0)) * 6.28);
-  light += finish.a * pulse * glowColor;
+  light += finish.a * pulse * mix(glowColor, ${warpLightGlsl} * max(glowColor.r, max(glowColor.g, glowColor.b)), warp);
   float rim = pow(1.0 - facing, 3.0);
   float edge = smoothstep(0.035, 0.0, behind) * (1.0 - before);
   light += SCAN * edge * 1.1;

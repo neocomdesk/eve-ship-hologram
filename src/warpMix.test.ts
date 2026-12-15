@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { glowShaders, lightShaders } from './shaders.ts';
+import { glowShaders, lightShaders, skinShaders } from './shaders.ts';
 import { WARP_LIGHT, WARP_RAMP_SECONDS, warpLightGlsl, warpMix, warpRampLength } from './warpMix.ts';
 
 describe('warpMix', () => {
@@ -40,5 +40,6 @@ describe('warp light colour', () => {
     expect(lightShaders[0]).toContain(`mix(tint.rgb, ${warpLightGlsl} * lit, warp)`);
     expect(glowShaders[1]).toContain(warpLightGlsl);
     expect(glowShaders[1]).toContain('uniform float warp;');
+    expect(skinShaders[1]).toContain(`mix(glowColor, ${warpLightGlsl} *`);
   });
 });
