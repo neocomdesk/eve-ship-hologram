@@ -12,6 +12,7 @@ import {
 import {
   bindingParts,
   bindingStates,
+  flownStates,
   movingParts,
   NO_MOVING_PARTS,
   rigidOf,
@@ -165,22 +166,22 @@ export function readSpins({
     lights,
   };
   let states;
-  let flownStates;
+  let flown;
+  const moves = movingParts(parts);
   try {
     states = bindingStates({ ...parts, warps: [], size: mesh.size });
-    flownStates = parts.warps.length > 0 ? bindingStates({ ...parts, size: mesh.size }) : states;
+    flown = flownStates(parts, mesh.size, states, moves);
   } catch {
     states = undefined;
-    flownStates = undefined;
+    flown = undefined;
   }
   const turning = turningParts(parts);
-  const moves = movingParts(parts);
   const numbers = moves.entry ? moves.numbers : turning.entry ? turning.numbers : null;
   return {
     ...turning,
     moves,
     states,
-    flownStates,
+    flownStates: flown,
     boneParts: numbers ? bindingParts(bones, parts.bindings, numbers) : undefined,
     partOf: numbers ? (name) => locatorPart(bones, numbers, name) : undefined,
   };
