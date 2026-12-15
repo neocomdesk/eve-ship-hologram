@@ -102,6 +102,7 @@ import {
 } from './shaders.ts';
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
+const FOG_FADE_SECONDS = 1.2;
 const KEY: [number, number, number] = (() => {
   const raw = [0.539, 0.539, 0.647];
   const length = Math.hypot(...raw);
@@ -179,6 +180,15 @@ export function createScene(
   let warpFlamed = false;
   const boosters = createBoosterLayer(gl, hull);
   let foggy = false;
+  let fogEnds: number | null = null;
+  const clearFog = () => {
+    fog.clear();
+    warpFog.clear();
+    flames.clear();
+    warpFlames.clear();
+    foggy = false;
+    fogEnds = null;
+  };
   const glows = createGlowLayer(gl, hull);
   const lights = createLightLayer(gl, programs.light);
   const spotlights = createSpotlightLayer(gl);
@@ -609,12 +619,15 @@ export function createScene(
     planes.draw(select, scroll, shown, !live.animating);
     effects.draw(select, scroll, shown, warpAt(time));
     const warped = warpAt(time);
+    const left = fogEnds === null ? 1 : Math.max(0, (fogEnds - time) / FOG_FADE_SECONDS);
+    if (fogEnds !== null && left === 0) clearFog();
+    const fogFill = fill * fill * left;
     const fogMix = warpMix(warped, warpFogged);
-    if (fogMix.rest > 0) fog.draw(select, scroll, fill * fill * fogMix.rest);
-    if (fogMix.inWarp > 0) warpFog.draw(select, scroll, fill * fill * fogMix.inWarp);
+    if (fogMix.rest > 0) fog.draw(select, scroll, fogFill * fogMix.rest);
+    if (fogMix.inWarp > 0) warpFog.draw(select, scroll, fogFill * fogMix.inWarp);
     const flameMix = warpMix(warped, warpFlamed);
-    if (flameMix.rest > 0) flames.draw(select, scroll, fill * fill * flameMix.rest);
-    if (flameMix.inWarp > 0) warpFlames.draw(select, scroll, fill * fill * flameMix.inWarp);
+    if (flameMix.rest > 0) flames.draw(select, scroll, fogFill * flameMix.rest);
+    if (flameMix.inWarp > 0) warpFlames.draw(select, scroll, fogFill * flameMix.inWarp);
     light.resolve();
     gl.disable(gl.DEPTH_TEST);
     drawLight(programs.tone);
@@ -848,6 +861,7 @@ export function createScene(
       flames.set(skin.flames);
       warpFlames.set(skin.warpFlames ?? { draws: [], masks: [] });
       warpFlamed = skin.warpFlames !== null;
+      fogEnds = null;
       foggy = [
         skin.flames,
         skin.warpFlames,
@@ -900,11 +914,7 @@ export function createScene(
       return foggy;
     },
     dropFog() {
-      fog.clear();
-      warpFog.clear();
-      flames.clear();
-      warpFlames.clear();
-      foggy = false;
+      if (fogEnds === null) fogEnds = time + FOG_FADE_SECONDS;
     },
   };
 }
