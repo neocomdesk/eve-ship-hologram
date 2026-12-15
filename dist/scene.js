@@ -37,6 +37,7 @@ function unpackLayer(layer, moves, vertices, lights, riders) {
 import { finishShaders, gridShaders, hullShaders, engineShaders, copyShaders, lightShaders, nebulaShaders, shadowShaders, skinShaders, toneShaders, } from "./shaders.js";
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
+const FOG_FADE_SECONDS = 1.2;
 const KEY = (() => {
     const raw = [0.539, 0.539, 0.647];
     const length = Math.hypot(...raw);
@@ -85,6 +86,15 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     let warpFlamed = false;
     const boosters = createBoosterLayer(gl, hull);
     let foggy = false;
+    let fogEnds = null;
+    const clearFog = () => {
+        fog.clear();
+        warpFog.clear();
+        flames.clear();
+        warpFlames.clear();
+        foggy = false;
+        fogEnds = null;
+    };
     const glows = createGlowLayer(gl, hull);
     const lights = createLightLayer(gl, programs.light);
     const spotlights = createSpotlightLayer(gl);
@@ -502,16 +512,20 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
         planes.draw(select, scroll, shown, !live.animating);
         effects.draw(select, scroll, shown, warped);
+        const left = fogEnds === null ? 1 : Math.max(0, (fogEnds - time) / FOG_FADE_SECONDS);
+        if (fogEnds !== null && left === 0)
+            clearFog();
+        const fogFill = fill * fill * left;
         const fogMix = warpMix(warped, warpFogged);
         if (fogMix.rest > 0)
-            fog.draw(select, scroll, fill * fill * fogMix.rest);
+            fog.draw(select, scroll, fogFill * fogMix.rest);
         if (fogMix.inWarp > 0)
-            warpFog.draw(select, scroll, fill * fill * fogMix.inWarp);
+            warpFog.draw(select, scroll, fogFill * fogMix.inWarp);
         const flameMix = warpMix(warped, warpFlamed);
         if (flameMix.rest > 0)
-            flames.draw(select, scroll, fill * fill * flameMix.rest);
+            flames.draw(select, scroll, fogFill * flameMix.rest);
         if (flameMix.inWarp > 0)
-            warpFlames.draw(select, scroll, fill * fill * flameMix.inWarp);
+            warpFlames.draw(select, scroll, fogFill * flameMix.inWarp);
         light.resolve();
         gl.disable(gl.DEPTH_TEST);
         drawLight(programs.tone);
@@ -734,6 +748,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             flames.set(skin.flames);
             warpFlames.set(skin.warpFlames ?? { draws: [], masks: [] });
             warpFlamed = skin.warpFlames !== null;
+            fogEnds = null;
             foggy = [
                 skin.flames,
                 skin.warpFlames,
@@ -789,11 +804,8 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             return foggy;
         },
         dropFog() {
-            fog.clear();
-            warpFog.clear();
-            flames.clear();
-            warpFlames.clear();
-            foggy = false;
+            if (fogEnds === null)
+                fogEnds = time + FOG_FADE_SECONDS;
         },
     };
 }
