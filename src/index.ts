@@ -131,7 +131,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         shown.setTransparent(false);
         shown.setBackdrop(faces);
       };
-      if (background !== 'default' && background !== 'transparent') void back(background);
+      if (background !== 'default' && background !== 'transparent') await back(background);
       return {
         setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
         setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),

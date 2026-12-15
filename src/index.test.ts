@@ -114,6 +114,15 @@ describe('createHologram', () => {
     expect(setTransparent).toHaveBeenLastCalledWith(true);
   });
 
+  it('has the starting sky in place before show resolves', async () => {
+    answer();
+    await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
+      background: 'amarr',
+    });
+    expect(setTransparent).toHaveBeenCalledWith(false);
+    expect(setBackdrop).toHaveBeenCalledTimes(1);
+  });
+
   it('falls back to the nebula when a sky cannot be fetched, even from transparent', async () => {
     answer();
     const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
