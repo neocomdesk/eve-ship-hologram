@@ -27,7 +27,8 @@ export interface ShownShip {
     setSubsystems: (subsystems: ReadonlyArray<number>) => void;
     partCount: number;
 }
-export declare function canvasSize(width: number, height: number): [number, number];
+export declare function canvasSize(width: number, height: number, supersample?: number): [number, number];
+export declare function skipsFrame(lite: boolean, busy: boolean, now: number, drawnAt: number): boolean;
 interface PosedScene {
     readonly skinned: boolean;
     setPose(idle: IdlePose): number;

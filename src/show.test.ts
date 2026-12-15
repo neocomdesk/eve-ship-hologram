@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { canvasSize, poseBeforeSkin } from './show.ts';
+import { canvasSize, poseBeforeSkin, skipsFrame } from './show.ts';
 import type { IdlePose } from './skin.ts';
 
 const idle: IdlePose = { moves: null, spins: null, lights: [], engines: [], cones: [] };
@@ -75,5 +75,21 @@ describe('canvasSize', () => {
 
   it('caps the long side of a narrow strip', () => {
     expect(canvasSize(4000, 100)[0]).toBe(2048);
+  });
+});
+
+describe('the small view', () => {
+  it('draws fewer pixels than the full view', () => {
+    expect(canvasSize(300, 300, 1.5)).toEqual([450, 450]);
+  });
+
+  it('holds back a frame that comes too soon after the last, at 30 frames a second', () => {
+    expect(skipsFrame(true, false, 16.7, 0)).toBe(true);
+    expect(skipsFrame(true, false, 33.4, 0)).toBe(false);
+  });
+
+  it('never holds back the full view, or a view that is moving or filling', () => {
+    expect(skipsFrame(false, false, 16.7, 0)).toBe(false);
+    expect(skipsFrame(true, true, 16.7, 0)).toBe(false);
   });
 });
