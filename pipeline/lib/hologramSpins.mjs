@@ -492,7 +492,7 @@ const spinRow = (spin) =>
 export const spinEntry = (spins, source, shown, follows = []) =>
   partEntry(spins.map(spinRow), source, shown, follows.map(spinRow));
 
-export function partEntry(boneRows, source, shown, followRows = [], settle = false) {
+export function partEntry(boneRows, source, shown, followRows = [], settle = false, carried = []) {
   const rows = [];
   const numberOf = new Map();
   const number = (row) => {
@@ -511,7 +511,7 @@ export function partEntry(boneRows, source, shown, followRows = [], settle = fal
     shown,
     settle
   );
-  const used = [...new Set([...found.bones, ...followed])]
+  const used = [...new Set([...found.bones, ...followed, ...carried.map((bone) => numbered[bone])])]
     .filter((bone) => bone > 0)
     .sort((a, b) => a - b);
   const renumbered = new Map(used.map((bone, i) => [bone, i + 1]));
@@ -550,6 +550,7 @@ export function boundParts({
   attached = [],
   lights = [],
   riders = [],
+  planes = [],
 }) {
   const bound = bindings.map((name) => bones.findIndex((bone) => bone.name === name));
   const boneOfBinding = (index) => (index === null ? null : (bound[index] ?? null));
@@ -562,10 +563,13 @@ export function boundParts({
   const drawn = new Set();
   for (const triangles of mesh.parts.values())
     for (const triangle of triangles) for (const vertex of triangle) drawn.add(boneOf[vertex]);
+  const carried = new Set(planes.map((index) => bound[index] ?? -1).filter((bone) => bone >= 0));
+  for (const bone of carried) drawn.add(bone);
   const carrying = new Set(attached.map((index) => bound[index] ?? -1));
   for (const vertex of engineVertices) carrying.add(boneOf[vertex]);
   return {
     drawn,
+    carried: [...carried],
     attached: [...carrying],
     lights: lights.map(boneOfBinding),
     riders: riders.map(boneOfBinding),
@@ -579,7 +583,8 @@ export function listedParts(parts, bound, values, follows, row, limits, settle =
     bound.source,
     parts.shown(),
     follows.map(row),
-    settle
+    settle,
+    bound.carried
   );
   const problem = [
     missing > 0 && `${missing} shown vertices are not in its mesh`,

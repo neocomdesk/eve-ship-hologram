@@ -114,6 +114,7 @@ export function readSpins({
   shown,
   attached = [],
   lights = [],
+  planes = [],
   engines = [],
   warpClips = WARP_CLIPS,
 }) {
@@ -164,6 +165,7 @@ export function readSpins({
     riderCones: stanced ? attached.length : 0,
     attached,
     lights,
+    planes,
   };
   let states;
   let flown;

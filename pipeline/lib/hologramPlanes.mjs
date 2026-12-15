@@ -45,6 +45,13 @@ export function tintSlots() {
   return { tints, slot };
 }
 
+export const planeBones = (sets) =>
+  sets.flatMap((set) =>
+    set.skinned && !set.unreadable && !set.visibilityGroup && !VIDEO_USAGES.includes(set.usage ?? 0)
+      ? set.items.filter((item) => !item.unreadable).map((item) => item.boneIndex ?? 0)
+      : []
+  );
+
 export function pickPlanes(sets, centre, size, sof6, boneStates, boneParts) {
   const { tints, slot } = tintSlots();
   let room = MAX_PLANES;
