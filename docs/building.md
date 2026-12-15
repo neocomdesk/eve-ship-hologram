@@ -1,6 +1,6 @@
 # Building the ship files
 
-The viewer draws files that the pipeline in `pipeline/` converts from CCP's game client and static data.
+The viewer draws files that the pipeline in `pipeline/` converts from CCP's client files (downloaded from `resources.eveonline.com`, no installed game needed) and static data.
 Nothing here is downloaded from this repository: every developer builds their own copy and hosts it
 (see [hosting.md](hosting.md)). The files are CCP's art; never commit them or offer them as a download
 (see [LICENSE.EVE](../LICENSE.EVE)).

@@ -1,15 +1,22 @@
 EVE Online data and art belong to CCP hf.
 
-The code in this repository is under the MIT licence in LICENSE. No hull, texture, ship file or game
-file is committed here or shipped in the package; the one picture, docs/screenshot.png, is a screenshot
-of the viewer in Neocom Desk.
+The code in this repository is under the MIT licence in LICENSE, apart from pipeline/vendor/oodle1.mjs,
+which carries its own Boost Software License 1.0 notice. No hull, texture, ship file or game file is
+committed here or shipped in the package; the one picture, docs/screenshot.png, is a screenshot of the
+viewer in Neocom Desk.
 
-The ship files the pipeline builds (pipeline/build.mjs) are converted from CCP's game client and
-static data. They are CCP's art and remain CCP's property. Their use is subject to CCP's EVE
-Developer License Agreement: https://developers.eveonline.com/license-agreement
+The ship files the pipeline builds (pipeline/build.mjs) are converted from CCP's client files, which the
+pipeline downloads from CCP's public resource server (resources.eveonline.com), and from CCP's static data
+export. The ship art (hulls, textures, decals, effects and the backdrop) is CCP's and remains CCP's
+property. Its use is subject to CCP's Content Creation Terms:
+https://community.eveonline.com/community/content-creation/toolkit/
 
-Each developer builds their own copy from the game client and hosts it for their own application. Do
-not commit the built files to a repository or redistribute them as a download.
+The data and API side (the static data export and ESI) is subject to CCP's EVE Developer License
+Agreement: https://developers.eveonline.com/license-agreement
+
+Each developer builds their own copy and hosts it for their own application. Do not commit the built
+files to a repository or redistribute them as a download. Read the Content Creation Terms before you
+offer any of the files for offline use.
 
 The notice CCP asks for on any work that uses its materials:
 
