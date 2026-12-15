@@ -1,3 +1,8 @@
+/*
+ * Unpacks RAD's BitKnit2, after the description of the format in
+ * github.com/carbonenginejs/runtime (docs/resource/formats/bitknit2.md, MIT).
+ */
+
 const FREQUENCY_BITS = 15;
 const TOTAL = 2 ** FREQUENCY_BITS;
 const LOOKUP = 1024;

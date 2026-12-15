@@ -1,5 +1,10 @@
 The files in this folder are taken from github.com/EVEShipFit/hologram (pipeline/bitknit2.ts and
-pipeline/oodle1.ts), with their types and comments removed, under this licence:
+pipeline/oodle1.ts), with their types and most comments removed, under this licence:
+
+oodle1.mjs also keeps, at the top of the file, the Boost Software License 1.0 notice of the code it derives
+from (gr2_decompress of github.com/Arbos/nwn2mdk, itself derived from github.com/berenm/xoreos-tools). That
+notice must stay with every copy of the file. bitknit2.mjs keeps its credit to the format description in
+github.com/carbonenginejs/runtime (MIT).
 
 Copyright (c) 2026 EVEShipFit Team
 

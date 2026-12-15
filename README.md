@@ -11,8 +11,9 @@ EVE tool can use it. It has two parts:
 
 - **The viewer** (`src/`, built to `dist/`): a small ESM package with TypeScript types and no runtime
   dependencies. It draws one ship on a `<canvas>`.
-- **The pipeline** (`pipeline/`): a Node and Python build that converts CCP's game client into the files the
-  viewer draws. **This repository ships none of those files.** They are CCP's art: you build your own copy
+- **The pipeline** (`pipeline/`): a Node and Python build that downloads CCP's client files from CCP's public
+  resource server (`resources.eveonline.com`) and converts them into the files the viewer draws. You do not
+  need the game installed. **This repository ships none of those files.** They are CCP's art: you build your own copy
   and host it yourself.
 
 What it shows: every published type that is a ship, a deployable or a structure, plus cargo, secure, audit
@@ -24,7 +25,7 @@ without WebGL 2, gets a rejected promise so your page can show its own fallback.
 The package is not on npm. Install it from a tag of this repository:
 
 ```sh
-npm install github:neocomdesk/eve-ship-hologram#v0.1.1
+npm install github:neocomdesk/eve-ship-hologram#v0.1.24
 ```
 
 The tag carries the compiled `dist/`, so the install runs no build step and works with `ignore-scripts`.
@@ -224,10 +225,23 @@ CI fails when `dist/` does not match `src/`. The pipeline's design decisions, co
 
 ## Licence and credits
 
-- The code is MIT ([LICENSE](LICENSE)), © 2026 Shawn Dibble.
-- EVE Online and everything the pipeline converts from it belong to CCP hf. and are used under CCP's
+- The code is MIT ([LICENSE](LICENSE)), © 2026 Shawn Dibble. The repository as a whole is MIT AND BSL-1.0:
+  `pipeline/vendor/oodle1.mjs` carries its own Boost Software License notice (see below). The npm package
+  (`dist/`, `LICENSE`, `LICENSE.EVE`) contains none of the vendored files and is MIT.
+- EVE Online and everything the pipeline converts from it belong to CCP hf. The ship art (hulls, textures,
+  decals, effects, and the backdrop) is covered by CCP's
+  [Content Creation Terms](https://community.eveonline.com/community/content-creation/toolkit/); the data and
+  API side (the static data export and ESI) is covered by CCP's
   [EVE Developer License Agreement](https://developers.eveonline.com/license-agreement). Never commit or
-  redistribute the built ship files; each developer builds their own. See [LICENSE.EVE](LICENSE.EVE).
-- The two client file unpackers (`pipeline/vendor/bitknit2.mjs`, `oodle1.mjs`), the BC6H decoder and the
+  redistribute the built ship files; each developer builds their own. Read the Content Creation Terms before
+  you offer any of the files as an offline download. See [LICENSE.EVE](LICENSE.EVE).
+- The client file unpackers (`pipeline/vendor/bitknit2.mjs`, `oodle1.mjs`), the BC6H decoder and the
   backdrop readers are from [EVEShipFit/hologram](https://github.com/EVEShipFit/hologram) (MIT), whose viewer
   this one started from. See `pipeline/vendor/LICENSE` and `pipeline/vendor/LICENSE.bc6h`.
+  - `oodle1.mjs` unpacks Granny's Oodle1 after `gr2_decompress` of
+    [Arbos/nwn2mdk](https://github.com/Arbos/nwn2mdk), itself derived from the Granny decoder of
+    [berenm/xoreos-tools](https://github.com/berenm/xoreos-tools), and keeps their Boost Software License 1.0
+    notice at the top of the file.
+  - `bitknit2.mjs` follows the format description in
+    [carbonenginejs/runtime](https://github.com/carbonenginejs/runtime) (`docs/resource/formats/bitknit2.md`, MIT).
+  - `bc6h.mjs` keeps the tables of [iOrange/bcdec](https://github.com/iOrange/bcdec) (MIT or Unlicense).

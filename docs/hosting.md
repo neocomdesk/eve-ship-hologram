@@ -58,6 +58,10 @@ something else.
 
 ## Offline and service workers
 
+Read CCP's [Content Creation Terms](https://community.eveonline.com/community/content-creation/toolkit/) before
+you offer any of these files as an offline download: the ship art is CCP's, and a download is a redistribution.
+Caching in a visitor's browser for your own site, as below, is not the same as handing them the files to keep.
+
 The viewer only uses `fetch()`, so a service worker can cache it like any other files:
 
 - cache-first for the content-hashed folders and `backdrop/` (a name never changes content);
