@@ -39,7 +39,8 @@ export interface ShownShip {
 const SUPERSAMPLE = 2;
 const LITE_SUPERSAMPLE = 1.5;
 const LITE_FRAME_MS = 1000 / 30;
-const LITE_SLOW_MS = 55;
+const LITE_FRAME_JITTER_MS = 4;
+const LITE_SLOW_SCALE = 2 / 3;
 const MAX_CANVAS = 2048;
 const MAX_PIXELS = 2048 * 1280;
 
@@ -57,7 +58,7 @@ export function canvasSize(
 }
 
 export function skipsFrame(lite: boolean, busy: boolean, now: number, drawnAt: number): boolean {
-  return lite && !busy && now - drawnAt < LITE_FRAME_MS - 4;
+  return lite && !busy && now - drawnAt < LITE_FRAME_MS - LITE_FRAME_JITTER_MS;
 }
 
 interface PosedScene {
@@ -151,8 +152,7 @@ export async function showShip(
   let drawnAt = -Infinity;
   let busy = false;
   const lite = () => compact && !expanded;
-  const slowFull = slowFrames();
-  const slowLite = slowFrames(LITE_SLOW_MS);
+  const slow = slowFrames();
   const render = (now: number) => {
     if (skipsFrame(lite(), busy, now, drawnAt)) {
       frame = requestAnimationFrame(render);
@@ -179,8 +179,8 @@ export async function showShip(
     }
     scene.draw(camera.eye, now / 1000);
     busy = moving || filling;
-    const slow = lite() ? slowLite : slowFull;
-    if (alive && !moving && !filling && scene.foggy && slow(elapsed)) scene.dropFog();
+    const pace = lite() ? elapsed * LITE_SLOW_SCALE : elapsed;
+    if (alive && !moving && !filling && scene.foggy && slow(pace)) scene.dropFog();
     const again = moving || filling || (alive && visible) || scene.shifting(now / 1000);
     last = again ? now : undefined;
     frame = again ? requestAnimationFrame(render) : undefined;

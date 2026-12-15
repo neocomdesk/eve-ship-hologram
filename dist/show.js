@@ -7,11 +7,18 @@ import { skinBitmaps } from "./skin.js";
 import { layerDip, layerLook, layersDue, nextSkinStep, SWITCH_MS } from "./skinSwitch.js";
 import { isStanceKind } from "./stances.js";
 const SUPERSAMPLE = 2;
+const LITE_SUPERSAMPLE = 1.5;
+const LITE_FRAME_MS = 1000 / 30;
+const LITE_FRAME_JITTER_MS = 4;
+const LITE_SLOW_SCALE = 2 / 3;
 const MAX_CANVAS = 2048;
 const MAX_PIXELS = 2048 * 1280;
-export function canvasSize(width, height) {
-    const scale = Math.min(SUPERSAMPLE, MAX_CANVAS / Math.max(width, height, 1), Math.sqrt(MAX_PIXELS / Math.max(width * height, 1)));
+export function canvasSize(width, height, supersample = SUPERSAMPLE) {
+    const scale = Math.min(supersample, MAX_CANVAS / Math.max(width, height, 1), Math.sqrt(MAX_PIXELS / Math.max(width * height, 1)));
     return [Math.round(width * scale), Math.round(height * scale)];
+}
+export function skipsFrame(lite, busy, now, drawnAt) {
+    return lite && !busy && now - drawnAt < LITE_FRAME_MS - LITE_FRAME_JITTER_MS;
 }
 export function poseBeforeSkin(pose, signal, scene, posed) {
     return pose.then((idle) => {
@@ -67,8 +74,16 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     let animated = false;
     let expanded = false;
     let visible = true;
+    let drawnAt = -Infinity;
+    let busy = false;
+    const lite = () => compact && !expanded;
     const slow = slowFrames();
     const render = (now) => {
+        if (skipsFrame(lite(), busy, now, drawnAt)) {
+            frame = requestAnimationFrame(render);
+            return;
+        }
+        drawnAt = now;
         const elapsed = now - (last ?? now);
         const moving = camera.move(elapsed);
         let filling = false;
@@ -90,7 +105,9 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 switching = null;
         }
         scene.draw(camera.eye, now / 1000);
-        if (alive && !moving && !filling && scene.foggy && slow(elapsed))
+        busy = moving || filling;
+        const pace = lite() ? elapsed * LITE_SLOW_SCALE : elapsed;
+        if (alive && !moving && !filling && scene.foggy && slow(pace))
             scene.dropFog();
         const again = moving || filling || (alive && visible) || scene.shifting(now / 1000);
         last = again ? now : undefined;
@@ -99,11 +116,12 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     const wake = () => {
         frame ??= requestAnimationFrame(render);
     };
-    const observer = new ResizeObserver(() => {
-        [canvas.width, canvas.height] = canvasSize(canvas.clientWidth, canvas.clientHeight);
+    const resize = () => {
+        [canvas.width, canvas.height] = canvasSize(canvas.clientWidth, canvas.clientHeight, lite() ? LITE_SUPERSAMPLE : SUPERSAMPLE);
         scene.draw(camera.eye, performance.now() / 1000);
         wake();
-    });
+    };
+    const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     const visibility = new IntersectionObserver(([entry]) => {
         visible = entry?.isIntersecting ?? true;
@@ -161,7 +179,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     if (highSlots)
         placeTurrets();
     const liven = () => {
-        alive = animated && (expanded || !compact);
+        alive = animated;
         if (scene.skinned)
             scene.setAlive(alive);
         wake();
@@ -173,6 +191,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 return;
             expanded = on;
             touchTilts?.(on);
+            resize();
             liven();
         },
         setStance(kind, animate) {
@@ -205,7 +224,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 return;
             }
             animated = animate;
-            alive = animate && (expanded || !compact);
+            alive = animate;
             const step = nextSkinStep(scene.skinned, animate, switching);
             if (switching?.pending)
                 closeSkin(switching.pending);
