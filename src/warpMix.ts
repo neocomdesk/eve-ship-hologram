@@ -2,3 +2,8 @@ export const warpMix = (warp: number, hasWarpSet: boolean) => ({
   rest: 1 - warp,
   inWarp: hasWarpSet ? warp : 0,
 });
+
+export const WARP_RAMP_SECONDS = 2.5;
+
+export const warpRampLength = (animate: boolean, clipLength: number | undefined) =>
+  animate ? (clipLength || WARP_RAMP_SECONDS) : 0;

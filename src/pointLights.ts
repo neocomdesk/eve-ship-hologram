@@ -1,6 +1,6 @@
 import type { Posed } from './pose.ts';
 
-export const MAX_POINT_LIGHTS = 32;
+export const MAX_POINT_LIGHTS = 64;
 export const MAX_LIGHT_PROFILES = 4;
 export const PROFILE_SAMPLES = 32;
 export const POINT_KNEE = 0.55;

@@ -16,7 +16,7 @@ import {
 import { COLOR_TYPE_NAMES, round4, round5 } from './hologramSkins.mjs';
 import { saturated } from '../../src/lights.ts';
 
-export const POINT_LIGHT_CAP = 32;
+export const POINT_LIGHT_CAP = 64;
 export const POINT_LIGHT_FLOOR = 1;
 export const MAX_LIGHT_PROFILES = 4;
 export const PROFILE_SAMPLES = 32;

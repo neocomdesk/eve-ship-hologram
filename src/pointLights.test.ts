@@ -35,6 +35,11 @@ describe('packPointLights', () => {
     expect(packed.spots[(MAX_POINT_LIGHTS - 1) * 4]).toBe(MAX_POINT_LIGHTS - 1);
   });
 
+  it('has room for 40 lights', () => {
+    const packed = packPointLights(Array.from({ length: 40 }, (_, i) => light(i)).flat());
+    expect(packed.count).toBe(40);
+  });
+
   it('lights nothing for a hull without the key or with an entry it cannot read', () => {
     for (const entry of [undefined, null, [], [1, 2, 3], 'lights', { 0: 1 }, [...light(1), 5]])
       expect(packPointLights(entry).count).toBe(0);

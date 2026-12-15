@@ -1,5 +1,5 @@
 import type { Eye } from './camera.ts';
-import { warpMix } from './warpMix.ts';
+import { warpMix, warpRampLength } from './warpMix.ts';
 import {
   createFlatTexture,
   createLightBuffer,
@@ -754,7 +754,7 @@ export function createScene(
       warpTo = kind === 'warp' ? 1 : 0;
       warpSince = seconds;
       const shift = kind === 'warp' ? 'rest>warp' : 'warp>rest';
-      warpLength = animate ? (warpLayer.clips?.lengths.get(shift) ?? 0) : 0;
+      warpLength = warpRampLength(animate, warpLayer.clips?.lengths.get(shift));
       requestClip(warpLayer, kind, animate, seconds);
       turrets.setWarp(kind, animate, seconds);
       turretsPending = true;
