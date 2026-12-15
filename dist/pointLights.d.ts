@@ -1,5 +1,5 @@
 import type { Posed } from './pose.js';
-export declare const MAX_POINT_LIGHTS = 32;
+export declare const MAX_POINT_LIGHTS = 64;
 export declare const MAX_LIGHT_PROFILES = 4;
 export declare const PROFILE_SAMPLES = 32;
 export declare const POINT_KNEE = 0.55;

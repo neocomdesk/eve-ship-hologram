@@ -1,4 +1,4 @@
-import { warpMix } from "./warpMix.js";
+import { warpMix, warpRampLength } from "./warpMix.js";
 import { createFlatTexture, createLightBuffer, createPlainTexture, createProgram, createTexture, } from "./gl.js";
 import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
@@ -643,7 +643,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             warpTo = kind === 'warp' ? 1 : 0;
             warpSince = seconds;
             const shift = kind === 'warp' ? 'rest>warp' : 'warp>rest';
-            warpLength = animate ? (warpLayer.clips?.lengths.get(shift) ?? 0) : 0;
+            warpLength = warpRampLength(animate, warpLayer.clips?.lengths.get(shift));
             requestClip(warpLayer, kind, animate, seconds);
             turrets.setWarp(kind, animate, seconds);
             turretsPending = true;
