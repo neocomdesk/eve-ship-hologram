@@ -525,12 +525,12 @@ describe('pointLightEntry', () => {
   });
 
   it('does not split a mirrored pair that straddles the cap', () => {
-    const port = { ...lit(2, 40), at: [40, 3, 0] };
+    const port = { ...lit(2, 40), at: [400, 3, 0] };
     const starboard = { ...lit(2, 40), at: [40, -3, 0] };
     const brighter = row(run(9, POINT_LIGHT_CAP - 1));
     const { entry, dropped } = pointLightEntry([...brighter, port, starboard], [0, 0, 0], 1);
     expect([entry.length / 7, dropped]).toEqual([POINT_LIGHT_CAP - 1, 2]);
-    expect(entry.filter((_, i) => i % 7 === 0)).not.toContain(40);
+    expect(entry.filter((_, i) => i % 7 === 0)).not.toContain(400);
   });
 
   it('takes the floor before the cap: a faint light is never counted against the cap', () => {
