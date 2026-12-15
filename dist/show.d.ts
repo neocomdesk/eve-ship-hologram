@@ -26,8 +26,7 @@ export interface ShownShip {
     setExpanded: (expanded: boolean) => void;
     setHighSlots: (slots: HighSlots) => void;
     setSubsystems: (subsystems: ReadonlyArray<number>) => void;
-    setBackdrop: (faces: ImageBitmap[] | null) => void;
-    setTransparent: (transparent: boolean) => void;
+    setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
     capture: () => Promise<Blob>;
     partCount: number;
 }

@@ -34,8 +34,7 @@ export interface ShownShip {
   setExpanded: (expanded: boolean) => void;
   setHighSlots: (slots: HighSlots) => void;
   setSubsystems: (subsystems: ReadonlyArray<number>) => void;
-  setBackdrop: (faces: ImageBitmap[] | null) => void;
-  setTransparent: (transparent: boolean) => void;
+  setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
   capture: () => Promise<Blob>;
   partCount: number;
 }
@@ -130,7 +129,7 @@ export async function showShip(
     free();
     throw error;
   }
-  scene.setClear(transparent);
+  scene.setBackground(null, transparent, false);
   const camera = new Camera(files.hull.radius / files.hull.size, glide);
   let frame: number | undefined;
   let last: number | undefined;
@@ -280,18 +279,13 @@ export async function showShip(
       scene.setStance(kind, animate, performance.now() / 1000);
       wake();
     },
-    setBackdrop(faces) {
+    setBackground(faces, transparent, fade) {
       if (signal.aborted) {
         for (const bitmap of faces ?? []) bitmap.close();
         return;
       }
-      scene.setBackdrop(faces);
+      scene.setBackground(faces, transparent, fade);
       for (const bitmap of faces ?? []) bitmap.close();
-      wake();
-    },
-    setTransparent(on) {
-      if (signal.aborted) return;
-      scene.setClear(on);
       wake();
     },
     capture() {

@@ -121,26 +121,44 @@ describe('createScene background', () => {
   const eye = { position: [0, 0, 5], view: [1, 0, 0, 0, 1, 0, 0, 0, 1] } as Parameters<
     ReturnType<typeof createScene>['draw']
   >[0];
+  const faces = [{}, {}, {}, {}, {}, {}] as ImageBitmap[];
 
-  it('leaves out the nebula and the grid when clear, and tells the finish pass', () => {
+  it('leaves out the nebula and the grid when transparent, and tells the finish pass', () => {
     const { gl, called } = fakeGl();
     const scene = createScene(gl, files);
     scene.draw(eye, 1);
     const opaque = called('drawArrays').length;
-    scene.setClear(true);
+    scene.setBackground(null, true, false);
     scene.draw(eye, 2);
-    const clear = called('drawArrays').length - opaque;
-    expect(clear).toBe(opaque - 2);
-    const sent = called('uniform1f').filter(([, value]) => value === 1);
-    expect(sent.length).toBeGreaterThan(0);
+    expect(called('drawArrays').length - opaque).toBe(opaque - 2);
+    expect(called('uniform1f').filter(([, value]) => value === 1).length).toBeGreaterThan(0);
   });
 
-  it('draws the nebula from the sky cube and frees the old one when it changes', () => {
+  it('fades between two backdrops over a third of a second, then draws the new one alone', () => {
     const { gl, called } = fakeGl();
     const scene = createScene(gl, files);
-    scene.setBackdrop([{}, {}, {}, {}, {}, {}] as ImageBitmap[]);
-    scene.setBackdrop(null);
+    scene.draw(eye, 1);
+    const opaque = called('drawArrays').length;
+    scene.setBackground(faces, false, true);
+    expect(scene.shifting(1)).toBe(true);
+    scene.draw(eye, 2);
+    const started = called('drawArrays').length;
+    scene.draw(eye, 2.1);
+    expect(called('drawArrays').length - started).toBe(opaque + 1);
+    expect(scene.shifting(2.1)).toBe(true);
+    scene.draw(eye, 2.4);
+    expect(scene.shifting(2.4)).toBe(false);
+    const settled = called('drawArrays').length;
+    scene.draw(eye, 3);
+    expect(called('drawArrays').length - settled).toBe(opaque);
+  });
+
+  it('switches at once without a fade, and frees the sky it replaced', () => {
+    const { gl, called } = fakeGl();
+    const scene = createScene(gl, files);
+    scene.setBackground(faces, false, false);
+    expect(scene.shifting(1)).toBe(false);
+    scene.setBackground(null, false, false);
     expect(called('deleteTexture')).toHaveLength(1);
-    expect(called('createTexture').length).toBeGreaterThan(1);
   });
 });

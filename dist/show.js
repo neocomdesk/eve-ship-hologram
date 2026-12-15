@@ -56,7 +56,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         free();
         throw error;
     }
-    scene.setClear(transparent);
+    scene.setBackground(null, transparent, false);
     const camera = new Camera(files.hull.radius / files.hull.size, glide);
     let frame;
     let last;
@@ -201,21 +201,15 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             scene.setStance(kind, animate, performance.now() / 1000);
             wake();
         },
-        setBackdrop(faces) {
+        setBackground(faces, transparent, fade) {
             if (signal.aborted) {
                 for (const bitmap of faces ?? [])
                     bitmap.close();
                 return;
             }
-            scene.setBackdrop(faces);
+            scene.setBackground(faces, transparent, fade);
             for (const bitmap of faces ?? [])
                 bitmap.close();
-            wake();
-        },
-        setTransparent(on) {
-            if (signal.aborted)
-                return;
-            scene.setClear(on);
             wake();
         },
         capture() {

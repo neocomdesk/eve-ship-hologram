@@ -61,12 +61,11 @@ export function createHologram(urls) {
             void wear(skin);
             let backing = new AbortController();
             signal.addEventListener('abort', () => backing.abort(), { once: true });
-            const back = async (next) => {
+            const back = async (next, fade) => {
                 backing.abort();
                 const request = (backing = new AbortController());
                 if (next === 'default' || next === 'transparent') {
-                    shown.setTransparent(next === 'transparent');
-                    shown.setBackdrop(null);
+                    shown.setBackground(null, next === 'transparent', fade);
                     return;
                 }
                 const faces = await loadFaces(set.backdrop.sky(next), request.signal).catch(() => null);
@@ -75,11 +74,10 @@ export function createHologram(urls) {
                         bitmap.close();
                     return;
                 }
-                shown.setTransparent(false);
-                shown.setBackdrop(faces);
+                shown.setBackground(faces, false, fade);
             };
             if (background !== 'default' && background !== 'transparent')
-                await back(background);
+                await back(background, false);
             return {
                 setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
                 setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
@@ -87,7 +85,7 @@ export function createHologram(urls) {
                 setHighSlots: (slots) => shown.setHighSlots(slots),
                 setSubsystems: (ids) => shown.setSubsystems(ids),
                 setSkin: (materialSetId) => (signal.aborted ? Promise.resolve() : wear(materialSetId)),
-                setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next)),
+                setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
                 capture: () => shown.capture(),
             };
         },

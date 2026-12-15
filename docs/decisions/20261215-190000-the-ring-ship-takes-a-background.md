@@ -19,3 +19,7 @@ _Recorded 2026-12-15._
 - **The skies are CCP's universe skies, one per race:** Amarr `a03`, Caldari `c03`, Gallente `g04`, Minmatar
   `m01` and Jove `j01`, chosen by eye from `res:/dx9/scene/universe/`. They are 2048 pixels a face in the client
   and published at 384 like the nebula. `SKIES` in `pipeline/vendor/backdrop.mjs` is the one list.
+- **A background change is a third-of-a-second cross-fade, not the ship's dissolve.** The old and new backdrops
+  are drawn together, each weighted by the fade (the nebula and grid shaders take a `weight`), and the finish
+  pass's `clear` is a 0..1 mix, so a fade to or from transparent is smooth too. The view's first background
+  is set before `show` resolves and never fades; a page that turned animation off switches at once.

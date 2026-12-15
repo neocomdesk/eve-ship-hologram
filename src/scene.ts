@@ -125,6 +125,7 @@ const CONE_LENGTH = 0.65;
 const CONE_WIDTH = 0.6;
 const GRID_CELL = 182;
 const GRID_DEPTH = 0.91;
+const BACKDROP_FADE_SECONDS = 0.35;
 
 interface PaintLook {
   sets: (WebGLTexture | null)[];
@@ -183,8 +184,16 @@ export function createScene(
   const spotlights = createSpotlightLayer(gl);
   const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
   const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
-  let sky: WebGLTexture | null = null;
-  let clear = false;
+  interface Backdrop {
+    sky: WebGLTexture | null;
+    clear: boolean;
+  }
+  let backdrop: Backdrop = { sky: null, clear: false };
+  let backdropBefore: Backdrop | null = null;
+  let backdropFadeStart: number | null = null;
+  const dropSky = (old: Backdrop | null) => {
+    if (old?.sky) gl.deleteTexture(old.sky);
+  };
   const textures = {
     nebula: createTexture(gl, nebula),
     normalMaps: normalMaps.map((image) => createTexture(gl, [image])),
@@ -642,10 +651,27 @@ export function createScene(
     gl.enable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);
-    if (!clear) {
+    let backdropMix = 1;
+    if (backdropBefore !== null) {
+      backdropFadeStart ??= seconds;
+      const raw = Math.min(1, (seconds - backdropFadeStart) / BACKDROP_FADE_SECONDS);
+      backdropMix = raw * raw * (3 - 2 * raw);
+    }
+    const backdrops: [Backdrop, number][] =
+      backdropBefore === null
+        ? [[backdrop, 1]]
+        : [
+            [backdropBefore, 1 - backdropMix],
+            [backdrop, backdropMix],
+          ];
+    let backdropWeight = 0;
+    for (const [shown, weight] of backdrops) {
+      if (shown.clear || weight <= 0) continue;
+      backdropWeight += weight;
       select(programs.nebula);
       gl.uniform1f(programs.nebula.uniform('space'), space);
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, sky ?? textures.nebula);
+      gl.uniform1f(programs.nebula.uniform('weight'), weight);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, shown.sky ?? textures.nebula);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
     }
@@ -659,9 +685,10 @@ export function createScene(
     }
     gl.depthMask(true);
     gl.disable(gl.CULL_FACE);
-    if (!clear) {
+    if (backdropWeight > 0) {
       select(programs.grid);
       gl.uniform1f(programs.grid.uniform('space'), space);
+      gl.uniform1f(programs.grid.uniform('weight'), backdropWeight);
       gl.bindTexture(gl.TEXTURE_2D, textures.grid);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
@@ -672,9 +699,13 @@ export function createScene(
     gl.bindTexture(gl.TEXTURE_2D, light.mean);
     gl.activeTexture(gl.TEXTURE0);
     gl.useProgram(programs.finish.program);
-    gl.uniform1f(programs.finish.uniform('clear'), clear ? 1 : 0);
+    gl.uniform1f(programs.finish.uniform('clear'), 1 - backdropWeight);
     drawLight(programs.finish);
     drawSkin(select);
+    if (backdropBefore !== null && backdropMix >= 1) {
+      dropSky(backdropBefore);
+      backdropBefore = null;
+    }
   };
   const setPose = (idle: IdlePose) => {
     lastIdle = idle;
@@ -773,6 +804,7 @@ export function createScene(
     },
     shifting(seconds: number) {
       return (
+        backdropBefore !== null ||
         clipsPending ||
         turretsPending ||
         layersMoving(seconds) ||
@@ -843,13 +875,18 @@ export function createScene(
     setAlive(alive: boolean) {
       live = liveness(alive, spins);
     },
-    setBackdrop(faces: ImageBitmap[] | null) {
-      if (sky) gl.deleteTexture(sky);
-      sky = faces && createTexture(gl, faces);
+    setBackground(faces: ImageBitmap[] | null, clear: boolean, fade: boolean) {
+      const next: Backdrop = { sky: faces && createTexture(gl, faces), clear };
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
-    },
-    setClear(on: boolean) {
-      clear = on;
+      dropSky(backdropBefore);
+      if (fade) {
+        backdropBefore = backdrop;
+        backdropFadeStart = null;
+      } else {
+        dropSky(backdrop);
+        backdropBefore = null;
+      }
+      backdrop = next;
     },
     setFill(value: number) {
       fill = value;

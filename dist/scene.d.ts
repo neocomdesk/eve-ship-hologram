@@ -17,8 +17,7 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, n
     setTurrets(placed: PlacedTurrets[]): void;
     setOpaques(placed: PlacedTurrets[]): void;
     setAlive(alive: boolean): void;
-    setBackdrop(faces: ImageBitmap[] | null): void;
-    setClear(on: boolean): void;
+    setBackground(faces: ImageBitmap[] | null, clear: boolean, fade: boolean): void;
     setFill(value: number): void;
     readonly skinned: boolean;
     readonly foggy: boolean;
