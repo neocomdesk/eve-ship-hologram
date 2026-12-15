@@ -116,3 +116,31 @@ describe('createScene setPose', () => {
     expect(called('uniform4fv').length - settled).toBeLessThan(settled - posed);
   });
 });
+
+describe('createScene background', () => {
+  const eye = { position: [0, 0, 5], view: [1, 0, 0, 0, 1, 0, 0, 0, 1] } as Parameters<
+    ReturnType<typeof createScene>['draw']
+  >[0];
+
+  it('leaves out the nebula and the grid when clear, and tells the finish pass', () => {
+    const { gl, called } = fakeGl();
+    const scene = createScene(gl, files);
+    scene.draw(eye, 1);
+    const opaque = called('drawArrays').length;
+    scene.setClear(true);
+    scene.draw(eye, 2);
+    const clear = called('drawArrays').length - opaque;
+    expect(clear).toBe(opaque - 2);
+    const sent = called('uniform1f').filter(([, value]) => value === 1);
+    expect(sent.length).toBeGreaterThan(0);
+  });
+
+  it('draws the nebula from the sky cube and frees the old one when it changes', () => {
+    const { gl, called } = fakeGl();
+    const scene = createScene(gl, files);
+    scene.setBackdrop([{}, {}, {}, {}, {}, {}] as ImageBitmap[]);
+    scene.setBackdrop(null);
+    expect(called('deleteTexture')).toHaveLength(1);
+    expect(called('createTexture').length).toBeGreaterThan(1);
+  });
+});

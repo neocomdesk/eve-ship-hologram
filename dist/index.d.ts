@@ -3,6 +3,7 @@ import { type SkinChoice } from './paints.js';
 export type { HologramUrls } from './ships.js';
 export type { SkinChoice } from './paints.js';
 export { STANCE_KINDS, type StanceKind } from './stances.js';
+export type Background = 'default' | 'transparent' | (string & {});
 export interface ShowOptions {
     signal?: AbortSignal;
     stance?: string;
@@ -16,6 +17,7 @@ export interface ShowOptions {
     highSlots?: ReadonlyArray<number | null>;
     subsystems?: ReadonlyArray<number>;
     skin?: number | null;
+    background?: Background;
 }
 export interface ShipView {
     setStance(stance: string, animate?: boolean): void;
@@ -23,7 +25,9 @@ export interface ShipView {
     setExpanded(expanded: boolean): void;
     setHighSlots(slots: ReadonlyArray<number | null>): void;
     setSubsystems(subsystems: ReadonlyArray<number>): void;
-    setSkin(materialSetId: number | null): void;
+    setSkin(materialSetId: number | null): Promise<void>;
+    setBackground(background: Background): Promise<void>;
+    capture(): Promise<Blob>;
 }
 export interface Hologram {
     hasShip(typeId: number): Promise<boolean>;

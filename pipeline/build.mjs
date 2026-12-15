@@ -31,6 +31,8 @@ import {
   NEBULA_FILE,
   NEBULA_SIZE,
   nebulaFaces,
+  SKIES,
+  SKY_SIZE,
 } from './vendor/backdrop.mjs';
 import { CACHE_ROOT } from './lib/cacheRoot.mjs';
 import { jobCount } from './lib/jobCount.mjs';
@@ -703,6 +705,9 @@ const backdropRaw = async (name, pixels, size, channels, resize) => {
 };
 for (const [i, face] of nebulaFaces(await open(NEBULA_FILE)).entries())
   await backdropRaw(`nebula-${i}`, face, NEBULA_SIZE, 3, NEBULA_FACE_SIZE);
+for (const [name, file] of Object.entries(SKIES))
+  for (const [i, face] of nebulaFaces(await open(file), SKY_SIZE).entries())
+    await backdropRaw(`sky-${name}-${i}`, face, SKY_SIZE, 3, NEBULA_FACE_SIZE);
 await backdropRaw('grid', gridPixels(await open(GRID_FILE)), GRID_SIZE, 1, null);
 await writeFile(join(raw, 'backdrop.json'), JSON.stringify(backdropManifest));
 execFileSync(

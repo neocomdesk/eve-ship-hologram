@@ -27,9 +27,9 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, highSlots, subsystems, turrets, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, highSlots, subsystems, transparent = false, turrets, }) {
     signal.throwIfAborted();
-    const gl = canvas.getContext('webgl2', { alpha: false, depth: false, antialias: false });
+    const gl = canvas.getContext('webgl2', { alpha: true, depth: false, antialias: false });
     if (gl === null)
         throw new Error('This browser has no WebGL 2');
     const free = () => gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -56,6 +56,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         free();
         throw error;
     }
+    scene.setClear(transparent);
     const camera = new Camera(files.hull.radius / files.hull.size, glide);
     let frame;
     let last;
@@ -199,6 +200,33 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 return;
             scene.setStance(kind, animate, performance.now() / 1000);
             wake();
+        },
+        setBackdrop(faces) {
+            if (signal.aborted) {
+                for (const bitmap of faces ?? [])
+                    bitmap.close();
+                return;
+            }
+            scene.setBackdrop(faces);
+            for (const bitmap of faces ?? [])
+                bitmap.close();
+            wake();
+        },
+        setTransparent(on) {
+            if (signal.aborted)
+                return;
+            scene.setClear(on);
+            wake();
+        },
+        capture() {
+            return new Promise((resolve, reject) => {
+                if (signal.aborted) {
+                    reject(new Error('The ship is no longer shown'));
+                    return;
+                }
+                scene.draw(camera.eye, performance.now() / 1000);
+                canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The canvas could not be saved'))), 'image/png');
+            });
         },
         setHighSlots(slots) {
             if (signal.aborted)

@@ -434,6 +434,7 @@ export const finishShaders = [
     `${common}
 uniform sampler2D light;
 uniform sampler2D mean;
+uniform float clear;
 out vec4 colour;
 
 const float BRIGHT_SHIP = 0.041;
@@ -443,7 +444,9 @@ void main() {
   float ship = textureLod(mean, vec2(0.5), 20.0).a;
   float dim = min(1.0, pow(BRIGHT_SHIP / max(ship, 1e-4), DIMMING));
   vec4 here = texelFetch(light, ivec2(gl_FragCoord.xy), 0);
-  colour = vec4(shoulder((here.rgb - here.a) * dim + here.a), 1.0);
+  vec3 shown = shoulder((here.rgb - here.a) * dim + here.a);
+  float cover = clamp(max(here.a, max(shown.r, max(shown.g, shown.b))), 0.0, 1.0);
+  colour = clear > 0.5 ? vec4(shown * cover, cover) : vec4(shown, 1.0);
 }`,
 ];
 export const skinShaders = [

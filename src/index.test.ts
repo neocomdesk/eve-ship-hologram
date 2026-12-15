@@ -21,6 +21,9 @@ const fetchMock = vi.fn();
 const applySkin = vi.fn();
 const setStance = vi.fn();
 const setWarp = vi.fn();
+const setBackdrop = vi.fn();
+const setTransparent = vi.fn();
+const capture = vi.fn();
 
 function answer(skins: unknown = SKINS, shipsOk = true) {
   fetchMock.mockImplementation(async (url: string) => {
@@ -44,12 +47,18 @@ beforeEach(() => {
   setStance.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   setWarp.mockReset();
+  setBackdrop.mockReset();
+  setTransparent.mockReset();
+  capture.mockReset();
   showShip.mockResolvedValue({
     partCount: 2,
     applySkin,
     setStance,
     setWarp,
     setExpanded: vi.fn(),
+    setBackdrop,
+    setTransparent,
+    capture,
   });
 });
 
@@ -78,6 +87,59 @@ describe('createHologram', () => {
     );
     const ships = showShip.mock.calls[0]?.[1] as ShipSet;
     expect(ships.backdrop.nebula[5]).toBe('/hologram/nebula-5.webp');
+  });
+
+  it('names the six faces of a sky under the backdrop folder', async () => {
+    answer();
+    await createHologram({ baseUrl: BASE, backdropUrl: '/hologram' }).show(
+      {} as HTMLCanvasElement,
+      587
+    );
+    const ships = showShip.mock.calls[0]?.[1] as ShipSet;
+    expect(ships.backdrop.sky('amarr')).toEqual(
+      [0, 1, 2, 3, 4, 5].map((i) => `/hologram/sky-amarr-${i}.webp`)
+    );
+  });
+
+  it('starts transparent when asked, and switches the background after', async () => {
+    answer();
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
+      background: 'transparent',
+    });
+    expect(showShip.mock.calls[0]?.[3]).toMatchObject({ transparent: true });
+    await view.setBackground('default');
+    expect(setTransparent).toHaveBeenLastCalledWith(false);
+    expect(setBackdrop).toHaveBeenLastCalledWith(null);
+    await view.setBackground('transparent');
+    expect(setTransparent).toHaveBeenLastCalledWith(true);
+  });
+
+  it('falls back to the nebula when a sky cannot be fetched, even from transparent', async () => {
+    answer();
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
+      background: 'transparent',
+    });
+    await view.setBackground('amarr');
+    expect(setTransparent).toHaveBeenLastCalledWith(false);
+    expect(setBackdrop).toHaveBeenLastCalledWith(null);
+  });
+
+  it('resolves setSkin once the skin is on, and also when it is superseded', async () => {
+    answer();
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587);
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
+    const first = view.setSkin(null);
+    const second = view.setSkin(null);
+    await expect(Promise.all([first, second])).resolves.toBeDefined();
+    expect(applySkin).toHaveBeenCalled();
+  });
+
+  it('hands capture to the ship', async () => {
+    answer();
+    const blob = new Blob(['x']);
+    capture.mockResolvedValue(blob);
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587);
+    await expect(view.capture()).resolves.toBe(blob);
   });
 
   it('tries ships.json again after it failed', async () => {

@@ -1,3 +1,4 @@
+import { loadFaces } from './load.ts';
 import { showShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
 import { paintSource, type SkinChoice } from './paints.ts';
@@ -7,6 +8,8 @@ import { turretLoader } from './turretLoad.ts';
 export type { HologramUrls } from './ships.ts';
 export type { SkinChoice } from './paints.ts';
 export { STANCE_KINDS, type StanceKind } from './stances.ts';
+
+export type Background = 'default' | 'transparent' | (string & {});
 
 export interface ShowOptions {
   signal?: AbortSignal;
@@ -21,6 +24,7 @@ export interface ShowOptions {
   highSlots?: ReadonlyArray<number | null>;
   subsystems?: ReadonlyArray<number>;
   skin?: number | null;
+  background?: Background;
 }
 
 export interface ShipView {
@@ -29,7 +33,9 @@ export interface ShipView {
   setExpanded(expanded: boolean): void;
   setHighSlots(slots: ReadonlyArray<number | null>): void;
   setSubsystems(subsystems: ReadonlyArray<number>): void;
-  setSkin(materialSetId: number | null): void;
+  setSkin(materialSetId: number | null): Promise<void>;
+  setBackground(background: Background): Promise<void>;
+  capture(): Promise<Blob>;
 }
 
 export interface Hologram {
@@ -69,10 +75,13 @@ export function createHologram(urls: HologramUrls): Hologram {
         animate = true,
         particles = true,
         skin,
+        background = 'default',
         ...rest
       } = options;
-      const shown = await showShip(canvas, await loadShips(), typeId, {
+      const set = await loadShips();
+      const shown = await showShip(canvas, set, typeId, {
         ...rest,
+        transparent: background === 'transparent',
         signal,
         pose: loadIdlePose(skins, typeId).catch(() => null),
         stances: loadClips(skins, typeId, signal).catch(() => null),
@@ -81,7 +90,7 @@ export function createHologram(urls: HologramUrls): Hologram {
       });
       let wearing = new AbortController();
       signal.addEventListener('abort', () => wearing.abort(), { once: true });
-      const wear = (materialSetId: number | null | undefined) => {
+      const wear = (materialSetId: number | null | undefined): Promise<void> => {
         wearing.abort();
         const request = (wearing = new AbortController());
         const loading = request.signal;
@@ -89,7 +98,7 @@ export function createHologram(urls: HologramUrls): Hologram {
           materialSetId == null
             ? Promise.resolve(null)
             : paints.paint(typeId, materialSetId, loading).catch(() => null);
-        void paint
+        return paint
           .then((worn) => loadSkin(skins, typeId, shown.partCount, loading, particles, worn))
           .then(
             (loaded) => {
@@ -103,16 +112,35 @@ export function createHologram(urls: HologramUrls): Hologram {
             () => undefined
           );
       };
-      wear(skin);
+      void wear(skin);
+      let backing = new AbortController();
+      signal.addEventListener('abort', () => backing.abort(), { once: true });
+      const back = async (next: Background) => {
+        backing.abort();
+        const request = (backing = new AbortController());
+        if (next === 'default' || next === 'transparent') {
+          shown.setTransparent(next === 'transparent');
+          shown.setBackdrop(null);
+          return;
+        }
+        const faces = await loadFaces(set.backdrop.sky(next), request.signal).catch(() => null);
+        if (request.signal.aborted) {
+          for (const bitmap of faces ?? []) bitmap.close();
+          return;
+        }
+        shown.setTransparent(false);
+        shown.setBackdrop(faces);
+      };
+      if (background !== 'default' && background !== 'transparent') void back(background);
       return {
         setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
         setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
         setExpanded: (expanded) => shown.setExpanded(expanded),
         setHighSlots: (slots) => shown.setHighSlots(slots),
         setSubsystems: (ids) => shown.setSubsystems(ids),
-        setSkin: (materialSetId) => {
-          if (!signal.aborted) wear(materialSetId);
-        },
+        setSkin: (materialSetId) => (signal.aborted ? Promise.resolve() : wear(materialSetId)),
+        setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next)),
+        capture: () => shown.capture(),
       };
     },
   };

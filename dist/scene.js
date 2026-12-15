@@ -89,6 +89,8 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const spotlights = createSpotlightLayer(gl);
     const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
     const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
+    let sky = null;
+    let clear = false;
     const textures = {
         nebula: createTexture(gl, nebula),
         normalMaps: normalMaps.map((image) => createTexture(gl, [image])),
@@ -540,9 +542,13 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         gl.enable(gl.BLEND);
         gl.enable(gl.DEPTH_TEST);
         gl.depthMask(false);
-        select(programs.nebula);
-        gl.uniform1f(programs.nebula.uniform('space'), space);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        if (!clear) {
+            select(programs.nebula);
+            gl.uniform1f(programs.nebula.uniform('space'), space);
+            gl.bindTexture(gl.TEXTURE_CUBE_MAP, sky ?? textures.nebula);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
+        }
         gl.enable(gl.CULL_FACE);
         if ((fill < 1 && before === null) || colors === null) {
             select(programs.hull);
@@ -553,16 +559,20 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         }
         gl.depthMask(true);
         gl.disable(gl.CULL_FACE);
-        select(programs.grid);
-        gl.uniform1f(programs.grid.uniform('space'), space);
-        gl.bindTexture(gl.TEXTURE_2D, textures.grid);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        if (!clear) {
+            select(programs.grid);
+            gl.uniform1f(programs.grid.uniform('space'), space);
+            gl.bindTexture(gl.TEXTURE_2D, textures.grid);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
         light.measure();
         gl.disable(gl.BLEND);
         gl.disable(gl.DEPTH_TEST);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, light.mean);
         gl.activeTexture(gl.TEXTURE0);
+        gl.useProgram(programs.finish.program);
+        gl.uniform1f(programs.finish.uniform('clear'), clear ? 1 : 0);
         drawLight(programs.finish);
         drawSkin(select);
     };
@@ -720,6 +730,15 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         },
         setAlive(alive) {
             live = liveness(alive, spins);
+        },
+        setBackdrop(faces) {
+            if (sky)
+                gl.deleteTexture(sky);
+            sky = faces && createTexture(gl, faces);
+            gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
+        },
+        setClear(on) {
+            clear = on;
         },
         setFill(value) {
             fill = value;
