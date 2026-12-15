@@ -1,3 +1,4 @@
+import { createFogFade } from "./fogFade.js";
 import { warpMix, warpRampLength } from "./warpMix.js";
 import { createFlatTexture, createLightBuffer, createPlainTexture, createProgram, createTexture, } from "./gl.js";
 import { MAX_DECALS, packDecalBoxes } from "./decals.js";
@@ -37,7 +38,6 @@ function unpackLayer(layer, moves, vertices, lights, riders) {
 import { finishShaders, gridShaders, hullShaders, engineShaders, copyShaders, lightShaders, nebulaShaders, shadowShaders, skinShaders, toneShaders, } from "./shaders.js";
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
-const FOG_FADE_SECONDS = 1.2;
 const KEY = (() => {
     const raw = [0.539, 0.539, 0.647];
     const length = Math.hypot(...raw);
@@ -86,14 +86,14 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     let warpFlamed = false;
     const boosters = createBoosterLayer(gl, hull);
     let foggy = false;
-    let fogEnds = null;
+    const fogFade = createFogFade();
     const clearFog = () => {
         fog.clear();
         warpFog.clear();
         flames.clear();
         warpFlames.clear();
         foggy = false;
-        fogEnds = null;
+        fogFade.reset();
     };
     const glows = createGlowLayer(gl, hull);
     const lights = createLightLayer(gl, programs.light);
@@ -512,10 +512,10 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
         planes.draw(select, scroll, shown, !live.animating);
         effects.draw(select, scroll, shown, warped);
-        const left = fogEnds === null ? 1 : Math.max(0, (fogEnds - time) / FOG_FADE_SECONDS);
-        if (fogEnds !== null && left === 0)
+        const fogLevel = fogFade.level(time);
+        if (fogFade.fading && fogLevel === 0)
             clearFog();
-        const fogFill = fill * fill * left;
+        const fogFill = fill * fill * fogLevel;
         const fogMix = warpMix(warped, warpFogged);
         if (fogMix.rest > 0)
             fog.draw(select, scroll, fogFill * fogMix.rest);
@@ -748,7 +748,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             flames.set(skin.flames);
             warpFlames.set(skin.warpFlames ?? { draws: [], masks: [] });
             warpFlamed = skin.warpFlames !== null;
-            fogEnds = null;
+            fogFade.reset();
             foggy = [
                 skin.flames,
                 skin.warpFlames,
@@ -804,8 +804,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             return foggy;
         },
         dropFog() {
-            if (fogEnds === null)
-                fogEnds = time + FOG_FADE_SECONDS;
+            fogFade.start(time);
         },
     };
 }

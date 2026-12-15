@@ -1,4 +1,5 @@
 import type { Eye } from './camera.ts';
+import { createFogFade } from './fogFade.ts';
 import { warpMix, warpRampLength } from './warpMix.ts';
 import {
   createFlatTexture,
@@ -102,7 +103,6 @@ import {
 } from './shaders.ts';
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
-const FOG_FADE_SECONDS = 1.2;
 const KEY: [number, number, number] = (() => {
   const raw = [0.539, 0.539, 0.647];
   const length = Math.hypot(...raw);
@@ -180,14 +180,14 @@ export function createScene(
   let warpFlamed = false;
   const boosters = createBoosterLayer(gl, hull);
   let foggy = false;
-  let fogEnds: number | null = null;
+  const fogFade = createFogFade();
   const clearFog = () => {
     fog.clear();
     warpFog.clear();
     flames.clear();
     warpFlames.clear();
     foggy = false;
-    fogEnds = null;
+    fogFade.reset();
   };
   const glows = createGlowLayer(gl, hull);
   const lights = createLightLayer(gl, programs.light);
@@ -621,9 +621,9 @@ export function createScene(
     glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
     planes.draw(select, scroll, shown, !live.animating);
     effects.draw(select, scroll, shown, warped);
-    const left = fogEnds === null ? 1 : Math.max(0, (fogEnds - time) / FOG_FADE_SECONDS);
-    if (fogEnds !== null && left === 0) clearFog();
-    const fogFill = fill * fill * left;
+    const fogLevel = fogFade.level(time);
+    if (fogFade.fading && fogLevel === 0) clearFog();
+    const fogFill = fill * fill * fogLevel;
     const fogMix = warpMix(warped, warpFogged);
     if (fogMix.rest > 0) fog.draw(select, scroll, fogFill * fogMix.rest);
     if (fogMix.inWarp > 0) warpFog.draw(select, scroll, fogFill * fogMix.inWarp);
@@ -864,7 +864,7 @@ export function createScene(
       flames.set(skin.flames);
       warpFlames.set(skin.warpFlames ?? { draws: [], masks: [] });
       warpFlamed = skin.warpFlames !== null;
-      fogEnds = null;
+      fogFade.reset();
       foggy = [
         skin.flames,
         skin.warpFlames,
@@ -917,7 +917,7 @@ export function createScene(
       return foggy;
     },
     dropFog() {
-      if (fogEnds === null) fogEnds = time + FOG_FADE_SECONDS;
+      fogFade.start(time);
     },
   };
 }
