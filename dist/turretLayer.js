@@ -125,11 +125,11 @@ export function createTurretLayer(gl, skin, shadow) {
                 gl.deleteVertexArray(vertexArray);
             for (const buffer of buffers.splice(0))
                 gl.deleteBuffer(buffer);
-            draws = placed.flatMap(({ model: key, turret, mounts }) => {
-                let model = models.get(key);
+            draws = placed.flatMap(({ turret, mounts }) => {
+                let model = models.get(turret);
                 if (!model) {
                     model = upload(turret);
-                    models.set(key, model);
+                    models.set(turret, model);
                 }
                 const instances = gl.createBuffer();
                 buffers.push(instances);

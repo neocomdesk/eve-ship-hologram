@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WARP_RAMP_SECONDS, warpMix, warpRampLength } from './warpMix.ts';
+import { glowShaders, lightShaders, skinShaders } from './shaders.ts';
+import { WARP_LIGHT, WARP_RAMP_SECONDS, warpLightGlsl, warpMix, warpRampLength } from './warpMix.ts';
 
 describe('warpMix', () => {
   it('fades the rest set out in warp when the hull has no warp set', () => {
@@ -26,5 +27,19 @@ describe('warpRampLength', () => {
   it('is instant when not animated', () => {
     expect(warpRampLength(false, undefined)).toBe(0);
     expect(warpRampLength(false, 1.2)).toBe(0);
+  });
+});
+
+describe('warp light colour', () => {
+  it('is the engine default PrimaryWarpFx orange-red', () => {
+    expect(WARP_LIGHT).toEqual([1, 99 / 255, 51 / 255]);
+    expect(warpLightGlsl).toBe('vec3(1.0000, 0.3882, 0.2000)');
+  });
+
+  it('is blended in by the light and glow decal shaders', () => {
+    expect(lightShaders[0]).toContain(`mix(tint.rgb, ${warpLightGlsl} * lit, warp)`);
+    expect(glowShaders[1]).toContain(warpLightGlsl);
+    expect(glowShaders[1]).toContain('uniform float warp;');
+    expect(skinShaders[1]).toContain(`mix(glowColor, ${warpLightGlsl} *`);
   });
 });

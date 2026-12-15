@@ -28,12 +28,13 @@ export function createLightLayer(gl, program) {
                 packed[i * LIGHT_VALUES + FOLLOWS] = slots[i] ?? 0;
             upload();
         },
-        draw(select, time, fill) {
+        draw(select, time, fill, warp) {
             if (count() === 0)
                 return;
             select(program);
             gl.uniform1f(program.uniform('time'), time);
             gl.uniform1f(program.uniform('fill'), fill);
+            gl.uniform1f(program.uniform('warp'), warp);
             gl.bindVertexArray(vertexArray);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count());
             gl.bindVertexArray(null);
