@@ -11,10 +11,12 @@ const UNSET_COLORS = { PrimaryBillboard: [2.5, 2.5, 2.5] };
 const BLACK = [0, 0, 0];
 const round3 = (value) => Math.round(value * 1000) / 1000 || 0;
 const one = (value, fallback) => round4(value?.[0] ?? fallback);
+const STEADY = [1, 0, 1, 0];
 const blinkOf = (item) =>
   item.blinkMode
     ? [one(item.rate, 1), one(item.phase, 0), one(item.dutyCycle, 1), item.blinkMode]
     : [];
+const partOf = (item, set, boneParts) => (set.skinned ? (boneParts?.[item.boneIndex] ?? 0) : 0);
 
 function tintOf(item, sof6) {
   if (sof6)
@@ -43,7 +45,7 @@ export function tintSlots() {
   return { tints, slot };
 }
 
-export function pickPlanes(sets, centre, size, sof6, boneStates) {
+export function pickPlanes(sets, centre, size, sof6, boneStates, boneParts) {
   const { tints, slot } = tintSlots();
   let room = MAX_PLANES;
   let unreadable = 0;
@@ -65,9 +67,10 @@ export function pickPlanes(sets, centre, size, sof6, boneStates) {
     unreadable += set.items.length - readable.length;
     const items = readable
       .filter((item) => item.position && item.scaling?.[0] && item.scaling[1])
-      .filter((item) => !set.skinned || !rides(item.boneIndex, boneStates))
+      .map((item) => ({ item, part: partOf(item, set, boneParts) }))
+      .filter(({ item, part }) => part > 0 || !set.skinned || !rides(item.boneIndex, boneStates))
       .slice(0, room)
-      .map((item) => [
+      .map(({ item, part }) => [
         ...item.position.map((value, axis) => round4((value - centre[axis]) / size)),
         ...(item.rotation ?? [0, 0, 0, 1]).map(round5),
         round5(item.scaling[0] / size),
@@ -78,7 +81,7 @@ export function pickPlanes(sets, centre, size, sof6, boneStates) {
         ...(item.layer2Scroll ?? [0, 0, 0, 0]).map(round4),
         item.maskMapAtlasIndex ?? 0,
         slot(tintOf(item, sof6)),
-        ...blinkOf(item),
+        ...(part > 0 ? [...(blinkOf(item).length > 0 ? blinkOf(item) : STEADY), part] : blinkOf(item)),
       ]);
     if (items.length === 0) continue;
     room -= items.length;

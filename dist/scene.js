@@ -136,6 +136,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         programs.light,
         programs.engine,
         ...spotlights.programs,
+        ...planes.programs,
         ...effects.programs,
     ]) {
         gl.useProgram(followed.program);
@@ -183,6 +184,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         programs.skin,
         programs.shadow,
         glows.program,
+        ...planes.programs,
         ...effects.programs,
     ].map(posedBy);
     const riderPrograms = [

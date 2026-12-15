@@ -89,12 +89,18 @@ describe('packPlanes', () => {
       runs: [],
       rates: new Float32Array(0),
       blinks: new Float32Array(0),
+      parts: new Float32Array(0),
     });
   });
 
   it("keeps a plane's blink after its tint, and CCP's steady default for one without", () => {
     const { blinks } = packPlanes([{ items: [[...plane(), 0.5, 0.25, 0.75, 4], plane()] }], []);
     expect([...blinks]).toEqual([0.5, 0.25, 0.75, 4, 1, 0, 1, 0]);
+  });
+
+  it('keeps the part a plane rides after its blink, 0 for one that stays', () => {
+    const { parts } = packPlanes([{ items: [[...plane(), 1, 0, 1, 0, 7], plane()] }], []);
+    expect([...parts]).toEqual([7, 0]);
   });
 
   it('keeps how fast each plane scrolls its two layers', () => {

@@ -9,11 +9,13 @@ export const SCROLL_FLOATS = SCROLLS.length;
 const BLINK = TINT + 1;
 const STEADY = [1, 0, 1, 0];
 const BLINK_FLOATS = STEADY.length;
+const PART = BLINK + BLINK_FLOATS;
 export function packPlanes(sets, tints) {
     const total = sum(sets.map((set) => set.items.length));
     const data = new Float32Array(total * PLANE_FLOATS);
     const rates = new Float32Array(total * SCROLL_FLOATS);
     const blinks = new Float32Array(total * BLINK_FLOATS);
+    const parts = new Float32Array(total);
     const runs = [];
     let first = 0;
     for (const { items } of sets) {
@@ -39,11 +41,12 @@ export function packPlanes(sets, tints) {
             ], at);
             data.set(item.slice(FIRST_TEXTURE_NUMBER, CELL), at + 16);
             rates.set(SCROLLS.map((index) => item[index] ?? 0), (first + i) * SCROLL_FLOATS);
+            parts[first + i] = item[PART] ?? 0;
             blinks.set(STEADY.map((steady, k) => item[BLINK + k] ?? steady), (first + i) * BLINK_FLOATS);
         });
         first += items.length;
     }
-    return { data, runs, rates, blinks };
+    return { data, runs, rates, blinks, parts };
 }
 export function scrolled(out, rates, time) {
     for (let i = 0; i < out.length; i++)
