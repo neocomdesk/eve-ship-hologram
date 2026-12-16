@@ -565,6 +565,8 @@ const float AMBIENT_FLOOR = 0.12;
 const float AMBIENT_GAIN = 5.0;
 const float SHADOWED_SUN = 0.55;
 const float WRAP = 0.4;
+const float SPUN_SUN = 0.5;
+const float SPUN_OPEN = 0.6;
 const float SHADOW_BLUR = 3.5;
 const int SHADOW_TAPS = 2;
 const float BACKDROP_EXPOSURE = 1.5;
@@ -769,15 +771,16 @@ void main() {
     }
   }
   lit /= float((2 * SHADOW_TAPS + 1) * (2 * SHADOW_TAPS + 1));
-  float key = max((dot(normal, keyDirection) + WRAP) / (1.0 + WRAP), 0.0) * mix(SHADOWED_SUN, 1.0, lit);
+  float spun = 1.0 - lampLit;
+  float key = mix(max((dot(normal, keyDirection) + WRAP) / (1.0 + WRAP), 0.0) * mix(SHADOWED_SUN, 1.0, lit), SPUN_SUN, spun);
   vec3 around = mirrored(fresnel, roughness, facing);
   float towards = max(dot(keyDirection, normalize(keyDirection + toEye)), 0.0);
   vec3 scattered = 1.0 - schlick(fresnel, towards);
-  vec3 ambient = (surroundings(normal, 1.0) + AMBIENT_FLOOR) / PI * AMBIENT_GAIN;
+  vec3 ambient = (surroundings(mix(normal, keyDirection, spun), 1.0) + AMBIENT_FLOOR) / PI * AMBIENT_GAIN;
   vec3 light = diffuse * (scattered * SUN_LIGHT * key + (1.0 - around) * ambient);
   light += sheen(fresnel, roughness, normal, toEye, keyDirection) * SUN_LIGHT * key;
   light += surroundings(reflect(-toEye, normal), roughness) * around;
-  light *= open;
+  light *= mix(open, max(open, SPUN_OPEN), spun);
   if (pointCount > 0) light += lampLit * pointLit(diffuse + fresnel, normal);
 
   float pulse = 0.78 + 0.22 * sin(time * 3.0 + hash(floor(rest * 70.0)) * 6.28);
