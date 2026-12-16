@@ -234,15 +234,8 @@ async function readHull(hullName) {
       if (spins.entry) found.spins = spins.entry;
       moves = spins.moves.entry;
       if (moves) found.moves = moves;
-      if (moves && spins.moves.stances)
-        found.stances = await savedFile(
-          'stances',
-          hullName,
-          JSON.stringify(spins.moves.stances),
-          'json'
-        );
-      if (moves && spins.moves.warp)
-        found.warps = await savedFile('warps', hullName, JSON.stringify(spins.moves.warp), 'json');
+      if (moves && spins.moves.stances) found.stanceRows = spins.moves.stances;
+      if (moves && spins.moves.warp) found.warpRows = spins.moves.warp;
       if (spins.moves.looped > 0) found.looped = true;
       if (spins.refused && !spins.moves.entry) found.otherwiseMoving = true;
       if (spins.problem)

@@ -60,12 +60,13 @@ export function rideOf(node, states, parts, part, frame) {
   if (bones.length === 0) return { part };
   if (bones.includes(0) || new Set([part, ...bones].filter(Boolean)).size > 1)
     return { part: null, why: 'what sits on a moving part' };
-  if (!onShipFrame(frame))
-    return {
-      part: null,
-      why: "what sits on a moving part, placed off the ship's frame",
-    };
-  return { part: bones[0] };
+  if (onShipFrame(frame)) return { part: bones[0] };
+  const derived = part === 0 ? (parts?.derive?.(bones[0], frame) ?? 0) : 0;
+  if (derived > 0) return { part: derived };
+  return {
+    part: null,
+    why: "what sits on a moving part, placed off the ship's frame",
+  };
 }
 const SRT = 'EveChildModifierSRT';
 export const ridden = (node, states) =>
