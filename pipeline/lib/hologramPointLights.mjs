@@ -32,6 +32,8 @@ const ORIGIN = [0, 0, 0];
 const NO_OFFSET = [0, 0, 0, 0];
 const OUTER_SCALE = 2;
 const OWN_SCALE = 1;
+const ACTIVATION = 'ActivationStrength';
+const DARK = [0, 0, 0, 0];
 const UNREAD_DRIVER = 'a light driven by a part of its file that is not read';
 
 const placedIn = (point, frame) =>
@@ -125,8 +127,9 @@ export function shining(
   return { radius: wide, light: color.slice(0, 3).map((value) => value * level) };
 }
 
-function sourceValue(binding, time, colors, atRest) {
+function sourceValue(binding, time, colors, atRest, dimmed) {
   const source = binding.sourceObject;
+  if (atRest && dimmed.has(source)) return DARK;
   if (source.unread || (!atRest && source.class === 'Tr2CurveColorMixer'))
     throw new Error(UNREAD_DRIVER);
   if (source.class === INHERITS) {
@@ -144,7 +147,7 @@ function sourceValue(binding, time, colors, atRest) {
   }
 }
 
-function settled(light, bound, frame, colors, atRest) {
+function settled(light, bound, frame, colors, atRest, dimmed) {
   const reach = reachOf(frame);
   const samples = bound.length > 0 ? SAMPLES : 1;
   const sum = { at: [0, 0, 0], radius: 0, light: [0, 0, 0] };
@@ -155,7 +158,7 @@ function settled(light, bound, frame, colors, atRest) {
       write(
         now,
         binding.destinationAttribute ?? '',
-        sourceValue(binding, time, colors, atRest),
+        sourceValue(binding, time, colors, atRest, dimmed),
         binding.scale ?? 1,
         binding.offset ?? NO_OFFSET
       );
@@ -176,7 +179,7 @@ function settled(light, bound, frame, colors, atRest) {
 const partsOf = (root) => everyNode(root, (node) => (node.objects ?? []).filter(Boolean));
 const holdsLights = (node) => partsOf(node).some((part) => (part.lights ?? []).length > 0);
 
-function restDrivers(nodes, played) {
+function restDrivers(nodes, played, darkAtRest) {
   const actions = nodes
     .flatMap((node) => node.controllers ?? [])
     .filter(Boolean)
@@ -214,8 +217,27 @@ function restDrivers(nodes, played) {
       }));
   });
   const bindings = sets.flatMap((set) => set.bindings);
+  const activated = new Set(
+    actions
+      .filter((action) => action.value?.trim() === ACTIVATION)
+      .flatMap((action) => action.curveSet?.bindings ?? [])
+      .map((binding) => binding?.destinationObject)
+      .filter((target) => target?.class === 'Tr2CurveScalarExpression')
+  );
+  const dimmed = new Set(
+    bindings
+      .filter(
+        (binding) =>
+          darkAtRest &&
+          binding.destinationAttribute === 'brightness' &&
+          binding.destinationObject?.class === 'Tr2CurveColorMixer' &&
+          activated.has(binding.sourceObject)
+      )
+      .map((binding) => binding.destinationObject)
+  );
   return {
     bound,
+    dimmed,
     steered,
     blind: every.length > sets.length || bindings.some((binding) => binding.unread),
     sourceless: new Set(
@@ -234,7 +256,7 @@ function lightPart(index, states, parts, part, frame) {
 
 const tagged = (lit, part) => (part > 0 ? { ...lit, part } : lit);
 
-function restLight(light, { bound, steered, blind, sourceless }, frame, colors, states, atRest) {
+function restLight(light, { bound, steered, blind, sourceless, dimmed }, frame, colors, states, atRest) {
   if (!light || light.unread) throw new Error('a light it could not read');
   const lamp = atRest && Boolean(light.lightProfilePath);
   if (light.class !== 'Tr2PointLight') throw new Error('a spot light');
@@ -242,7 +264,7 @@ function restLight(light, { bound, steered, blind, sourceless }, frame, colors, 
   const own = bound.filter(({ binding }) => binding.destinationObject === light);
   if (!lamp && (steered.has(light) || own.some(({ binding }) => steered.has(binding))))
     throw new Error('a light driven by what the ship does');
-  return settled(light, own, frame, colors, lamp);
+  return settled(light, own, frame, colors, lamp, dimmed);
 }
 
 export function restLights(
@@ -252,9 +274,10 @@ export function restLights(
   colors = {},
   states,
   atRest = false,
-  parts
+  parts,
+  darkAtRest = false
 ) {
-  const drivers = restDrivers(partsOf(root), played);
+  const drivers = restDrivers(partsOf(root), played, darkAtRest);
   const lights = [];
   const skipped = new Set();
   const placed = {

@@ -238,6 +238,45 @@ describe('restLights', () => {
     expect(settled.skipped).toEqual([driven]);
   });
 
+  describe('a lamp whose colour passes a mixer dimmed by the activation strength', () => {
+    const scene = (feeds) => {
+      const lamp = point({ lightProfilePath: 'p.dds', color: [0, 0, 0, 0], brightness: 4 });
+      const mixer = { class: 'Tr2CurveColorMixer', color1: [1, 1, 1, 1], brightness: 1 };
+      const expression = { class: 'Tr2CurveScalarExpression', expression: 'input1', input1: 1 };
+      const feed = {
+        class: 'Tr2ActionAnimateCurveSet',
+        value: feeds,
+        curveSet: { bindings: [bind(scalar('c', [0, 1]), expression, 'input1')] },
+      };
+      return container({
+        controllers: [{ stateMachines: [{ states: [{ actions: [feed] }] }] }],
+        lights: [lamp],
+        curveSets: [
+          {
+            name: 'play_start',
+            curves: [mixer, expression],
+            bindings: [bind(expression, mixer, 'brightness'), bind(mixer, lamp, 'color')],
+          },
+        ],
+      });
+    };
+
+    it('gives no light at rest', () => {
+      const lit = restLights(scene('ActivationStrength'), {}, [], {}, undefined, true, undefined, true);
+      expect(lit.lights).toEqual([]);
+    });
+
+    it('keeps the light when the hull is not one whose lamps go dark', () => {
+      const lit = restLights(scene('ActivationStrength'), {}, [], {}, undefined, true);
+      expect(lit.lights).toHaveLength(1);
+    });
+
+    it('keeps the light when the expression follows something else', () => {
+      const lit = restLights(scene('ShipSpeed()/ShipMaxSpeed()'), {}, [], {}, undefined, true, undefined, true);
+      expect(lit.lights).toHaveLength(1);
+    });
+  });
+
   it('names what it cannot settle and keeps the lights it can', () => {
     const [bound, boned, tinted, driven, odd] = [1, 2, 3, 4, 5].map(() => point());
     boned.boneIndex = 2;

@@ -1,0 +1,10 @@
+# Scope decisions — ORE vent lamps give no light at rest
+
+_Recorded 2026-12-17. Issue neocomdesk/neocom-desk#7527 (Perseverance vent wedge)._
+
+- **Cause.** The vent lamps' colour is a `Tr2CurveColorMixer` whose brightness is bound to an expression that multiplies the controller variable `ActivationStrength` (an `AnimateCurveSet` action fed by that variable binds a curve into the expression's `input1`) by a speed term and a docking term. The pipeline settled the mixer with `ActivationStrength` at its file default of 1 and speed 0, so the lamps rested at 0.9 of their colour and threw a hard-edged IES cone across the plating. The speed term itself is 0.9 at speed 0 in `orede1_t2c`, not 0; only `ActivationStrength` can make the lamps dark.
+- **Rule.** In the rest pass, a lamp whose colour passes a mixer whose brightness is bound to an expression fed by an `ActivationStrength` animation contributes nothing. The rule reads the file's structure, no hull names. The owner's game recordings show the vents dark at rest and warm only in a burst, and the flame vents are one shared design.
+- **Scope.** Applied only to effect files under `/model/ship/ore/`. The same expression feeds `MainlightColour_*` mixers on `ade2`, `cde2`, `gde2` and `mde2` navy destroyers, whose dropped lamps are main hull lights and flares, not vents; those stay as built.
+- **Effect.** Rest `pointLights` change on `orede1_t2c` (27 to 7 lamps), `oref1_t1` (9 to 1), `oref1_t2b` (11 to 4) and `oref1_t2c` (9 to 4). `oreba2_t2` (Mackinaw) and the `oreb1` family are unchanged: the first has no such expression, the second fails to settle and bakes no profile lamps today.
+- **Side effect.** The same mixer feeds the lamps that pool small light on the blue plating below the vents; those go too. The owner's footage shows a row of small downlights lit at rest, so another source must carry them or they need restoring.
+- **Not changed.** There is no warp state for `pointLights`: the viewer's warp lamps come from `smartLights`, untouched here. Data needs a full Linux rebuild and upload.

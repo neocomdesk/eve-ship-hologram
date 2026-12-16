@@ -12,6 +12,7 @@ import { restSmartLights } from './lib/hologramSmartLights.mjs';
 
 const PLAYS = 'Tr2ActionPlayCurveSet';
 const NO_SMART_LIGHTS = { flares: [], beams: [], lamps: [], skipped: [] };
+const DARK_AT_REST = /\/model\/ship\/ore\//i;
 const black = (path) => path.replace(/\.red$/i, '.black');
 
 export function createEffectReader(open, readGr2) {
@@ -48,7 +49,16 @@ export function createEffectReader(open, readGr2) {
       } catch {
         return stored;
       }
-      const settled = restLights(root, item, played, colors, states, true, parts);
+      const settled = restLights(
+        root,
+        item,
+        played,
+        colors,
+        states,
+        true,
+        parts,
+        DARK_AT_REST.test(item.redFilePath)
+      );
       return {
         lights: [
           ...stored.lights.filter((light) => !light.profile),
