@@ -341,6 +341,32 @@ describe('lights on a moving part', () => {
     expect(skipped).toEqual(['a light on a moving part']);
   });
 
+  it('tags a light under a node off the ship frame with the derived part for that frame', () => {
+    const asked = [];
+    const derivable = [...parts];
+    derivable.derive = (part) => {
+      asked.push(part);
+      return part + 10;
+    };
+    const root = container({
+      objects: [
+        container({
+          translation: [0, 0, 5],
+          transformModifiers: [{ class: 'EveChildModifierAttachToBone', boneIndex: 1 }],
+          lights: [point()],
+        }),
+      ],
+    });
+    const { lights, skipped } = restLights(root, {}, [], colors, states, false, derivable);
+    expect(lights.map((lit) => lit.part)).toEqual([16]);
+    expect(lights[0].at).toEqual([0, 0, 5]);
+    expect(asked).toEqual([6]);
+    expect(skipped).toEqual([]);
+    const plain = restLights(root, {}, [], colors, states, false, parts);
+    expect(plain.lights).toEqual([]);
+    expect(plain.skipped).toEqual(['a light on a part that turns']);
+  });
+
   it('places a light under a node with an SRT modifier by that modifier, and keeps it still', () => {
     const root = container({
       objects: [
