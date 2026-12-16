@@ -359,11 +359,12 @@ describe('parseFactionAreas', () => {
       if (!names.includes(name)) names.push(name);
       return names.indexOf(name);
     };
-    const parts = areas.map(({ area, materials, colorType }, i) => {
+    const parts = areas.map(({ area, materials: slots, colorType }, i) => {
+      const materials = slots.flatMap((material, slot) => (material ? [[material, slot]] : []));
       const members = Buffer.alloc(materials.length * 4 + (colorType === undefined ? 0 : 6));
-      materials.forEach((material, slot) => {
-        members.writeUInt16LE(id(`material${slot + 1}`), slot * 4);
-        members.writeUInt16LE(id(material), slot * 4 + 2);
+      materials.forEach(([material, slot], at) => {
+        members.writeUInt16LE(id(`material${slot + 1}`), at * 4);
+        members.writeUInt16LE(id(material), at * 4 + 2);
       });
       if (colorType !== undefined) {
         members.writeUInt16LE(1, materials.length * 4);
@@ -397,6 +398,32 @@ describe('parseFactionAreas', () => {
       0: { materials: four, glow: 'Secondary' },
       1: { materials: glass, glow: 'Glass' },
     });
+  });
+
+  it('fills the slots a SimplePrimary area leaves unnamed from the Primary area, not from its first', () => {
+    const sparse = areaFile([
+      { area: 'Primary', materials: four },
+      { area: 'SimplePrimary', materials: [null, 'white_snow_matt', 'white_snow_matt'] },
+    ]);
+    expect(parseFactionAreas(sparse)[9].materials).toEqual([
+      four[0],
+      'white_snow_matt',
+      'white_snow_matt',
+      four[3],
+    ]);
+  });
+
+  it('still fills the slots another area leaves unnamed with its first', () => {
+    const sparse = areaFile([
+      { area: 'Primary', materials: four },
+      { area: 'Darkhull', materials: [null, null, 'black_a', 'black_b'] },
+    ]);
+    expect(parseFactionAreas(sparse)[4].materials).toEqual([
+      'black_a',
+      'black_a',
+      'black_a',
+      'black_b',
+    ]);
   });
 
   it('leaves out a Primary area that lacks a material', () => {
