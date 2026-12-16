@@ -811,6 +811,38 @@ describe('rideOf', () => {
       why: "what sits on a moving part, placed off the ship's frame",
     });
   });
+
+  it('rides the derived part of a node off the ship frame, for its part and frame', () => {
+    const moved = STILL_FRAME.with(12, 5);
+    const asked = [];
+    const parts = [0, 4];
+    parts.derive = (part, frame) => {
+      asked.push([part, frame]);
+      return 7;
+    };
+    expect(rideOf(attached(1), ['still', 'moving'], parts, 0, moved)).toEqual({ part: 7 });
+    expect(asked).toEqual([[4, moved]]);
+  });
+
+  it('leaves a node off the ship frame out when no derived part is made for it', () => {
+    const moved = STILL_FRAME.with(12, 5);
+    const parts = [0, 4];
+    parts.derive = () => 0;
+    expect(rideOf(attached(1), ['still', 'moving'], parts, 0, moved).part).toBeNull();
+    parts.derive = () => 7;
+    expect(rideOf(attached(1), ['still', 'moving'], parts, 4, moved).part).toBeNull();
+  });
+
+  it('asks for no derived part on the ship frame, or for a node that rides nothing', () => {
+    const parts = [0, 4];
+    parts.derive = () => {
+      throw new Error('asked');
+    };
+    expect(rideOf(attached(1), ['still', 'moving'], parts, 0, STILL_FRAME)).toEqual({ part: 4 });
+    expect(rideOf({}, ['still', 'moving'], parts, 0, STILL_FRAME.with(12, 5))).toEqual({
+      part: 0,
+    });
+  });
 });
 
 describe('profileSamples', () => {

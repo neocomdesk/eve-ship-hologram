@@ -67,6 +67,7 @@ import {
   parseFactionGroups,
 } from './lib/hologramEffects.mjs';
 import { pickPointLights, unflownProblems } from './lib/hologramPointLights.mjs';
+import { derivedParts } from './lib/hologramDerived.mjs';
 import { gatherRiders, riderEntries } from './lib/hologramRiders.mjs';
 import {
   pickSmartLights,
@@ -155,6 +156,8 @@ const hullSpins = {};
 const hullMoves = {};
 const hullStances = {};
 const hullWarps = {};
+const hullStanceRows = {};
+const hullWarpRows = {};
 const hullTurrets = {};
 const hullBlocked = {};
 let loopedHulls = 0;
@@ -220,8 +223,8 @@ const gathered = {
   pointLights: lightPicks,
   spins: hullSpins,
   moves: hullMoves,
-  stances: hullStances,
-  warps: hullWarps,
+  stanceRows: hullStanceRows,
+  warpRows: hullWarpRows,
   turrets: hullTurrets,
   boneStates: hullBones,
   boneParts: hullBoneParts,
@@ -237,6 +240,18 @@ for (const [i, hullName] of read.entries()) {
   if (hull.otherwiseMoving) otherwiseMoving += 1;
   heldBones += hull.held ?? 0;
   problems.push(...hull.problems);
+}
+const derivers = {};
+let derivedCount = 0;
+for (const [hullName, parts] of Object.entries(hullBoneParts)) {
+  if (!hullMoves[hullName]) continue;
+  const deriver = derivedParts({
+    moves: hullMoves[hullName],
+    stances: hullStanceRows[hullName] ?? null,
+    warp: hullWarpRows[hullName] ?? null,
+  });
+  derivers[hullName] = deriver;
+  parts.derive = deriver.derive;
 }
 
 const turretFiles = turretGraphics(tables);
@@ -564,6 +579,20 @@ const {
   lamps: smartLamps,
 });
 problems.push(...pointLightProblems);
+async function savedClips(folder, name, rows) {
+  const bytes = JSON.stringify(rows);
+  const hash = createHash('md5').update(bytes).digest('hex').slice(0, 8);
+  await mkdir(join(out, folder), { recursive: true });
+  await writeFile(join(out, folder, `${name}.${hash}.json`), bytes);
+  return `${name}.${hash}`;
+}
+for (const [hullName, deriver] of Object.entries(derivers)) {
+  const { moves, stances, warp } = deriver.finish();
+  hullMoves[hullName] = moves;
+  if (stances) hullStances[hullName] = await savedClips('stances', hullName, stances);
+  if (warp) hullWarps[hullName] = await savedClips('warps', hullName, warp);
+  derivedCount += deriver.count();
+}
 if (glowsDropped.length > 0)
   problems.push(
     `glow decals left out on ${listed(glowsDropped)}: the faintest, past the ${MAX_GLOWS} decals and ${MAX_GLOW_PAIRS} pairs of textures a hull may carry`
@@ -1081,6 +1110,6 @@ console.log(
   `${Object.keys(types).length} types, ${Object.keys(hulls).length} hulls, ${sets.size} texture sets, ${Object.keys(factions).length} factions`
 );
 console.log(
-  `${Object.keys(hullSpins).length} hulls with turning parts, ${Object.keys(hullMoves).length} hulls with an idle pose or keyed parts (${loopedHulls} of them moving), ${otherwiseMoving} more whose parts move another way and stay still, ${heldBones} turning bones held still for what is attached to them`
+  `${Object.keys(hullSpins).length} hulls with turning parts, ${Object.keys(hullMoves).length} hulls with an idle pose or keyed parts (${loopedHulls} of them moving), ${otherwiseMoving} more whose parts move another way and stay still, ${heldBones} turning bones held still for what is attached to them, ${derivedCount} parts derived for what sits on a moving part off the ship's frame`
 );
 for (const problem of problems) console.warn(problem);
