@@ -203,10 +203,13 @@ const AREA_TYPE_NAMES = [
   'Turret',
 ];
 
+const SIMPLE_PRIMARY = AREA_TYPE_NAMES.indexOf('SimplePrimary');
+
 export function parseFactionAreas(bytes) {
   const { strings, dataStart } = stringTables(bytes);
   const classId = strings.indexOf(AREA_MATERIAL_CLASS);
   const areas = {};
+  let simple = null;
   if (classId < 0) return areas;
   for (let at = dataStart + 2; at + 10 <= bytes.length; at++) {
     const size = bytes.readUInt32LE(at + 4);
@@ -239,7 +242,12 @@ export function parseFactionAreas(bytes) {
       materials,
       glow: GLOW_COLOR_TYPES[colorType] ?? COLOR_TYPE_NAMES[HULL_COLOR_TYPE],
     };
+    if (type === SIMPLE_PRIMARY) simple = named;
   }
+  if (simple && areas[0])
+    areas[SIMPLE_PRIMARY].materials = simple.map(
+      (material, slot) => material ?? areas[0].materials[slot]
+    );
   return areas;
 }
 
