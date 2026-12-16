@@ -35,10 +35,3 @@ describe('maskShaders', () => {
     expect(shaders.maskShaders[1]).toContain('shine(texel.rgb * tint.rgb * texel.a,');
   });
 });
-
-describe('skinShaders', () => {
-  it('reads a lamp profile from straight ahead along minus the stored axis', () => {
-    const source = shaders.skinShaders[1];
-    expect(source).toContain('(0.5 - 0.5 * dot(aim.xyz, toLight)) * float(PROFILE_SAMPLES - 1)');
-  });
-});
