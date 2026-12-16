@@ -1,5 +1,6 @@
 import { DECAL_COLUMN, MAX_DECALS } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
+import { cardGlowGlsl } from "./cardGlow.js";
 import { LIGHT_SAMPLES } from "./gl.js";
 import { GLOWS_PER_DRAW } from "./glows.js";
 import { MAX_LIGHT_PROFILES, MAX_POINT_LIGHTS, POINT_KNEE, POINT_PEAK, PROFILE_SAMPLES, } from "./pointLights.js";
@@ -1040,10 +1041,12 @@ flat in int soft;
 uniform float fill;
 out vec4 colour;
 
+${cardGlowGlsl}
+
 void main() {
   float reach = min(length(2.0 * (at - 0.5)), 1.0);
   float glare =
-    soft == 1 ? (1.0 - reach) * (1.0 - reach) : (1.0 / (reach + 0.001) - 0.999001) * 1.001;
+    soft == 1 ? cardGlow(reach) : (1.0 / (reach + 0.001) - 0.999001) * 1.001;
   colour = vec4(hue * glare * fill, ${PLANE_COVER});
 }`,
 ];
