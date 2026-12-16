@@ -1278,7 +1278,7 @@ void main() {
     * texture(layer2, colours[5].xy * uv + colours[5].zw + time * colours[6].zw)
     * texture(mask, uv);
   float opacity = texel.a * tint.a;
-  shine(texel.rgb * tint.rgb * (colours[7].y * (opacity - 1.0) + 1.0), opacity * colours[7].z);
+  shine(texel.rgb * tint.rgb * texel.a, opacity * colours[7].z);
 }`,
 ];
 

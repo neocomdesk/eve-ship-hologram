@@ -1,8 +1,0 @@
-# Scope decisions — The mask fog takes CCP's opacity lerp back (neocom-desk #7525)
-
-_Recorded 2026-12-16. Reverts the shader change of `20261215-230000-the-mask-fog-is-weighted-by-its-opacity.md`._
-
-- **`maskShaders` is `rgb × colour × lerp(1, opacity, SpriteFactors.x)` again.** That is CCP's masked-flame light (`20261214-200000-…`). The `opacity` weighting replaced it for every masked flame and took the Mackinaw's blue haze between its drums away; rendered on a Mac (Metal) at the same camera, 0.1.27 shows the haze and 0.1.28 shows a thin rim.
-- **The formula cannot tell the two hulls apart.** `SpriteFactors` is `0, 0, 0` on the Mackinaw's centre fire and on all three of the Perseverance's masks, so both draw the raw texture colour. They differ only in data: the Mackinaw's centre fire is `Color2` white × `SpriteColor` `(0.29, 0.59, 0.80, 0.2)`; the Perseverance's mask 0 is blue `Color2` × grey `SpriteColor` `(0.50, 0.53, 0.55, 0.50)`, and its masks 1 and 2 are white × blue `(0.43, 0.65, 0.81, 1.5)`. Same three textures, same blend (`SpriteFactors.z` 0).
-- **The Perseverance's cloud is therefore open.** Restoring the formula brings its pre-0.1.28 haze back. The cause is not in the shader maths. Candidates left: a stored `SpriteColor` that is another faction's baked in (the mixer colours), emitter size, or a game-side gate on those systems. It needs a game frame of the Perseverance at rest beside a Windows render, and a data fix is released from the Linux build machine.
-- **Who this changes against 0.1.28.** All 17 hulls with mask draws (all ORE: `oreb1_*`, `oreba1_*` to `oreba3_*`, `oref1_*`, `mi3_t2c`, `orede1_*`; 42 draws) go back to 0.1.27's look; 40 have `SpriteFactors.x` 0 and two have -0.2.

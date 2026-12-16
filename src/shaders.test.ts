@@ -31,9 +31,7 @@ describe('shader sources', () => {
 });
 
 describe('maskShaders', () => {
-  it("lerps its light from 1 to the opacity by SpriteFactors.x, as CCP's shader does", () => {
-    expect(shaders.maskShaders[1]).toContain(
-      'shine(texel.rgb * tint.rgb * (colours[7].y * (opacity - 1.0) + 1.0),'
-    );
+  it("weights its light by the texture's own alpha, not by the tint's alpha", () => {
+    expect(shaders.maskShaders[1]).toContain('shine(texel.rgb * tint.rgb * texel.a,');
   });
 });
