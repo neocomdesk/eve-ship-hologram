@@ -648,7 +648,7 @@ float profileAt(int index) {
 
 float aimed(vec4 aim, vec3 toLight) {
   if (aim.w < 0.0) return 1.0;
-  float at = (0.5 - 0.5 * dot(aim.xyz, toLight)) * float(PROFILE_SAMPLES - 1);
+  float at = (0.5 + 0.5 * dot(aim.xyz, toLight)) * float(PROFILE_SAMPLES - 1);
   int low = min(int(at), PROFILE_SAMPLES - 1);
   int base = int(aim.w + 0.5) * PROFILE_SAMPLES;
   float next = profileAt(base + min(low + 1, PROFILE_SAMPLES - 1));
