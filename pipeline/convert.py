@@ -219,7 +219,7 @@ def backdrop(entry, out):
     size = (entry["size"], entry["size"])
     image = Image.frombytes(mode, size, Path(entry["file"]).read_bytes()).convert("RGB")
     if entry["resize"]:
-        saved(image.resize((entry["resize"], entry["resize"]), Image.LANCZOS), out, quality=80, method=6)
+        saved(image.resize((entry["resize"], entry["resize"]), Image.LANCZOS), out, lossless=True, quality=80, method=4)
     else:
         saved(image, out, lossless=True)
 
