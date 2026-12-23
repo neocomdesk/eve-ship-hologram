@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Paint } from './paints.ts';
 import { turretMaterials, type SkinColors, type SkinMaterial } from './skin.ts';
 
 const colors = { glow: [1, 0, 0], materials: [] };
@@ -28,8 +29,12 @@ async function freshSkin() {
     ...skin,
     loadIdlePose: (typeId: number) => skin.loadIdlePose(source, typeId),
     loadStances: (typeId: number, signal: AbortSignal) => skin.loadStances(source, typeId, signal),
-    loadSkin: (typeId: number, partCount: number, signal: AbortSignal) =>
-      skin.loadSkin(source, typeId, partCount, signal),
+    loadSkin: (
+      typeId: number,
+      partCount: number,
+      signal: AbortSignal,
+      paint: Paint | null = null
+    ) => skin.loadSkin(source, typeId, partCount, signal, true, paint),
   };
 }
 
@@ -487,6 +492,38 @@ describe('loadSkin', () => {
     expect(skinBitmaps(skin!)).toContain(skin?.smartLights?.layers[0]?.maps[0]);
     const urls = fetchMock.mock.calls.map(([url]) => url as string);
     expect(urls.filter((url) => url.endsWith('/effects/s.55.webp'))).toHaveLength(1);
+  });
+
+  it("reads the riders of the SKIN's look, the type's own when the look names none", async () => {
+    const served = { ...index, riderSets: { mf4_t1__minmatarbase: 'riders-mf4_t1.11' } };
+    const riders: Record<string, unknown> = {
+      'riders-mf4_t1.11': { meshes: [], flares: [[1]], layers: [] },
+      'riders-mf4_t1.22': { meshes: [], flares: [[2]], layers: [] },
+    };
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('skins.json')) return json(served);
+      const name = url.match(/effects\/(.+)\.json$/)?.[1];
+      if (name) return json(riders[name]);
+      return { ok: true, blob: async () => new Blob() };
+    });
+    const { loadSkin } = await freshSkin();
+    const flaresIn = async (look: Record<string, unknown> | null) => {
+      const paint = {
+        parts: null,
+        colors: null,
+        materials: null,
+        pattern: [],
+        normals: {},
+        surfaces: {},
+        look,
+      };
+      const skin = await loadSkin(587, 2, new AbortController().signal, paint);
+      return skin?.effects.map((set) => set.flares);
+    };
+    expect(await flaresIn({ riderSets: 'riders-mf4_t1.22' })).toEqual([[[2]]]);
+    expect(await flaresIn({ riderSets: null })).toEqual([]);
+    expect(await flaresIn({})).toEqual([[[1]]]);
+    expect(await flaresIn(null)).toEqual([[[1]]]);
   });
 
   it('fades the smart lights at rest out and their warp sets in, the more sets included', async () => {

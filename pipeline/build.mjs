@@ -1010,6 +1010,7 @@ const byKey = {
   planeTints: planeColors,
   glowTints,
   effectSets,
+  riderSets,
   moreEffects,
   smartLightsInWarp,
   spotlights,
