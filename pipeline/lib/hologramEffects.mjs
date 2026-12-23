@@ -15,7 +15,9 @@ const EVEN_LIGHT = [0, 1, 0];
 const THIRD_MAP_LEVEL = 0.5;
 const FACING = 'EveChildModifierCameraOrientedRotationConstrained';
 const FACES_EYE = 'EveChildModifierBillboard3D';
-const TURNS = { [FACING]: 1, [FACES_EYE]: 2 };
+const ON_ITS_AXIS = 1;
+const TO_EYE = 2;
+const TURNS = { [FACING]: ON_ITS_AXIS, [FACES_EYE]: TO_EYE };
 const INHERITS = 'EveChildInheritProperties';
 export const SMART_LIGHT_SET = 'EveChildSmartLightSet';
 export const hidden = (node) =>
@@ -50,6 +52,7 @@ export const DRAWN_OPTIONS = {
   V5_DEBUG: ['OFF'],
   SPACE_OBJECT_CLIPPING: ['SOC_DISABLED', 'SOC_ENABLED'],
 };
+const LONE = 'Tr2FloatParameter';
 const QUIET_ACTIONS = ['Tr2ActionPlaySound', 'Tr2ActionPlayMeshAnimation', 'Tr2ActionSetValue'];
 const MAX_HOPS = 8;
 const SAMPLES = 16;
@@ -207,15 +210,17 @@ export function write(target, path, value, scale, offset) {
   const [name, part] = path.split('.');
   const axis = part ? 'xyzw'.indexOf(part) : -1;
   const before = target[name];
+  const old = before ?? (target.class === LONE ? undefined : DEFAULTS[name]);
   if (axis >= 0) {
-    target[name] = [...(before ?? DEFAULTS[name] ?? [0, 0, 0, 0])];
+    target[name] = [...(old ?? [0, 0, 0, 0])];
     target[name][axis] = value * scale + offset[0];
   } else if (Array.isArray(value)) {
-    const old = before ?? DEFAULTS[name] ?? value;
-    if (!Array.isArray(old)) throw new Error('a binding that puts a vector in a number');
-    target[name] = old.map((kept, i) => (i < value.length ? value[i] * scale + offset[i] : kept));
-  } else if (Array.isArray(before ?? DEFAULTS[name]))
-    target[name] = (before ?? DEFAULTS[name]).map((_, i) => value * scale + offset[i]);
+    if (old !== undefined && !Array.isArray(old))
+      throw new Error('a binding that puts a vector in a number');
+    target[name] = (old ?? value).map((kept, i) =>
+      i < value.length ? value[i] * scale + offset[i] : kept
+    );
+  } else if (Array.isArray(old)) target[name] = old.map((_, i) => value * scale + offset[i]);
   else target[name] = value * scale + offset[0];
   return [target[name]].flat().some((part, i) => part !== [before].flat()[i]);
 }
@@ -349,8 +354,7 @@ function valuesOf(effect, defaults) {
   const parameters = effect.parameters ?? [];
   if (parameters.some(({ unread }) => unread))
     throw new Error('a shader setting it could not read');
-  const lone = ({ class: kind, value }) =>
-    kind === 'Tr2FloatParameter' ? [value ?? 1, 0, 0, 0] : value;
+  const lone = ({ class: kind, value }) => (kind === LONE ? [value ?? 1, 0, 0, 0] : value);
   return {
     ...defaults,
     ...Object.fromEntries((effect.constParameters ?? []).map(({ name, value }) => [name, value])),
@@ -440,61 +444,68 @@ const isBlack = (area) =>
   area.effect?.effectFilePath === PLAIN &&
   tinted(valuesOf(area.effect, PLAIN_DEFAULTS)).every((value) => value === 0);
 
-function meshOpaques(mesh, skipped) {
-  return (mesh.opaqueAreas ?? []).flatMap((area) => {
-    const options = Object.fromEntries(area.effect?.options ?? []);
-    if (
-      hidden(area) ||
-      area.reversed ||
-      !QUADS.includes(area.effect?.effectFilePath) ||
-      options.SPACE_OBJECT_TRANSPARENCY !== 'SOT_OPAQUE'
-    ) {
-      if (!hidden(area) && !isBlack(area)) skipped.push("a mesh's opaqueAreas");
-      return [];
-    }
-    return [
-      {
-        mesh: mesh.geometryResPath,
-        first: area.index ?? 0,
-        count: area.count ?? 1,
-        textures: (area.effect.resources ?? [])
-          .filter((resource) => resource?.name && resource.resourcePath)
-          .map(({ name, resourcePath }) => ({
-            name,
-            resFilePath: resourcePath,
-          })),
-      },
-    ];
-  });
+const isQuad = (area) =>
+  !area.reversed &&
+  QUADS.includes(area.effect?.effectFilePath) &&
+  Object.fromEntries(area.effect.options ?? []).SPACE_OBJECT_TRANSPARENCY === 'SOT_OPAQUE';
+
+function meshOpaques(mesh) {
+  return (mesh.opaqueAreas ?? [])
+    .filter((area) => !hidden(area) && isQuad(area))
+    .map((area) => ({
+      mesh: mesh.geometryResPath,
+      first: area.index ?? 0,
+      count: area.count ?? 1,
+      textures: (area.effect.resources ?? [])
+        .filter((resource) => resource?.name && resource.resourcePath)
+        .map(({ name, resourcePath }) => ({ name, resFilePath: resourcePath })),
+    }));
+}
+
+function solidLayer(area) {
+  if (area.effect?.effectFilePath !== PLAIN) throw new Error("a mesh's opaqueAreas");
+  const layer = plainLayer(area, area.effect);
+  if (layer.color.some((value) => value !== 0)) throw new Error("a mesh's opaqueAreas");
+  return { ...layer, solid: true };
+}
+
+function addedLayer(area) {
+  const path = area.effect?.effectFilePath;
+  if (path === PLAIN) return plainLayer(area, area.effect);
+  if (path !== UBER && path !== TWO_SIDED) throw new Error(`the shader ${path}`);
+  return uberLayer(area, area.effect);
 }
 
 function meshLayers(mesh, skipped, mirrored) {
   if (hidden(mesh)) return [];
   const other = OTHER_AREAS.find((list) => (mesh[list] ?? []).length > 0);
   if (other) skipped.push(`a mesh's ${other}`);
-  const solid = (mesh.opaqueAreas ?? [])
-    .filter((area) => !hidden(area) && isBlack(area))
-    .map((area) => ({
-      ...plainLayer(area, area.effect),
-      solid: true,
-      mesh: mesh.geometryResPath,
-    }));
-  const added = (mesh.additiveAreas ?? []).flatMap((area) => {
-    if (hidden(area)) return [];
-    const path = area.effect?.effectFilePath;
-    try {
-      if (path !== UBER && path !== TWO_SIDED && path !== PLAIN)
-        throw new Error(`the shader ${path}`);
-      if (area.reversed && !mirrored) throw new Error('a mesh area drawn inside out');
-      const layer = path === PLAIN ? plainLayer(area, area.effect) : uberLayer(area, area.effect);
-      return layer.fresnel[1] === 0 ? [] : [{ ...layer, mesh: mesh.geometryResPath }];
-    } catch (error) {
-      skipped.push(error.message);
-      return [];
-    }
-  });
-  return [...solid, ...added];
+  const drawn = (areas, layerOf) =>
+    areas.flatMap((area) => {
+      if (hidden(area)) return [];
+      try {
+        const layer = layerOf(area);
+        if (area.reversed && !mirrored) throw new Error('a mesh area drawn inside out');
+        return layer.fresnel[1] === 0 ? [] : [{ ...layer, mesh: mesh.geometryResPath }];
+      } catch (error) {
+        skipped.push(error.message);
+        return [];
+      }
+    });
+  return [
+    ...drawn(
+      (mesh.opaqueAreas ?? []).filter((area) => !isQuad(area)),
+      solidLayer
+    ),
+    ...drawn(mesh.additiveAreas ?? [], addedLayer),
+  ];
 }
+
+const isUpright = (matrix) =>
+  [0, 1, 2].every((row) => {
+    const axis = rowOf(matrix, row);
+    return axis[row] >= 0 && axis[row] >= (1 - STEADY) * lengthOf(axis);
+  });
 
 function cardOf(node) {
   if (node.class !== 'EveChildMesh' || (node.mesh && hidden(node.mesh))) return null;
@@ -514,7 +525,11 @@ export function assertDriversRead(root) {
       if (key !== 'destinationObject' && key !== 'actions') check(part);
   };
   for (const node of everyNode(root)) {
-    check((node.controllers ?? []).filter((controller) => controller.class !== REFERENCE));
+    check(
+      (node.controllers ?? []).filter(
+        (controller) => !(controller.class === REFERENCE && controller.path)
+      )
+    );
     check(node.curveSets);
   }
 }
@@ -532,7 +547,7 @@ export function effectDraws(root, placement = {}, states, parts) {
     translation: placement.translation,
     useSRT: true,
   };
-  const walk = (node, parent, carried = 0, turning = 0) => {
+  const walk = (node, parent, carried = 0, below = null) => {
     if (hidden(node)) return;
     if (node.unread) {
       skipped.push(`a ${node.class} it could not read`);
@@ -568,13 +583,23 @@ export function effectDraws(root, placement = {}, states, parts) {
       skipped.push(`the modifier ${unread}`);
       return;
     }
-    const turn = Math.max(turning, ...modifiers.map((name) => TURNS[name]));
+    const billboard = modifiers.some((name) => TURNS[name] === TO_EYE);
+    const loose = billboard ? IDENTITY : below && multiply(local, below);
+    if (loose && !isUpright(loose)) {
+      skipped.push('a part turned on its own below a billboard');
+      return;
+    }
+    const turn = loose ? TO_EYE : Math.max(0, ...modifiers.map((name) => TURNS[name]));
     lights += (node.lights ?? []).length;
     if (node.class === 'EveChildMesh') {
       if (!hidden(node.mesh ?? {}) && volume(world) !== 0)
-        for (const opaque of meshOpaques(node.mesh ?? {}, skipped))
+        for (const opaque of meshOpaques(node.mesh ?? {}))
           opaques.push({ ...opaque, frame: world, ...riding });
-      for (const layer of meshLayers(node.mesh ?? {}, skipped, volume(world) < 0)) {
+      for (const layer of meshLayers(
+        node.mesh ?? {},
+        skipped,
+        turn !== TO_EYE && volume(world) < 0
+      )) {
         if (volume(world) !== 0)
           layers.push({
             ...layer,
@@ -606,7 +631,7 @@ export function effectDraws(root, placement = {}, states, parts) {
       if (node.class !== SMART_LIGHT_SET) skipped.push(`a ${node.class}`);
       return;
     }
-    for (const child of node.objects ?? []) walk(child, world, part, turn);
+    for (const child of node.objects ?? []) walk(child, world, part, loose);
   };
   walk(placed, IDENTITY);
   return { layers, flares, opaques, skipped: [...new Set(skipped)], lights };

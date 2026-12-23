@@ -38,8 +38,9 @@ export function createEffectReader(open, readGr2) {
   };
   return {
     async lights(controllers, item, colors, states, parts) {
-      const played = await playedAtRest(controllers);
       const bytes = await open(black(item.redFilePath));
+      const root = parseEffectParts(bytes);
+      const played = await playedAtRest([...controllers, ...referencesOf(root)]);
       const stored = restLights(
         parseEffectParts(bytes),
         item,
@@ -49,7 +50,6 @@ export function createEffectReader(open, readGr2) {
         false,
         parts
       );
-      const root = parseEffectParts(bytes);
       try {
         assertDriversRead(root);
         restEffect(root, played, colors);

@@ -1218,6 +1218,49 @@ describe('write', () => {
   });
 });
 
+describe('black areas and billboards', () => {
+  const plain = (over = {}) => ({
+    effect: {
+      effectFilePath: 'res:/graphics/effect/managed/space/specialfx/texturecolor.fx',
+      parameters: [{ name: 'DiffuseColor', value: [0, 0, 0, 1] }],
+      resources: [{ name: 'DiffuseMap', resourcePath: 'res:/white.dds' }],
+      ...over,
+    },
+  });
+  const glow = plain({ parameters: [{ name: 'DiffuseColor', value: [1, 0, 0, 1] }] });
+  const ball = (opaque, over = {}) => ({
+    class: 'EveChildMesh',
+    mesh: { geometryResPath: 'res:/ball.gr2', opaqueAreas: [opaque], additiveAreas: [glow] },
+    ...over,
+  });
+
+  it.each([
+    ['setting', plain({ parameters: [{ unread: true }] }), 'a shader setting it could not read'],
+    ['missing texture', plain({ resources: [] }), 'a layer that names no texture'],
+    ['reversed side', { ...plain(), reversed: true }, 'a mesh area drawn inside out'],
+  ])('skips only the black area with a bad %s', (_, area, why) => {
+    const { layers, skipped } = effectDraws(ball(area));
+    expect(layers.map(({ solid = false }) => solid)).toEqual([false]);
+    expect(skipped).toEqual([why]);
+  });
+
+  it('keeps a driven lone number a number', () => {
+    const lone = { class: 'Tr2FloatParameter', name: 'Brightness' };
+    write(lone, 'value', 0.5, 1, [0, 0, 0, 0]);
+    expect(lone.value).toBe(0.5);
+  });
+
+  it('skips a part turned on its own below a billboard', () => {
+    const { layers, skipped } = effectDraws({
+      class: 'EveChildContainer',
+      transformModifiers: [{ class: 'EveChildModifierBillboard3D' }],
+      objects: [ball(plain(), { rotation: [0, 0, Math.SQRT1_2, Math.SQRT1_2], useSRT: true })],
+    });
+    expect(layers).toEqual([]);
+    expect(skipped).toEqual(['a part turned on its own below a billboard']);
+  });
+});
+
 describe('what a lenient read may not guess', () => {
   it.each([
     ['expression input', { curveSets: [{ curves: [{ inputs: [{ unread: true }] }] }] }],
