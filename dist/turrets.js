@@ -128,8 +128,8 @@ export function turretPoser(entry, vertices, kind) {
         bones: idle.bones,
         turns: idle.turns,
         shifts: idle.shifts,
-        request(to, animate, seconds) {
-            director?.request(to, seconds, animate);
+        request(to, animate, starts, now) {
+            director?.request(to, starts, animate, now);
         },
         moving: (seconds) => director?.moving(seconds) ?? false,
         pose(now, loop) {

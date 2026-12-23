@@ -87,6 +87,7 @@ export class StanceDirector {
     to = null;
     since = 0;
     next = null;
+    held = false;
     constructor(kind, length) {
         this.length = length;
         this.at = kind;
@@ -94,18 +95,22 @@ export class StanceDirector {
     get kind() {
         return this.next ?? this.to ?? this.at;
     }
-    request(kind, seconds, animate) {
+    request(kind, starts, animate, now = starts) {
         if (!animate) {
             this.at = kind;
             this.to = this.next = null;
             return;
         }
+        if (this.held && this.to !== null && now < this.since)
+            this.to = null;
         if (this.to !== null) {
             this.next = kind === this.to ? null : kind;
             return;
         }
-        if (kind !== this.at)
-            this.start(kind, seconds);
+        if (kind === this.at)
+            return;
+        this.start(kind, starts);
+        this.held = starts > now;
     }
     moving(seconds) {
         this.settle(seconds);
@@ -115,7 +120,7 @@ export class StanceDirector {
     shiftClip = '';
     frame(seconds) {
         this.settle(seconds);
-        if (this.to === null) {
+        if (this.to === null || (this.held && seconds < this.since)) {
             this.shown.clip = this.at;
             this.shown.seconds = seconds;
             return this.shown;
@@ -126,6 +131,7 @@ export class StanceDirector {
     }
     start(kind, seconds) {
         this.to = kind;
+        this.held = false;
         this.since = seconds;
         this.shiftClip = shiftKey(this.at, kind);
     }

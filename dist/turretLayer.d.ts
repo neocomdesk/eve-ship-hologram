@@ -6,7 +6,7 @@ export declare function createTurretLayer(gl: WebGL2RenderingContext, skin: Prog
     draw(): void;
     shadow(): void;
     readonly count: number;
-    setWarp(kind: WarpKind, animate: boolean, seconds: number): void;
+    setWarp(kind: WarpKind, animate: boolean, starts: number, now: number): void;
     moving(seconds: number): boolean;
     pose(now: number, loop: number | null): void;
 };

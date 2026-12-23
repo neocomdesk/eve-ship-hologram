@@ -1,5 +1,5 @@
 import { screenShape } from "./screenShape.js";
-import { warpMix, warpRampLength } from "./warpMix.js";
+import { warpMix, warpSequence } from "./warpMix.js";
 import { createFlatTexture, createLightBuffer, createPlainTexture, createProgram, createTexture, } from "./gl.js";
 import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
@@ -240,14 +240,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     };
     let riderStart = { cones: 0, engines: 0 };
     let engineLooks = [];
-    let warpFrom = 0;
-    let warpTo = 0;
-    let warpSince = 0;
-    let warpLength = 0;
-    const warpAt = (seconds) => warpLength > 0
-        ? warpFrom +
-            (warpTo - warpFrom) * Math.min(1, Math.max(0, (seconds - warpSince) / warpLength))
-        : warpTo;
+    const warping = warpSequence();
     let coneLooks = [];
     const lookRiders = () => {
         engineLooks = engines.flatMap((_, i) => [0, 0, follows[riderStart.engines + i] ?? 0, 0]);
@@ -429,7 +422,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         gl.uniform1f(programs.skin.uniform('fill'), sweep < 1 ? sweep : fill);
         gl.uniform1f(programs.skin.uniform('before'), old ? 1 : 0);
         gl.uniform1f(programs.skin.uniform('time'), time);
-        gl.uniform1f(programs.skin.uniform('warp'), warpAt(time));
+        gl.uniform1f(programs.skin.uniform('warp'), warping.body(time));
         gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, worn.decalBuffer);
         gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, worn.pointBuffer);
         gl.uniform1i(programs.skin.uniform('pointCount'), worn.pointCount);
@@ -472,7 +465,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         gl.enable(gl.BLEND);
         gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
         gl.depthMask(false);
-        boosters.draw(select, live.animating ? time : 0, fill * fill, warpAt(time));
+        boosters.draw(select, live.animating ? time : 0, fill * fill, warping.engines(time));
         if (engines.length > 0 && !boosters.shown) {
             select(programs.engine);
             gl.uniform4fv(programs.engine.uniform('engines'), engines.flat());
@@ -494,7 +487,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             gl.uniform1f(programs.engine.uniform('mode'), 2);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cones.length);
         }
-        lights.draw(select, time, fill * fill * dip, warpAt(time));
+        lights.draw(select, time, fill * fill * dip, warping.body(time));
         gl.depthMask(true);
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.disable(gl.BLEND);
@@ -508,7 +501,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         if (before !== null)
             drawPaint(select, before, true);
         const scroll = live.animating ? time : 0;
-        const warped = warpAt(time);
+        const warped = warping.body(time);
         const shown = fill * fill * dip;
         glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
         planes.draw(select, scroll, shown, !live.animating);
@@ -543,7 +536,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     };
     let padding = 0;
     const draw = ({ position, view }, seconds = 0) => {
-        glowClock += Math.max(0, seconds - time) * (1 - warpAt(seconds));
+        glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
         time = seconds;
         const shifting = layersMoving(seconds);
         const turretsShifting = turrets.moving(seconds);
@@ -686,9 +679,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             renderShadow();
         return reach;
     };
-    const requestClip = (layer, kind, animate, seconds) => {
+    const requestClip = (layer, kind, animate, starts, now = starts) => {
         layer.kind = kind;
-        layer.director?.request(kind, seconds, animate);
+        layer.director?.request(kind, starts, animate, now);
         clipsPending = true;
     };
     return {
@@ -698,13 +691,11 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         setWarps: (entry) => setClips(warpLayer, entry),
         setStance: (kind, animate, seconds) => requestClip(stanceLayer, kind, animate, seconds),
         setWarp: (kind, animate, seconds) => {
-            warpFrom = warpAt(seconds);
-            warpTo = kind === 'warp' ? 1 : 0;
-            warpSince = seconds;
             const shift = kind === 'warp' ? 'rest>warp' : 'warp>rest';
-            warpLength = warpRampLength(animate, warpLayer.clips?.lengths.get(shift));
-            requestClip(warpLayer, kind, animate, seconds);
-            turrets.setWarp(kind, animate, seconds);
+            const length = warpLayer.clips?.lengths.get(shift);
+            const starts = warping.set(kind === 'warp', animate, length, seconds);
+            requestClip(warpLayer, kind, animate, starts, seconds);
+            turrets.setWarp(kind, animate, starts, seconds);
             turretsPending = true;
         },
         shifting(seconds) {
@@ -713,7 +704,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
                 turretsPending ||
                 layersMoving(seconds) ||
                 turrets.moving(seconds) ||
-                seconds - warpSince < warpLength);
+                warping.moving(seconds));
         },
         setSkin(skin, turns, keep = false) {
             if (keep) {

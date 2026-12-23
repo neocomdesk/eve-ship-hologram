@@ -123,6 +123,22 @@ describe('StanceDirector', () => {
     expect(director.kind).toBe('rest');
   });
 
+  it('holds the mode it is in until a clip asked for later starts', () => {
+    const director = new StanceDirector<'rest' | 'warp'>('rest', ticks);
+    director.request('warp', 12, true, 10);
+    expect(director.frame(11)).toEqual({ clip: 'rest', seconds: 11 });
+    expect(director.moving(11)).toBe(true);
+    expect(director.frame(13)).toEqual({ clip: 'rest>warp', seconds: 1 });
+  });
+
+  it('drops a clip that is called off before it starts', () => {
+    const director = new StanceDirector<'rest' | 'warp'>('rest', ticks);
+    director.request('warp', 12, true, 10);
+    director.request('rest', 13, true, 11);
+    expect(director.moving(12.5)).toBe(false);
+    expect(director.frame(12.5)).toEqual({ clip: 'rest', seconds: 12.5 });
+  });
+
   it('snaps when not animated and holds the mode it is in', () => {
     const director = new StanceDirector('defense', ticks);
     director.request('propulsion', 10, false);

@@ -166,10 +166,10 @@ export function createTurretLayer(gl, skin, shadow) {
         get count() {
             return draws.length;
         },
-        setWarp(kind, animate, seconds) {
+        setWarp(kind, animate, starts, now) {
             warp = kind;
             for (const { poser } of models.values())
-                poser?.request(kind, animate, seconds);
+                poser?.request(kind, animate, starts, now);
         },
         moving(seconds) {
             let moving = false;

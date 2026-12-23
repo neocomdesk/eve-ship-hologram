@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { glowShaders, lightShaders, skinShaders } from './shaders.ts';
-import { WARP_LIGHT, WARP_RAMP_SECONDS, warpLightGlsl, warpMix, warpRampLength } from './warpMix.ts';
+import {
+  WARP_ENGINE_SECONDS,
+  WARP_LIGHT,
+  WARP_RAMP_SECONDS,
+  warpLightGlsl,
+  warpMix,
+  warpRampLength,
+  warpSequence,
+} from './warpMix.ts';
 
 describe('warpMix', () => {
   it('fades the rest set out in warp when the hull has no warp set', () => {
@@ -27,6 +35,38 @@ describe('warpRampLength', () => {
   it('is instant when not animated', () => {
     expect(warpRampLength(false, undefined)).toBe(0);
     expect(warpRampLength(false, 1.2)).toBe(0);
+  });
+});
+
+describe('warpSequence', () => {
+  it('changes the engines first, then the hull, both into and out of warp', () => {
+    const warp = warpSequence();
+    warp.set(true, true, 6, 10);
+    expect(warp.engines(10 + WARP_ENGINE_SECONDS / 2)).toBeCloseTo(0.5);
+    expect(warp.body(10 + WARP_ENGINE_SECONDS)).toBe(0);
+    expect(warp.engines(10 + WARP_ENGINE_SECONDS)).toBe(1);
+    expect(warp.body(10 + WARP_ENGINE_SECONDS + 3)).toBeCloseTo(0.5);
+    warp.set(false, true, 6, 30);
+    expect(warp.engines(30 + WARP_ENGINE_SECONDS)).toBe(0);
+    expect(warp.body(30 + WARP_ENGINE_SECONDS)).toBe(1);
+    expect(warp.body(30 + WARP_ENGINE_SECONDS + 6)).toBe(0);
+  });
+
+  it('keeps moving until the hull has finished', () => {
+    const warp = warpSequence();
+    warp.set(true, true, 6, 10);
+    expect(warp.moving(10 + WARP_ENGINE_SECONDS + 5)).toBe(true);
+    expect(warp.moving(10 + WARP_ENGINE_SECONDS + 6)).toBe(false);
+  });
+
+  it('switches at once when not animated', () => {
+    const warp = warpSequence();
+    expect(warp.set(true, false, 6, 10)).toBe(10);
+    expect([warp.engines(10), warp.body(10), warp.moving(10)]).toEqual([1, 1, false]);
+  });
+
+  it('says when the hull starts to move', () => {
+    expect(warpSequence().set(true, true, 6, 10)).toBe(10 + WARP_ENGINE_SECONDS);
   });
 });
 
