@@ -7,7 +7,7 @@ Each rule below replaces a guess, and was read from CCP's published engine sourc
 - **A condition on a variable nobody declares never fires.** It is not read as 0. At rest, time in a state is
   long past, so a transition that waits for time has happened.
 - **Noise in an expression reads as its mean, 0.5.**
-- **A colour curve marked for display output is turned into light** (value to the power 1/2.2, as the engine does).
+- **A colour curve marked `srgbOutput` gives its value to the power 1/2.2,** as the engine does.
 - **A shader setting may be a lone number** (`Tr2FloatParameter`, 1 when the file gives none). It was stepped over
   before, so the disc in a Triglavian core drew at 5 times its brightness. A setting that cannot be read now skips
   its layer and names it, instead of drawing it at a default.
