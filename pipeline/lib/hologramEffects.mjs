@@ -201,7 +201,9 @@ export function write(target, path, value, scale, offset) {
     const old = before ?? DEFAULTS[name] ?? value;
     if (!Array.isArray(old)) throw new Error('a binding that puts a vector in a number');
     target[name] = old.map((kept, i) => (i < value.length ? value[i] * scale + offset[i] : kept));
-  } else target[name] = value * scale + offset[0];
+  } else if (Array.isArray(before ?? DEFAULTS[name]))
+    target[name] = (before ?? DEFAULTS[name]).map((_, i) => value * scale + offset[i]);
+  else target[name] = value * scale + offset[0];
   return [target[name]].flat().some((part, i) => part !== [before].flat()[i]);
 }
 

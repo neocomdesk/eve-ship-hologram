@@ -140,6 +140,12 @@ describe('what a Triglavian core is driven by', () => {
     expect(curveValue({ class: 'Tr2CurveScalarExpression', expression }, 0)).toBe(1);
   });
 
+  it('sets every axis of a size from a single number', () => {
+    const node = {};
+    write(node, 'scaling', 1, 3.5, [0, 0, 0, 0]);
+    expect(node.scaling).toEqual([3.5, 3.5, 3.5]);
+  });
+
   it('turns yaw into a turn about y', () => {
     const yaw = scalar('yaw', [0, Math.PI / 2]);
     const [x, y, z, w] = curveValue({ class: 'Tr2CurveEulerRotation', yaw }, 0);
