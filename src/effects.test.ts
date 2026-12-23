@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  beat,
   EFFECT_VERTEX_FLOATS,
   layerOffsets,
   FLARE_FLOATS,
   packEffects,
+  readEffectDraws,
   warpWeight,
   type EffectLayer,
   type EffectSet,
@@ -163,5 +165,51 @@ describe('layerOffsets', () => {
   it('lets a clamped mask run off its edge for good', () => {
     const drawn = packed({ clamp: 1, scrolls: [0.5, 0, 0, 0, 0, 0, 0, 0, 0.5, 0, 0, 0] });
     expect([...layerOffsets(drawn, 7)]).toEqual([0.5, 0, 0, 0, 3.5, 0]);
+  });
+});
+
+describe('beat', () => {
+  const pulse = {
+    length: 10,
+    rows: [
+      [0, 1, 1, 1, 1, 0.5, 0],
+      [4, 1, 1, 1, 1, 0.5, 0],
+      [6, 1, 3, 2, 1, 1.5, 0],
+      [10, 1, 1, 1, 1, 0.5, 0],
+    ],
+  };
+  const at = (time: number, over: Partial<EffectLayer<string>> = { pulse }) => {
+    const [packed] = packEffects([set({ layers: [layer(over)] })]).layers;
+    beat(packed!, time);
+    return [[...packed!.frameNow], [...packed!.fresnelNow]];
+  };
+
+  it('grows and lights the layer along its pulse, and starts over at the end of the loop', () => {
+    expect(at(0)).toEqual([
+      [1, 0, 0, 0, 1, 0, 0, 0, 1],
+      [1, 0.5, 0],
+    ]);
+    expect(at(5)).toEqual([
+      [1, 0, 0, 0, 2, 0, 0, 0, 1.5],
+      [1, 1, 0],
+    ]);
+    expect(at(26)).toEqual([
+      [1, 0, 0, 0, 3, 0, 0, 0, 2],
+      [1, 1.5, 0],
+    ]);
+  });
+
+  it('leaves a layer without a pulse as it is', () => {
+    expect(at(5, { fresnel: [1, 2, 3] })).toEqual([
+      [1, 0, 0, 0, 1, 0, 0, 0, 1],
+      [1, 2, 3],
+    ]);
+  });
+
+  it('refuses a set whose pulse it cannot read', () => {
+    const drawn = (rows: number[][]) =>
+      readEffectDraws({ ...set({ layers: [layer({ pulse: { length: 10, rows } })] }) });
+    expect(drawn(pulse.rows)?.layers).toHaveLength(1);
+    expect(drawn([[0, 1]])).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { MESH_AREAS, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
 import { localOf, ridden, rideOf } from './hologramPointLights.mjs';
+import { brightnessPulse, layerPulse, markPulses } from './hologramPulses.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 
 export const SHADERS = 'res:/graphics/effect/managed/space/specialfx/';
@@ -265,6 +266,12 @@ export function playedRange(set, plays) {
   return ranges[0] ?? null;
 }
 
+export function loopedRange(set, plays) {
+  const play = plays.find((action) => action.curveSetName === set.name && action.rangeName);
+  const range = (set.ranges ?? []).find(({ name }) => name === play?.rangeName);
+  return range?.looped ? [range.startTime ?? 0, range.endTime ?? 0] : null;
+}
+
 function boundValue({ sourceObject, sourceAttribute }, time, colors) {
   if (sourceObject.class !== INHERITS) return curveValue(sourceObject, time);
   return colors[sourceAttribute];
@@ -326,6 +333,10 @@ export function restEffect(root, played = [], colors = {}) {
   while (settle() > 0) {
     pass += 1;
     if (pass === MAX_PASSES) throw new Error('its bindings never settle');
+  }
+  for (const { set } of steps) {
+    const loop = loopedRange(set, plays);
+    if (loop) markPulses(set, loop);
   }
   return { flickers, lacking: [...lacking] };
 }
@@ -504,7 +515,10 @@ function meshLayers(mesh, skipped, mirrored) {
       try {
         const layer = layerOf(area);
         if (area.reversed && !mirrored) throw new Error('a mesh area drawn inside out');
-        return layer.fresnel[1] === 0 ? [] : [{ ...layer, mesh: mesh.geometryResPath }];
+        const brightness = brightnessPulse(area.effect);
+        return layer.fresnel[1] === 0
+          ? []
+          : [{ ...layer, mesh: mesh.geometryResPath, ...(brightness ? { brightness } : {}) }];
       } catch (error) {
         skipped.push(error.message);
         return [];
@@ -604,13 +618,18 @@ export function effectDraws(root, placement = {}, states, parts) {
       if (!hidden(node.mesh ?? {}) && volume(world) !== 0)
         for (const opaque of meshOpaques(node.mesh ?? {}))
           opaques.push({ ...opaque, frame: world, ...riding });
-      for (const layer of meshLayers(node.mesh ?? {}, skipped, volume(frame) < 0)) {
+      for (const { brightness, ...layer } of meshLayers(
+        node.mesh ?? {},
+        skipped,
+        volume(frame) < 0
+      )) {
         if (volume(world) !== 0)
           layers.push({
             ...layer,
             facing: turn,
             frame,
             ...riding,
+            ...(node.pulse ? { pulse: layerPulse(node.pulse, layer.fresnel, brightness) } : {}),
           });
       }
     } else if (node.class === 'EveChildQuad') {
@@ -690,6 +709,14 @@ export function effectEntry(draws, meshes, files, centre, size) {
           transforms: layer.transforms.flat().map(round4),
           scrolls: layer.scrolls.flat().map(round4),
           ...(layer.part ? { part: layer.part } : {}),
+          ...(layer.pulse
+            ? {
+                pulse: {
+                  length: round4(layer.pulse.length),
+                  rows: layer.pulse.rows.map((row) => row.map(round4)),
+                },
+              }
+            : {}),
         };
       }),
       flares: draws.flares.map(({ at, size: [width, height], light, soft }) => [

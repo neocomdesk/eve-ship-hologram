@@ -37,6 +37,7 @@ import {
 } from './lib/hologramSkins.mjs';
 import { pickPlanes, planeBones } from './lib/hologramPlanes.mjs';
 import { pickGlows } from './lib/hologramGlows.mjs';
+import { otherLampBones, splitLampRuns } from './lib/hologramLookLights.mjs';
 import { cachedShading } from './lib/shadingCache.mjs';
 import { restPlaced } from './lib/hologramMoves.mjs';
 import { dropFloatingPieces } from '../src/floatingPieces.ts';
@@ -208,6 +209,10 @@ async function readHull(hullName) {
         problems.push(`${hullName}: its point lights could not be read (${error.message})`);
       }
     }
+    const lamps = lightSets(hull);
+    const ownBones = lightBones(lamps);
+    const lampBones = [...ownBones, ...otherLampBones(lamps)];
+    let lampParts = {};
     let moves = null;
     let partOf;
     let idleStates;
@@ -222,7 +227,7 @@ async function readHull(hullName) {
         mesh,
         shown,
         attached: coneBones(readSpotlightSets(hull)),
-        lights: lightBones(lightSets(hull)),
+        lights: lampBones,
         planes: planeBones(readPlaneSets(hull)),
         engines: found.engines,
       });
@@ -231,8 +236,11 @@ async function readHull(hullName) {
       idleStates = spins.states;
       found.boneStates = spins.flownStates ?? spins.states;
       if (spins.boneParts?.some((part) => part > 0)) found.boneParts = spins.boneParts;
-      if (spins.entry) found.spins = spins.entry;
-      moves = spins.moves.entry;
+      const turned = splitLampRuns(spins.entry, lampBones, ownBones.length);
+      const moved = splitLampRuns(spins.moves.entry, lampBones, ownBones.length);
+      if (turned.entry) found.spins = turned.entry;
+      moves = moved.entry;
+      lampParts = moves ? moved.parts : turned.parts;
       if (moves) found.moves = moves;
       if (moves && spins.moves.stances) found.stanceRows = spins.moves.stances;
       if (moves && spins.moves.warp) found.warpRows = spins.moves.warp;
@@ -266,8 +274,22 @@ async function readHull(hullName) {
     } catch (error) {
       problems.push(`${hullName}: its plane sets could not be read (${error.message})`);
     }
+    found.lookLights = {
+      lamps,
+      lampParts,
+      planes: readPlaneSets(hull),
+      spots: found.spotlights?.sets ?? [],
+      decals: glowDecalsOff.includes(hullName) ? [] : (found.decals?.sets ?? []),
+      centre,
+      size,
+      seenFrom: DISTANCE * hull.boundingSphere[3],
+      sof6: hull.sof6 === true,
+      states: idleStates,
+      parts: found.boneParts,
+    };
     const mounts = turretMounts(hull.locatorTurrets, partOf, turretJoints(hull, file));
-    if (mounts) found.turrets = await savedFile('turrets', hullName, JSON.stringify(mounts), 'json');
+    if (mounts)
+      found.turrets = await savedFile('turrets', hullName, JSON.stringify(mounts), 'json');
     try {
       const whole = shown();
       const drawn = moves ? whole : dropFloatingPieces(whole);

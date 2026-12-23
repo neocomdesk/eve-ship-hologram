@@ -526,6 +526,54 @@ describe('loadSkin', () => {
     expect(await flaresIn(null)).toEqual([[[1]]]);
   });
 
+  it("shows the lamps and planes of the SKIN's look, the hull's own where the look has none", async () => {
+    const lamp = (x: number) => [x, 0, 0, 1, 0, 0, 0];
+    const plane = (map: string) => ({ maps: [map], haze: 0, atlas: 1, items: [[0]] });
+    const served = {
+      ...index,
+      lights: { mf4_t1: [lamp(1)] },
+      moves: { mf4_t1: { unit: 1, bones: [], vertices: [], lights: [1, 1] } },
+      planes: { mf4_t1: [plane('own')] },
+      planeTints: { mf4_t1__minmatarbase: [[1, 1, 1]] },
+    };
+    const look = {
+      lamps: { rows: [lamp(2), lamp(3)], parts: [0, 1, 2, 1] },
+      planes: { sets: [plane('worn'), plane('more')], tints: [[0, 1, 0]] },
+    };
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('skins.json')) return json(served);
+      if (url.endsWith('effects/look-mf4_t1.1.json')) return json(look);
+      return { ok: true, blob: async () => new Blob() };
+    });
+    const { loadSkin } = await freshSkin();
+    const shown = async (worn: Record<string, unknown> | null) => {
+      const paint = {
+        parts: null,
+        colors: null,
+        materials: null,
+        pattern: [],
+        normals: {},
+        surfaces: {},
+        look: worn,
+      };
+      const skin = await loadSkin(587, 2, new AbortController().signal, paint);
+      return [
+        skin?.lights.map(([x]) => x),
+        skin?.moves?.lights,
+        skin?.planes.length,
+        skin?.planeTints,
+      ];
+    };
+    expect(await shown({ lookLights: 'look-mf4_t1.1' })).toEqual([
+      [2, 3],
+      [0, 1, 2, 1],
+      2,
+      [[0, 1, 0]],
+    ]);
+    expect(await shown({})).toEqual([[1], [1, 1], 1, [[1, 1, 1]]]);
+    expect(await shown({ lookLights: 'look-mf4_t1.gone' })).toEqual([[1], [1, 1], 1, [[1, 1, 1]]]);
+  });
+
   it('fades the smart lights at rest out and their warp sets in, the more sets included', async () => {
     const lights = { meshes: [], flares: [[2]], layers: [] };
     const served = {

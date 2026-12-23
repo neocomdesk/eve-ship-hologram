@@ -133,6 +133,21 @@ describe('pickSpotlights', () => {
     expect(item[24]).toBe(0);
   });
 
+  it('shows a SOF6 set only to a faction that wears its group', () => {
+    const count = (groups) =>
+      pickSpotlights({
+        sets: [set([spot()]), set([spot(), spot()], { visibilityGroup: 'police' })],
+        sof6: true,
+        colors,
+        centre: [0, 0, 0],
+        size: 1,
+        groups,
+      }).map(({ items }) => items.map((item) => item[24]));
+    expect(count(undefined)).toEqual([[0]]);
+    expect(count(['primary', 'police'])).toEqual([[0], [-1, -1]]);
+    expect(count(['police'])).toEqual([[-1, -1]]);
+  });
+
   it('defaults a SOF6 spotlight to the hull colour, as CCP does', () => {
     const [picked] = pickSpotlights({
       sets: [set([spot({ colorType: undefined })])],

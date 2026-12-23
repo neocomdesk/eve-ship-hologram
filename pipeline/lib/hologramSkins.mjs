@@ -46,7 +46,8 @@ export function parseMaterialUsage(bytes) {
     const value = bytes.readUInt32LE(at + 2);
     const next = at + USAGE_BYTES;
     const member =
-      next === end || (next + 2 <= end && AFTER_USAGE.test(strings[bytes.readUInt16LE(next)] ?? ''));
+      next === end ||
+      (next + 2 <= end && AFTER_USAGE.test(strings[bytes.readUInt16LE(next)] ?? ''));
     if (value <= 3 && member) usage[slot[1] - 1] = value;
   }
   return usage.every((value, i) => value === i) ? null : usage;
@@ -452,7 +453,9 @@ export const MAX_LIGHTS = 1024;
 const MIN_LIGHT_SCALE = 0.4;
 
 const MAX_CONES = 8;
-export const inPrimaryGroup = (set) => (set?.visibilityGroup ?? 'primary') === 'primary';
+export const OWN_GROUPS = ['primary'];
+export const shownIn = (groups) => (set) => groups.includes(set?.visibilityGroup ?? 'primary');
+export const inPrimaryGroup = shownIn(OWN_GROUPS);
 
 const primaryCones = (sets) => sets.find(inPrimaryGroup);
 
@@ -478,16 +481,14 @@ export function pickCones(sets, centre, size) {
   ]);
 }
 
-function shownLights(sets) {
-  const items = sets
-    .filter(inPrimaryGroup)
-    .flatMap((set, index) =>
-      (set.items ?? []).map((item) => ({
-        ...item,
-        rank: Math.min(index, 1),
-        bone: set.skinned === true ? (item.boneIndex ?? 0) : null,
-      }))
-    );
+function shownLights(sets, groups = OWN_GROUPS) {
+  const items = sets.filter(shownIn(groups)).flatMap((set, index) =>
+    (set.items ?? []).map((item) => ({
+      ...item,
+      rank: Math.min(index, 1),
+      bone: set.skinned === true ? (item.boneIndex ?? 0) : null,
+    }))
+  );
   const seen = new Set();
   return items
     .filter((item) => item.position && (item.maxScale?.[0] ?? 0) >= MIN_LIGHT_SCALE)
@@ -501,12 +502,12 @@ function shownLights(sets) {
     .slice(0, MAX_LIGHTS);
 }
 
-export function lightBones(sets) {
-  return shownLights(sets).map((item) => item.bone);
+export function lightBones(sets, groups) {
+  return shownLights(sets, groups).map((item) => item.bone);
 }
 
-export function lightTones(sets, sof6) {
-  const tones = shownLights(sets).map((item) => [
+export function lightTones(sets, sof6, groups) {
+  const tones = shownLights(sets, groups).map((item) => [
     round4(item.intensity?.[0] ?? 1),
     sof6 ? round4(item.saturation?.[0] ?? 1) : 1,
   ]);
@@ -523,7 +524,9 @@ function linePoints(item) {
   const [sx, sy] = item.scaling ?? [1, 1, 1];
   const spacing = one(item.spacing, 1);
   const turned = (local) =>
-    rows.map((row, axis) => position[axis] + row[0] * local[0] + row[1] * local[1] + row[2] * local[2]);
+    rows.map(
+      (row, axis) => position[axis] + row[0] * local[0] + row[1] * local[1] + row[2] * local[2]
+    );
   if (item.isCircle === true)
     return Array.from({ length: Math.max(0, Math.trunc(spacing)) }, (_, i) => {
       const angle = (i * Math.PI * 2) / spacing;
@@ -555,8 +558,8 @@ export function spriteLineSprites(sets) {
 
 export const lightColorsOf = (colors) => COLOR_TYPE_NAMES.map((name) => colors[name] ?? [0, 0, 0]);
 
-export function pickLights(sets, centre, size, seenFrom = 1) {
-  return shownLights(sets).map((item) => [
+export function pickLights(sets, centre, size, seenFrom = 1, groups) {
+  return shownLights(sets, groups).map((item) => [
     ...item.position.map((value, axis) => round4((value - centre[axis]) / size)),
     round4((item.maxScale[0] * seenFrom ** (item.falloff?.[0] ?? 0)) / size),
     item.colorType ?? 0,
@@ -650,10 +653,11 @@ export function decalBox(item, centre, size) {
   return { rows, axis: toLocal[0].map(round5) };
 }
 
-export function pickDecals(sets, centre, size, logos = {}, groups = []) {
+export function pickDecals(sets, centre, size, logos = {}, groups = OWN_GROUPS) {
   const primary = sets.find((set) => !set.visibilityGroup && /^primary/.test(set.name));
   const extra = sets.filter((set) => set !== primary && groups.includes(set.visibilityGroup));
-  const items = [primary, ...extra].flatMap((set, rank) =>
+  const own = groups.includes('primary') ? primary : undefined;
+  const items = [own, ...extra].flatMap((set, rank) =>
     (set?.items ?? []).map((item) => ({ item, rank: Math.min(rank, 1) }))
   );
   return items

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { stringTables } from './hologramBlack.mjs';
 import { rides } from './hologramPointLights.mjs';
-import { COLOR_TYPE_NAMES, round4, round5 } from './hologramSkins.mjs';
+import { COLOR_TYPE_NAMES, OWN_GROUPS, round4, round5, shownIn } from './hologramSkins.mjs';
 
 const VIDEO_USAGES = [2, 3];
 const HAZE_USAGE = 5;
@@ -45,14 +45,17 @@ export function tintSlots() {
   return { tints, slot };
 }
 
+const isDrawn = (set) => !VIDEO_USAGES.includes(set.usage ?? 0);
+
 export const planeBones = (sets) =>
   sets.flatMap((set) =>
-    set.skinned && !set.unreadable && !set.visibilityGroup && !VIDEO_USAGES.includes(set.usage ?? 0)
+    set.skinned && !set.unreadable && isDrawn(set)
       ? set.items.filter((item) => !item.unreadable).map((item) => item.boneIndex ?? 0)
       : []
   );
 
-export function pickPlanes(sets, centre, size, sof6, boneStates, boneParts) {
+export function pickPlanes(sets, centre, size, sof6, boneStates, boneParts, groups = OWN_GROUPS) {
+  const isShown = shownIn(sof6 ? groups : OWN_GROUPS);
   const { tints, slot } = tintSlots();
   let room = MAX_PLANES;
   let unreadable = 0;
@@ -63,7 +66,7 @@ export function pickPlanes(sets, centre, size, sof6, boneStates, boneParts) {
       unreadable++;
       continue;
     }
-    if (set.visibilityGroup || VIDEO_USAGES.includes(set.usage ?? 0)) continue;
+    if (!isShown(set) || !isDrawn(set)) continue;
     if (set.skinned && !boneStates) continue;
     const maps = [set.layer1MapResPath, set.layer2MapResPath, set.maskMapResPath];
     if (!maps.every(Boolean)) {
@@ -88,7 +91,9 @@ export function pickPlanes(sets, centre, size, sof6, boneStates, boneParts) {
         ...(item.layer2Scroll ?? [0, 0, 0, 0]).map(round4),
         item.maskMapAtlasIndex ?? 0,
         slot(tintOf(item, sof6)),
-        ...(part > 0 ? [...(blinkOf(item).length > 0 ? blinkOf(item) : STEADY), part] : blinkOf(item)),
+        ...(part > 0
+          ? [...(blinkOf(item).length > 0 ? blinkOf(item) : STEADY), part]
+          : blinkOf(item)),
       ]);
     if (items.length === 0) continue;
     room -= items.length;
@@ -119,14 +124,20 @@ export function planeTints(tints, colors, factionPlanes) {
   });
 }
 
+export const drawnSets = (sets, files) =>
+  sets
+    .filter((set) => set.maps.every((resPath) => files.has(resPath)))
+    .map((set) => ({
+      ...set,
+      maps: set.maps.map((resPath) => files.get(resPath)),
+    }));
+
 export function planeEntries(picks, files, types, factionColors, factionPlanes, kind = 'plane') {
   const planes = {};
   const tints = {};
   const problems = [];
   for (const [hull, { sets }] of Object.entries(picks)) {
-    const drawn = sets
-      .filter((set) => set.maps.every((resPath) => files.has(resPath)))
-      .map((set) => ({ ...set, maps: set.maps.map((resPath) => files.get(resPath)) }));
+    const drawn = drawnSets(sets, files);
     if (drawn.length < sets.length)
       problems.push(`${hull}: a ${kind} set lacks a texture, so it is not drawn`);
     if (drawn.length > 0) planes[hull] = drawn;

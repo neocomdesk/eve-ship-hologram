@@ -1,5 +1,5 @@
 import { BlackReader } from './hologramBlack.mjs';
-import { COLOR_TYPE_NAMES, inPrimaryGroup, round4 } from './hologramSkins.mjs';
+import { COLOR_TYPE_NAMES, inPrimaryGroup, OWN_GROUPS, round4, shownIn } from './hologramSkins.mjs';
 
 export const MAX_SPOTLIGHTS = 512;
 const MAX_CONES = 8;
@@ -51,13 +51,15 @@ function hsvToRgb(hue, saturation, value) {
   const p = value * (1 - s);
   const q = value * (1 - s * fraction);
   const t = value * (1 - s * (1 - fraction));
-  return [
-    [value, t, p],
-    [q, value, p],
-    [p, value, t],
-    [p, q, value],
-    [t, p, value],
-  ][index] ?? [value, p, q];
+  return (
+    [
+      [value, t, p],
+      [q, value, p],
+      [p, value, t],
+      [p, q, value],
+      [t, p, value],
+    ][index] ?? [value, p, q]
+  );
 }
 
 export function modifyColor(color, saturation, brightness) {
@@ -98,11 +100,19 @@ function itemColors(item, sof6, colors, factionSpots) {
   ];
 }
 
-export function pickSpotlights({ sets, sof6, colors, factionSpots = {}, centre, size }) {
+export function pickSpotlights({
+  sets,
+  sof6,
+  colors,
+  factionSpots = {},
+  centre,
+  size,
+  groups = OWN_GROUPS,
+}) {
   const coneSet = sets.find(inPrimaryGroup);
   let left = MAX_SPOTLIGHTS;
   return sets
-    .filter((set) => !sof6 || inPrimaryGroup(set))
+    .filter((set) => !sof6 || shownIn(groups)(set))
     .map((set) => {
       const placed = (set.items ?? []).filter((item) => item?.transform?.length === 16);
       const items = placed.flatMap((item, i) => {
@@ -131,7 +141,7 @@ export function pickSpotlights({ sets, sof6, colors, factionSpots = {}, centre, 
 }
 
 export function spotlightTextures(picks) {
-  return [
-    ...new Set(picks.flatMap((sets) => sets.flatMap((set) => [set.cone, set.glow]))),
-  ].filter(Boolean);
+  return [...new Set(picks.flatMap((sets) => sets.flatMap((set) => [set.cone, set.glow])))].filter(
+    Boolean
+  );
 }

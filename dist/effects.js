@@ -3,6 +3,7 @@ import { scrolled } from "./planes.js";
 export const EFFECT_VERTEX_FLOATS = 8;
 export const FLARE_FLOATS = 20;
 const FRAME_FLOATS = 9;
+const PULSE_FLOATS = 7;
 const MAPS = 3;
 const MASK = 2;
 export const warpWeight = (kind, warp) => kind === 1 ? 1 - warp : kind === 2 ? warp : 1;
@@ -14,6 +15,13 @@ function isMesh(value) {
     const mesh = value;
     return (typeof mesh === 'object' && mesh !== null && numbers(mesh.vertices) && numbers(mesh.indices));
 }
+function isPulse(value) {
+    const { length, rows } = (value ?? {});
+    return (typeof length === 'number' &&
+        length > 0 &&
+        listOf(rows, (row) => numbers(row) && row.length === PULSE_FLOATS) &&
+        rows.length > 1);
+}
 function isLayer(value) {
     if (typeof value !== 'object' || value === null)
         return false;
@@ -21,7 +29,8 @@ function isLayer(value) {
     return (LAYER_NUMBERS.every((name) => typeof layer[name] === 'number') &&
         LAYER_LISTS.every((name) => numbers(layer[name])) &&
         listOf(layer.maps, (map) => typeof map === 'string') &&
-        (layer.part === undefined || typeof layer.part === 'number'));
+        (layer.part === undefined || typeof layer.part === 'number') &&
+        (layer.pulse === undefined || isPulse(layer.pulse)));
 }
 export function readEffectDraws(entry) {
     if (typeof entry !== 'object' || entry === null)
@@ -79,6 +88,9 @@ export function packEffects(given) {
                 rates: Float32Array.from({ length: MAPS * 2 }, (_, i) => layer.scrolls[(i >> 1) * 4 + (i & 1)] ?? 0),
                 rests: Float32Array.from({ length: MAPS * 2 }, (_, i) => layer.scrolls[(i >> 1) * 4 + 2 + (i & 1)] ?? 0),
                 offsets: new Float32Array(MAPS * 2),
+                pulse: layer.pulse ?? null,
+                frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
+                fresnelNow: Float32Array.from(layer.fresnel),
             });
         }
     }
@@ -91,6 +103,22 @@ export function packEffects(given) {
         flareCount: flares.length,
         flareRuns: [0, 1, 2].map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => set.flares.length))),
     };
+}
+export function beat({ pulse, frame, frameNow, fresnelNow, }, time) {
+    if (pulse === null)
+        return;
+    const { length, rows } = pulse;
+    const at = ((time % length) + length) % length;
+    let next = 1;
+    while (next < rows.length - 1 && rows[next][0] < at)
+        next++;
+    const [from, to] = [rows[next - 1], rows[next]];
+    const along = Math.min(1, Math.max(0, (at - from[0]) / (to[0] - from[0] || 1)));
+    const value = (field) => from[field] + (to[field] - from[field]) * along;
+    for (let i = 0; i < frameNow.length; i++)
+        frameNow[i] = frame[i] * value(1 + Math.trunc(i / 3));
+    for (let i = 0; i < fresnelNow.length; i++)
+        fresnelNow[i] = value(4 + i);
 }
 export function layerOffsets({ rates, rests, offsets, clamp, }, time) {
     scrolled(offsets, rates, time);

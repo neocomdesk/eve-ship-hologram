@@ -862,6 +862,11 @@ describe('pickDecals groups', () => {
     expect(pickDecals(sets, [0, 0, 0], 10)).toHaveLength(1);
   });
 
+  it('leaves the primary decals off for a faction that does not wear them', () => {
+    expect(pickDecals(sets, [0, 0, 0], 10, {}, ['holiday_19'])).toHaveLength(1);
+    expect(pickDecals(sets, [0, 0, 0], 10, {}, ['goldrush'])).toEqual([]);
+  });
+
   it('never drops a primary decal to make room for a faction one', () => {
     const many = (name, visibilityGroup, albedo, extra) => ({
       name,
@@ -880,7 +885,7 @@ describe('pickDecals groups', () => {
       [0, 0, 0],
       10,
       {},
-      ['frostline']
+      ['primary', 'frostline']
     );
     expect(new Set(picked.map(({ albedo }) => albedo))).toEqual(new Set(['res:/p.dds']));
   });
