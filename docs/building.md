@@ -374,7 +374,7 @@ coordinates), `parts` (per `<hull>__<faction>` of the wearer, the hull's sets wi
 `resPathInsert` applied, present only when they differ from the type's own), `normals` and `surfaces` for those sets,
 `pattern.hullMaterials` (per hull, a layer's own material where it differs from the layer's), and `looks` (per
 `<hull>__<faction>` of a wearer whose faction the SKIN replaces: what the SKIN faction changes, each key as the index
-keys it for that pair — `decals`, `decalSurfaces`, `planeTints`, `glowTints`, `effectSets`, `spotlights`,
+keys it for that pair — `decals`, `decalSurfaces`, `planeTints`, `glowTints`, `effectSets`, `riderSets`, `spotlights`,
 `pointLights`, `pointCones`, `spotLights`, `smartLights` — `null` where the SKIN faction has none; a key left out is
 the type's own; `{}` changes nothing). Their decal atlases, effect and spotlight files are in `decals/` and
 `effects/`. Fog and flames stay the type's own faction's. A client from before these keys ignores them. See

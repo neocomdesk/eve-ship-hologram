@@ -196,7 +196,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const hullSets = effectFile(worn('effectSets', skins?.effectSets?.[own]));
     const moreSets = effectFile(worn('moreEffects', skins?.moreEffects?.[own]));
     const warpSets = effectFile(worn('smartLightsInWarp', skins?.smartLightsInWarp?.[own]));
-    const ridersFile = skins?.riderSets?.[own];
+    const ridersFile = worn('riderSets', skins?.riderSets?.[own]);
     const ridersEntry = ridersFile === undefined
         ? Promise.resolve(null)
         : orNull(fetch(`${source.base}effects/${ridersFile}.json`, { signal }).then((response) => response.ok ? response.json() : null));

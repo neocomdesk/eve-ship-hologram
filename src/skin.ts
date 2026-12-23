@@ -400,7 +400,7 @@ export async function loadSkin(
   const hullSets = effectFile(worn('effectSets', skins?.effectSets?.[own]));
   const moreSets = effectFile(worn('moreEffects', skins?.moreEffects?.[own]));
   const warpSets = effectFile(worn('smartLightsInWarp', skins?.smartLightsInWarp?.[own]));
-  const ridersFile = skins?.riderSets?.[own];
+  const ridersFile = worn('riderSets', skins?.riderSets?.[own]);
   const ridersEntry =
     ridersFile === undefined
       ? Promise.resolve(null)
