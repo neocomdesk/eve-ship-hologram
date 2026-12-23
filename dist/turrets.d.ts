@@ -49,7 +49,7 @@ export declare function turretPoser(entry: unknown, vertices: number, kind: Warp
     bones: Uint8Array<ArrayBufferLike>;
     turns: Float32Array<ArrayBufferLike>;
     shifts: Float32Array<ArrayBufferLike>;
-    request(to: WarpKind, animate: boolean, seconds: number): void;
+    request(to: WarpKind, animate: boolean, starts: number, now?: number): void;
     moving: (seconds: number) => boolean;
     pose(now: number, loop: number | null): void;
 } | null;

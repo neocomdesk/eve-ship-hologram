@@ -222,8 +222,8 @@ export function turretPoser(entry: unknown, vertices: number, kind: WarpKind) {
     bones: idle.bones,
     turns: idle.turns,
     shifts: idle.shifts,
-    request(to: WarpKind, animate: boolean, seconds: number) {
-      director?.request(to, seconds, animate);
+    request(to: WarpKind, animate: boolean, starts: number, now?: number) {
+      director?.request(to, starts, animate, now);
     },
     moving: (seconds: number) => director?.moving(seconds) ?? false,
     pose(now: number, loop: number | null) {

@@ -201,9 +201,9 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
     get count() {
       return draws.length;
     },
-    setWarp(kind: WarpKind, animate: boolean, seconds: number) {
+    setWarp(kind: WarpKind, animate: boolean, starts: number, now: number) {
       warp = kind;
-      for (const { poser } of models.values()) poser?.request(kind, animate, seconds);
+      for (const { poser } of models.values()) poser?.request(kind, animate, starts, now);
     },
     moving(seconds: number) {
       let moving = false;

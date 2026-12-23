@@ -133,6 +133,7 @@ export class StanceDirector<K extends string = StanceKind> {
   private to: K | null = null;
   private since = 0;
   private next: K | null = null;
+  private held = false;
 
   constructor(
     kind: NoInfer<K>,
@@ -145,17 +146,20 @@ export class StanceDirector<K extends string = StanceKind> {
     return this.next ?? this.to ?? this.at;
   }
 
-  request(kind: K, seconds: number, animate: boolean): void {
+  request(kind: K, starts: number, animate: boolean, now = starts): void {
     if (!animate) {
       this.at = kind;
       this.to = this.next = null;
       return;
     }
+    if (this.held && this.to !== null && now < this.since) this.to = null;
     if (this.to !== null) {
       this.next = kind === this.to ? null : kind;
       return;
     }
-    if (kind !== this.at) this.start(kind, seconds);
+    if (kind === this.at) return;
+    this.start(kind, starts);
+    this.held = starts > now;
   }
 
   moving(seconds: number): boolean {
@@ -168,7 +172,7 @@ export class StanceDirector<K extends string = StanceKind> {
 
   frame(seconds: number): StanceFrame {
     this.settle(seconds);
-    if (this.to === null) {
+    if (this.to === null || (this.held && seconds < this.since)) {
       this.shown.clip = this.at;
       this.shown.seconds = seconds;
       return this.shown;
@@ -180,6 +184,7 @@ export class StanceDirector<K extends string = StanceKind> {
 
   private start(kind: K, seconds: number) {
     this.to = kind;
+    this.held = false;
     this.since = seconds;
     this.shiftClip = shiftKey(this.at, kind);
   }
