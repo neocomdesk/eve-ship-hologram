@@ -1295,7 +1295,8 @@ void main() {
 ];
 
 const boosterLight = `
-const float BOOSTER_ALWAYS_ON = 1.0;
+const float BOOSTER_ALWAYS_ON = 0.5;
+const float BOOSTER_WARP = 2.0;
 uniform vec3 centre;
 uniform float size;
 uniform float warp;
@@ -1303,7 +1304,7 @@ uniform float time;
 uniform float fill;
 ${spinOf(MAX_LIGHT_BONES)}
 float boosterIntensity() {
-  return BOOSTER_ALWAYS_ON + warp;
+  return mix(BOOSTER_ALWAYS_ON, BOOSTER_WARP, warp);
 }
 vec3 riding(vec3 point, int follows) {
   return follows > 0 ? (placedBy(point * size + centre, follows) - centre) / size : point;

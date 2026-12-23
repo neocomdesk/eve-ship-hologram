@@ -3,6 +3,7 @@ import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
 import { readLookLights, wornLights } from "./lookLights.js";
 import { readSpotlights } from "./spotlights.js";
+import { fixedColors } from "./materialFixes.js";
 import { wornColors } from "./paints.js";
 import { loadOpaques } from "./turretLoad.js";
 const isSlot = (slot) => Number.isInteger(slot) && slot >= 0 && slot <= 3;
@@ -115,7 +116,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const worn = (field, plain) => look !== null && field in look ? (look[field] ?? undefined) : plain;
     const ownColors = faction === undefined ? undefined : skins?.factions[faction];
     const colors = ownColors &&
-        wornColors(paint?.colors ?? ownColors, paint?.materials ?? null, skins?.blockedMaterials?.[hull ?? '']);
+        fixedColors(wornColors(paint?.colors ?? ownColors, paint?.materials ?? null, skins?.blockedMaterials?.[hull ?? '']));
     if (!names || !colors || names.length !== partCount)
         return null;
     const cache = new Map();

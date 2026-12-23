@@ -7,6 +7,7 @@ import type { StanceEntry } from './stances.ts';
 import type { SpinEntry } from './spins.ts';
 import { readLookLights, wornLights, type HullLights } from './lookLights.ts';
 import { readSpotlights, type SpotlightSet } from './spotlights.ts';
+import { fixedColors } from './materialFixes.ts';
 import { wornColors, type Paint, type PatternLayer } from './paints.ts';
 import { loadOpaques, type PlacedTurrets } from './turretLoad.ts';
 import type { Subsystems } from './turrets.ts';
@@ -296,10 +297,12 @@ export async function loadSkin(
   const ownColors = faction === undefined ? undefined : skins?.factions[faction];
   const colors =
     ownColors &&
-    wornColors(
-      paint?.colors ?? ownColors,
-      paint?.materials ?? null,
-      skins?.blockedMaterials?.[hull ?? '']
+    fixedColors(
+      wornColors(
+        paint?.colors ?? ownColors,
+        paint?.materials ?? null,
+        skins?.blockedMaterials?.[hull ?? '']
+      )
     );
   if (!names || !colors || names.length !== partCount) return null;
   const cache = new Map<string, Promise<ImageBitmap>>();
