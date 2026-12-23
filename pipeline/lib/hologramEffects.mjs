@@ -345,11 +345,18 @@ function volume(matrix) {
   );
 }
 
-const valuesOf = (effect, defaults) => ({
-  ...defaults,
-  ...Object.fromEntries((effect.constParameters ?? []).map(({ name, value }) => [name, value])),
-  ...Object.fromEntries((effect.parameters ?? []).map(({ name, value }) => [name, value])),
-});
+function valuesOf(effect, defaults) {
+  const parameters = effect.parameters ?? [];
+  if (parameters.some(({ unread }) => unread))
+    throw new Error('a shader setting it could not read');
+  const lone = ({ class: kind, value }) =>
+    kind === 'Tr2FloatParameter' ? [value ?? 1, 0, 0, 0] : value;
+  return {
+    ...defaults,
+    ...Object.fromEntries((effect.constParameters ?? []).map(({ name, value }) => [name, value])),
+    ...Object.fromEntries(parameters.map((parameter) => [parameter.name, lone(parameter)])),
+  };
+}
 
 const mapsOf = (effect) =>
   Object.fromEntries(

@@ -1156,6 +1156,29 @@ describe('effects the Perseverance hangar and vents use', () => {
     expect(layers[0].transforms[0]).toEqual([5, 6, 3, 4]);
   });
 
+  it('takes a plain layer’s brightness from a lone number', () => {
+    const area = textured(
+      'texturecolor.fx',
+      [
+        { name: 'DiffuseColor', value: [0.2, 0.4, 0.6, 1] },
+        { class: 'Tr2FloatParameter', name: 'Brightness', value: 0.5 },
+      ],
+      [{ name: 'DiffuseMap', resourcePath: 'res:/radial.dds' }]
+    );
+    expect(only(meshNode([area])).layers[0].color).toEqual([0.1, 0.2, 0.3]);
+  });
+
+  it('skips a layer with a setting it could not read', () => {
+    const area = textured(
+      'texturecolor.fx',
+      [{ class: 'Tr2FloatParameter', unread: true }],
+      [{ name: 'DiffuseMap', resourcePath: 'res:/radial.dds' }]
+    );
+    const { layers, skipped } = only(meshNode([area]));
+    expect(layers).toEqual([]);
+    expect(skipped).toEqual(['a shader setting it could not read']);
+  });
+
   it('draws a glow card that turns to the eye as a flare', () => {
     const area = textured(
       'lensflares/flare.fx',

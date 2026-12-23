@@ -279,6 +279,7 @@ export const EFFECT_CLASSES = {
     resources: 'list',
   },
   Tr2Vector4Parameter: { name: 'string', value: 4 },
+  Tr2FloatParameter: { name: 'string', value: 'float' },
   TriTextureParameter: { name: 'string', resourcePath: 'string' },
   Tr2PointLight: {
     name: 'string',
@@ -503,7 +504,6 @@ export const PARTICLE_CLASSES = {
     skipCleanup: 'bool',
   },
   EveChildInstanceContainer: { ...CHILD, source: 'object' },
-  Tr2FloatParameter: { name: 'string', value: 'float' },
   Tr2ActionSpawnParticles: { emitter: 'object' },
   EveChildParticleSystem: {
     ...CHILD,
