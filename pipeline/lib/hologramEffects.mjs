@@ -176,21 +176,37 @@ export function curveValue(curve, time) {
   if (curve.class === 'Tr2CurveEulerRotation')
     return turned([curve.yaw, curve.pitch, curve.roll].map((axis) => scalarAt(axis, time)));
   if (curve.class === 'TriPerlinCurve') return (curve.offset ?? 0) + (curve.scale ?? 1) / 2;
-  if (curve.class === 'Tr2CurveScalarExpression') return expressionAt(curve, time);
+  if (curve.class === 'Tr2CurveScalarExpression')
+    return evaluated(curve.expression, curve, time);
+  if (curve.class === 'Tr2CurveEulerRotationExpression')
+    return turned(
+      [curve.expressionYaw, curve.expressionPitch, curve.expressionRoll].map((expression) =>
+        evaluated(expression, curve, time)
+      )
+    );
   throw new Error(`a curve of the kind ${curve.class} is not read`);
 }
 
-function expressionAt(curve, time) {
-  const input = (index) => {
-    const source = curve.inputs?.[index];
-    if (!source) throw new Error(`an expression that lacks its input ${index}`);
-    return curveValue(source, time);
+const clamp = (value, least, most) => Math.min(Math.max(value, least), most);
+
+function evaluated(expression, curve, time) {
+  if (!expression) return 0;
+  const inputAt = (index, at) => {
+    const source = curve.inputs?.[Math.trunc(index + 0.5)];
+    return source ? curveValue(source, at) : 0;
   };
-  const variables = { time };
+  const variables = { time, pi: Math.PI, pi2: 2 * Math.PI };
   for (const name of EXPRESSION_NUMBERS) variables[name] = curve[name] ?? 0;
-  return evaluate(curve.expression ?? '', {
+  return evaluate(expression, {
     variables,
-    functions: { ...MEAN_NOISE, input, sin: Math.sin, cos: Math.cos },
+    functions: {
+      ...MEAN_NOISE,
+      input: (index) => inputAt(index, time),
+      inputAt,
+      clamp,
+      sin: Math.sin,
+      cos: Math.cos,
+    },
   });
 }
 
@@ -208,7 +224,7 @@ function moves(curve, from, to) {
 
 export function write(target, path, value, scale, offset) {
   const [name, part] = path.split('.');
-  const axis = part ? 'xyzw'.indexOf(part) : -1;
+  const axis = part && !Array.isArray(value) ? 'xyzw'.indexOf(part) : -1;
   const before = target[name];
   const old = before ?? (target.class === LONE ? undefined : DEFAULTS[name]);
   if (axis >= 0) {
