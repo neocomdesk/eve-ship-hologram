@@ -25,6 +25,7 @@ export interface ShowOptions {
   subsystems?: ReadonlyArray<number>;
   skin?: number | null;
   background?: Background;
+  padding?: number;
 }
 
 export interface ShipView {
@@ -35,6 +36,7 @@ export interface ShipView {
   setSubsystems(subsystems: ReadonlyArray<number>): void;
   setSkin(materialSetId: number | null): Promise<void>;
   setBackground(background: Background): Promise<void>;
+  setPadding(padding: number): void;
   capture(): Promise<Blob>;
 }
 
@@ -138,6 +140,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         setSubsystems: (ids) => shown.setSubsystems(ids),
         setSkin: (materialSetId) => (signal.aborted ? Promise.resolve() : wear(materialSetId)),
         setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
+        setPadding: (padding) => shown.setPadding(padding),
         capture: () => shown.capture(),
       };
     },

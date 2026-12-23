@@ -1,3 +1,4 @@
+import { fixedBoosterLook } from './materialFixes.ts';
 export const BOOSTER_FLOATS = 14;
 export const MAX_BOOSTERS = 48;
 export const SPRITE_FLOATS = 8;
@@ -65,7 +66,7 @@ export function readBoosters(
     return null;
   return {
     items: items as number[][],
-    look,
+    look: fixedBoosterLook(look),
     sprite: all.sprite,
     shape: look.shape,
     gradient: look.gradient,

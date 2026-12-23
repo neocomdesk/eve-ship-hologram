@@ -1,3 +1,4 @@
+import { screenShape } from './screenShape.ts';
 import type { Eye } from './camera.ts';
 import { warpMix, warpRampLength } from './warpMix.ts';
 import {
@@ -644,6 +645,7 @@ export function createScene(
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
   };
+  let padding = 0;
   const draw = ({ position, view }: Eye, seconds = 0) => {
     glowClock += Math.max(0, seconds - time) * (1 - warpAt(seconds));
     time = seconds;
@@ -656,12 +658,12 @@ export function createScene(
     clipsPending = shifting;
     turretsPending = turretsShifting;
     const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
-    const short = Math.min(width, height);
+    const shape = screenShape(width, height, padding);
     const select = ({ program, uniform }: Program) => {
       gl.useProgram(program);
       gl.uniform3fv(uniform('eye'), position);
       gl.uniformMatrix3fv(uniform('view'), false, view);
-      gl.uniform2f(uniform('screenShape'), short / width, short / height);
+      gl.uniform2f(uniform('screenShape'), ...shape);
     };
     light.bind();
     gl.enable(gl.BLEND);
@@ -870,6 +872,9 @@ export function createScene(
         { draws: skin.fog, masks: [] },
         { draws: skin.warpFog ?? [], masks: [] },
       ].some((set) => set !== null && set.draws.length + set.masks.length > 0);
+    },
+    setPadding(value: number) {
+      padding = value;
     },
     setSweep(value: number, layers = 1) {
       sweep = value;

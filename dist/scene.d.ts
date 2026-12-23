@@ -13,6 +13,7 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, n
     shifting(seconds: number): boolean;
     setSkin(skin: Skin, turns: boolean, keep?: boolean): number;
     setLayers(skin: Skin): void;
+    setPadding(value: number): void;
     setSweep(value: number, layers?: number): void;
     setTurrets(placed: PlacedTurrets[]): void;
     setOpaques(placed: PlacedTurrets[]): void;

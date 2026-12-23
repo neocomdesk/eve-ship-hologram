@@ -72,6 +72,9 @@ controller.abort();
 Give the canvas a size with CSS (it is square; the viewer sets its drawing size from its CSS width) and a
 dark background while it loads.
 
+Pass `padding` (a fraction of the canvas, such as `0.25`) to `show`, or call `view.setPadding`, to draw the
+hull that much smaller while the background still fills the canvas. It is for a frame that covers the edges.
+
 ### React
 
 ```tsx

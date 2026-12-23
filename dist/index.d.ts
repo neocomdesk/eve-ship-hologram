@@ -18,6 +18,7 @@ export interface ShowOptions {
     subsystems?: ReadonlyArray<number>;
     skin?: number | null;
     background?: Background;
+    padding?: number;
 }
 export interface ShipView {
     setStance(stance: string, animate?: boolean): void;
@@ -27,6 +28,7 @@ export interface ShipView {
     setSubsystems(subsystems: ReadonlyArray<number>): void;
     setSkin(materialSetId: number | null): Promise<void>;
     setBackground(background: Background): Promise<void>;
+    setPadding(padding: number): void;
     capture(): Promise<Blob>;
 }
 export interface Hologram {

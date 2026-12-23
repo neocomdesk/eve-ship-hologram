@@ -24,6 +24,7 @@ export interface ShowOptions {
   highSlots?: HighSlots;
   subsystems?: ReadonlyArray<number>;
   transparent?: boolean;
+  padding?: number;
   turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
 }
 
@@ -35,6 +36,7 @@ export interface ShownShip {
   setHighSlots: (slots: HighSlots) => void;
   setSubsystems: (subsystems: ReadonlyArray<number>) => void;
   setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
+  setPadding: (padding: number) => void;
   capture: () => Promise<Blob>;
   partCount: number;
 }
@@ -102,6 +104,7 @@ export async function showShip(
     highSlots,
     subsystems,
     transparent = false,
+    padding = 0,
     turrets,
   }: ShowOptions
 ): Promise<ShownShip> {
@@ -130,6 +133,7 @@ export async function showShip(
     throw error;
   }
   scene.setBackground(null, transparent, false);
+  scene.setPadding(padding);
   const camera = new Camera(files.hull.radius / files.hull.size, glide);
   let frame: number | undefined;
   let last: number | undefined;
@@ -286,6 +290,11 @@ export async function showShip(
       }
       scene.setBackground(faces, transparent, fade);
       for (const bitmap of faces ?? []) bitmap.close();
+      wake();
+    },
+    setPadding(value) {
+      if (signal.aborted) return;
+      scene.setPadding(value);
       wake();
     },
     capture() {
