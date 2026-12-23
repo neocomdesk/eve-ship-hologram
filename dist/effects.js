@@ -63,6 +63,7 @@ export function packEffects(given) {
                 first: start + layer.first,
                 count: layer.count,
                 facing: layer.facing,
+                solid: layer.solid === 1,
                 twoSided: layer.twoSided === 1,
                 mirrored: volume(layer.frame) < 0,
                 clamp: layer.clamp === 1,
