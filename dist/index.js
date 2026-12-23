@@ -86,6 +86,7 @@ export function createHologram(urls) {
                 setSubsystems: (ids) => shown.setSubsystems(ids),
                 setSkin: (materialSetId) => (signal.aborted ? Promise.resolve() : wear(materialSetId)),
                 setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
+                setPadding: (padding) => shown.setPadding(padding),
                 capture: () => shown.capture(),
             };
         },

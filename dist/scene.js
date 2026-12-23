@@ -1,3 +1,4 @@
+import { screenShape } from "./screenShape.js";
 import { warpMix, warpRampLength } from "./warpMix.js";
 import { createFlatTexture, createLightBuffer, createPlainTexture, createProgram, createTexture, } from "./gl.js";
 import { MAX_DECALS, packDecalBoxes } from "./decals.js";
@@ -540,6 +541,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.disable(gl.BLEND);
     };
+    let padding = 0;
     const draw = ({ position, view }, seconds = 0) => {
         glowClock += Math.max(0, seconds - time) * (1 - warpAt(seconds));
         time = seconds;
@@ -554,12 +556,12 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         clipsPending = shifting;
         turretsPending = turretsShifting;
         const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
-        const short = Math.min(width, height);
+        const shape = screenShape(width, height, padding);
         const select = ({ program, uniform }) => {
             gl.useProgram(program);
             gl.uniform3fv(uniform('eye'), position);
             gl.uniformMatrix3fv(uniform('view'), false, view);
-            gl.uniform2f(uniform('screenShape'), short / width, short / height);
+            gl.uniform2f(uniform('screenShape'), ...shape);
         };
         light.bind();
         gl.enable(gl.BLEND);
@@ -754,6 +756,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
                 { draws: skin.fog, masks: [] },
                 { draws: skin.warpFog ?? [], masks: [] },
             ].some((set) => set !== null && set.draws.length + set.masks.length > 0);
+        },
+        setPadding(value) {
+            padding = value;
         },
         setSweep(value, layers = 1) {
             sweep = value;

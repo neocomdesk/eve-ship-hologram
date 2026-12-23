@@ -27,7 +27,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, highSlots, subsystems, transparent = false, turrets, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, highSlots, subsystems, transparent = false, padding = 0, turrets, }) {
     signal.throwIfAborted();
     const gl = canvas.getContext('webgl2', { alpha: true, depth: false, antialias: false });
     if (gl === null)
@@ -57,6 +57,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         throw error;
     }
     scene.setBackground(null, transparent, false);
+    scene.setPadding(padding);
     const camera = new Camera(files.hull.radius / files.hull.size, glide);
     let frame;
     let last;
@@ -210,6 +211,12 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             scene.setBackground(faces, transparent, fade);
             for (const bitmap of faces ?? [])
                 bitmap.close();
+            wake();
+        },
+        setPadding(value) {
+            if (signal.aborted)
+                return;
+            scene.setPadding(value);
             wake();
         },
         capture() {
