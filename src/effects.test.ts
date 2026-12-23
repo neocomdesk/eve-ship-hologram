@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  beat,
+  applyPulse,
   EFFECT_VERTEX_FLOATS,
   layerOffsets,
   FLARE_FLOATS,
@@ -168,7 +168,7 @@ describe('layerOffsets', () => {
   });
 });
 
-describe('beat', () => {
+describe('applyPulse', () => {
   const pulse = {
     length: 10,
     rows: [
@@ -180,8 +180,8 @@ describe('beat', () => {
   };
   const at = (time: number, over: Partial<EffectLayer<string>> = { pulse }) => {
     const [packed] = packEffects([set({ layers: [layer(over)] })]).layers;
-    beat(packed!, time);
-    return [[...packed!.frameNow], [...packed!.fresnelNow]];
+    applyPulse(packed!, time);
+    return [[...packed!.frameNow], [...packed!.fresnel]];
   };
 
   it('grows and lights the layer along its pulse, and starts over at the end of the loop', () => {

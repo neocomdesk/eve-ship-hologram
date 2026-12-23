@@ -7,30 +7,14 @@ import {
   pickCones,
   pickLights,
   runLengths,
+  shownIn,
 } from './hologramSkins.mjs';
 
 export function otherLampBones(sets) {
-  const groups = new Set(sets.map((set) => set.visibilityGroup ?? 'primary'));
-  const others = [...groups].filter((group) => !OWN_GROUPS.includes(group));
-  const bones = others.flatMap((group) => lightBones(sets, [group]));
+  const isOwn = shownIn(OWN_GROUPS);
+  const others = sets.filter((set) => !isOwn(set)).map((set) => set.visibilityGroup);
+  const bones = [...new Set(others)].flatMap((group) => lightBones(sets, [group]));
   return [...new Set(bones)].filter((bone) => bone !== null);
-}
-
-export function splitLampRuns(entry, bones, own) {
-  if (!entry?.lights) return { entry, parts: {} };
-  const numbers = [];
-  for (let i = 0; i < entry.lights.length; i += 2)
-    for (let n = 0; n < entry.lights[i + 1]; n++) numbers.push(entry.lights[i]);
-  const parts = {};
-  bones.forEach((bone, i) => {
-    if (bone !== null && numbers[i] > 0) parts[bone] = numbers[i];
-  });
-  const kept = numbers.slice(0, own);
-  const { lights: _all, ...rest } = entry;
-  return {
-    entry: kept.some((part) => part > 0) ? { ...entry, lights: runLengths(kept) } : rest,
-    parts,
-  };
 }
 
 function pickShown(hull, groups) {
@@ -57,7 +41,18 @@ export function pickLookLights(hull, groups) {
   const changed = Object.entries(worn).filter(
     ([kind, picked]) => JSON.stringify(picked) !== JSON.stringify(own[kind])
   );
-  return changed.length > 0 ? Object.fromEntries(changed) : null;
+  if (changed.length === 0) return null;
+  const { dropped } = pickGlows(hull.decals, hull.centre, hull.size, groups);
+  return { ...Object.fromEntries(changed), ...(dropped > 0 ? { glowsDropped: dropped } : {}) };
+}
+
+export function lookLightsProblems({ planes, glows, glowsDropped = 0 }, files) {
+  const lacking = Object.entries({ plane: planes, 'glow decal': glows })
+    .filter(([, kind]) => kind && drawnSets(kind.sets, files).length < kind.sets.length)
+    .map(([kind]) => `a ${kind} set lacks a texture, so it is not drawn`);
+  return glowsDropped > 0
+    ? [...lacking, `${glowsDropped} glow decals are over the limits, so are not drawn`]
+    : lacking;
 }
 
 export function lookLightsEntry({ lamps, cones, planes, glows }, files, colors, factionPlanes) {

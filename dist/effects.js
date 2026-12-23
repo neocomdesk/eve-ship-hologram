@@ -90,7 +90,6 @@ export function packEffects(given) {
                 offsets: new Float32Array(MAPS * 2),
                 pulse: layer.pulse ?? null,
                 frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
-                fresnelNow: Float32Array.from(layer.fresnel),
             });
         }
     }
@@ -104,7 +103,7 @@ export function packEffects(given) {
         flareRuns: [0, 1, 2].map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => set.flares.length))),
     };
 }
-export function beat({ pulse, frame, frameNow, fresnelNow, }, time) {
+export function applyPulse({ pulse, frame, frameNow, fresnel, }, time) {
     if (pulse === null)
         return;
     const { length, rows } = pulse;
@@ -117,8 +116,8 @@ export function beat({ pulse, frame, frameNow, fresnelNow, }, time) {
     const value = (field) => from[field] + (to[field] - from[field]) * along;
     for (let i = 0; i < frameNow.length; i++)
         frameNow[i] = frame[i] * value(1 + Math.trunc(i / 3));
-    for (let i = 0; i < fresnelNow.length; i++)
-        fresnelNow[i] = value(4 + i);
+    for (let i = 0; i < fresnel.length; i++)
+        fresnel[i] = value(4 + i);
 }
 export function layerOffsets({ rates, rests, offsets, clamp, }, time) {
     scrolled(offsets, rates, time);

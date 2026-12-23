@@ -837,7 +837,6 @@ export function createScene(
       colors = skin.colors;
       const reach = setPose(skin);
       live = liveness(turns, spins);
-      lights.follow(follows);
       draws = areaDraws(partTriangles, skin.areaRuns, pieces.source);
       glowRuns = shownRuns(
         draws,

@@ -8,6 +8,7 @@ import {
   STANCE_MASK,
   turningParts,
   WARP_CLIPS,
+  withLampRides,
 } from './lib/hologramSpins.mjs';
 import {
   bindingParts,
@@ -114,6 +115,7 @@ export function readSpins({
   shown,
   attached = [],
   lights = [],
+  otherLights = [],
   planes = [],
   engines = [],
   warpClips = WARP_CLIPS,
@@ -164,7 +166,7 @@ export function readSpins({
     riders: stanced ? [...attached, ...engineBindings(engines, hull, detailed)] : [],
     riderCones: stanced ? attached.length : 0,
     attached,
-    lights,
+    lights: [...lights, ...otherLights],
     planes,
   };
   let states;
@@ -179,9 +181,10 @@ export function readSpins({
   }
   const turning = turningParts(parts);
   const numbers = moves.entry ? moves.numbers : turning.entry ? turning.numbers : null;
+  const ridden = (found) => withLampRides(found, bones.length, parts.lights, lights.length);
   return {
-    ...turning,
-    moves,
+    ...ridden(turning),
+    moves: ridden(moves),
     states,
     flownStates: flown,
     boneParts: numbers ? bindingParts(bones, parts.bindings, numbers) : undefined,

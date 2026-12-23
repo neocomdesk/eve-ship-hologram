@@ -57,7 +57,6 @@ export interface PackedLayer<Texture> {
     offsets: Float32Array;
     pulse: Pulse | null;
     frameNow: Float32Array;
-    fresnelNow: Float32Array;
 }
 export declare function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
     vertices: Float32Array;
@@ -67,5 +66,5 @@ export declare function packEffects<Texture>(given: readonly EffectDraws<Texture
     flareCount: number;
     flareRuns: number[];
 };
-export declare function beat({ pulse, frame, frameNow, fresnelNow, }: Pick<PackedLayer<unknown>, 'pulse' | 'frame' | 'frameNow' | 'fresnelNow'>, time: number): void;
+export declare function applyPulse({ pulse, frame, frameNow, fresnel, }: Pick<PackedLayer<unknown>, 'pulse' | 'frame' | 'frameNow' | 'fresnel'>, time: number): void;
 export declare function layerOffsets({ rates, rests, offsets, clamp, }: Pick<PackedLayer<unknown>, 'rates' | 'rests' | 'offsets' | 'clamp'>, time: number): Float32Array;

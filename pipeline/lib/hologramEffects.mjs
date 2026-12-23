@@ -1,7 +1,7 @@
 import { MESH_AREAS, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
 import { localOf, ridden, rideOf } from './hologramPointLights.mjs';
-import { brightnessPulse, layerPulse, markPulses } from './hologramPulses.mjs';
+import { everLit, layerPulse, markPulses } from './hologramPulses.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 
 export const SHADERS = 'res:/graphics/effect/managed/space/specialfx/';
@@ -177,8 +177,7 @@ export function curveValue(curve, time) {
   if (curve.class === 'Tr2CurveEulerRotation')
     return turned([curve.yaw, curve.pitch, curve.roll].map((axis) => scalarAt(axis, time)));
   if (curve.class === 'TriPerlinCurve') return (curve.offset ?? 0) + (curve.scale ?? 1) / 2;
-  if (curve.class === 'Tr2CurveScalarExpression')
-    return evaluated(curve.expression, curve, time);
+  if (curve.class === 'Tr2CurveScalarExpression') return evaluated(curve.expression, curve, time);
   if (curve.class === 'Tr2CurveEulerRotationExpression')
     return turned(
       [curve.expressionYaw, curve.expressionPitch, curve.expressionRoll].map((expression) =>
@@ -252,24 +251,29 @@ export function everyNode(root, childrenOf = (node) => node.objects ?? []) {
   return nodes;
 }
 
-export function playedRange(set, plays) {
-  const whole = [0, Math.max(0, ...(set.curves ?? []).map(lastKey))];
+function rangeOf(set, plays) {
+  const whole = { from: 0, to: Math.max(0, ...(set.curves ?? []).map(lastKey)), looped: false };
   const ranges = plays
     .filter((play) => play.curveSetName === set.name)
     .map((play) => {
       if (!play.rangeName) return whole;
       const range = (set.ranges ?? []).find((other) => other.name === play.rangeName);
-      return range && [range.startTime ?? 0, range.endTime ?? 0];
+      return (
+        range && {
+          from: range.startTime ?? 0,
+          to: range.endTime ?? 0,
+          looped: Boolean(range.looped),
+        }
+      );
     })
     .filter(Boolean);
   if (set.playOnLoad !== false) ranges.push(whole);
   return ranges[0] ?? null;
 }
 
-export function loopedRange(set, plays) {
-  const play = plays.find((action) => action.curveSetName === set.name && action.rangeName);
-  const range = (set.ranges ?? []).find(({ name }) => name === play?.rangeName);
-  return range?.looped ? [range.startTime ?? 0, range.endTime ?? 0] : null;
+export function playedRange(set, plays) {
+  const range = rangeOf(set, plays);
+  return range && [range.from, range.to];
 }
 
 function boundValue({ sourceObject, sourceAttribute }, time, colors) {
@@ -297,10 +301,12 @@ export function restEffect(root, played = [], colors = {}) {
     }
   }
   let flickers = 0;
+  const loops = [];
   for (const set of nodes.flatMap((node) => node.curveSets ?? [])) {
-    const range = playedRange(set, plays);
+    const range = rangeOf(set, plays);
     if (!range) continue;
-    const [from, to] = range;
+    const { from, to } = range;
+    if (range.looped) loops.push({ set, range });
     const sources = new Set((set.bindings ?? []).map((binding) => binding.sourceObject));
     for (const curve of sources) {
       if (!curve || curve.class === INHERITS || curve.class === MIXER) continue;
@@ -311,12 +317,13 @@ export function restEffect(root, played = [], colors = {}) {
   const bound = steps.flatMap(({ set, time }) =>
     (set.bindings ?? [])
       .filter((binding) => binding.sourceObject && binding.destinationObject)
-      .map((binding) => ({ binding, time }))
+      .map((binding) => ({ set, binding, time }))
   );
   const lacking = new Set();
-  const settle = () =>
-    bound.filter(({ binding, time }) => {
-      const value = boundValue(binding, time, colors);
+  const pass = (timeOf) =>
+    bound.filter((one) => {
+      const { binding } = one;
+      const value = boundValue(binding, timeOf(one), colors);
       if (value === undefined) lacking.add(binding.sourceAttribute);
       return (
         value !== undefined &&
@@ -329,15 +336,13 @@ export function restEffect(root, played = [], colors = {}) {
         )
       );
     }).length;
-  let pass = 0;
-  while (settle() > 0) {
-    pass += 1;
-    if (pass === MAX_PASSES) throw new Error('its bindings never settle');
-  }
-  for (const { set } of steps) {
-    const loop = loopedRange(set, plays);
-    if (loop) markPulses(set, loop);
-  }
+  const settle = (timeOf) => {
+    for (let passes = 1; pass(timeOf) > 0; passes++)
+      if (passes === MAX_PASSES) throw new Error('its bindings never settle');
+  };
+  settle(({ time }) => time);
+  for (const { set, range } of loops)
+    markPulses(set, range, (moment) => settle((one) => (one.set === set ? moment : one.time)));
   return { flickers, lacking: [...lacking] };
 }
 
@@ -505,8 +510,9 @@ function addedLayer(area) {
   return uberLayer(area, area.effect);
 }
 
-function meshLayers(mesh, skipped, mirrored) {
+function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
   if (hidden(mesh)) return [];
+  if (beats?.fault) skipped.push(beats.fault);
   const other = OTHER_AREAS.find((list) => (mesh[list] ?? []).length > 0);
   if (other) skipped.push(`a mesh's ${other}`);
   const drawn = (areas, layerOf) =>
@@ -515,10 +521,9 @@ function meshLayers(mesh, skipped, mirrored) {
       try {
         const layer = layerOf(area);
         if (area.reversed && !mirrored) throw new Error('a mesh area drawn inside out');
-        const brightness = brightnessPulse(area.effect);
-        return layer.fresnel[1] === 0
-          ? []
-          : [{ ...layer, mesh: mesh.geometryResPath, ...(brightness ? { brightness } : {}) }];
+        const pulse = beats?.times ? layerPulse(beats, area, layer.fresnel) : null;
+        if (layer.fresnel[1] === 0 && !(pulse && everLit(pulse))) return [];
+        return [{ ...layer, mesh: mesh.geometryResPath, ...(pulse ? { pulse } : {}) }];
       } catch (error) {
         skipped.push(error.message);
         return [];
@@ -618,18 +623,13 @@ export function effectDraws(root, placement = {}, states, parts) {
       if (!hidden(node.mesh ?? {}) && volume(world) !== 0)
         for (const opaque of meshOpaques(node.mesh ?? {}))
           opaques.push({ ...opaque, frame: world, ...riding });
-      for (const { brightness, ...layer } of meshLayers(
-        node.mesh ?? {},
-        skipped,
-        volume(frame) < 0
-      )) {
+      for (const layer of meshLayers(node, skipped, volume(frame) < 0)) {
         if (volume(world) !== 0)
           layers.push({
             ...layer,
             facing: turn,
             frame,
             ...riding,
-            ...(node.pulse ? { pulse: layerPulse(node.pulse, layer.fresnel, brightness) } : {}),
           });
       }
     } else if (node.class === 'EveChildQuad') {
@@ -709,14 +709,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           transforms: layer.transforms.flat().map(round4),
           scrolls: layer.scrolls.flat().map(round4),
           ...(layer.part ? { part: layer.part } : {}),
-          ...(layer.pulse
-            ? {
-                pulse: {
-                  length: round4(layer.pulse.length),
-                  rows: layer.pulse.rows.map((row) => row.map(round4)),
-                },
-              }
-            : {}),
+          ...(layer.pulse ? { pulse: layer.pulse } : {}),
         };
       }),
       flares: draws.flares.map(({ at, size: [width, height], light, soft }) => [

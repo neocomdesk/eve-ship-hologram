@@ -7,6 +7,9 @@ _Recorded 2026-12-23. Part of neocom-desk #7785. Replaces the Outrider flare lin
   2 to 3.5 s, down by 5.25 s. The size and the brightness come from CCP's curves, not from a tuned value.
 - **Only a mesh whose size a looped range drives pulses,** with its brightness (`FresnelFactors`) alongside.
   A range that plays once has ended by the time the ship is seen, so it stays settled as before.
+- **The build plays the loop, eight moments a second,** settles every binding at each, and keeps the moments a straight
+  line between their neighbours would miss. So a curve that drives another curve is followed too.
+- **A mesh sized by more than its own scaling, or of no size at rest, does not pulse,** and the build names it.
 - **A pulse is a list of moments in the effect layer** (`pulse`, see `docs/building.md`), read in a straight line
   between them. A client from before the key draws the layer at rest.
 

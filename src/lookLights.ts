@@ -1,5 +1,5 @@
 import type { GlowSet } from './glows.ts';
-import type { Cone, Light, PlaneSet } from './skin.ts';
+import type { Cone, Light, PlaneSet, Skin } from './skin.ts';
 
 interface Painted<Set> {
   sets: Set[];
@@ -13,25 +13,31 @@ export interface LookLights {
   glows?: Painted<GlowSet<string>>;
 }
 
-const isPainted = (kind: Partial<Painted<unknown>> | undefined) =>
-  kind === undefined || (Array.isArray(kind.sets) && Array.isArray(kind.tints));
+const isPainted = (kind: Partial<Painted<{ maps: unknown }>> | undefined) =>
+  kind === undefined ||
+  (Array.isArray(kind.tints) &&
+    Array.isArray(kind.sets) &&
+    kind.sets.every((set) => Array.isArray(set?.maps)));
 
-export function readLookLights(file: unknown): LookLights {
-  const { lamps, cones, planes, glows } = (file ?? {}) as LookLights;
-  const known =
-    (lamps === undefined || Array.isArray(lamps.rows)) &&
+function isLookLights(file: unknown): file is LookLights {
+  if (typeof file !== 'object' || file === null) return false;
+  const { lamps, cones, planes, glows } = file as LookLights;
+  return (
+    (lamps === undefined || Array.isArray(lamps?.rows)) &&
     (cones === undefined || Array.isArray(cones)) &&
     isPainted(planes) &&
-    isPainted(glows);
-  return known ? ((file as LookLights | null) ?? {}) : {};
+    isPainted(glows)
+  );
 }
+
+export const readLookLights = (file: unknown): LookLights => (isLookLights(file) ? file : {});
 
 interface Riding {
   lights?: number[];
   cones?: number[];
 }
 
-export function withLookParts<Entry extends Riding>(
+function withLookParts<Entry extends Riding>(
   entry: Entry | null,
   { lamps, cones }: LookLights
 ): Entry | null {
@@ -43,4 +49,27 @@ export function withLookParts<Entry extends Riding>(
   }
   if (cones) delete worn.cones;
   return worn;
+}
+
+export interface HullLights {
+  lights: Light[];
+  lightTones: number[][] | null;
+  cones: Cone[];
+  spins: Skin['spins'];
+  moves: Skin['moves'];
+  planes: Painted<PlaneSet<string>>;
+  glows: Painted<GlowSet<string>>;
+}
+
+export function wornLights(own: HullLights, look: LookLights): HullLights {
+  const { lamps, cones, planes, glows } = look;
+  return {
+    lights: lamps?.rows ?? own.lights,
+    lightTones: lamps ? (lamps.tones ?? null) : own.lightTones,
+    cones: cones ?? own.cones,
+    spins: withLookParts(own.spins, look),
+    moves: withLookParts(own.moves, look),
+    planes: planes ?? own.planes,
+    glows: glows ?? own.glows,
+  };
 }

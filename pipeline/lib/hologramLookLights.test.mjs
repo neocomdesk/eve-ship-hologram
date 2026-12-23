@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   lookLightsEntry,
+  lookLightsProblems,
   otherLampBones,
   pickLookLights,
-  splitLampRuns,
 } from './hologramLookLights.mjs';
 
 const lamp = (x, extra = {}) => ({ position: [x, 0, 0], maxScale: [10], colorType: 1, ...extra });
@@ -70,22 +70,20 @@ describe('pickLookLights', () => {
   });
 });
 
-describe('otherLampBones and splitLampRuns', () => {
-  it("measures the bones of the other groups' lamps, then leaves the hull's own runs as they were", () => {
-    const { lamps } = hull();
-    expect(otherLampBones(lamps)).toEqual([4, 0]);
-    const entry = { bones: [[], []], lights: [1, 2, 2, 1, 0, 1] };
-    expect(splitLampRuns(entry, [7, 7, 4, 0], 2)).toEqual({
-      entry: { bones: [[], []], lights: [1, 2] },
-      parts: { 7: 1, 4: 2 },
-    });
+describe('otherLampBones', () => {
+  it("measures the bones of the other groups' lamps", () => {
+    expect(otherLampBones(hull().lamps)).toEqual([4, 0]);
   });
+});
 
-  it('names no runs for a hull whose own lamps all stay still', () => {
-    const { entry, parts } = splitLampRuns({ bones: [[]], lights: [0, 1, 1, 1] }, [null, 4], 1);
-    expect(entry).toEqual({ bones: [[]] });
-    expect(parts).toEqual({ 4: 1 });
-    expect(splitLampRuns(null, [], 0)).toEqual({ entry: null, parts: {} });
+describe('lookLightsProblems', () => {
+  it('names the kinds that lose a set or a decal', () => {
+    const planes = { sets: [{ maps: ['res:/a.dds'] }] };
+    expect(lookLightsProblems({ planes }, new Map([['res:/a.dds', 'a']]))).toEqual([]);
+    expect(lookLightsProblems({ planes, glowsDropped: 2 }, new Map())).toEqual([
+      'a plane set lacks a texture, so it is not drawn',
+      '2 glow decals are over the limits, so are not drawn',
+    ]);
   });
 });
 

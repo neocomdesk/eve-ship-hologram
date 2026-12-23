@@ -1,97 +1,80 @@
-import { curveValue, write } from './hologramEffects.mjs';
+import { round4 } from './hologramSkins.mjs';
 
-const SAMPLES = 32;
-const STEPS = 4;
+const STEP = 0.125;
+const MAX_STEPS = 240;
 const STEADY = 1e-3;
+const CLOSE = 0.004;
 const BRIGHTNESS = 'FresnelFactors';
-const NO_OFFSET = [0, 0, 0, 0];
+const SRT = 'EveChildModifierSRT';
+const LIT = 5;
 
-const memberOf = (binding) => (binding.destinationAttribute ?? '').split('.')[0];
+const boundMember = ({ destinationAttribute }) => (destinationAttribute ?? '').split('.')[0];
 
-function valueAt(target, member, bindings, time) {
-  const now = { ...target, [member]: [...target[member]] };
-  for (const { sourceObject, destinationAttribute, scale, offset } of bindings)
-    write(
-      now,
-      destinationAttribute,
-      curveValue(sourceObject, time),
-      scale ?? 1,
-      offset ?? NO_OFFSET
-    );
-  return now[member];
+const brightnessOf = (area) =>
+  area.effect?.parameters?.find(({ name }) => name === BRIGHTNESS)?.value?.slice(0, 3);
+
+const sizesVary = ([first, ...others]) =>
+  others.some((size) => size.some((side, axis) => Math.abs(side - first[axis]) > STEADY));
+
+function faultOf(node, rest) {
+  if (node.useSRT === false || (node.transformModifiers ?? []).some((one) => one.class === SRT))
+    return 'a pulsing mesh sized by more than its own scaling';
+  if (rest.some((side) => side === 0)) return 'a pulsing mesh of no size at rest';
+  return null;
 }
 
-function sampled(from, to, read) {
-  const first = read(from);
-  return Array.from({ length: SAMPLES }, (_, i) =>
-    read(from + ((to - from) * (i + 1)) / SAMPLES)
-  ).some((value) => value.some((part, i) => Math.abs(part - first[i]) > STEADY));
-}
-
-function timesOf(bindings, from, to) {
-  const keyed = bindings
-    .flatMap(({ sourceObject }) => sourceObject.keys?.map((key) => key.time) ?? [])
-    .filter((time) => time > from && time < to);
-  const corners = [...new Set([from, ...keyed, to])].sort((a, b) => a - b);
-  return corners.flatMap((corner, i) =>
-    i === 0
-      ? [corner]
-      : Array.from(
-          { length: STEPS },
-          (_, step) => corners[i - 1] + ((corner - corners[i - 1]) * (step + 1)) / STEPS
-        )
-  );
-}
-
-export function markPulses(set, [from, to]) {
-  const bindings = (set.bindings ?? []).filter(
-    ({ sourceObject, destinationObject }) => sourceObject && destinationObject
-  );
-  const boundTo = (target, member) =>
-    bindings.filter(
-      (binding) => binding.destinationObject === target && memberOf(binding) === member
-    );
+export function markPulses(set, { from, to }, settleAt) {
   const meshes = new Set(
-    bindings
-      .filter(
-        (binding) =>
-          binding.destinationObject.class === 'EveChildMesh' && memberOf(binding) === 'scaling'
-      )
+    (set.bindings ?? [])
+      .filter((binding) => binding.sourceObject && boundMember(binding) === 'scaling')
       .map((binding) => binding.destinationObject)
+      .filter((node) => node?.class === 'EveChildMesh')
   );
-  for (const mesh of meshes) {
-    const sizing = boundTo(mesh, 'scaling');
-    const sizeAt = (time) => valueAt(mesh, 'scaling', sizing, time);
-    if (!sampled(from, to, sizeAt)) continue;
-    const settings = (mesh.mesh?.additiveAreas ?? [])
-      .flatMap((area) => area.effect?.parameters ?? [])
-      .filter((parameter) => parameter.name === BRIGHTNESS);
-    const lighting = settings.map((setting) => boundTo(setting, 'value'));
-    const times = timesOf([...sizing, ...lighting.flat()], from, to);
-    const rest = sizeAt(from);
-    if (rest.some((size) => size === 0)) continue;
-    mesh.pulse = {
-      length: to - from,
-      times: times.map((time) => time - from),
-      sizes: times.map((time) => sizeAt(time).map((size, axis) => size / rest[axis])),
-    };
-    settings.forEach((setting, i) => {
-      if (lighting[i].length > 0)
-        setting.pulse = times.map((time) => valueAt(setting, 'value', lighting[i], time));
-    });
+  if (meshes.size === 0 || !(to > from)) return;
+  const steps = Math.min(MAX_STEPS, Math.ceil((to - from) / STEP));
+  const times = Array.from({ length: steps + 1 }, (_, i) => ((to - from) * i) / steps);
+  const taken = new Map([...meshes].map((node) => [node, { sizes: [], brightness: [] }]));
+  for (const time of times) {
+    settleAt(from + time);
+    for (const [node, { sizes, brightness }] of taken) {
+      sizes.push([...node.scaling]);
+      brightness.push(new Map((node.mesh?.additiveAreas ?? []).map((a) => [a, brightnessOf(a)])));
+    }
+  }
+  settleAt(from);
+  for (const [node, { sizes, brightness }] of taken) {
+    if (!sizesVary(sizes)) continue;
+    const fault = faultOf(node, sizes[0]);
+    node.pulse = fault ? { fault } : { length: to - from, times, sizes, brightness };
   }
 }
 
-export function layerPulse({ length, times, sizes }, fresnel, brightness) {
-  return {
-    length,
-    rows: times.map((time, i) => [
-      time,
-      ...sizes[i],
-      ...(brightness?.[i].slice(0, fresnel.length) ?? fresnel),
-    ]),
-  };
+function straight(rows, first, last) {
+  const [from, to] = [rows[first], rows[last]];
+  return rows.slice(first + 1, last).every((row) => {
+    const along = (row[0] - from[0]) / (to[0] - from[0]);
+    return row.every((value, i) => Math.abs(from[i] + (to[i] - from[i]) * along - value) <= CLOSE);
+  });
 }
 
-export const brightnessPulse = (effect) =>
-  effect?.parameters?.find((parameter) => parameter.name === BRIGHTNESS)?.pulse;
+function thinned(rows) {
+  const kept = [rows[0]];
+  let first = 0;
+  for (let last = 2; last < rows.length; last++) {
+    if (straight(rows, first, last)) continue;
+    first = last - 1;
+    kept.push(rows[first]);
+  }
+  return [...kept, rows.at(-1)];
+}
+
+export function layerPulse({ length, times, sizes, brightness }, area, fresnel) {
+  const rows = times.map((time, i) => [
+    time,
+    ...sizes[i].map((side, axis) => side / sizes[0][axis]),
+    ...(brightness[i].get(area) ?? fresnel),
+  ]);
+  return { length: round4(length), rows: thinned(rows).map((row) => row.map(round4)) };
+}
+
+export const everLit = ({ rows }) => rows.some((row) => row[LIT] !== 0);

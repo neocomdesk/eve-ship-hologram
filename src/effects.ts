@@ -110,7 +110,6 @@ export interface PackedLayer<Texture> {
   offsets: Float32Array;
   pulse: Pulse | null;
   frameNow: Float32Array;
-  fresnelNow: Float32Array;
 }
 
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]: number[]): number {
@@ -177,7 +176,6 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         offsets: new Float32Array(MAPS * 2),
         pulse: layer.pulse ?? null,
         frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
-        fresnelNow: Float32Array.from(layer.fresnel),
       });
     }
   }
@@ -196,13 +194,13 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
   };
 }
 
-export function beat(
+export function applyPulse(
   {
     pulse,
     frame,
     frameNow,
-    fresnelNow,
-  }: Pick<PackedLayer<unknown>, 'pulse' | 'frame' | 'frameNow' | 'fresnelNow'>,
+    fresnel,
+  }: Pick<PackedLayer<unknown>, 'pulse' | 'frame' | 'frameNow' | 'fresnel'>,
   time: number
 ): void {
   if (pulse === null) return;
@@ -213,9 +211,8 @@ export function beat(
   const [from, to] = [rows[next - 1]!, rows[next]!];
   const along = Math.min(1, Math.max(0, (at - from[0]!) / (to[0]! - from[0]! || 1)));
   const value = (field: number) => from[field]! + (to[field]! - from[field]!) * along;
-  for (let i = 0; i < frameNow.length; i++)
-    frameNow[i] = frame[i]! * value(1 + Math.trunc(i / 3));
-  for (let i = 0; i < fresnelNow.length; i++) fresnelNow[i] = value(4 + i);
+  for (let i = 0; i < frameNow.length; i++) frameNow[i] = frame[i]! * value(1 + Math.trunc(i / 3));
+  for (let i = 0; i < fresnel.length; i++) fresnel[i] = value(4 + i);
 }
 
 export function layerOffsets(

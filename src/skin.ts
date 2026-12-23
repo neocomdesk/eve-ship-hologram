@@ -5,7 +5,7 @@ import type { GlowSet } from './glows.ts';
 import type { MoveEntry } from './moves.ts';
 import type { StanceEntry } from './stances.ts';
 import type { SpinEntry } from './spins.ts';
-import { readLookLights, withLookParts, type LookLights } from './lookLights.ts';
+import { readLookLights, wornLights, type HullLights } from './lookLights.ts';
 import { readSpotlights, type SpotlightSet } from './spotlights.ts';
 import { wornColors, type Paint, type PatternLayer } from './paints.ts';
 import { loadOpaques, type PlacedTurrets } from './turretLoad.ts';
@@ -376,22 +376,25 @@ export async function loadSkin(
     worn('opaqueParts', skins?.opaqueParts?.[hull ?? '']?.[faction ?? '']),
     signal
   );
-  const planeTints = worn('planeTints', skins?.planeTints?.[own]);
-  const glowTints = worn('glowTints', skins?.glowTints?.[own]);
+  const painted = <Set>(sets: Set[] | undefined, tints: number[][] | null | undefined) => ({
+    sets: tints ? (sets ?? []) : [],
+    tints: tints ?? [],
+  });
+  const ownLights: HullLights = {
+    lights: skins?.lights?.[hull ?? ''] ?? [],
+    lightTones: skins?.lightTones?.[hull ?? ''] ?? null,
+    cones: skins?.cones?.[hull ?? ''] ?? [],
+    spins: skins?.spins?.[hull ?? ''] ?? null,
+    moves: skins?.moves?.[hull ?? ''] ?? null,
+    planes: painted(skins?.planes?.[hull ?? ''], worn('planeTints', skins?.planeTints?.[own])),
+    glows: painted(skins?.glows?.[hull ?? ''], worn('glowTints', skins?.glowTints?.[own])),
+  };
   const lookFile = effectFile(worn('lookLights', skins?.lookLights?.[own]));
   const wantedLook = lookFile.then(async (file) => {
-    const lit = readLookLights(file);
-    const planes = lit.planes ?? {
-      sets: planeTints ? (skins?.planes?.[hull ?? ''] ?? []) : [],
-      tints: planeTints ?? [],
-    };
-    const glows = lit.glows ?? {
-      sets: glowTints ? (skins?.glows?.[hull ?? ''] ?? []) : [],
-      tints: glowTints ?? [],
-    };
-    const files = [...new Set([...planes.sets, ...glows.sets].flatMap((set) => set.maps))];
+    const lit = wornLights(ownLights, readLookLights(file));
+    const files = [...new Set([...lit.planes.sets, ...lit.glows.sets].flatMap((set) => set.maps))];
     const settled = await Promise.allSettled(files.map((name) => orNull(image(name, 'planes'))));
-    return { lit, planes, glows, files, settled };
+    return { lit, files, settled };
   });
   const smartLights = readEffectDraws(
     worn('smartLights', skins?.smartLights?.[hull ?? '']?.[faction ?? ''])
@@ -488,18 +491,10 @@ export async function loadSkin(
     settledSpotlightSets.status === 'fulfilled'
       ? settledSpotlightSets.value
       : { sets: [], files: [], settled: [] };
-  const unlit = { sets: [], tints: [] };
   const lookLoad =
     settledLook.status === 'fulfilled'
       ? settledLook.value
-      : {
-          lit: {} as LookLights,
-          planes: unlit,
-          glows: unlit,
-          files: [],
-          settled: [],
-        };
-  const { lamps } = lookLoad.lit;
+      : { lit: ownLights, files: [], settled: [] };
   const all = [
     ...spotlightLoad.settled,
     ...settled,
@@ -536,8 +531,8 @@ export async function loadSkin(
       const maps = set.maps.flatMap((file) => planeMaps.get(file) ?? []);
       return maps.length === set.maps.length ? [{ ...set, maps }] : [];
     });
-  const planes = mapped(lookLoad.planes.sets);
-  const glows = mapped(lookLoad.glows.sets);
+  const planes = mapped(lookLoad.lit.planes.sets);
+  const glows = mapped(lookLoad.lit.glows.sets);
   const shown = new Set([
     ...[...planes, ...glows].flatMap((set) => set.maps),
     ...settledPattern.map(bitmap),
@@ -617,13 +612,9 @@ export async function loadSkin(
     normals,
     colors,
     areaRuns: skins?.areas?.[hull ?? ''] ?? null,
-    spins: withLookParts(skins?.spins?.[hull ?? ''] ?? null, lookLoad.lit),
-    moves: withLookParts(skins?.moves?.[hull ?? ''] ?? null, lookLoad.lit),
+    ...lookLoad.lit,
     engines: skins?.engines?.[hull ?? ''] ?? [],
     boosters,
-    lights: lamps ? lamps.rows : (skins?.lights?.[hull ?? ''] ?? []),
-    lightTones: (lamps ? lamps.tones : skins?.lightTones?.[hull ?? '']) ?? null,
-    cones: lookLoad.lit.cones ?? skins?.cones?.[hull ?? ''] ?? [],
     spotlights,
     decals:
       atlas && decalEntry
@@ -635,9 +626,9 @@ export async function loadSkin(
           }
         : null,
     planes,
-    planeTints: lookLoad.planes.tints,
+    planeTints: lookLoad.lit.planes.tints,
     glows,
-    glowTints: lookLoad.glows.tints,
+    glowTints: lookLoad.lit.glows.tints,
     effects,
     smartLights: smart,
     warpLights,

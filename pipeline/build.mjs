@@ -88,7 +88,7 @@ import { opaqueEntries, opaqueModels } from './lib/hologramOpaques.mjs';
 import { readOpaqueModels } from './opaques.mjs';
 import { readTurretModels } from './turrets.mjs';
 import { planPaints, writePaints } from './paints.mjs';
-import { lookLightsEntry, pickLookLights } from './lib/hologramLookLights.mjs';
+import { lookLightsEntry, lookLightsProblems, pickLookLights } from './lib/hologramLookLights.mjs';
 import { recordName, wornLooks } from './lib/hologramPaints.mjs';
 
 const USAGE = `Usage: node pipeline/build.mjs [options]
@@ -990,6 +990,7 @@ for (const [key, picked] of Object.entries(lookLightPicks)) {
   const text = JSON.stringify(
     lookLightsEntry(picked, planeFiles, factionColors[faction] ?? {}, factionPlanes[faction] ?? {})
   );
+  for (const problem of lookLightsProblems(picked, planeFiles)) problems.push(`${key}: ${problem}`);
   const name = `look-${hullName}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
   await writeFile(join(out, 'effects', `${name}.json`), text);
   lookLights[key] = name;

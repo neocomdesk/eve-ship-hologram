@@ -55,7 +55,7 @@ export const planeBones = (sets) =>
   );
 
 export function pickPlanes(sets, centre, size, sof6, boneStates, boneParts, groups = OWN_GROUPS) {
-  const isShown = shownIn(sof6 ? groups : OWN_GROUPS);
+  const isShown = sof6 ? shownIn(groups) : () => true;
   const { tints, slot } = tintSlots();
   let room = MAX_PLANES;
   let unreadable = 0;
