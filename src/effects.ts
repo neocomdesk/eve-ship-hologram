@@ -12,6 +12,7 @@ export interface EffectLayer<Texture> {
   first: number;
   count: number;
   facing: number;
+  solid?: number;
   twoSided: number;
   clamp: number;
   maps: Texture[];
@@ -73,6 +74,7 @@ export interface PackedLayer<Texture> {
   first: number;
   count: number;
   facing: number;
+  solid: boolean;
   twoSided: boolean;
   mirrored: boolean;
   clamp: boolean;
@@ -130,6 +132,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         first: start + layer.first,
         count: layer.count,
         facing: layer.facing,
+        solid: layer.solid === 1,
         twoSided: layer.twoSided === 1,
         mirrored: volume(layer.frame) < 0,
         clamp: layer.clamp === 1,
@@ -158,7 +161,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
   return {
     vertices,
     indices,
-    layers,
+    layers: [...layers.filter(({ solid }) => solid), ...layers.filter(({ solid }) => !solid)],
     flares: Float32Array.from(
       flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))
     ),

@@ -3,6 +3,8 @@ import { parseEffectFile, parseEffectParts } from './lib/hologramEffectFile.mjs'
 import {
   assertDriversRead,
   effectDraws,
+  everyNode,
+  REFERENCE,
   restActions,
   restEffect,
   SMART_LIGHT_SET,
@@ -13,6 +15,12 @@ import { restSmartLights } from './lib/hologramSmartLights.mjs';
 const PLAYS = 'Tr2ActionPlayCurveSet';
 const NO_SMART_LIGHTS = { flares: [], beams: [], lamps: [], skipped: [] };
 const black = (path) => path.replace(/\.red$/i, '.black');
+
+const referencesOf = (root) =>
+  everyNode(root)
+    .flatMap((node) => node.controllers ?? [])
+    .filter((controller) => controller.class === REFERENCE && controller.path)
+    .map((controller) => controller.path);
 
 export function createEffectReader(open, readGr2) {
   const known = new Map();
@@ -30,8 +38,9 @@ export function createEffectReader(open, readGr2) {
   };
   return {
     async lights(controllers, item, colors, states, parts) {
-      const played = await playedAtRest(controllers);
       const bytes = await open(black(item.redFilePath));
+      const root = parseEffectParts(bytes);
+      const played = await playedAtRest([...controllers, ...referencesOf(root)]);
       const stored = restLights(
         parseEffectParts(bytes),
         item,
@@ -41,7 +50,6 @@ export function createEffectReader(open, readGr2) {
         false,
         parts
       );
-      const root = parseEffectParts(bytes);
       try {
         assertDriversRead(root);
         restEffect(root, played, colors);
@@ -71,8 +79,8 @@ export function createEffectReader(open, readGr2) {
       };
     },
     async draws(controllers, item, colors, states, parts) {
-      const played = await playedAtRest(controllers);
       const root = parseEffectParts(await open(black(item.redFilePath)));
+      const played = await playedAtRest([...controllers, ...referencesOf(root)]);
       assertDriversRead(root);
       const { flickers, lacking } = restEffect(root, played, colors);
       const drawn = effectDraws(root, item, states, parts);

@@ -1,3 +1,4 @@
+export declare const PLANE_COVER: number;
 type Shaders = readonly [vertex: string, fragment: string];
 export declare const nebulaShaders: Shaders;
 export declare const hullShaders: Shaders;

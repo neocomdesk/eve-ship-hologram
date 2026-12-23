@@ -6,7 +6,7 @@ import { GLOWS_PER_DRAW } from "./glows.js";
 import { MAX_LIGHT_PROFILES, MAX_POINT_LIGHTS, POINT_KNEE, POINT_PEAK, PROFILE_SAMPLES, } from "./pointLights.js";
 import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from "./pose.js";
 import { warpLightGlsl } from "./warpMix.js";
-const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
+export const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
 const common = `#version 300 es
 precision highp float;
 
@@ -834,6 +834,7 @@ in vec3 facing;
 in vec3 hue;
 in vec4 layerAt;
 in vec2 maskAt;
+const float SHARPER = -1.0;
 uniform sampler2D layer1;
 uniform sampler2D layer2;
 uniform sampler2D mask;
@@ -843,7 +844,7 @@ out vec4 colour;
 
 void main() {
   float seen = abs(dot(normalize(eye - point), normalize(facing)));
-  vec3 light = texture(layer1, layerAt.xy).rgb * texture(layer2, layerAt.zw).rgb * texture(mask, maskAt).rgb;
+  vec3 light = texture(layer1, layerAt.xy, SHARPER).rgb * texture(layer2, layerAt.zw, SHARPER).rgb * texture(mask, maskAt, SHARPER).rgb;
   colour = vec4(light * hue * mix(1.0, seen, haze) * fill, ${PLANE_COVER});
 }`,
 ];
@@ -967,7 +968,11 @@ void main() {
     ? mat3(turnedBy(frame[0], part), turnedBy(frame[1], part), turnedBy(frame[2], part))
     : frame;
   vec3 middle = riding(origin, part);
-  if (facing > 0.5) {
+  if (facing > 1.5) {
+    vec3 sight = normalize(eye - middle);
+    vec3 side = normalize(cross(abs(sight.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), sight));
+    axes = mat3(side, cross(sight, side), sight) * frame;
+  } else if (facing > 0.5) {
     vec3 toEye = eye - middle;
     vec2 seen = vec2(dot(normalize(axes[0]), toEye), dot(normalize(axes[2]), toEye));
     float reach = length(seen);
@@ -995,6 +1000,7 @@ uniform sampler2D mask;
 uniform vec3 tint;
 uniform float single;
 uniform float perVertex;
+uniform float cover;
 uniform float fill;
 ${edgeLight}
 out vec4 colour;
@@ -1003,7 +1009,7 @@ void main() {
   float lit = perVertex > 0.5 ? edge : edgeLight(normalize(eye - point), normalize(outward));
   vec3 second = mix(texture(layer2, layerAt.zw).rgb, vec3(1.0), single);
   vec3 light = texture(layer1, layerAt.xy).rgb * second * texture(mask, maskAt).rgb;
-  colour = vec4(light * tint * lit * fill, ${PLANE_COVER});
+  colour = vec4(light * tint * lit * fill, cover);
 }`,
 ];
 export const flareShaders = [

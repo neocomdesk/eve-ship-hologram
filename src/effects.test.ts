@@ -67,6 +67,18 @@ describe('packEffects', () => {
     expect([0, 1, 2, 3].map((i) => flares[i * FLARE_FLOATS])).toEqual([1, 2, 2, 3]);
   });
 
+  it('puts solid layers first, so none blacks out light in front of it', () => {
+    const { layers } = packEffects([
+      set({ layers: [layer({ count: 1 })] }),
+      set({ warp: 1, layers: [layer({ count: 2 }), layer({ count: 3, solid: 1 })] }),
+    ]);
+    expect(layers.map(({ count, solid }) => [count, solid])).toEqual([
+      [3, true],
+      [1, false],
+      [2, false],
+    ]);
+  });
+
   it('weighs a layer by the warp: whole, fading out, fading in', () => {
     expect([0, 1, 2].map((kind) => warpWeight(kind, 0.25))).toEqual([1, 0.75, 0.25]);
   });

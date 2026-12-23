@@ -5,6 +5,7 @@ export interface EffectLayer<Texture> {
     first: number;
     count: number;
     facing: number;
+    solid?: number;
     twoSided: number;
     clamp: number;
     maps: Texture[];
@@ -33,6 +34,7 @@ export interface PackedLayer<Texture> {
     first: number;
     count: number;
     facing: number;
+    solid: boolean;
     twoSided: boolean;
     mirrored: boolean;
     clamp: boolean;

@@ -63,6 +63,7 @@ export function packEffects(given) {
                 first: start + layer.first,
                 count: layer.count,
                 facing: layer.facing,
+                solid: layer.solid === 1,
                 twoSided: layer.twoSided === 1,
                 mirrored: volume(layer.frame) < 0,
                 clamp: layer.clamp === 1,
@@ -85,7 +86,7 @@ export function packEffects(given) {
     return {
         vertices,
         indices,
-        layers,
+        layers: [...layers.filter(({ solid }) => solid), ...layers.filter(({ solid }) => !solid)],
         flares: Float32Array.from(flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))),
         flareCount: flares.length,
         flareRuns: [0, 1, 2].map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => set.flares.length))),

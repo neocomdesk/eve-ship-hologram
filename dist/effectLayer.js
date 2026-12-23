@@ -1,6 +1,6 @@
 import { EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffects, warpWeight, } from "./effects.js";
 import { addingLight, createProgram, createTextureMemo } from "./gl.js";
-import { effectShaders, flareShaders } from "./shaders.js";
+import { effectShaders, flareShaders, PLANE_COVER } from "./shaders.js";
 const FLOAT_BYTES = 4;
 const VERTEX_BYTES = EFFECT_VERTEX_FLOATS * FLOAT_BYTES;
 const FLARE_BYTES = FLARE_FLOATS * FLOAT_BYTES;
@@ -11,6 +11,7 @@ const LAYER_UNIFORMS = [
     'frame',
     'origin',
     'facing',
+    'cover',
     'tint',
     'fresnel',
     'transforms',
@@ -89,6 +90,12 @@ export function createEffectLayer(gl) {
                     const weight = warpWeight(layer.warp, warp);
                     if (weight <= 0)
                         continue;
+                    if (layer.solid)
+                        gl.disable(gl.BLEND);
+                    else
+                        gl.enable(gl.BLEND);
+                    gl.depthMask(layer.solid);
+                    gl.uniform1f(at.cover, layer.solid ? 1 : PLANE_COVER);
                     gl.uniform1f(at.fill, fill * weight);
                     for (let unit = 0; unit < layer.maps.length; unit++) {
                         gl.activeTexture(gl.TEXTURE0 + unit);
@@ -112,6 +119,8 @@ export function createEffectLayer(gl) {
                     gl.uniform1i(at.part, layer.part);
                     gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
                 }
+                gl.enable(gl.BLEND);
+                gl.depthMask(false);
                 gl.bindSampler(MASK_UNIT, null);
                 gl.frontFace(gl.CCW);
                 gl.disable(gl.CULL_FACE);

@@ -14,6 +14,10 @@ const BILLBOARD = 'EveChildModifierBillboard2D';
 const EVEN_LIGHT = [0, 1, 0];
 const THIRD_MAP_LEVEL = 0.5;
 const FACING = 'EveChildModifierCameraOrientedRotationConstrained';
+const FACES_EYE = 'EveChildModifierBillboard3D';
+const ON_ITS_AXIS = 1;
+const TO_EYE = 2;
+const TURNS = { [FACING]: ON_ITS_AXIS, [FACES_EYE]: TO_EYE };
 const INHERITS = 'EveChildInheritProperties';
 export const SMART_LIGHT_SET = 'EveChildSmartLightSet';
 export const hidden = (node) =>
@@ -46,8 +50,9 @@ export const DRAWN_OPTIONS = {
   BINDLESS: ['OFF', 'ON'],
   BINDLESS_RENDERING: ['BINDLESS_RENDERING_DISABLED'],
   V5_DEBUG: ['OFF'],
-  SPACE_OBJECT_CLIPPING: ['SOC_DISABLED'],
+  SPACE_OBJECT_CLIPPING: ['SOC_DISABLED', 'SOC_ENABLED'],
 };
+const LONE = 'Tr2FloatParameter';
 const QUIET_ACTIONS = ['Tr2ActionPlaySound', 'Tr2ActionPlayMeshAnimation', 'Tr2ActionSetValue'];
 const MAX_HOPS = 8;
 const SAMPLES = 16;
@@ -57,19 +62,16 @@ export const EFFECT_VERTEX_CAP = 4096;
 export const MORE_VERTEX_CAP = 28672;
 const VERTEX_NUMBERS = 8;
 export const AT_REST = { ShipSpeed: () => 0, ShipMaxSpeed: () => 1 };
+const SETTLED = { ...AT_REST, StateTime: () => Infinity };
+const MEAN_NOISE = { fractal: () => 0.5, noise: () => 0.5 };
 const EXPRESSION_NUMBERS = ['input1', 'input2', 'input3', 'input4'];
-const TIME_PASSES = /^StateTime\(\)\s*>\s*[\d.]+$/;
-const COMPARES = /^(\w+)\s*(==|!=)\s*(-?[\d.]+)$/;
 
 function holds(condition, variables) {
-  return condition.split('&&').every((raw) => {
-    const term = raw.trim();
-    if (TIME_PASSES.test(term)) return true;
-    const match = COMPARES.exec(term);
-    if (!match) return false;
-    const same = (variables[match[1]] ?? 0) === Number(match[3]);
-    return match[2] === '==' ? same : !same;
-  });
+  try {
+    return evaluate(condition, { variables, functions: SETTLED }) !== 0;
+  } catch {
+    return false;
+  }
 }
 
 function standing(value, variables) {
@@ -142,13 +144,37 @@ export function mixed({
   ];
 }
 
+const displayed = (value) => Math.max(value, 0) ** (1 / 2.2);
+
+function turned([yaw, pitch, roll]) {
+  const [y, p, r] = [yaw, pitch, roll].map((angle) => angle / 2);
+  const [sy, cy, sp, cp, sr, cr] = [
+    Math.sin(y),
+    Math.cos(y),
+    Math.sin(p),
+    Math.cos(p),
+    Math.sin(r),
+    Math.cos(r),
+  ];
+  return [
+    cy * sp * cr + sy * cp * sr,
+    sy * cp * cr - cy * sp * sr,
+    cy * cp * sr - sy * sp * cr,
+    cy * cp * cr + sy * sp * sr,
+  ];
+}
+
 export function curveValue(curve, time) {
   if (curve.class === MIXER) return mixed(curve);
   if (curve.class === 'Tr2CurveScalar') return scalarAt(curve, time);
   if (curve.class === 'Tr2CurveVector3')
     return [curve.x, curve.y, curve.z].map((axis) => scalarAt(axis, time));
-  if (curve.class === 'Tr2CurveColor' && !curve.srgbOutput)
-    return [curve.r, curve.g, curve.b, curve.a].map((channel) => scalarAt(channel, time));
+  if (curve.class === 'Tr2CurveColor') {
+    const color = [curve.r, curve.g, curve.b, curve.a].map((channel) => scalarAt(channel, time));
+    return curve.srgbOutput ? color.map((value, i) => (i < 3 ? displayed(value) : value)) : color;
+  }
+  if (curve.class === 'Tr2CurveEulerRotation')
+    return turned([curve.yaw, curve.pitch, curve.roll].map((axis) => scalarAt(axis, time)));
   if (curve.class === 'TriPerlinCurve') return (curve.offset ?? 0) + (curve.scale ?? 1) / 2;
   if (curve.class === 'Tr2CurveScalarExpression') return expressionAt(curve, time);
   throw new Error(`a curve of the kind ${curve.class} is not read`);
@@ -162,7 +188,10 @@ function expressionAt(curve, time) {
   };
   const variables = { time };
   for (const name of EXPRESSION_NUMBERS) variables[name] = curve[name] ?? 0;
-  return evaluate(curve.expression ?? '', { variables, functions: { input } });
+  return evaluate(curve.expression ?? '', {
+    variables,
+    functions: { ...MEAN_NOISE, input, sin: Math.sin, cos: Math.cos },
+  });
 }
 
 function lastKey(curve) {
@@ -181,14 +210,18 @@ export function write(target, path, value, scale, offset) {
   const [name, part] = path.split('.');
   const axis = part ? 'xyzw'.indexOf(part) : -1;
   const before = target[name];
+  const old = before ?? (target.class === LONE ? undefined : DEFAULTS[name]);
   if (axis >= 0) {
-    target[name] = [...(before ?? DEFAULTS[name] ?? [0, 0, 0, 0])];
+    target[name] = [...(old ?? [0, 0, 0, 0])];
     target[name][axis] = value * scale + offset[0];
   } else if (Array.isArray(value)) {
-    const old = before ?? DEFAULTS[name] ?? value;
-    if (!Array.isArray(old)) throw new Error('a binding that puts a vector in a number');
-    target[name] = old.map((kept, i) => (i < value.length ? value[i] * scale + offset[i] : kept));
-  } else target[name] = value * scale + offset[0];
+    if (old !== undefined && !Array.isArray(old))
+      throw new Error('a binding that puts a vector in a number');
+    target[name] = (old ?? value).map((kept, i) =>
+      i < value.length ? value[i] * scale + offset[i] : kept
+    );
+  } else if (Array.isArray(old)) target[name] = old.map((_, i) => value * scale + offset[i]);
+  else target[name] = value * scale + offset[0];
   return [target[name]].flat().some((part, i) => part !== [before].flat()[i]);
 }
 
@@ -308,6 +341,8 @@ export const lengthOf = (vector) => Math.hypot(...vector);
 export const reachOf = (matrix) =>
   (lengthOf(rowOf(matrix, 0)) + lengthOf(rowOf(matrix, 1)) + lengthOf(rowOf(matrix, 2))) / 3;
 
+const sizeOnly = (matrix) => compose([0, 1, 2].map((row) => lengthOf(rowOf(matrix, row))));
+
 function volume(matrix) {
   const [a, b, c] = [0, 1, 2].map((row) => rowOf(matrix, row));
   return (
@@ -317,11 +352,17 @@ function volume(matrix) {
   );
 }
 
-const valuesOf = (effect, defaults) => ({
-  ...defaults,
-  ...Object.fromEntries((effect.constParameters ?? []).map(({ name, value }) => [name, value])),
-  ...Object.fromEntries((effect.parameters ?? []).map(({ name, value }) => [name, value])),
-});
+function valuesOf(effect, defaults) {
+  const parameters = effect.parameters ?? [];
+  if (parameters.some(({ unread }) => unread))
+    throw new Error('a shader setting it could not read');
+  const lone = ({ class: kind, value }) => (kind === LONE ? [value ?? 1, 0, 0, 0] : value);
+  return {
+    ...defaults,
+    ...Object.fromEntries((effect.constParameters ?? []).map(({ name, value }) => [name, value])),
+    ...Object.fromEntries(parameters.map((parameter) => [parameter.name, lone(parameter)])),
+  };
+}
 
 const mapsOf = (effect) =>
   Object.fromEntries(
@@ -401,52 +442,65 @@ const QUADS = [
   'res:/graphics/effect/managed/space/spaceobject/v5/quad/unpacked_quadv5.fx',
 ];
 
-function meshOpaques(mesh, skipped) {
-  return (mesh.opaqueAreas ?? []).flatMap((area) => {
-    const options = Object.fromEntries(area.effect?.options ?? []);
-    if (
-      hidden(area) ||
-      area.reversed ||
-      !QUADS.includes(area.effect?.effectFilePath) ||
-      options.SPACE_OBJECT_TRANSPARENCY !== 'SOT_OPAQUE'
-    ) {
-      if (!hidden(area)) skipped.push("a mesh's opaqueAreas");
-      return [];
-    }
-    return [
-      {
-        mesh: mesh.geometryResPath,
-        first: area.index ?? 0,
-        count: area.count ?? 1,
-        textures: (area.effect.resources ?? [])
-          .filter((resource) => resource?.name && resource.resourcePath)
-          .map(({ name, resourcePath }) => ({
-            name,
-            resFilePath: resourcePath,
-          })),
-      },
-    ];
-  });
+const isBlack = (area) =>
+  area.effect?.effectFilePath === PLAIN &&
+  tinted(valuesOf(area.effect, PLAIN_DEFAULTS)).every((value) => value === 0);
+
+const isQuad = (area) =>
+  !area.reversed &&
+  QUADS.includes(area.effect?.effectFilePath) &&
+  Object.fromEntries(area.effect.options ?? []).SPACE_OBJECT_TRANSPARENCY === 'SOT_OPAQUE';
+
+function meshOpaques(mesh) {
+  return (mesh.opaqueAreas ?? [])
+    .filter((area) => !hidden(area) && isQuad(area))
+    .map((area) => ({
+      mesh: mesh.geometryResPath,
+      first: area.index ?? 0,
+      count: area.count ?? 1,
+      textures: (area.effect.resources ?? [])
+        .filter((resource) => resource?.name && resource.resourcePath)
+        .map(({ name, resourcePath }) => ({ name, resFilePath: resourcePath })),
+    }));
 }
 
-function meshLayers(mesh, skipped) {
+function solidLayer(area) {
+  if (area.effect?.effectFilePath !== PLAIN) throw new Error("a mesh's opaqueAreas");
+  const layer = plainLayer(area, area.effect);
+  if (layer.color.some((value) => value !== 0)) throw new Error("a mesh's opaqueAreas");
+  return { ...layer, solid: true };
+}
+
+function addedLayer(area) {
+  const path = area.effect?.effectFilePath;
+  if (path === PLAIN) return plainLayer(area, area.effect);
+  if (path !== UBER && path !== TWO_SIDED) throw new Error(`the shader ${path}`);
+  return uberLayer(area, area.effect);
+}
+
+function meshLayers(mesh, skipped, mirrored) {
   if (hidden(mesh)) return [];
   const other = OTHER_AREAS.find((list) => (mesh[list] ?? []).length > 0);
   if (other) skipped.push(`a mesh's ${other}`);
-  return (mesh.additiveAreas ?? []).flatMap((area) => {
-    if (hidden(area)) return [];
-    const path = area.effect?.effectFilePath;
-    try {
-      if (path !== UBER && path !== TWO_SIDED && path !== PLAIN)
-        throw new Error(`the shader ${path}`);
-      if (area.reversed) throw new Error('a mesh area drawn inside out');
-      const layer = path === PLAIN ? plainLayer(area, area.effect) : uberLayer(area, area.effect);
-      return layer.fresnel[1] === 0 ? [] : [{ ...layer, mesh: mesh.geometryResPath }];
-    } catch (error) {
-      skipped.push(error.message);
-      return [];
-    }
-  });
+  const drawn = (areas, layerOf) =>
+    areas.flatMap((area) => {
+      if (hidden(area)) return [];
+      try {
+        const layer = layerOf(area);
+        if (area.reversed && !mirrored) throw new Error('a mesh area drawn inside out');
+        return layer.fresnel[1] === 0 ? [] : [{ ...layer, mesh: mesh.geometryResPath }];
+      } catch (error) {
+        skipped.push(error.message);
+        return [];
+      }
+    });
+  return [
+    ...drawn(
+      (mesh.opaqueAreas ?? []).filter((area) => !isQuad(area)),
+      solidLayer
+    ),
+    ...drawn(mesh.additiveAreas ?? [], addedLayer),
+  ];
 }
 
 function cardOf(node) {
@@ -454,6 +508,8 @@ function cardOf(node) {
   const areas = (node.mesh?.additiveAreas ?? []).filter((area) => !hidden(area));
   return areas.length === 1 && areas[0].effect?.effectFilePath === CARD ? areas[0].effect : null;
 }
+
+export const REFERENCE = 'Tr2ControllerReference';
 
 export function assertDriversRead(root) {
   const seen = new Set();
@@ -465,7 +521,11 @@ export function assertDriversRead(root) {
       if (key !== 'destinationObject' && key !== 'actions') check(part);
   };
   for (const node of everyNode(root)) {
-    check(node.controllers);
+    check(
+      (node.controllers ?? []).filter(
+        (controller) => !(controller.class === REFERENCE && controller.path)
+      )
+    );
     check(node.curveSets);
   }
 }
@@ -483,7 +543,7 @@ export function effectDraws(root, placement = {}, states, parts) {
     translation: placement.translation,
     useSRT: true,
   };
-  const walk = (node, parent, carried = 0) => {
+  const walk = (node, parent, carried = 0, below = null) => {
     if (hidden(node)) return;
     if (node.unread) {
       skipped.push(`a ${node.class} it could not read`);
@@ -512,22 +572,28 @@ export function effectDraws(root, placement = {}, states, parts) {
         });
       return;
     }
-    const unread = modifiers.find((name) => name !== FACING);
-    if (unread || (modifiers.length > 0 && node.class !== 'EveChildMesh')) {
-      skipped.push(`the modifier ${unread ?? FACING}`);
+    const unread =
+      modifiers.find((name) => !(name in TURNS)) ??
+      (node.class === 'EveChildMesh' ? undefined : modifiers.find((name) => name === FACING));
+    if (unread) {
+      skipped.push(`the modifier ${unread}`);
       return;
     }
+    const billboard = modifiers.some((name) => TURNS[name] === TO_EYE);
+    const loose = billboard ? sizeOnly(world) : below && multiply(local, below);
+    const frame = loose ? [...loose.slice(0, 12), ...world.slice(12)] : world;
+    const turn = loose ? TO_EYE : Math.max(0, ...modifiers.map((name) => TURNS[name]));
     lights += (node.lights ?? []).length;
     if (node.class === 'EveChildMesh') {
       if (!hidden(node.mesh ?? {}) && volume(world) !== 0)
-        for (const opaque of meshOpaques(node.mesh ?? {}, skipped))
+        for (const opaque of meshOpaques(node.mesh ?? {}))
           opaques.push({ ...opaque, frame: world, ...riding });
-      for (const layer of meshLayers(node.mesh ?? {}, skipped)) {
+      for (const layer of meshLayers(node.mesh ?? {}, skipped, volume(frame) < 0)) {
         if (volume(world) !== 0)
           layers.push({
             ...layer,
-            facing: modifiers.length > 0,
-            frame: world,
+            facing: turn,
+            frame,
             ...riding,
           });
       }
@@ -554,7 +620,7 @@ export function effectDraws(root, placement = {}, states, parts) {
       if (node.class !== SMART_LIGHT_SET) skipped.push(`a ${node.class}`);
       return;
     }
-    for (const child of node.objects ?? []) walk(child, world, part);
+    for (const child of node.objects ?? []) walk(child, world, part, loose);
   };
   walk(placed, IDENTITY);
   return { layers, flares, opaques, skipped: [...new Set(skipped)], lights };
@@ -594,7 +660,8 @@ export function effectEntry(draws, meshes, files, centre, size) {
           mesh: used.indexOf(layer.mesh),
           first: (groups[0]?.[0] ?? 0) * 3,
           count: groups.reduce((sum, [, triangles]) => sum + triangles, 0) * 3,
-          facing: layer.facing ? 1 : 0,
+          facing: Number(layer.facing),
+          ...(layer.solid ? { solid: 1 } : {}),
           twoSided: layer.twoSided ? 1 : 0,
           clamp: layer.clamp ? 1 : 0,
           maps: layer.maps.map((map) => files.get(map)),
@@ -721,7 +788,10 @@ export async function pickEffects({
             const key = `${hull}__${faction}`;
             if (found.opaques?.length > 0)
               (opaques[key] ??= []).push(
-                ...found.opaques.map((opaque) => ({ ...opaque, group: set.visibilityGroup }))
+                ...found.opaques.map((opaque) => ({
+                  ...opaque,
+                  group: set.visibilityGroup,
+                }))
               );
             const riding = { layers: [], flares: [] };
             const draws = { ...found, layers: [], flares: [] };

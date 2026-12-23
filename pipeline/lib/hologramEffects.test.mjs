@@ -65,11 +65,19 @@ describe('restActions', () => {
       state('warp', [], [{ class: 'Tr2ActionPlayCurveSet', curveSetName: 'Warp' }]),
     ];
     const controller = {
-      variables: [{ name: 'IsWarping' }, { name: 'Strength', defaultValue: 1 }],
+      variables: [
+        { name: 'IsWarping' },
+        { name: 'InSiegeMode' },
+        { name: 'InAttackingMode' },
+        { name: 'Strength', defaultValue: 1 },
+      ],
       stateMachines: [{ states, startState: states[0] }],
     };
     expect(restActions(controller)).toEqual([
-      { action: play, variables: { IsWarping: 0, Strength: 1 } },
+      {
+        action: play,
+        variables: { IsWarping: 0, InSiegeMode: 0, InAttackingMode: 0, Strength: 1 },
+      },
     ]);
   });
 
@@ -110,8 +118,96 @@ describe('curveValue', () => {
     expect(curveValue({ class: 'Tr2CurveColor', r: one, a: one }, 0)).toEqual([1, 0, 0, 1]);
     expect(curveValue({ class: 'TriPerlinCurve', offset: 0.25, scale: 2 }, 0)).toBe(1.25);
     expect(curveValue({ class: 'TriPerlinCurve' }, 0)).toBe(0.5);
-    expect(() => curveValue({ class: 'Tr2CurveColor', srgbOutput: true }, 0)).toThrow();
+    const half = scalar('g', [0, 0.5]);
+    const [red, green, , alpha] = curveValue(
+      { class: 'Tr2CurveColor', srgbOutput: true, r: one, g: half, a: half },
+      0
+    );
+    expect([red, alpha]).toEqual([1, 0.5]);
+    expect(green).toBeCloseTo(0.73, 3);
     expect(() => curveValue({ class: 'TriSineCurve' }, 0)).toThrow('TriSineCurve');
+  });
+});
+
+describe('what a Triglavian core is driven by', () => {
+  it('follows a condition that compares by size and waits for time', () => {
+    const play = {
+      class: 'Tr2ActionPlayCurveSet',
+      curveSetName: 'clip',
+      rangeName: 'on',
+    };
+    const states = [
+      {
+        name: 'start',
+        transitions: [{ name: 'on', condition: 'Clip <=0.01 && StateTime()>0.01' }],
+      },
+      {
+        name: 'on',
+        actions: [play],
+        transitions: [{ name: 'start', condition: 'Clip > 0.99' }],
+      },
+    ];
+    const controller = {
+      variables: [{ name: 'Clip' }],
+      stateMachines: [{ states, startState: states[0] }],
+    };
+    expect(restActions(controller).map(({ action }) => action)).toEqual([play]);
+  });
+
+  it('never takes a way out that names an undeclared variable', () => {
+    const play = { class: 'Tr2ActionPlayCurveSet', curveSetName: 'on' };
+    const states = [
+      {
+        name: 'start',
+        transitions: [{ name: 'on', condition: 'Missing == 0' }],
+      },
+      { name: 'on', actions: [play] },
+    ];
+    expect(restActions({ stateMachines: [{ states }] })).toEqual([]);
+  });
+
+  it('holds a fractal expression at its middle', () => {
+    const expression = 'fractal(time,1,2,4)*cos(time)*.5+1';
+    expect(curveValue({ class: 'Tr2CurveScalarExpression', expression }, 0)).toBe(1.25);
+  });
+
+  it('sets every axis of a size from a single number', () => {
+    const node = {};
+    write(node, 'scaling', 1, 3.5, [0, 0, 0, 0]);
+    expect(node.scaling).toEqual([3.5, 3.5, 3.5]);
+  });
+
+  it('turns yaw into a turn about y', () => {
+    const yaw = scalar('yaw', [0, Math.PI / 2]);
+    const [x, y, z, w] = curveValue({ class: 'Tr2CurveEulerRotation', yaw }, 0);
+    expect([x, z]).toEqual([0, 0]);
+    expect([y, w].map((value) => value.toFixed(4))).toEqual(['0.7071', '0.7071']);
+  });
+
+  it('draws a black ball as solid and what is below a billboard as facing the eye', () => {
+    const plain = (color) => ({
+      effectFilePath: `${FX}texturecolor.fx`,
+      parameters: [{ name: 'DiffuseColor', value: color }],
+      resources: [{ name: 'DiffuseMap', resourcePath: 'res:/white.dds' }],
+    });
+    const ball = {
+      class: 'EveChildMesh',
+      mesh: {
+        geometryResPath: 'res:/ball.gr2',
+        opaqueAreas: [{ effect: plain([0, 0, 0, 1]) }],
+        additiveAreas: [{ effect: plain([1, 0, 0, 1]) }],
+      },
+    };
+    const { layers, skipped } = effectDraws({
+      class: 'EveChildContainer',
+      transformModifiers: [{ class: 'EveChildModifierBillboard3D' }],
+      objects: [ball],
+    });
+    expect(skipped).toEqual([]);
+    expect(layers.map(({ solid = false, facing }) => [solid, facing])).toEqual([
+      [true, 2],
+      [false, 2],
+    ]);
   });
 });
 
@@ -232,8 +328,8 @@ describe('curveValue of an expression', () => {
     expect(curveValue(curve('input4'), 0)).toBe(0);
   });
 
-  it('refuses one that follows noise or the ship', () => {
-    expect(() => curveValue(curve('noise(time/1)*6-1'), 0)).toThrow('calls noise');
+  it('holds noise at its middle, and refuses an input it lacks', () => {
+    expect(curveValue(curve('noise(time/1)*6-1'), 0)).toBe(2);
     expect(() => curveValue(curve('input(3)'), 0)).toThrow('input 3');
     expect(() => curveValue({ class: 'Tr2CurveEulerRotationExpression' }, 0)).toThrow(
       'Tr2CurveEulerRotationExpression is not read'
@@ -443,7 +539,7 @@ describe('effectDraws', () => {
       mesh: 'res:/geo.gr2',
       first: 0,
       count: 1,
-      facing: true,
+      facing: 1,
       twoSided: false,
       clamp: false,
       maps: ['res:/a.dds', 'res:/b.dds', 'res:/m.dds'],
@@ -644,13 +740,29 @@ describe('effectDraws', () => {
     expect(layers).toHaveLength(1);
     expect(skipped).toEqual(['a mesh area drawn inside out']);
   });
+
+  it('draws an area turned inside out to undo a mirrored frame', () => {
+    const { layers, skipped } = effectDraws({
+      class: 'EveChildContainer',
+      objects: [
+        {
+          class: 'EveChildContainer',
+          scaling: [-1, 1, 1],
+          useSRT: true,
+          objects: [meshNode([{ effect: uber(), reversed: true }])],
+        },
+      ],
+    });
+    expect(layers).toHaveLength(1);
+    expect(skipped).toEqual([]);
+  });
 });
 
 const layer = (over = {}) => ({
   mesh: 'res:/geo.gr2',
   first: 1,
   count: 2,
-  facing: true,
+  facing: 1,
   twoSided: false,
   clamp: true,
   maps: ['res:/a.dds', 'res:/m.dds'],
@@ -878,7 +990,13 @@ describe('pickEffects', () => {
   });
 
   it('keeps the solid meshes a faction shows, with their group, in their own list', async () => {
-    const solid = { mesh: 'res:/solid.gr2', first: 0, count: 1, textures: [], frame: [] };
+    const solid = {
+      mesh: 'res:/solid.gr2',
+      first: 0,
+      count: 1,
+      textures: [],
+      frame: [],
+    };
     const reader = {
       async draws() {
         return drawn({ layers: [], opaques: [solid] });
@@ -1038,6 +1156,29 @@ describe('effects the Perseverance hangar and vents use', () => {
     expect(layers[0].transforms[0]).toEqual([5, 6, 3, 4]);
   });
 
+  it('takes a plain layer’s brightness from a lone number', () => {
+    const area = textured(
+      'texturecolor.fx',
+      [
+        { name: 'DiffuseColor', value: [0.2, 0.4, 0.6, 1] },
+        { class: 'Tr2FloatParameter', name: 'Brightness', value: 0.5 },
+      ],
+      [{ name: 'DiffuseMap', resourcePath: 'res:/radial.dds' }]
+    );
+    expect(only(meshNode([area])).layers[0].color).toEqual([0.1, 0.2, 0.3]);
+  });
+
+  it('skips a layer with a setting it could not read', () => {
+    const area = textured(
+      'texturecolor.fx',
+      [{ class: 'Tr2FloatParameter', unread: true }],
+      [{ name: 'DiffuseMap', resourcePath: 'res:/radial.dds' }]
+    );
+    const { layers, skipped } = only(meshNode([area]));
+    expect(layers).toEqual([]);
+    expect(skipped).toEqual(['a shader setting it could not read']);
+  });
+
   it('draws a glow card that turns to the eye as a flare', () => {
     const area = textured(
       'lensflares/flare.fx',
@@ -1074,6 +1215,61 @@ describe('write', () => {
     expect(() => write({ input1: 0.5 }, 'input1', [1, 2, 3], 1, [0, 0, 0, 0])).toThrow(
       'a vector in a number'
     );
+  });
+});
+
+describe('black areas and billboards', () => {
+  const plain = (over = {}) => ({
+    effect: {
+      effectFilePath: 'res:/graphics/effect/managed/space/specialfx/texturecolor.fx',
+      parameters: [{ name: 'DiffuseColor', value: [0, 0, 0, 1] }],
+      resources: [{ name: 'DiffuseMap', resourcePath: 'res:/white.dds' }],
+      ...over,
+    },
+  });
+  const glow = plain({ parameters: [{ name: 'DiffuseColor', value: [1, 0, 0, 1] }] });
+  const ball = (opaque, over = {}) => ({
+    class: 'EveChildMesh',
+    mesh: { geometryResPath: 'res:/ball.gr2', opaqueAreas: [opaque], additiveAreas: [glow] },
+    ...over,
+  });
+
+  it.each([
+    ['setting', plain({ parameters: [{ unread: true }] }), 'a shader setting it could not read'],
+    ['missing texture', plain({ resources: [] }), 'a layer that names no texture'],
+    ['reversed side', { ...plain(), reversed: true }, 'a mesh area drawn inside out'],
+  ])('skips only the black area with a bad %s', (_, area, why) => {
+    const { layers, skipped } = effectDraws(ball(area));
+    expect(layers.map(({ solid = false }) => solid)).toEqual([false]);
+    expect(skipped).toEqual([why]);
+  });
+
+  it('keeps a driven lone number a number', () => {
+    const lone = { class: 'Tr2FloatParameter', name: 'Brightness' };
+    write(lone, 'value', 0.5, 1, [0, 0, 0, 0]);
+    expect(lone.value).toBe(0.5);
+  });
+
+  it('gives a part below a billboard its own turn, and the billboard only its size', () => {
+    const quarter = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
+    const { layers, skipped } = effectDraws({
+      class: 'EveChildContainer',
+      rotation: quarter,
+      objects: [
+        {
+          class: 'EveChildContainer',
+          scaling: [2, 2, 2],
+          rotation: quarter,
+          transformModifiers: [{ class: 'EveChildModifierBillboard3D' }],
+          objects: [ball(plain(), { scaling: [3, 3, 3], rotation: quarter })],
+        },
+      ],
+    });
+    expect(skipped).toEqual([]);
+    const [{ frame }] = layers;
+    expect(frame.slice(0, 11).map((value) => Math.round(value) + 0)).toEqual([
+      0, 6, 0, 0, -6, 0, 0, 0, 0, 0, 6,
+    ]);
   });
 });
 
