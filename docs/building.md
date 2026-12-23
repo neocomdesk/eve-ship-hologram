@@ -300,7 +300,7 @@ Glow decals (`usage` 4 cylindrical and 5 flat: the barges' dashed dome rings and
 every hull not named in `GLOW_DECALS_OFF` (`pipeline/build.mjs`), about 175 hulls. They are not in `decals`:
 `glows.<hull>` lists sets of two plane textures (the `DecalTransparencyMap`, then the `DecalGlowMap`, both in `planes/`) with 20 numbers a decal (the box
 transform, 1 for cylindrical, the mask's repeats, scroll x and y, turn, offset x and y, tint slot), and `glowTints.<hull>__<faction>` gives each slot's light
-(the faction colour named by `glowColorType`, times `DecalIntensityData`, squared for a flat decal). Sets with a `visibilityGroup` are left out. A decal in a mirrored box (a negative `scaling`) is drawn: its box and facing turn with it. A hull
+(the faction colour named by `glowColorType`, times `DecalIntensityData`, squared for a flat decal). Sets with a `visibilityGroup` are left out here and drawn by a look that wears the group (`lookLights`). A decal in a mirrored box (a negative `scaling`) is drawn: its box and facing turn with it. A hull
 keeps at most 10 pairs of textures (each is one more draw of the hull a frame) and 48 decals: taken strongest first by lit area times intensity, a decal is kept
 while there is room for it and for its pair. The limit of 10 pairs is the build's alone (`MAX_GLOW_PAIRS` in `pipeline/lib/hologramGlows.mjs`); the client draws
 every set an entry lists and has no such number; a set of more than 16 decals is drawn in two draws or more. No hull loses decals to the limits today. The build would list it as a problem. The client adds them as light over the hull (`glowLayer.ts`). See
@@ -316,6 +316,10 @@ Effect textures are a fourth, converted the same way into `effects/`. `effectSet
 vertex, in the hull's own normalised space), its `layers` (a range of a mesh, a 3×4 `frame`, the shader's
 colour, edge factors, texture transforms and scrolls, and two or three texture names) and its `flares` (place,
 size and light; a negative width is a soft glow card, which fades evenly to its edge).
+A layer may carry a `pulse`, `{ length, rows }`: a loop of `length` seconds and, a row, the moment, the layer's size
+against its size at rest (x, y, z) and its three edge factors. The client reads a straight line between rows. The
+Outrider's arm-tip jets have one. A client from before the key draws the layer still. See
+`decisions/20261223-101000-a-mesh-pulses-on-its-looped-curve.md`.
 
 Recess shading is a fifth: `occlusion/<hull>.<hash>.webp`, one per hull (5 to 25 KB), lossless grey, 256 wide,
 one pixel a vertex in the hull's own vertex order (row by row, padded with white). A pixel is how much of the
@@ -375,9 +379,11 @@ coordinates), `parts` (per `<hull>__<faction>` of the wearer, the hull's sets wi
 `pattern.hullMaterials` (per hull, a layer's own material where it differs from the layer's), and `looks` (per
 `<hull>__<faction>` of a wearer whose faction the SKIN replaces: what the SKIN faction changes, each key as the index
 keys it for that pair — `decals`, `decalSurfaces`, `planeTints`, `glowTints`, `effectSets`, `riderSets`, `spotlights`,
-`pointLights`, `pointCones`, `spotLights`, `smartLights` — `null` where the SKIN faction has none; a key left out is
+`pointLights`, `pointCones`, `spotLights`, `smartLights`, `lookLights` — `null` where the SKIN faction has none; a key left out is
 the type's own; `{}` changes nothing). Their decal atlases, effect and spotlight files are in `decals/` and
-`effects/`. Fog and flames stay the type's own faction's. A client from before these keys ignores them. See
+`effects/`. `lookLights` names `effects/look-<hull>.<hash>.json`, which replaces the hull's own lights where the wearer's
+visibility groups differ from `primary`: `lamps`, `cones`, `planes` and `glows`, each present only when it changes. The
+same key in `skins.json`, by `<hull>__<faction>`, serves a ship whose own faction wears other groups. Fog and flames stay the type's own faction's. A client from before these keys ignores them. See
 `decisions/20261214-184500-the-ship-wears-ccps-skins.md` and `decisions/20261214-220000-a-skin-wears-its-factions-logos-and-lights.md`.
 
 `blockedMaterials.<hull>` maps an area type to the bits of the SKIN material slots its areas block (bit 0 is
