@@ -7,7 +7,7 @@ import type { StanceEntry } from './stances.ts';
 import type { SpinEntry } from './spins.ts';
 import { readLookLights, wornLights, type HullLights } from './lookLights.ts';
 import { readSpotlights, type SpotlightSet } from './spotlights.ts';
-import { fixedColors } from './materialFixes.ts';
+import { fixedColors, fixedEffect } from './materialFixes.ts';
 import { wornColors, type Paint, type PatternLayer } from './paints.ts';
 import { loadOpaques, type PlacedTurrets } from './turretLoad.ts';
 import type { Subsystems } from './turrets.ts';
@@ -333,9 +333,11 @@ export async function loadSkin(
     file === undefined
       ? Promise.resolve(null)
       : orNull(
-          fetch(`${source.base}effects/${file}.json`, { signal }).then((response) =>
-            response.ok ? (response.json() as Promise<Loaded>) : null
-          )
+          fetch(`${source.base}effects/${file}.json`, { signal }).then(async (response) => {
+            if (!response.ok) return null;
+            const data = (await response.json()) as Loaded;
+            return faction?.startsWith('triglavian') ? fixedEffect(data) : data;
+          })
         );
   const normalFiles = skins?.normals ?? {};
   const wanted = names.map((name) => (name === null ? null : image(name)));

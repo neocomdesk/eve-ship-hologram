@@ -3,7 +3,7 @@ import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
 import { readLookLights, wornLights } from "./lookLights.js";
 import { readSpotlights } from "./spotlights.js";
-import { fixedColors } from "./materialFixes.js";
+import { fixedColors, fixedEffect } from "./materialFixes.js";
 import { wornColors } from "./paints.js";
 import { loadOpaques } from "./turretLoad.js";
 const isSlot = (slot) => Number.isInteger(slot) && slot >= 0 && slot <= 3;
@@ -144,7 +144,12 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     });
     const effectFile = (file) => file === undefined
         ? Promise.resolve(null)
-        : orNull(fetch(`${source.base}effects/${file}.json`, { signal }).then((response) => response.ok ? response.json() : null));
+        : orNull(fetch(`${source.base}effects/${file}.json`, { signal }).then(async (response) => {
+            if (!response.ok)
+                return null;
+            const data = (await response.json());
+            return faction?.startsWith('triglavian') ? fixedEffect(data) : data;
+        }));
     const normalFiles = skins?.normals ?? {};
     const wanted = names.map((name) => (name === null ? null : image(name)));
     const optional = (files, worn = {}) => names.map((name) => {
