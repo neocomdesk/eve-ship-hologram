@@ -740,6 +740,22 @@ describe('effectDraws', () => {
     expect(layers).toHaveLength(1);
     expect(skipped).toEqual(['a mesh area drawn inside out']);
   });
+
+  it('draws an area turned inside out to undo a mirrored frame', () => {
+    const { layers, skipped } = effectDraws({
+      class: 'EveChildContainer',
+      objects: [
+        {
+          class: 'EveChildContainer',
+          scaling: [-1, 1, 1],
+          useSRT: true,
+          objects: [meshNode([{ effect: uber(), reversed: true }])],
+        },
+      ],
+    });
+    expect(layers).toHaveLength(1);
+    expect(skipped).toEqual([]);
+  });
 });
 
 const layer = (over = {}) => ({

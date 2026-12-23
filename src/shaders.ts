@@ -845,6 +845,7 @@ in vec3 facing;
 in vec3 hue;
 in vec4 layerAt;
 in vec2 maskAt;
+const float SHARPER = -1.0;
 uniform sampler2D layer1;
 uniform sampler2D layer2;
 uniform sampler2D mask;
@@ -854,7 +855,7 @@ out vec4 colour;
 
 void main() {
   float seen = abs(dot(normalize(eye - point), normalize(facing)));
-  vec3 light = texture(layer1, layerAt.xy).rgb * texture(layer2, layerAt.zw).rgb * texture(mask, maskAt).rgb;
+  vec3 light = texture(layer1, layerAt.xy, SHARPER).rgb * texture(layer2, layerAt.zw, SHARPER).rgb * texture(mask, maskAt, SHARPER).rgb;
   colour = vec4(light * hue * mix(1.0, seen, haze) * fill, ${PLANE_COVER});
 }`,
 ];

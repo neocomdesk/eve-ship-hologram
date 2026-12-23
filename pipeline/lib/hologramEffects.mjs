@@ -461,7 +461,7 @@ function meshOpaques(mesh, skipped) {
   });
 }
 
-function meshLayers(mesh, skipped) {
+function meshLayers(mesh, skipped, mirrored) {
   if (hidden(mesh)) return [];
   const other = OTHER_AREAS.find((list) => (mesh[list] ?? []).length > 0);
   if (other) skipped.push(`a mesh's ${other}`);
@@ -478,7 +478,7 @@ function meshLayers(mesh, skipped) {
     try {
       if (path !== UBER && path !== TWO_SIDED && path !== PLAIN)
         throw new Error(`the shader ${path}`);
-      if (area.reversed) throw new Error('a mesh area drawn inside out');
+      if (area.reversed && !mirrored) throw new Error('a mesh area drawn inside out');
       const layer = path === PLAIN ? plainLayer(area, area.effect) : uberLayer(area, area.effect);
       return layer.fresnel[1] === 0 ? [] : [{ ...layer, mesh: mesh.geometryResPath }];
     } catch (error) {
@@ -567,7 +567,7 @@ export function effectDraws(root, placement = {}, states, parts) {
       if (!hidden(node.mesh ?? {}) && volume(world) !== 0)
         for (const opaque of meshOpaques(node.mesh ?? {}, skipped))
           opaques.push({ ...opaque, frame: world, ...riding });
-      for (const layer of meshLayers(node.mesh ?? {}, skipped)) {
+      for (const layer of meshLayers(node.mesh ?? {}, skipped, volume(world) < 0)) {
         if (volume(world) !== 0)
           layers.push({
             ...layer,
