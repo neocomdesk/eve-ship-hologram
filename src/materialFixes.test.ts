@@ -24,8 +24,8 @@ describe("fixedColors", () => {
     const [, , fixed] = fixedColors(
       colors([grey, grey, redOlive, grey]),
     ).materials;
-    expect(fixed.diffuse[0]).toBeCloseTo(0.12);
-    expect(fixed.diffuse[2]).toBeCloseTo(0.062);
+    expect(fixed.diffuse[0]).toBeCloseTo(0.15);
+    expect(fixed.diffuse[2]).toBeCloseTo(0.068);
     expect(fixed.fresnel).toEqual(redOlive.fresnel);
     expect(fixed.gloss).toBe(0.364);
   });
@@ -36,7 +36,7 @@ describe("fixedColors", () => {
       areas: { 3: colors([redOlive, grey, grey, grey]) },
     };
     expect(fixedColors(input).areas?.[3]?.materials[0].diffuse[0]).toBeCloseTo(
-      0.12,
+      0.15,
     );
   });
 

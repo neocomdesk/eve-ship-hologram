@@ -3,7 +3,7 @@ type Rgb = [number, number, number];
 
 const TRIGLAVIAN_RED: Rgb = [0.0235, 0.0039, 0.0039];
 const TRIGLAVIAN_OLIVE_FRESNEL: Rgb = [0.0352, 0.0547, 0.0313];
-const TRIGLAVIAN_OLIVE: Rgb = [0.12, 0.11, 0.062];
+const TRIGLAVIAN_OLIVE: Rgb = [0.15, 0.14, 0.068];
 
 const near = (a: Rgb, b: Rgb) =>
   a.every((value, i) => Math.abs(value - b[i]!) < 0.0005);
