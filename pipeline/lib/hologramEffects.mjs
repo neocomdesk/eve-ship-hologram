@@ -341,6 +341,8 @@ export const lengthOf = (vector) => Math.hypot(...vector);
 export const reachOf = (matrix) =>
   (lengthOf(rowOf(matrix, 0)) + lengthOf(rowOf(matrix, 1)) + lengthOf(rowOf(matrix, 2))) / 3;
 
+const sizeOnly = (matrix) => compose([0, 1, 2].map((row) => lengthOf(rowOf(matrix, row))));
+
 function volume(matrix) {
   const [a, b, c] = [0, 1, 2].map((row) => rowOf(matrix, row));
   return (
@@ -501,12 +503,6 @@ function meshLayers(mesh, skipped, mirrored) {
   ];
 }
 
-const isUpright = (matrix) =>
-  [0, 1, 2].every((row) => {
-    const axis = rowOf(matrix, row);
-    return axis[row] >= 0 && axis[row] >= (1 - STEADY) * lengthOf(axis);
-  });
-
 function cardOf(node) {
   if (node.class !== 'EveChildMesh' || (node.mesh && hidden(node.mesh))) return null;
   const areas = (node.mesh?.additiveAreas ?? []).filter((area) => !hidden(area));
@@ -584,27 +580,20 @@ export function effectDraws(root, placement = {}, states, parts) {
       return;
     }
     const billboard = modifiers.some((name) => TURNS[name] === TO_EYE);
-    const loose = billboard ? IDENTITY : below && multiply(local, below);
-    if (loose && !isUpright(loose)) {
-      skipped.push('a part turned on its own below a billboard');
-      return;
-    }
+    const loose = billboard ? sizeOnly(world) : below && multiply(local, below);
+    const frame = loose ? [...loose.slice(0, 12), ...world.slice(12)] : world;
     const turn = loose ? TO_EYE : Math.max(0, ...modifiers.map((name) => TURNS[name]));
     lights += (node.lights ?? []).length;
     if (node.class === 'EveChildMesh') {
       if (!hidden(node.mesh ?? {}) && volume(world) !== 0)
         for (const opaque of meshOpaques(node.mesh ?? {}))
           opaques.push({ ...opaque, frame: world, ...riding });
-      for (const layer of meshLayers(
-        node.mesh ?? {},
-        skipped,
-        turn !== TO_EYE && volume(world) < 0
-      )) {
+      for (const layer of meshLayers(node.mesh ?? {}, skipped, volume(frame) < 0)) {
         if (volume(world) !== 0)
           layers.push({
             ...layer,
             facing: turn,
-            frame: world,
+            frame,
             ...riding,
           });
       }

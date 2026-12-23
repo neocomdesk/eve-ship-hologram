@@ -79,14 +79,6 @@ describe('packEffects', () => {
     ]);
   });
 
-  it('never flips the front of a layer that turns to the eye', () => {
-    const frame = [-1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
-    const { layers } = packEffects([
-      set({ layers: [layer({ frame }), layer({ frame, facing: 2 })] }),
-    ]);
-    expect(layers.map(({ mirrored }) => mirrored)).toEqual([true, false]);
-  });
-
   it('weighs a layer by the warp: whole, fading out, fading in', () => {
     expect([0, 1, 2].map((kind) => warpWeight(kind, 0.25))).toEqual([1, 0.75, 0.25]);
   });

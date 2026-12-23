@@ -971,7 +971,7 @@ void main() {
   if (facing > 1.5) {
     vec3 sight = normalize(eye - middle);
     vec3 side = normalize(cross(abs(sight.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), sight));
-    axes = mat3(side, cross(sight, side), sight) * mat3(length(axes[0]), 0.0, 0.0, 0.0, length(axes[1]), 0.0, 0.0, 0.0, length(axes[2]));
+    axes = mat3(side, cross(sight, side), sight) * frame;
   } else if (facing > 0.5) {
     vec3 toEye = eye - middle;
     vec2 seen = vec2(dot(normalize(axes[0]), toEye), dot(normalize(axes[2]), toEye));

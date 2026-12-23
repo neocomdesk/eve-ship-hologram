@@ -96,8 +96,6 @@ function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]:
   return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
 }
 
-const TO_EYE = 2;
-
 export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
   vertices: Float32Array;
   indices: Uint32Array;
@@ -136,7 +134,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         facing: layer.facing,
         solid: layer.solid === 1,
         twoSided: layer.twoSided === 1,
-        mirrored: layer.facing !== TO_EYE && volume(layer.frame) < 0,
+        mirrored: volume(layer.frame) < 0,
         clamp: layer.clamp === 1,
         single: layer.maps.length === 2 ? 1 : 0,
         part: layer.part ?? 0,

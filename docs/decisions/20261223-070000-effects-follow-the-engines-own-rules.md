@@ -14,8 +14,8 @@ Each rule below replaces a guess, and was read from CCP's published engine sourc
 - **A Triglavian core is drawn from `additiveAreas` and black `opaqueAreas`.** The black ball hides what is behind
   it, which is what makes the ring a ring.
 - **A child file's `Tr2ControllerReference` is followed,** for its lights as well as its layers.
-- **Whatever hangs below a `Billboard3D` node turns to the eye with it.** A part turned on its own below one is
-  skipped and named, since the viewer keeps only its size.
+- **Whatever hangs below a `Billboard3D` node turns to the eye with it.** Its layers carry their
+  own turn below that node, and the shader applies the node's turn to the eye.
 - **`SPACE_OBJECT_CLIPPING` is accepted and not drawn.** The sphere it clips by has a factor of 0 at rest.
 - **An area drawn inside out is accepted when its frame is mirrored,** since the two cancel.
 - **Plane lights are sampled one mip level sharper.** The game does this whenever its temporal antialiasing is on.

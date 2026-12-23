@@ -1250,14 +1250,26 @@ describe('black areas and billboards', () => {
     expect(lone.value).toBe(0.5);
   });
 
-  it('skips a part turned on its own below a billboard', () => {
+  it('gives a part below a billboard its own turn, and the billboard only its size', () => {
+    const quarter = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
     const { layers, skipped } = effectDraws({
       class: 'EveChildContainer',
-      transformModifiers: [{ class: 'EveChildModifierBillboard3D' }],
-      objects: [ball(plain(), { rotation: [0, 0, Math.SQRT1_2, Math.SQRT1_2], useSRT: true })],
+      rotation: quarter,
+      objects: [
+        {
+          class: 'EveChildContainer',
+          scaling: [2, 2, 2],
+          rotation: quarter,
+          transformModifiers: [{ class: 'EveChildModifierBillboard3D' }],
+          objects: [ball(plain(), { scaling: [3, 3, 3], rotation: quarter })],
+        },
+      ],
     });
-    expect(layers).toEqual([]);
-    expect(skipped).toEqual(['a part turned on its own below a billboard']);
+    expect(skipped).toEqual([]);
+    const [{ frame }] = layers;
+    expect(frame.slice(0, 11).map((value) => Math.round(value) + 0)).toEqual([
+      0, 6, 0, 0, -6, 0, 0, 0, 0, 0, 6,
+    ]);
   });
 });
 

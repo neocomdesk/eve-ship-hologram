@@ -34,7 +34,6 @@ export function readEffectDraws(entry) {
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]) {
     return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
 }
-const TO_EYE = 2;
 export function packEffects(given) {
     const sets = [0, 1, 2].flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
     const meshes = sets.flatMap((set) => set.meshes);
@@ -66,7 +65,7 @@ export function packEffects(given) {
                 facing: layer.facing,
                 solid: layer.solid === 1,
                 twoSided: layer.twoSided === 1,
-                mirrored: layer.facing !== TO_EYE && volume(layer.frame) < 0,
+                mirrored: volume(layer.frame) < 0,
                 clamp: layer.clamp === 1,
                 single: layer.maps.length === 2 ? 1 : 0,
                 part: layer.part ?? 0,
