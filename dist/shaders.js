@@ -16,13 +16,16 @@ uniform vec2 screenShape;
 
 const float FOCAL = 1.762;
 const float SHOULDER = 4.5;
+const float SHOULDER_STRAIGHT = 0.2;
 
 vec3 shoulder(vec3 light) {
-  return pow(1.0 - exp(-pow(light, vec3(SHOULDER))), vec3(1.0 / SHOULDER));
+  vec3 curved = pow(1.0 - exp(-pow(light, vec3(SHOULDER))), vec3(1.0 / SHOULDER));
+  return mix(curved, light, lessThan(light, vec3(SHOULDER_STRAIGHT)));
 }
 
 vec3 unshoulder(vec3 colour) {
-  return pow(-log(1.0 - pow(min(colour, vec3(0.999)), vec3(SHOULDER))), vec3(1.0 / SHOULDER));
+  vec3 curved = pow(-log(1.0 - pow(min(colour, vec3(0.999)), vec3(SHOULDER))), vec3(1.0 / SHOULDER));
+  return mix(curved, colour, lessThan(colour, vec3(SHOULDER_STRAIGHT)));
 }
 
 vec4 picking(int i) {
