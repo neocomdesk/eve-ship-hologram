@@ -65,11 +65,19 @@ describe('restActions', () => {
       state('warp', [], [{ class: 'Tr2ActionPlayCurveSet', curveSetName: 'Warp' }]),
     ];
     const controller = {
-      variables: [{ name: 'IsWarping' }, { name: 'Strength', defaultValue: 1 }],
+      variables: [
+        { name: 'IsWarping' },
+        { name: 'InSiegeMode' },
+        { name: 'InAttackingMode' },
+        { name: 'Strength', defaultValue: 1 },
+      ],
       stateMachines: [{ states, startState: states[0] }],
     };
     expect(restActions(controller)).toEqual([
-      { action: play, variables: { IsWarping: 0, Strength: 1 } },
+      {
+        action: play,
+        variables: { IsWarping: 0, InSiegeMode: 0, InAttackingMode: 0, Strength: 1 },
+      },
     ]);
   });
 
@@ -116,17 +124,28 @@ describe('curveValue', () => {
       0
     );
     expect([red, alpha]).toEqual([1, 0.5]);
-    expect(green).toBeCloseTo(0.214, 3);
+    expect(green).toBeCloseTo(0.73, 3);
     expect(() => curveValue({ class: 'TriSineCurve' }, 0)).toThrow('TriSineCurve');
   });
 });
 
 describe('what a Triglavian core is driven by', () => {
   it('follows a condition that compares by size and waits for time', () => {
-    const play = { class: 'Tr2ActionPlayCurveSet', curveSetName: 'clip', rangeName: 'on' };
+    const play = {
+      class: 'Tr2ActionPlayCurveSet',
+      curveSetName: 'clip',
+      rangeName: 'on',
+    };
     const states = [
-      { name: 'start', transitions: [{ name: 'on', condition: 'Clip <=0.01 && StateTime()>0.01' }] },
-      { name: 'on', actions: [play], transitions: [{ name: 'start', condition: 'Clip > 0.99' }] },
+      {
+        name: 'start',
+        transitions: [{ name: 'on', condition: 'Clip <=0.01 && StateTime()>0.01' }],
+      },
+      {
+        name: 'on',
+        actions: [play],
+        transitions: [{ name: 'start', condition: 'Clip > 0.99' }],
+      },
     ];
     const controller = {
       variables: [{ name: 'Clip' }],
@@ -135,9 +154,21 @@ describe('what a Triglavian core is driven by', () => {
     expect(restActions(controller).map(({ action }) => action)).toEqual([play]);
   });
 
+  it('never takes a way out that names an undeclared variable', () => {
+    const play = { class: 'Tr2ActionPlayCurveSet', curveSetName: 'on' };
+    const states = [
+      {
+        name: 'start',
+        transitions: [{ name: 'on', condition: 'Missing == 0' }],
+      },
+      { name: 'on', actions: [play] },
+    ];
+    expect(restActions({ stateMachines: [{ states }] })).toEqual([]);
+  });
+
   it('holds a fractal expression at its middle', () => {
-    const expression = 'fractal(time,1,2,4)*sin(time)*.5+1';
-    expect(curveValue({ class: 'Tr2CurveScalarExpression', expression }, 0)).toBe(1);
+    const expression = 'fractal(time,1,2,4)*cos(time)*.5+1';
+    expect(curveValue({ class: 'Tr2CurveScalarExpression', expression }, 0)).toBe(1.25);
   });
 
   it('sets every axis of a size from a single number', () => {
@@ -297,8 +328,8 @@ describe('curveValue of an expression', () => {
     expect(curveValue(curve('input4'), 0)).toBe(0);
   });
 
-  it('refuses one that follows noise or the ship', () => {
-    expect(() => curveValue(curve('noise(time/1)*6-1'), 0)).toThrow('calls noise');
+  it('holds noise at its middle, and refuses an input it lacks', () => {
+    expect(curveValue(curve('noise(time/1)*6-1'), 0)).toBe(2);
     expect(() => curveValue(curve('input(3)'), 0)).toThrow('input 3');
     expect(() => curveValue({ class: 'Tr2CurveEulerRotationExpression' }, 0)).toThrow(
       'Tr2CurveEulerRotationExpression is not read'
@@ -943,7 +974,13 @@ describe('pickEffects', () => {
   });
 
   it('keeps the solid meshes a faction shows, with their group, in their own list', async () => {
-    const solid = { mesh: 'res:/solid.gr2', first: 0, count: 1, textures: [], frame: [] };
+    const solid = {
+      mesh: 'res:/solid.gr2',
+      first: 0,
+      count: 1,
+      textures: [],
+      frame: [],
+    };
     const reader = {
       async draws() {
         return drawn({ layers: [], opaques: [solid] });

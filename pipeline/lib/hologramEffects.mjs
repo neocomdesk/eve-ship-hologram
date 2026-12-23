@@ -59,14 +59,13 @@ export const EFFECT_VERTEX_CAP = 4096;
 export const MORE_VERTEX_CAP = 28672;
 const VERTEX_NUMBERS = 8;
 export const AT_REST = { ShipSpeed: () => 0, ShipMaxSpeed: () => 1 };
-const NAMES = /[A-Za-z_]\w*/g;
+const SETTLED = { ...AT_REST, StateTime: () => Infinity };
+const MEAN_NOISE = { fractal: () => 0.5, noise: () => 0.5 };
 const EXPRESSION_NUMBERS = ['input1', 'input2', 'input3', 'input4'];
 
 function holds(condition, variables) {
   try {
-    const unset = Object.fromEntries((condition.match(NAMES) ?? []).map((name) => [name, 0]));
-    const given = { variables: { ...unset, ...variables }, functions: { StateTime: () => Infinity } };
-    return evaluate(condition, given) !== 0;
+    return evaluate(condition, { variables, functions: SETTLED }) !== 0;
   } catch {
     return false;
   }
@@ -142,13 +141,24 @@ export function mixed({
   ];
 }
 
-const linear = (value) =>
-  value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+const displayed = (value) => Math.max(value, 0) ** (1 / 2.2);
 
 function turned([yaw, pitch, roll]) {
   const [y, p, r] = [yaw, pitch, roll].map((angle) => angle / 2);
-  const [sy, cy, sp, cp, sr, cr] = [Math.sin(y), Math.cos(y), Math.sin(p), Math.cos(p), Math.sin(r), Math.cos(r)];
-  return [cy * sp * cr + sy * cp * sr, sy * cp * cr - cy * sp * sr, cy * cp * sr - sy * sp * cr, cy * cp * cr + sy * sp * sr];
+  const [sy, cy, sp, cp, sr, cr] = [
+    Math.sin(y),
+    Math.cos(y),
+    Math.sin(p),
+    Math.cos(p),
+    Math.sin(r),
+    Math.cos(r),
+  ];
+  return [
+    cy * sp * cr + sy * cp * sr,
+    sy * cp * cr - cy * sp * sr,
+    cy * cp * sr - sy * sp * cr,
+    cy * cp * cr + sy * sp * sr,
+  ];
 }
 
 export function curveValue(curve, time) {
@@ -158,7 +168,7 @@ export function curveValue(curve, time) {
     return [curve.x, curve.y, curve.z].map((axis) => scalarAt(axis, time));
   if (curve.class === 'Tr2CurveColor') {
     const color = [curve.r, curve.g, curve.b, curve.a].map((channel) => scalarAt(channel, time));
-    return curve.srgbOutput ? color.map((value, i) => (i < 3 ? linear(value) : value)) : color;
+    return curve.srgbOutput ? color.map((value, i) => (i < 3 ? displayed(value) : value)) : color;
   }
   if (curve.class === 'Tr2CurveEulerRotation')
     return turned([curve.yaw, curve.pitch, curve.roll].map((axis) => scalarAt(axis, time)));
@@ -175,7 +185,10 @@ function expressionAt(curve, time) {
   };
   const variables = { time };
   for (const name of EXPRESSION_NUMBERS) variables[name] = curve[name] ?? 0;
-  return evaluate(curve.expression ?? '', { variables, functions: { input, sin: Math.sin, cos: Math.cos, fractal: () => 0 } });
+  return evaluate(curve.expression ?? '', {
+    variables,
+    functions: { ...MEAN_NOISE, input, sin: Math.sin, cos: Math.cos },
+  });
 }
 
 function lastKey(curve) {
@@ -454,7 +467,11 @@ function meshLayers(mesh, skipped) {
   if (other) skipped.push(`a mesh's ${other}`);
   const solid = (mesh.opaqueAreas ?? [])
     .filter((area) => !hidden(area) && isBlack(area))
-    .map((area) => ({ ...plainLayer(area, area.effect), solid: true, mesh: mesh.geometryResPath }));
+    .map((area) => ({
+      ...plainLayer(area, area.effect),
+      solid: true,
+      mesh: mesh.geometryResPath,
+    }));
   const added = (mesh.additiveAreas ?? []).flatMap((area) => {
     if (hidden(area)) return [];
     const path = area.effect?.effectFilePath;
@@ -750,7 +767,10 @@ export async function pickEffects({
             const key = `${hull}__${faction}`;
             if (found.opaques?.length > 0)
               (opaques[key] ??= []).push(
-                ...found.opaques.map((opaque) => ({ ...opaque, group: set.visibilityGroup }))
+                ...found.opaques.map((opaque) => ({
+                  ...opaque,
+                  group: set.visibilityGroup,
+                }))
               );
             const riding = { layers: [], flares: [] };
             const draws = { ...found, layers: [], flares: [] };
