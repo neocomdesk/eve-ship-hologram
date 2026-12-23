@@ -110,8 +110,67 @@ describe('curveValue', () => {
     expect(curveValue({ class: 'Tr2CurveColor', r: one, a: one }, 0)).toEqual([1, 0, 0, 1]);
     expect(curveValue({ class: 'TriPerlinCurve', offset: 0.25, scale: 2 }, 0)).toBe(1.25);
     expect(curveValue({ class: 'TriPerlinCurve' }, 0)).toBe(0.5);
-    expect(() => curveValue({ class: 'Tr2CurveColor', srgbOutput: true }, 0)).toThrow();
+    const half = scalar('g', [0, 0.5]);
+    const [red, green, , alpha] = curveValue(
+      { class: 'Tr2CurveColor', srgbOutput: true, r: one, g: half, a: half },
+      0
+    );
+    expect([red, alpha]).toEqual([1, 0.5]);
+    expect(green).toBeCloseTo(0.214, 3);
     expect(() => curveValue({ class: 'TriSineCurve' }, 0)).toThrow('TriSineCurve');
+  });
+});
+
+describe('what a Triglavian core is driven by', () => {
+  it('follows a condition that compares by size and waits for time', () => {
+    const play = { class: 'Tr2ActionPlayCurveSet', curveSetName: 'clip', rangeName: 'on' };
+    const states = [
+      { name: 'start', transitions: [{ name: 'on', condition: 'Clip <=0.01 && StateTime()>0.01' }] },
+      { name: 'on', actions: [play], transitions: [{ name: 'start', condition: 'Clip > 0.99' }] },
+    ];
+    const controller = {
+      variables: [{ name: 'Clip' }],
+      stateMachines: [{ states, startState: states[0] }],
+    };
+    expect(restActions(controller).map(({ action }) => action)).toEqual([play]);
+  });
+
+  it('holds a fractal expression at its middle', () => {
+    const expression = 'fractal(time,1,2,4)*sin(time)*.5+1';
+    expect(curveValue({ class: 'Tr2CurveScalarExpression', expression }, 0)).toBe(1);
+  });
+
+  it('turns yaw into a turn about y', () => {
+    const yaw = scalar('yaw', [0, Math.PI / 2]);
+    const [x, y, z, w] = curveValue({ class: 'Tr2CurveEulerRotation', yaw }, 0);
+    expect([x, z]).toEqual([0, 0]);
+    expect([y, w].map((value) => value.toFixed(4))).toEqual(['0.7071', '0.7071']);
+  });
+
+  it('draws a black ball as solid and what is below a billboard as facing the eye', () => {
+    const plain = (color) => ({
+      effectFilePath: `${FX}texturecolor.fx`,
+      parameters: [{ name: 'DiffuseColor', value: color }],
+      resources: [{ name: 'DiffuseMap', resourcePath: 'res:/white.dds' }],
+    });
+    const ball = {
+      class: 'EveChildMesh',
+      mesh: {
+        geometryResPath: 'res:/ball.gr2',
+        opaqueAreas: [{ effect: plain([0, 0, 0, 1]) }],
+        additiveAreas: [{ effect: plain([1, 0, 0, 1]) }],
+      },
+    };
+    const { layers, skipped } = effectDraws({
+      class: 'EveChildContainer',
+      transformModifiers: [{ class: 'EveChildModifierBillboard3D' }],
+      objects: [ball],
+    });
+    expect(skipped).toEqual([]);
+    expect(layers.map(({ solid = false, facing }) => [solid, facing])).toEqual([
+      [true, 2],
+      [false, 2],
+    ]);
   });
 });
 
@@ -443,7 +502,7 @@ describe('effectDraws', () => {
       mesh: 'res:/geo.gr2',
       first: 0,
       count: 1,
-      facing: true,
+      facing: 1,
       twoSided: false,
       clamp: false,
       maps: ['res:/a.dds', 'res:/b.dds', 'res:/m.dds'],
@@ -650,7 +709,7 @@ const layer = (over = {}) => ({
   mesh: 'res:/geo.gr2',
   first: 1,
   count: 2,
-  facing: true,
+  facing: 1,
   twoSided: false,
   clamp: true,
   maps: ['res:/a.dds', 'res:/m.dds'],

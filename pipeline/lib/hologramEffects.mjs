@@ -14,6 +14,8 @@ const BILLBOARD = 'EveChildModifierBillboard2D';
 const EVEN_LIGHT = [0, 1, 0];
 const THIRD_MAP_LEVEL = 0.5;
 const FACING = 'EveChildModifierCameraOrientedRotationConstrained';
+const FACES_EYE = 'EveChildModifierBillboard3D';
+const TURNS = { [FACING]: 1, [FACES_EYE]: 2 };
 const INHERITS = 'EveChildInheritProperties';
 export const SMART_LIGHT_SET = 'EveChildSmartLightSet';
 export const hidden = (node) =>
@@ -46,7 +48,7 @@ export const DRAWN_OPTIONS = {
   BINDLESS: ['OFF', 'ON'],
   BINDLESS_RENDERING: ['BINDLESS_RENDERING_DISABLED'],
   V5_DEBUG: ['OFF'],
-  SPACE_OBJECT_CLIPPING: ['SOC_DISABLED'],
+  SPACE_OBJECT_CLIPPING: ['SOC_DISABLED', 'SOC_ENABLED'],
 };
 const QUIET_ACTIONS = ['Tr2ActionPlaySound', 'Tr2ActionPlayMeshAnimation', 'Tr2ActionSetValue'];
 const MAX_HOPS = 8;
@@ -57,19 +59,17 @@ export const EFFECT_VERTEX_CAP = 4096;
 export const MORE_VERTEX_CAP = 28672;
 const VERTEX_NUMBERS = 8;
 export const AT_REST = { ShipSpeed: () => 0, ShipMaxSpeed: () => 1 };
+const NAMES = /[A-Za-z_]\w*/g;
 const EXPRESSION_NUMBERS = ['input1', 'input2', 'input3', 'input4'];
-const TIME_PASSES = /^StateTime\(\)\s*>\s*[\d.]+$/;
-const COMPARES = /^(\w+)\s*(==|!=)\s*(-?[\d.]+)$/;
 
 function holds(condition, variables) {
-  return condition.split('&&').every((raw) => {
-    const term = raw.trim();
-    if (TIME_PASSES.test(term)) return true;
-    const match = COMPARES.exec(term);
-    if (!match) return false;
-    const same = (variables[match[1]] ?? 0) === Number(match[3]);
-    return match[2] === '==' ? same : !same;
-  });
+  try {
+    const unset = Object.fromEntries((condition.match(NAMES) ?? []).map((name) => [name, 0]));
+    const given = { variables: { ...unset, ...variables }, functions: { StateTime: () => Infinity } };
+    return evaluate(condition, given) !== 0;
+  } catch {
+    return false;
+  }
 }
 
 function standing(value, variables) {
@@ -142,13 +142,26 @@ export function mixed({
   ];
 }
 
+const linear = (value) =>
+  value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+
+function turned([yaw, pitch, roll]) {
+  const [y, p, r] = [yaw, pitch, roll].map((angle) => angle / 2);
+  const [sy, cy, sp, cp, sr, cr] = [Math.sin(y), Math.cos(y), Math.sin(p), Math.cos(p), Math.sin(r), Math.cos(r)];
+  return [cy * sp * cr + sy * cp * sr, sy * cp * cr - cy * sp * sr, cy * cp * sr - sy * sp * cr, cy * cp * cr + sy * sp * sr];
+}
+
 export function curveValue(curve, time) {
   if (curve.class === MIXER) return mixed(curve);
   if (curve.class === 'Tr2CurveScalar') return scalarAt(curve, time);
   if (curve.class === 'Tr2CurveVector3')
     return [curve.x, curve.y, curve.z].map((axis) => scalarAt(axis, time));
-  if (curve.class === 'Tr2CurveColor' && !curve.srgbOutput)
-    return [curve.r, curve.g, curve.b, curve.a].map((channel) => scalarAt(channel, time));
+  if (curve.class === 'Tr2CurveColor') {
+    const color = [curve.r, curve.g, curve.b, curve.a].map((channel) => scalarAt(channel, time));
+    return curve.srgbOutput ? color.map((value, i) => (i < 3 ? linear(value) : value)) : color;
+  }
+  if (curve.class === 'Tr2CurveEulerRotation')
+    return turned([curve.yaw, curve.pitch, curve.roll].map((axis) => scalarAt(axis, time)));
   if (curve.class === 'TriPerlinCurve') return (curve.offset ?? 0) + (curve.scale ?? 1) / 2;
   if (curve.class === 'Tr2CurveScalarExpression') return expressionAt(curve, time);
   throw new Error(`a curve of the kind ${curve.class} is not read`);
@@ -162,7 +175,7 @@ function expressionAt(curve, time) {
   };
   const variables = { time };
   for (const name of EXPRESSION_NUMBERS) variables[name] = curve[name] ?? 0;
-  return evaluate(curve.expression ?? '', { variables, functions: { input } });
+  return evaluate(curve.expression ?? '', { variables, functions: { input, sin: Math.sin, cos: Math.cos, fractal: () => 0 } });
 }
 
 function lastKey(curve) {
@@ -401,6 +414,10 @@ const QUADS = [
   'res:/graphics/effect/managed/space/spaceobject/v5/quad/unpacked_quadv5.fx',
 ];
 
+const isBlack = (area) =>
+  area.effect?.effectFilePath === PLAIN &&
+  tinted(valuesOf(area.effect, PLAIN_DEFAULTS)).every((value) => value === 0);
+
 function meshOpaques(mesh, skipped) {
   return (mesh.opaqueAreas ?? []).flatMap((area) => {
     const options = Object.fromEntries(area.effect?.options ?? []);
@@ -410,7 +427,7 @@ function meshOpaques(mesh, skipped) {
       !QUADS.includes(area.effect?.effectFilePath) ||
       options.SPACE_OBJECT_TRANSPARENCY !== 'SOT_OPAQUE'
     ) {
-      if (!hidden(area)) skipped.push("a mesh's opaqueAreas");
+      if (!hidden(area) && !isBlack(area)) skipped.push("a mesh's opaqueAreas");
       return [];
     }
     return [
@@ -433,7 +450,10 @@ function meshLayers(mesh, skipped) {
   if (hidden(mesh)) return [];
   const other = OTHER_AREAS.find((list) => (mesh[list] ?? []).length > 0);
   if (other) skipped.push(`a mesh's ${other}`);
-  return (mesh.additiveAreas ?? []).flatMap((area) => {
+  const solid = (mesh.opaqueAreas ?? [])
+    .filter((area) => !hidden(area) && isBlack(area))
+    .map((area) => ({ ...plainLayer(area, area.effect), solid: true, mesh: mesh.geometryResPath }));
+  const added = (mesh.additiveAreas ?? []).flatMap((area) => {
     if (hidden(area)) return [];
     const path = area.effect?.effectFilePath;
     try {
@@ -447,6 +467,7 @@ function meshLayers(mesh, skipped) {
       return [];
     }
   });
+  return [...solid, ...added];
 }
 
 function cardOf(node) {
@@ -454,6 +475,8 @@ function cardOf(node) {
   const areas = (node.mesh?.additiveAreas ?? []).filter((area) => !hidden(area));
   return areas.length === 1 && areas[0].effect?.effectFilePath === CARD ? areas[0].effect : null;
 }
+
+export const REFERENCE = 'Tr2ControllerReference';
 
 export function assertDriversRead(root) {
   const seen = new Set();
@@ -465,7 +488,7 @@ export function assertDriversRead(root) {
       if (key !== 'destinationObject' && key !== 'actions') check(part);
   };
   for (const node of everyNode(root)) {
-    check(node.controllers);
+    check((node.controllers ?? []).filter((controller) => controller.class !== REFERENCE));
     check(node.curveSets);
   }
 }
@@ -483,7 +506,7 @@ export function effectDraws(root, placement = {}, states, parts) {
     translation: placement.translation,
     useSRT: true,
   };
-  const walk = (node, parent, carried = 0) => {
+  const walk = (node, parent, carried = 0, turning = 0) => {
     if (hidden(node)) return;
     if (node.unread) {
       skipped.push(`a ${node.class} it could not read`);
@@ -512,11 +535,14 @@ export function effectDraws(root, placement = {}, states, parts) {
         });
       return;
     }
-    const unread = modifiers.find((name) => name !== FACING);
-    if (unread || (modifiers.length > 0 && node.class !== 'EveChildMesh')) {
-      skipped.push(`the modifier ${unread ?? FACING}`);
+    const unread =
+      modifiers.find((name) => !(name in TURNS)) ??
+      (node.class === 'EveChildMesh' ? undefined : modifiers.find((name) => name === FACING));
+    if (unread) {
+      skipped.push(`the modifier ${unread}`);
       return;
     }
+    const turn = Math.max(turning, ...modifiers.map((name) => TURNS[name]));
     lights += (node.lights ?? []).length;
     if (node.class === 'EveChildMesh') {
       if (!hidden(node.mesh ?? {}) && volume(world) !== 0)
@@ -526,7 +552,7 @@ export function effectDraws(root, placement = {}, states, parts) {
         if (volume(world) !== 0)
           layers.push({
             ...layer,
-            facing: modifiers.length > 0,
+            facing: turn,
             frame: world,
             ...riding,
           });
@@ -554,7 +580,7 @@ export function effectDraws(root, placement = {}, states, parts) {
       if (node.class !== SMART_LIGHT_SET) skipped.push(`a ${node.class}`);
       return;
     }
-    for (const child of node.objects ?? []) walk(child, world, part);
+    for (const child of node.objects ?? []) walk(child, world, part, turn);
   };
   walk(placed, IDENTITY);
   return { layers, flares, opaques, skipped: [...new Set(skipped)], lights };
@@ -594,7 +620,8 @@ export function effectEntry(draws, meshes, files, centre, size) {
           mesh: used.indexOf(layer.mesh),
           first: (groups[0]?.[0] ?? 0) * 3,
           count: groups.reduce((sum, [, triangles]) => sum + triangles, 0) * 3,
-          facing: layer.facing ? 1 : 0,
+          facing: Number(layer.facing),
+          ...(layer.solid ? { solid: 1 } : {}),
           twoSided: layer.twoSided ? 1 : 0,
           clamp: layer.clamp ? 1 : 0,
           maps: layer.maps.map((map) => files.get(map)),

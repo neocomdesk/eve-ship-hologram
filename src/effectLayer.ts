@@ -8,7 +8,7 @@ import {
   type PackedLayer,
 } from './effects.ts';
 import { addingLight, createProgram, createTextureMemo, type Program } from './gl.ts';
-import { effectShaders, flareShaders } from './shaders.ts';
+import { effectShaders, flareShaders, PLANE_COVER } from './shaders.ts';
 
 const FLOAT_BYTES = 4;
 const VERTEX_BYTES = EFFECT_VERTEX_FLOATS * FLOAT_BYTES;
@@ -20,6 +20,7 @@ const LAYER_UNIFORMS = [
   'frame',
   'origin',
   'facing',
+  'cover',
   'tint',
   'fresnel',
   'transforms',
@@ -107,6 +108,10 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
         for (const layer of layers) {
           const weight = warpWeight(layer.warp, warp);
           if (weight <= 0) continue;
+          if (layer.solid) gl.disable(gl.BLEND);
+          else gl.enable(gl.BLEND);
+          gl.depthMask(layer.solid);
+          gl.uniform1f(at.cover, layer.solid ? 1 : PLANE_COVER);
           gl.uniform1f(at.fill, fill * weight);
           for (let unit = 0; unit < layer.maps.length; unit++) {
             gl.activeTexture(gl.TEXTURE0 + unit);
@@ -128,6 +133,8 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
           gl.uniform1i(at.part, layer.part);
           gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
         }
+        gl.enable(gl.BLEND);
+        gl.depthMask(false);
         gl.bindSampler(MASK_UNIT, null);
         gl.frontFace(gl.CCW);
         gl.disable(gl.CULL_FACE);

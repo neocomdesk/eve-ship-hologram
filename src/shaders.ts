@@ -13,7 +13,7 @@ import {
 import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from './pose.ts';
 import { warpLightGlsl } from './warpMix.ts';
 
-const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
+export const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
 const common = `#version 300 es
 precision highp float;
 
@@ -981,7 +981,11 @@ void main() {
     ? mat3(turnedBy(frame[0], part), turnedBy(frame[1], part), turnedBy(frame[2], part))
     : frame;
   vec3 middle = riding(origin, part);
-  if (facing > 0.5) {
+  if (facing > 1.5) {
+    vec3 sight = normalize(eye - middle);
+    vec3 side = normalize(cross(abs(sight.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), sight));
+    axes = mat3(side, cross(sight, side), sight) * mat3(length(axes[0]), 0.0, 0.0, 0.0, length(axes[1]), 0.0, 0.0, 0.0, length(axes[2]));
+  } else if (facing > 0.5) {
     vec3 toEye = eye - middle;
     vec2 seen = vec2(dot(normalize(axes[0]), toEye), dot(normalize(axes[2]), toEye));
     float reach = length(seen);
@@ -1009,6 +1013,7 @@ uniform sampler2D mask;
 uniform vec3 tint;
 uniform float single;
 uniform float perVertex;
+uniform float cover;
 uniform float fill;
 ${edgeLight}
 out vec4 colour;
@@ -1017,7 +1022,7 @@ void main() {
   float lit = perVertex > 0.5 ? edge : edgeLight(normalize(eye - point), normalize(outward));
   vec3 second = mix(texture(layer2, layerAt.zw).rgb, vec3(1.0), single);
   vec3 light = texture(layer1, layerAt.xy).rgb * second * texture(mask, maskAt).rgb;
-  colour = vec4(light * tint * lit * fill, ${PLANE_COVER});
+  colour = vec4(light * tint * lit * fill, cover);
 }`,
 ];
 

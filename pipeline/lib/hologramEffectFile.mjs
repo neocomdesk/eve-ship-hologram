@@ -124,6 +124,7 @@ export const EFFECT_CLASSES = {
     inheritProperties: 'object',
     displayFilter: 'uint',
     alwaysOn: 'bool',
+    observers: 'list',
   },
   EveChildSmartLightSet: {
     ...CHILD,
@@ -252,6 +253,8 @@ export const EFFECT_CLASSES = {
   },
   EveChildModifierCameraOrientedRotationConstrained: {},
   EveChildModifierHalo: {},
+  EveChildModifierBillboard3D: {},
+  EveChildModifierSRT: { scaling: 3, rotation: 4, translation: 3 },
   EveChildModifierAttachToBone: { boneIndex: 'uint' },
   Tr2Mesh: {
     name: 'string',
@@ -336,6 +339,8 @@ export const EFFECT_CLASSES = {
     expressionRoll: 'string',
     ...EXPRESSION_INPUTS,
   },
+  Tr2CurveEulerRotation: { name: 'string', yaw: 'embed', pitch: 'embed', roll: 'embed' },
+  Tr2ControllerReference: { path: 'string' },
   Tr2CurveVector3: { name: 'string', x: 'embed', y: 'embed', z: 'embed' },
   Tr2CurveColor: {
     name: 'string',
