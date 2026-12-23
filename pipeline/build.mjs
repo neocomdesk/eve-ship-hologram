@@ -498,12 +498,16 @@ async function textureManifest(kind, paths, prefix = '') {
 
 async function textureFiles(kind, listed, folder = `${kind}s`) {
   const files = new Map();
+  const hashed = new Map();
   for (const { name, resPath } of listed) {
-    if (!existsSync(join(out, folder, `${name}.webp`))) {
-      problems.push(`${kind} texture ${resPath}: it could not be converted`);
-      continue;
+    if (!hashed.has(name)) {
+      if (!existsSync(join(out, folder, `${name}.webp`))) {
+        problems.push(`${kind} texture ${resPath}: it could not be converted`);
+        continue;
+      }
+      hashed.set(name, await hashedFile(folder, name));
     }
-    files.set(resPath, await hashedFile(folder, name));
+    files.set(resPath, hashed.get(name));
   }
   return files;
 }
