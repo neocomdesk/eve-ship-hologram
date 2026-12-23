@@ -281,6 +281,11 @@ describe('parseFirst', () => {
     expect(parseFirst(bytes, 'TriCurveSet', EFFECT_CLASSES)).toBeNull();
     expect(parseFirst(bytes, 'Absent', EFFECT_CLASSES)).toBeNull();
   });
+
+  it('passes over bytes that only look like an empty object of the class', () => {
+    const bytes = file(object(7, 'Tr2CurveScalar'), curve);
+    expect(parseFirst(bytes, 'Tr2CurveScalar', EFFECT_CLASSES).keys).toHaveLength(2);
+  });
 });
 
 describe('PARTICLE_CLASSES', () => {

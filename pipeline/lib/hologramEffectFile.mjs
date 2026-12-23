@@ -587,12 +587,15 @@ export function parseEffectParts(bytes, classes = EFFECT_CLASSES) {
   return strictReader(bytes, classes, true).object();
 }
 
+const CLASS_ID_BYTES = 2;
+
 export function parseFirst(bytes, className, classes) {
   const reader = strictReader(bytes, classes);
   const classId = reader.strings.indexOf(className);
   if (classId < 0) return null;
   for (let at = reader.offset; at + 10 <= bytes.length; at++) {
     if (bytes.readUInt32LE(at) === 0 || bytes.readUInt16LE(at + 8) !== classId) continue;
+    if (bytes.readUInt32LE(at + 4) <= CLASS_ID_BYTES) continue;
     try {
       reader.offset = at;
       reader.seen.clear();
