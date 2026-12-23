@@ -1,5 +1,9 @@
 export declare const EFFECT_VERTEX_FLOATS = 8;
 export declare const FLARE_FLOATS = 20;
+export interface Pulse {
+    length: number;
+    rows: number[][];
+}
 export interface EffectLayer<Texture> {
     mesh: number;
     first: number;
@@ -15,6 +19,7 @@ export interface EffectLayer<Texture> {
     transforms: number[];
     scrolls: number[];
     part?: number;
+    pulse?: Pulse;
 }
 export interface EffectDraws<Texture> {
     meshes: {
@@ -50,6 +55,8 @@ export interface PackedLayer<Texture> {
     rates: Float32Array;
     rests: Float32Array;
     offsets: Float32Array;
+    pulse: Pulse | null;
+    frameNow: Float32Array;
 }
 export declare function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
     vertices: Float32Array;
@@ -59,4 +66,5 @@ export declare function packEffects<Texture>(given: readonly EffectDraws<Texture
     flareCount: number;
     flareRuns: number[];
 };
+export declare function applyPulse({ pulse, frame, frameNow, fresnel, }: Pick<PackedLayer<unknown>, 'pulse' | 'frame' | 'frameNow' | 'fresnel'>, time: number): void;
 export declare function layerOffsets({ rates, rests, offsets, clamp, }: Pick<PackedLayer<unknown>, 'rates' | 'rests' | 'offsets' | 'clamp'>, time: number): Float32Array;

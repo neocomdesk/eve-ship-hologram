@@ -724,7 +724,6 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             colors = skin.colors;
             const reach = setPose(skin);
             live = liveness(turns, spins);
-            lights.follow(follows);
             draws = areaDraws(partTriangles, skin.areaRuns, pieces.source);
             glowRuns = shownRuns(draws, look.sets.map((texture) => texture !== null));
             renderShadow();

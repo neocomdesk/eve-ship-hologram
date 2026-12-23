@@ -1,5 +1,12 @@
 import { tintSlots } from './hologramPlanes.mjs';
-import { decalBox, decalTexture, isPlacedDecal, round4 } from './hologramSkins.mjs';
+import {
+  decalBox,
+  decalTexture,
+  isPlacedDecal,
+  OWN_GROUPS,
+  round4,
+  shownIn,
+} from './hologramSkins.mjs';
 
 const CYLINDRICAL_USAGE = 4;
 const FLAT_USAGE = 5;
@@ -16,10 +23,9 @@ const litArea = (scaling, cylindrical) => {
   return cylindrical ? Math.PI * Math.max(wide, high) * deep : wide * high;
 };
 
-function glowDecals(sets) {
+function glowDecals(sets, groups) {
   const found = [];
-  for (const set of sets) {
-    if (set.visibilityGroup) continue;
+  for (const set of sets.filter(shownIn(groups))) {
     for (const item of set.items) {
       const cylindrical = item.usage === CYLINDRICAL_USAGE;
       if (!cylindrical && item.usage !== FLAT_USAGE) continue;
@@ -53,9 +59,9 @@ function shedMost(found) {
   return found.filter((glow) => kept.has(glow));
 }
 
-export function pickGlows(sets, centre, size) {
+export function pickGlows(sets, centre, size, groups = OWN_GROUPS) {
   const { tints, slot } = tintSlots();
-  const found = glowDecals(sets);
+  const found = glowDecals(sets, groups);
   const kept = shedMost(found);
   const picked = new Map();
   for (const { item, cylindrical, maps, pair, intensity } of kept) {

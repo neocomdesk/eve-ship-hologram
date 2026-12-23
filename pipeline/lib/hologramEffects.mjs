@@ -1,6 +1,7 @@
 import { MESH_AREAS, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
 import { localOf, ridden, rideOf } from './hologramPointLights.mjs';
+import { everLit, layerPulse, markPulses } from './hologramPulses.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 
 export const SHADERS = 'res:/graphics/effect/managed/space/specialfx/';
@@ -176,21 +177,36 @@ export function curveValue(curve, time) {
   if (curve.class === 'Tr2CurveEulerRotation')
     return turned([curve.yaw, curve.pitch, curve.roll].map((axis) => scalarAt(axis, time)));
   if (curve.class === 'TriPerlinCurve') return (curve.offset ?? 0) + (curve.scale ?? 1) / 2;
-  if (curve.class === 'Tr2CurveScalarExpression') return expressionAt(curve, time);
+  if (curve.class === 'Tr2CurveScalarExpression') return evaluated(curve.expression, curve, time);
+  if (curve.class === 'Tr2CurveEulerRotationExpression')
+    return turned(
+      [curve.expressionYaw, curve.expressionPitch, curve.expressionRoll].map((expression) =>
+        evaluated(expression, curve, time)
+      )
+    );
   throw new Error(`a curve of the kind ${curve.class} is not read`);
 }
 
-function expressionAt(curve, time) {
-  const input = (index) => {
-    const source = curve.inputs?.[index];
-    if (!source) throw new Error(`an expression that lacks its input ${index}`);
-    return curveValue(source, time);
+const clamp = (value, least, most) => Math.min(Math.max(value, least), most);
+
+function evaluated(expression, curve, time) {
+  if (!expression) return 0;
+  const inputAt = (index, at) => {
+    const source = curve.inputs?.[Math.trunc(index + 0.5)];
+    return source ? curveValue(source, at) : 0;
   };
-  const variables = { time };
+  const variables = { time, pi: Math.PI, pi2: 2 * Math.PI };
   for (const name of EXPRESSION_NUMBERS) variables[name] = curve[name] ?? 0;
-  return evaluate(curve.expression ?? '', {
+  return evaluate(expression, {
     variables,
-    functions: { ...MEAN_NOISE, input, sin: Math.sin, cos: Math.cos },
+    functions: {
+      ...MEAN_NOISE,
+      input: (index) => inputAt(index, time),
+      inputAt,
+      clamp,
+      sin: Math.sin,
+      cos: Math.cos,
+    },
   });
 }
 
@@ -208,7 +224,7 @@ function moves(curve, from, to) {
 
 export function write(target, path, value, scale, offset) {
   const [name, part] = path.split('.');
-  const axis = part ? 'xyzw'.indexOf(part) : -1;
+  const axis = part && !Array.isArray(value) ? 'xyzw'.indexOf(part) : -1;
   const before = target[name];
   const old = before ?? (target.class === LONE ? undefined : DEFAULTS[name]);
   if (axis >= 0) {
@@ -235,18 +251,29 @@ export function everyNode(root, childrenOf = (node) => node.objects ?? []) {
   return nodes;
 }
 
-export function playedRange(set, plays) {
-  const whole = [0, Math.max(0, ...(set.curves ?? []).map(lastKey))];
+function rangeOf(set, plays) {
+  const whole = { from: 0, to: Math.max(0, ...(set.curves ?? []).map(lastKey)), looped: false };
   const ranges = plays
     .filter((play) => play.curveSetName === set.name)
     .map((play) => {
       if (!play.rangeName) return whole;
       const range = (set.ranges ?? []).find((other) => other.name === play.rangeName);
-      return range && [range.startTime ?? 0, range.endTime ?? 0];
+      return (
+        range && {
+          from: range.startTime ?? 0,
+          to: range.endTime ?? 0,
+          looped: Boolean(range.looped),
+        }
+      );
     })
     .filter(Boolean);
   if (set.playOnLoad !== false) ranges.push(whole);
   return ranges[0] ?? null;
+}
+
+export function playedRange(set, plays) {
+  const range = rangeOf(set, plays);
+  return range && [range.from, range.to];
 }
 
 function boundValue({ sourceObject, sourceAttribute }, time, colors) {
@@ -274,10 +301,12 @@ export function restEffect(root, played = [], colors = {}) {
     }
   }
   let flickers = 0;
+  const loops = [];
   for (const set of nodes.flatMap((node) => node.curveSets ?? [])) {
-    const range = playedRange(set, plays);
+    const range = rangeOf(set, plays);
     if (!range) continue;
-    const [from, to] = range;
+    const { from, to } = range;
+    if (range.looped) loops.push({ set, range });
     const sources = new Set((set.bindings ?? []).map((binding) => binding.sourceObject));
     for (const curve of sources) {
       if (!curve || curve.class === INHERITS || curve.class === MIXER) continue;
@@ -288,12 +317,13 @@ export function restEffect(root, played = [], colors = {}) {
   const bound = steps.flatMap(({ set, time }) =>
     (set.bindings ?? [])
       .filter((binding) => binding.sourceObject && binding.destinationObject)
-      .map((binding) => ({ binding, time }))
+      .map((binding) => ({ set, binding, time }))
   );
   const lacking = new Set();
-  const settle = () =>
-    bound.filter(({ binding, time }) => {
-      const value = boundValue(binding, time, colors);
+  const pass = (timeOf) =>
+    bound.filter((one) => {
+      const { binding } = one;
+      const value = boundValue(binding, timeOf(one), colors);
       if (value === undefined) lacking.add(binding.sourceAttribute);
       return (
         value !== undefined &&
@@ -306,11 +336,13 @@ export function restEffect(root, played = [], colors = {}) {
         )
       );
     }).length;
-  let pass = 0;
-  while (settle() > 0) {
-    pass += 1;
-    if (pass === MAX_PASSES) throw new Error('its bindings never settle');
-  }
+  const settle = (timeOf) => {
+    for (let passes = 1; pass(timeOf) > 0; passes++)
+      if (passes === MAX_PASSES) throw new Error('its bindings never settle');
+  };
+  settle(({ time }) => time);
+  for (const { set, range } of loops)
+    markPulses(set, range, (moment) => settle((one) => (one.set === set ? moment : one.time)));
   return { flickers, lacking: [...lacking] };
 }
 
@@ -478,8 +510,9 @@ function addedLayer(area) {
   return uberLayer(area, area.effect);
 }
 
-function meshLayers(mesh, skipped, mirrored) {
+function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
   if (hidden(mesh)) return [];
+  if (beats?.fault) skipped.push(beats.fault);
   const other = OTHER_AREAS.find((list) => (mesh[list] ?? []).length > 0);
   if (other) skipped.push(`a mesh's ${other}`);
   const drawn = (areas, layerOf) =>
@@ -488,7 +521,9 @@ function meshLayers(mesh, skipped, mirrored) {
       try {
         const layer = layerOf(area);
         if (area.reversed && !mirrored) throw new Error('a mesh area drawn inside out');
-        return layer.fresnel[1] === 0 ? [] : [{ ...layer, mesh: mesh.geometryResPath }];
+        const pulse = beats?.times ? layerPulse(beats, area, layer.fresnel) : null;
+        if (layer.fresnel[1] === 0 && !(pulse && everLit(pulse))) return [];
+        return [{ ...layer, mesh: mesh.geometryResPath, ...(pulse ? { pulse } : {}) }];
       } catch (error) {
         skipped.push(error.message);
         return [];
@@ -588,7 +623,7 @@ export function effectDraws(root, placement = {}, states, parts) {
       if (!hidden(node.mesh ?? {}) && volume(world) !== 0)
         for (const opaque of meshOpaques(node.mesh ?? {}))
           opaques.push({ ...opaque, frame: world, ...riding });
-      for (const layer of meshLayers(node.mesh ?? {}, skipped, volume(frame) < 0)) {
+      for (const layer of meshLayers(node, skipped, volume(frame) < 0)) {
         if (volume(world) !== 0)
           layers.push({
             ...layer,
@@ -674,6 +709,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           transforms: layer.transforms.flat().map(round4),
           scrolls: layer.scrolls.flat().map(round4),
           ...(layer.part ? { part: layer.part } : {}),
+          ...(layer.pulse ? { pulse: layer.pulse } : {}),
         };
       }),
       flares: draws.flares.map(({ at, size: [width, height], light, soft }) => [

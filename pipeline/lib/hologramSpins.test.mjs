@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   controllerLoops,
   curveValue,
+  withLampRides,
   decodeCurve,
   fitSpin,
   hullSpins,
@@ -828,5 +829,23 @@ describe('spinEntry', () => {
 
   it('has no entry when no shown vertex turns', () => {
     expect(spinEntry([null, null, null, spin(4)], source, shown([0, 1])).entry).toBeNull();
+  });
+});
+
+describe('withLampRides', () => {
+  const found = { entry: { bones: [[], []], lights: [1, 2, 2, 1, 0, 1] }, numbers: [2, 1, 1, 2, 0] };
+
+  it("tells each lamp bone's part and keeps the runs of the hull's own lamps", () => {
+    expect(withLampRides(found, 1, [7, 7, 4, 0], 2)).toEqual({
+      ...found,
+      entry: { bones: [[], []], lights: [1, 2] },
+      lampParts: { 7: 1, 4: 2 },
+    });
+  });
+
+  it("names no runs where the hull's own lamps all stay still, or nothing moves", () => {
+    const still = { entry: { bones: [[]], lights: [0, 1, 1, 1] }, numbers: [0, 1] };
+    expect(withLampRides(still, 0, [null, 4], 1).entry).toEqual({ bones: [[]] });
+    expect(withLampRides({ entry: null }, 0, [], 0)).toEqual({ entry: null, lampParts: {} });
   });
 });

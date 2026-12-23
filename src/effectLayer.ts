@@ -1,4 +1,5 @@
 import {
+  applyPulse,
   EFFECT_VERTEX_FLOATS,
   FLARE_FLOATS,
   layerOffsets,
@@ -121,7 +122,8 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
           if (layer.twoSided) gl.disable(gl.CULL_FACE);
           else gl.enable(gl.CULL_FACE);
           gl.frontFace(layer.mirrored ? gl.CW : gl.CCW);
-          gl.uniformMatrix3fv(at.frame, false, layer.frame);
+          applyPulse(layer, time);
+          gl.uniformMatrix3fv(at.frame, false, layer.frameNow);
           gl.uniform3fv(at.origin, layer.origin);
           gl.uniform1f(at.facing, layer.facing);
           gl.uniform3fv(at.tint, layer.color);

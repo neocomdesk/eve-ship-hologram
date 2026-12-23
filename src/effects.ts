@@ -4,8 +4,14 @@ import { scrolled } from './planes.ts';
 export const EFFECT_VERTEX_FLOATS = 8;
 export const FLARE_FLOATS = 20;
 const FRAME_FLOATS = 9;
+const PULSE_FLOATS = 7;
 const MAPS = 3;
 const MASK = 2;
+
+export interface Pulse {
+  length: number;
+  rows: number[][];
+}
 
 export interface EffectLayer<Texture> {
   mesh: number;
@@ -22,6 +28,7 @@ export interface EffectLayer<Texture> {
   transforms: number[];
   scrolls: number[];
   part?: number;
+  pulse?: Pulse;
 }
 
 export interface EffectDraws<Texture> {
@@ -52,6 +59,16 @@ function isMesh(value: unknown): value is EffectDraws<string>['meshes'][number] 
   );
 }
 
+function isPulse(value: unknown): value is Pulse {
+  const { length, rows } = (value ?? {}) as Partial<Pulse>;
+  return (
+    typeof length === 'number' &&
+    length > 0 &&
+    listOf(rows, (row): row is number[] => numbers(row) && row.length === PULSE_FLOATS) &&
+    rows.length > 1
+  );
+}
+
 function isLayer(value: unknown): value is EffectLayer<string> {
   if (typeof value !== 'object' || value === null) return false;
   const layer = value as Record<string, unknown>;
@@ -59,7 +76,8 @@ function isLayer(value: unknown): value is EffectLayer<string> {
     LAYER_NUMBERS.every((name) => typeof layer[name] === 'number') &&
     LAYER_LISTS.every((name) => numbers(layer[name])) &&
     listOf(layer.maps, (map): map is string => typeof map === 'string') &&
-    (layer.part === undefined || typeof layer.part === 'number')
+    (layer.part === undefined || typeof layer.part === 'number') &&
+    (layer.pulse === undefined || isPulse(layer.pulse))
   );
 }
 
@@ -90,6 +108,8 @@ export interface PackedLayer<Texture> {
   rates: Float32Array;
   rests: Float32Array;
   offsets: Float32Array;
+  pulse: Pulse | null;
+  frameNow: Float32Array;
 }
 
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]: number[]): number {
@@ -154,6 +174,8 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
           (_, i) => layer.scrolls[(i >> 1) * 4 + 2 + (i & 1)] ?? 0
         ),
         offsets: new Float32Array(MAPS * 2),
+        pulse: layer.pulse ?? null,
+        frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
       });
     }
   }
@@ -170,6 +192,27 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
       sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => set.flares.length))
     ),
   };
+}
+
+export function applyPulse(
+  {
+    pulse,
+    frame,
+    frameNow,
+    fresnel,
+  }: Pick<PackedLayer<unknown>, 'pulse' | 'frame' | 'frameNow' | 'fresnel'>,
+  time: number
+): void {
+  if (pulse === null) return;
+  const { length, rows } = pulse;
+  const at = ((time % length) + length) % length;
+  let next = 1;
+  while (next < rows.length - 1 && rows[next]![0]! < at) next++;
+  const [from, to] = [rows[next - 1]!, rows[next]!];
+  const along = Math.min(1, Math.max(0, (at - from[0]!) / (to[0]! - from[0]! || 1)));
+  const value = (field: number) => from[field]! + (to[field]! - from[field]!) * along;
+  for (let i = 0; i < frameNow.length; i++) frameNow[i] = frame[i]! * value(1 + Math.trunc(i / 3));
+  for (let i = 0; i < fresnel.length; i++) fresnel[i] = value(4 + i);
 }
 
 export function layerOffsets(

@@ -88,6 +88,7 @@ import { opaqueEntries, opaqueModels } from './lib/hologramOpaques.mjs';
 import { readOpaqueModels } from './opaques.mjs';
 import { readTurretModels } from './turrets.mjs';
 import { planPaints, writePaints } from './paints.mjs';
+import { lookLightsEntry, lookLightsProblems, pickLookLights } from './lib/hologramLookLights.mjs';
 import { recordName, wornLooks } from './lib/hologramPaints.mjs';
 
 const USAGE = `Usage: node pipeline/build.mjs [options]
@@ -178,11 +179,14 @@ const glowsDropped = [];
 const hullBones = {};
 const hullBoneParts = {};
 const factionGroups = {};
+const hullLookLights = {};
 const sets = new Map();
 const problems = [];
 const records = new Map();
 for (const path of index.keys()) {
-  const folder = /^res:\/dx9\/model\/spaceobjectfactory\/(factions|patterns)\/[^/]+\.black$/.exec(path)?.[1];
+  const folder = /^res:\/dx9\/model\/spaceobjectfactory\/(factions|patterns)\/[^/]+\.black$/.exec(
+    path
+  )?.[1];
   if (!folder) continue;
   try {
     const name = recordName(await open(path));
@@ -216,6 +220,7 @@ const gathered = {
   planes: planePicks,
   decals: hullDecals,
   glows: glowPicks,
+  lookLights: hullLookLights,
   parts: hullParts,
   areas: hullAreas,
   effects: effectPicks,
@@ -399,7 +404,7 @@ for (const [hullName, faction] of lookPairs) {
     hull.centre,
     hull.size,
     factionLogos[faction] ?? {},
-    factionGroups[faction] ?? []
+    factionGroups[faction]
   );
   if (picked.length === 0) continue;
   const same = typeKeys.has(key)
@@ -478,7 +483,11 @@ async function textureManifest(kind, paths, prefix = '') {
     try {
       const file = join(raw, `${kind}_${listed.length}.dds`);
       await writeFile(file, await open(resPath));
-      listed.push({ name: `${prefix}${planeFileName(resPath)}`, resPath, file });
+      listed.push({
+        name: `${prefix}${planeFileName(resPath)}`,
+        resPath,
+        file,
+      });
     } catch (error) {
       problems.push(`${kind} texture ${resPath}: ${error.message}`);
     }
@@ -489,19 +498,33 @@ async function textureManifest(kind, paths, prefix = '') {
 
 async function textureFiles(kind, listed, folder = `${kind}s`) {
   const files = new Map();
+  const hashed = new Map();
   for (const { name, resPath } of listed) {
-    if (!existsSync(join(out, folder, `${name}.webp`))) {
-      problems.push(`${kind} texture ${resPath}: it could not be converted`);
-      continue;
+    if (!hashed.has(name)) {
+      if (!existsSync(join(out, folder, `${name}.webp`))) {
+        problems.push(`${kind} texture ${resPath}: it could not be converted`);
+        continue;
+      }
+      hashed.set(name, await hashedFile(folder, name));
     }
-    files.set(resPath, await hashedFile(folder, name));
+    files.set(resPath, hashed.get(name));
   }
   return files;
 }
 
+const lookLightPicks = {};
+for (const [hullName, faction] of lookPairs) {
+  const [hull, groups] = [hullLookLights[hullName], factionGroups[faction]];
+  const picked = hull && groups ? pickLookLights(hull, groups) : null;
+  if (picked) lookLightPicks[`${hullName}__${faction}`] = picked;
+}
 const planeManifest = await textureManifest('plane', [
   ...new Set([
-    ...planeTextures([...Object.values(planePicks), ...Object.values(glowPicks)]),
+    ...planeTextures([
+      ...Object.values(planePicks),
+      ...Object.values(glowPicks),
+      ...Object.values(lookLightPicks).flatMap(({ planes, glows }) => [planes, glows]),
+    ]),
     ...paintPlan.masks,
   ]),
 ]);
@@ -610,9 +633,7 @@ const riderPicks = gatherRiders({
 });
 const smartParts = smartLightMeshes({
   ...smartPicked,
-  ...Object.fromEntries(
-    Object.entries(smartInWarp).map(([hull, pick]) => [`${hull}__warp`, pick])
-  ),
+  ...Object.fromEntries(Object.entries(smartInWarp).map(([hull, pick]) => [`${hull}__warp`, pick])),
   ...Object.fromEntries(
     Object.entries(riderPicks).map(([key, pick]) => [
       key,
@@ -678,7 +699,10 @@ for (const race of new Set(
       raceBooster(await open(`res:/dx9/model/spaceobjectfactory/races/${race}.black`))
     );
     if (look) raceLooks[race] = look;
-    else problems.push(`booster race ${race}: it names no flame maps, so it keeps the old engine glow`);
+    else
+      problems.push(
+        `booster race ${race}: it names no flame maps, so it keeps the old engine glow`
+      );
   } catch (error) {
     problems.push(`booster race ${race}: ${error.message}, so it keeps the old engine glow`);
   }
@@ -716,6 +740,7 @@ for (const [hullName, faction] of lookPairs) {
     ...hull,
     colors: factionColors[faction] ?? {},
     factionSpots: factionSpots[faction] ?? {},
+    groups: factionGroups[faction],
   });
   if (picked.length > 0) spotlightPicks[key] = picked;
 }
@@ -874,13 +899,7 @@ const {
   more: smartMore,
   carried: smartVertices,
   problems: smartLightProblems,
-} = smartLightEntries(
-  smartPicked,
-  effectGeometry,
-  effectFiles,
-  effectVertices,
-  effectMoreVertices
-);
+} = smartLightEntries(smartPicked, effectGeometry, effectFiles, effectVertices, effectMoreVertices);
 problems.push(...smartLightProblems);
 const { riders, problems: riderProblems } = riderEntries(
   riderPicks,
@@ -969,11 +988,26 @@ for (const [key, entry] of Object.entries(riders)) {
   await writeFile(join(out, 'effects', `${name}.json`), text);
   riderSets[key] = name;
 }
+const lookLights = {};
+for (const [key, picked] of Object.entries(lookLightPicks)) {
+  const [hullName, faction] = key.split('__');
+  const text = JSON.stringify(
+    lookLightsEntry(picked, planeFiles, factionColors[faction] ?? {}, factionPlanes[faction] ?? {})
+  );
+  for (const problem of lookLightsProblems(picked, planeFiles)) problems.push(`${key}: ${problem}`);
+  const name = `look-${hullName}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  await writeFile(join(out, 'effects', `${name}.json`), text);
+  lookLights[key] = name;
+}
 const spotlights = {};
 for (const [key, sets] of Object.entries(spotlightPicks)) {
   const drawn = sets
     .filter((set) => effectFiles.has(set.cone) && effectFiles.has(set.glow))
-    .map((set) => ({ ...set, cone: effectFiles.get(set.cone), glow: effectFiles.get(set.glow) }));
+    .map((set) => ({
+      ...set,
+      cone: effectFiles.get(set.cone),
+      glow: effectFiles.get(set.glow),
+    }));
   if (drawn.length < sets.length)
     problems.push(`${key}: a spotlight set lacks its cone or glow texture, so it is not drawn`);
   if (drawn.length === 0) continue;
@@ -1014,8 +1048,15 @@ const byKey = {
   moreEffects,
   smartLightsInWarp,
   spotlights,
+  lookLights,
 };
-const byHull = { pointLights, pointCones, spotLights, smartLights, opaqueParts };
+const byHull = {
+  pointLights,
+  pointCones,
+  spotLights,
+  smartLights,
+  opaqueParts,
+};
 const lookOf = (key) => {
   const [hull, faction] = key.split('__');
   return {
@@ -1025,7 +1066,9 @@ const lookOf = (key) => {
         map[field.startsWith('decal') ? (decalAliases[key] ?? key) : key],
       ])
     ),
-    ...Object.fromEntries(Object.entries(byHull).map(([field, map]) => [field, map[hull]?.[faction]])),
+    ...Object.fromEntries(
+      Object.entries(byHull).map(([field, map]) => [field, map[hull]?.[faction]])
+    ),
   };
 };
 const looks = wornLooks(paintPlan.lookKeys, lookOf);
@@ -1093,6 +1136,7 @@ await writeFile(
     riderSets,
     moreEffects,
     smartLightsInWarp,
+    lookLights,
     fog,
     fogInWarp,
     flames,

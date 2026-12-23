@@ -534,6 +534,22 @@ export function partEntry(boneRows, source, shown, followRows = [], settle = fal
   };
 }
 
+export function withLampRides(found, first, lights, own) {
+  if (!found.entry) return { ...found, lampParts: {} };
+  const numbers = found.numbers.slice(first, first + lights.length);
+  const { lights: _all, ...rest } = found.entry;
+  const kept = numbers.slice(0, own);
+  return {
+    ...found,
+    entry: kept.some((part) => part > 0)
+      ? { ...found.entry, lights: runLengths(kept) }
+      : rest,
+    lampParts: Object.fromEntries(
+      lights.flatMap((bone, i) => (bone !== null && numbers[i] > 0 ? [[bone, numbers[i]]] : []))
+    ),
+  };
+}
+
 export const NO_TURNING_PARTS = Object.freeze({
   entry: null,
   refused: null,

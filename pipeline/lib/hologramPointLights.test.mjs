@@ -264,7 +264,7 @@ describe('restLights', () => {
               sourceAttribute: 'Hull',
             },
             scale,
-            bind({ class: 'Tr2CurveScalarExpression' }, odd, 'brightness'),
+            bind({ class: 'Tr2CurveScalarExpression', expression: 'random(0, 1)' }, odd, 'brightness'),
           ],
         },
       ],

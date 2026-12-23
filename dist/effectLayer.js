@@ -1,4 +1,4 @@
-import { EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffects, warpWeight, } from "./effects.js";
+import { applyPulse, EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffects, warpWeight, } from "./effects.js";
 import { addingLight, createProgram, createTextureMemo } from "./gl.js";
 import { effectShaders, flareShaders, PLANE_COVER } from "./shaders.js";
 const FLOAT_BYTES = 4;
@@ -107,7 +107,8 @@ export function createEffectLayer(gl) {
                     else
                         gl.enable(gl.CULL_FACE);
                     gl.frontFace(layer.mirrored ? gl.CW : gl.CCW);
-                    gl.uniformMatrix3fv(at.frame, false, layer.frame);
+                    applyPulse(layer, time);
+                    gl.uniformMatrix3fv(at.frame, false, layer.frameNow);
                     gl.uniform3fv(at.origin, layer.origin);
                     gl.uniform1f(at.facing, layer.facing);
                     gl.uniform3fv(at.tint, layer.color);

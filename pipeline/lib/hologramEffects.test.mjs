@@ -328,12 +328,43 @@ describe('curveValue of an expression', () => {
     expect(curveValue(curve('input4'), 0)).toBe(0);
   });
 
-  it('holds noise at its middle, and refuses an input it lacks', () => {
+  it('holds noise at its middle, and takes an input it lacks as 0', () => {
     expect(curveValue(curve('noise(time/1)*6-1'), 0)).toBe(2);
-    expect(() => curveValue(curve('input(3)'), 0)).toThrow('input 3');
-    expect(() => curveValue({ class: 'Tr2CurveEulerRotationExpression' }, 0)).toThrow(
-      'Tr2CurveEulerRotationExpression is not read'
+    expect(curveValue(curve('input(3) + 1'), 0)).toBe(1);
+    expect(curveValue(curve(undefined), 0)).toBe(0);
+  });
+
+  it('reads an input at a time of its own, and clamps', () => {
+    expect(curveValue(curve('inputAt(0, input2)', { input2: 0.5 }), 9)).toBe(curveValue(ramp, 0.5));
+    expect(curveValue(curve('clamp(input1, 0, 2)'), 0)).toBe(2);
+    expect(curveValue(curve('clamp(-input1, 0, 2)'), 0)).toBe(0);
+  });
+
+  it('refuses a function it does not know', () => {
+    expect(() => curveValue(curve('randconst(0, 1)'), 0)).toThrow('calls randconst');
+  });
+
+  it('turns by yaw, pitch and roll expressions, a blank one as 0', () => {
+    const turn = curveValue(
+      {
+        class: 'Tr2CurveEulerRotationExpression',
+        expressionYaw: 'input1 * pi',
+        expressionPitch: 'input(0)',
+        input1: 0.5,
+      },
+      0
     );
+    [0, Math.SQRT1_2, 0, Math.SQRT1_2].forEach((part, i) => expect(turn[i]).toBeCloseTo(part));
+  });
+});
+
+describe('write', () => {
+  it('puts a whole vector in place of all of it, whatever part the binding names', () => {
+    const light = { rotation: [0, 0, 0, 1] };
+    expect(write(light, 'rotation.y', [0, 1, 0, 0], 1, [0, 0, 0, 0])).toBe(true);
+    expect(light.rotation).toEqual([0, 1, 0, 0]);
+    expect(write(light, 'rotation.y', 0.5, 1, [0, 0, 0, 0])).toBe(true);
+    expect(light.rotation).toEqual([0, 0.5, 0, 0]);
   });
 });
 
