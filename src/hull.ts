@@ -69,6 +69,16 @@ export function unpackHull(data: ArrayBuffer): Hull {
   return { ...header, vertexData, indices };
 }
 
+export function heightSpan({ vertexData, centre, size }: Hull): [low: number, high: number] {
+  let low = Infinity;
+  let high = -Infinity;
+  for (let at = 1; at < vertexData.length; at += STRIDE) {
+    low = Math.min(low, vertexData[at]!);
+    high = Math.max(high, vertexData[at]!);
+  }
+  return low < high ? [(low - centre[1]!) / size, (high - centre[1]!) / size] : [-1, 1];
+}
+
 function unfold(column: number, row: number, out: number[]): void {
   const x = (column / NORMAL_STEPS) * 2 - 1;
   const y = (row / NORMAL_STEPS) * 2 - 1;

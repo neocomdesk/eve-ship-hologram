@@ -1,4 +1,5 @@
 import { screenShape } from './screenShape.ts';
+import { heightSpan } from './hull.ts';
 import type { Eye } from './camera.ts';
 import { warpMix, warpSequence } from './warpMix.ts';
 import {
@@ -227,7 +228,7 @@ export function createScene(
   gl.useProgram(programs.skin.program);
   gl.uniform3fv(programs.skin.uniform('centre'), hull.centre);
   gl.uniform1f(programs.skin.uniform('size'), hull.size);
-  gl.uniform1f(programs.skin.uniform('reach'), hull.radius / hull.size);
+  gl.uniform2fv(programs.skin.uniform('span'), heightSpan(hull));
   gl.uniform1i(programs.skin.uniform('normalMap'), 0);
   gl.uniform1i(programs.skin.uniform('skin'), 2);
   gl.uniform1i(programs.skin.uniform('nebula'), 3);
@@ -526,6 +527,7 @@ export function createScene(
     };
     gl.uniform1f(programs.skin.uniform('fill'), sweep < 1 ? sweep : fill);
     gl.uniform1f(programs.skin.uniform('before'), old ? 1 : 0);
+    gl.uniform1f(programs.skin.uniform('grain'), before === null ? 1 : 0);
     gl.uniform1f(programs.skin.uniform('time'), time);
     gl.uniform1f(programs.skin.uniform('warp'), warping.body(time));
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, worn.decalBuffer);

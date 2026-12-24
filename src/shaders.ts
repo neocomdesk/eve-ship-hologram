@@ -553,7 +553,8 @@ layout(std140) uniform DecalBoxes {
 };
 uniform float fill;
 uniform float before;
-uniform float reach;
+uniform vec2 span;
+uniform float grain;
 uniform float shadowReach;
 uniform int pointCount;
 layout(std140) uniform PointLights {
@@ -691,8 +692,8 @@ float patternCover(sampler2D mask, vec2 at, vec2 border) {
 
 void main() {
   if (aboveBase < 0.0) discard;
-  float height = clamp(rest.y / (2.0 * reach) + 0.5, 0.0, 1.0);
-  float local = height * 0.84 + hash(floor(rest * 24.0)) * 0.16;
+  float height = clamp((rest.y - span.x) / (span.y - span.x), 0.0, 1.0);
+  float local = height * 0.84 + mix(0.08, hash(floor(rest * 24.0)) * 0.16, grain);
   float front = mix(-0.08, 1.16, fill);
   float behind = front - local;
   if (before > 0.5 ? behind >= 0.0 : behind < 0.0) discard;

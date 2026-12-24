@@ -7,8 +7,9 @@ _Recorded 2026-12-14._
   in place of the hologram. Same API; the app changes nothing.
 - **How it is drawn:** the scene keeps two paint looks, the new and the one before. Each holds what the skin
   shader reads (textures, colours, decals and their block, recess shading, pattern, point lights). The new look
-  draws below the sweep front as on a reveal; the old one draws above it, with the same per-block hash, so the
-  two split every pixel. The old pass has no scan edge or rim. The hull hologram, the nebula and the grid stay
+  draws below the sweep front; the old one draws above it, and both place the front alike, so the two split
+  every pixel. A SKIN change has a clean front: the reveal's per-block grain read as a checkerboard of
+  broken textures when both sides were painted. The reveal keeps the grain. The old pass has no scan edge or rim. The hull hologram, the nebula and the grid stay
   as they are. Turrets draw in the paint pass, so they sweep with the hull. The old look is freed when the
   sweep ends.
 - **Lights and glows** (sprite lights, cones, spotlights, glow decals, planes, effects) are one set each, not
