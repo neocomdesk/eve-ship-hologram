@@ -5,7 +5,14 @@ import { loadFiles } from './load.ts';
 import { slowFrames } from './fog.ts';
 import { createScene } from './scene.ts';
 import { skinBitmaps, type IdlePose, type Skin } from './skin.ts';
-import { layerDip, layerLook, layersDue, nextSkinStep, SWITCH_MS } from './skinSwitch.ts';
+import {
+  layerDip,
+  layerLook,
+  layersDue,
+  nextSkinStep,
+  SWITCH_MS,
+  type SkinTransition,
+} from './skinSwitch.ts';
 import { isStanceKind, type StanceEntry } from './stances.ts';
 import type { PlacedTurrets } from './turretLoad.ts';
 import type { HighSlots } from './turrets.ts';
@@ -25,6 +32,7 @@ export interface ShowOptions {
   subsystems?: ReadonlyArray<number>;
   transparent?: boolean;
   padding?: number;
+  skinTransition?: SkinTransition;
   turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
 }
 
@@ -105,6 +113,7 @@ export async function showShip(
     subsystems,
     transparent = false,
     padding = 0,
+    skinTransition = 'blocks',
     turrets,
   }: ShowOptions
 ): Promise<ShownShip> {
@@ -134,6 +143,7 @@ export async function showShip(
   }
   scene.setBackground(null, transparent, false);
   scene.setPadding(padding);
+  scene.setTransition(skinTransition);
   const camera = new Camera(files.hull.radius / files.hull.size, glide);
   let frame: number | undefined;
   let last: number | undefined;

@@ -1,4 +1,6 @@
 import { screenShape } from './screenShape.ts';
+import { heightSpan } from './hull.ts';
+import type { SkinTransition } from './skinSwitch.ts';
 import type { Eye } from './camera.ts';
 import { warpMix, warpSequence } from './warpMix.ts';
 import {
@@ -227,7 +229,6 @@ export function createScene(
   gl.useProgram(programs.skin.program);
   gl.uniform3fv(programs.skin.uniform('centre'), hull.centre);
   gl.uniform1f(programs.skin.uniform('size'), hull.size);
-  gl.uniform1f(programs.skin.uniform('reach'), hull.radius / hull.size);
   gl.uniform1i(programs.skin.uniform('normalMap'), 0);
   gl.uniform1i(programs.skin.uniform('skin'), 2);
   gl.uniform1i(programs.skin.uniform('nebula'), 3);
@@ -497,6 +498,9 @@ export function createScene(
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, null);
   };
+  let transition: SkinTransition = 'blocks';
+  const tall = heightSpan(hull);
+  const around: [number, number] = [-hull.radius / hull.size, hull.radius / hull.size];
   const drawPaint = (select: (program: Program) => void, worn: PaintLook, old: boolean) => {
     const { colors: hullPaint, paints, pattern } = worn;
     if (fill < 1 || sweep < 1) gl.enable(gl.CULL_FACE);
@@ -526,6 +530,9 @@ export function createScene(
     };
     gl.uniform1f(programs.skin.uniform('fill'), sweep < 1 ? sweep : fill);
     gl.uniform1f(programs.skin.uniform('before'), old ? 1 : 0);
+    const clean = transition === 'line' && before !== null;
+    gl.uniform2fv(programs.skin.uniform('span'), clean ? tall : around);
+    gl.uniform1f(programs.skin.uniform('grain'), clean ? 0 : 1);
     gl.uniform1f(programs.skin.uniform('time'), time);
     gl.uniform1f(programs.skin.uniform('warp'), warping.body(time));
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, worn.decalBuffer);
@@ -863,6 +870,9 @@ export function createScene(
         { draws: skin.fog, masks: [] },
         { draws: skin.warpFog ?? [], masks: [] },
       ].some((set) => set !== null && set.draws.length + set.masks.length > 0);
+    },
+    setTransition(style: SkinTransition) {
+      transition = style;
     },
     setPadding(value: number) {
       padding = value;

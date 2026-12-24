@@ -1,3 +1,4 @@
+import type { SkinTransition } from './skinSwitch.js';
 import type { Eye } from './camera.js';
 import type { Files } from './load.js';
 import type { PlacedTurrets } from './turretLoad.js';
@@ -13,6 +14,7 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, n
     shifting(seconds: number): boolean;
     setSkin(skin: Skin, turns: boolean, keep?: boolean): number;
     setLayers(skin: Skin): void;
+    setTransition(style: SkinTransition): void;
     setPadding(value: number): void;
     setSweep(value: number, layers?: number): void;
     setTurrets(placed: PlacedTurrets[]): void;

@@ -4,7 +4,7 @@ import { loadFiles } from "./load.js";
 import { slowFrames } from "./fog.js";
 import { createScene } from "./scene.js";
 import { skinBitmaps } from "./skin.js";
-import { layerDip, layerLook, layersDue, nextSkinStep, SWITCH_MS } from "./skinSwitch.js";
+import { layerDip, layerLook, layersDue, nextSkinStep, SWITCH_MS, } from "./skinSwitch.js";
 import { isStanceKind } from "./stances.js";
 const SUPERSAMPLE = 2;
 const LITE_SUPERSAMPLE = 1.5;
@@ -27,7 +27,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, highSlots, subsystems, transparent = false, padding = 0, turrets, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, highSlots, subsystems, transparent = false, padding = 0, skinTransition = 'blocks', turrets, }) {
     signal.throwIfAborted();
     const gl = canvas.getContext('webgl2', { alpha: true, depth: false, antialias: false });
     if (gl === null)
@@ -58,6 +58,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     }
     scene.setBackground(null, transparent, false);
     scene.setPadding(padding);
+    scene.setTransition(skinTransition);
     const camera = new Camera(files.hull.radius / files.hull.size, glide);
     let frame;
     let last;

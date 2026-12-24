@@ -149,6 +149,16 @@ file cannot be loaded. Options:
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
 | `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. A strategic cruiser draws its high slot modules on its subsystems' mounts, so without them it draws none (see `setSubsystems`) |
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
+| `skinTransition` | `'blocks'` | how `setSkin` replaces one paint with another: see [SKIN transitions](#skin-transitions) |
+
+### SKIN transitions
+
+Both sweep the new paint up the hull over the old one, and both apply only when `animate` is on. The first
+reveal from the hologram always uses `'blocks'`.
+
+- `'blocks'` (default): a ragged edge of small blocks with a cyan glow. On a flat hull the blocks can cover most
+  of it for a moment.
+- `'line'`: a clean glowing line that travels from the hull's lowest point to its highest.
 
 ### `ShipView`
 

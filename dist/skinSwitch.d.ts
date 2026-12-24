@@ -1,4 +1,5 @@
 export declare const SWITCH_MS = 1300;
+export type SkinTransition = 'blocks' | 'line';
 export interface Running {
     kind: 'reveal' | 'sweep';
     progress: number;

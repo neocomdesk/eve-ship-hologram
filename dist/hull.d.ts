@@ -20,3 +20,4 @@ export interface Hull extends HullHeader {
     indices: Uint32Array<ArrayBuffer>;
 }
 export declare function unpackHull(data: ArrayBuffer): Hull;
+export declare function heightSpan({ vertexData, centre, size }: Hull): [low: number, high: number];

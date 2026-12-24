@@ -23,3 +23,6 @@ _Recorded 2026-12-14._
 - **`animate: false`** swaps at once, from the hologram or from a skin.
 - **Left out:** a true crossfade of the light layers (it would need a second instance of every layer and their
   programs).
+- **Two styles, chosen with `skinTransition`.** `'blocks'` (default) is the sweep above. `'line'` drops the
+  per-block grain on a SKIN change and measures the front over the hull's own height. It was added because
+  the blocks, on a flat hull, can read as textures failing to load; the default keeps the look as it was.
