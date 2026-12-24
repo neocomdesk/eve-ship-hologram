@@ -131,7 +131,6 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     gl.useProgram(programs.skin.program);
     gl.uniform3fv(programs.skin.uniform('centre'), hull.centre);
     gl.uniform1f(programs.skin.uniform('size'), hull.size);
-    gl.uniform2fv(programs.skin.uniform('span'), heightSpan(hull));
     gl.uniform1i(programs.skin.uniform('normalMap'), 0);
     gl.uniform1i(programs.skin.uniform('skin'), 2);
     gl.uniform1i(programs.skin.uniform('nebula'), 3);
@@ -392,6 +391,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindTexture(gl.TEXTURE_2D, null);
     };
+    let transition = 'blocks';
+    const tall = heightSpan(hull);
+    const around = [-hull.radius / hull.size, hull.radius / hull.size];
     const drawPaint = (select, worn, old) => {
         const { colors: hullPaint, paints, pattern } = worn;
         if (fill < 1 || sweep < 1)
@@ -422,7 +424,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         };
         gl.uniform1f(programs.skin.uniform('fill'), sweep < 1 ? sweep : fill);
         gl.uniform1f(programs.skin.uniform('before'), old ? 1 : 0);
-        gl.uniform1f(programs.skin.uniform('grain'), before === null ? 1 : 0);
+        const clean = transition === 'line' && before !== null;
+        gl.uniform2fv(programs.skin.uniform('span'), clean ? tall : around);
+        gl.uniform1f(programs.skin.uniform('grain'), clean ? 0 : 1);
         gl.uniform1f(programs.skin.uniform('time'), time);
         gl.uniform1f(programs.skin.uniform('warp'), warping.body(time));
         gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, worn.decalBuffer);
@@ -749,6 +753,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
                 { draws: skin.fog, masks: [] },
                 { draws: skin.warpFog ?? [], masks: [] },
             ].some((set) => set !== null && set.draws.length + set.masks.length > 0);
+        },
+        setTransition(style) {
+            transition = style;
         },
         setPadding(value) {
             padding = value;

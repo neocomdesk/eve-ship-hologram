@@ -1,6 +1,8 @@
 export const SWITCH_MS = 1300;
 const LAYER_SWAP = 0.5;
 
+export type SkinTransition = 'blocks' | 'line';
+
 export interface Running {
   kind: 'reveal' | 'sweep';
   progress: number;

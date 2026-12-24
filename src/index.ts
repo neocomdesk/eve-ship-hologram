@@ -9,6 +9,8 @@ export type { HologramUrls } from './ships.ts';
 export type { SkinChoice } from './paints.ts';
 export { STANCE_KINDS, type StanceKind } from './stances.ts';
 
+export type { SkinTransition } from './skinSwitch.ts';
+import type { SkinTransition } from './skinSwitch.ts';
 export type Background = 'default' | 'transparent' | (string & {});
 
 export interface ShowOptions {
@@ -26,6 +28,7 @@ export interface ShowOptions {
   skin?: number | null;
   background?: Background;
   padding?: number;
+  skinTransition?: SkinTransition;
 }
 
 export interface ShipView {

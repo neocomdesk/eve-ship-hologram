@@ -3,6 +3,8 @@ import { type SkinChoice } from './paints.js';
 export type { HologramUrls } from './ships.js';
 export type { SkinChoice } from './paints.js';
 export { STANCE_KINDS, type StanceKind } from './stances.js';
+export type { SkinTransition } from './skinSwitch.js';
+import type { SkinTransition } from './skinSwitch.js';
 export type Background = 'default' | 'transparent' | (string & {});
 export interface ShowOptions {
     signal?: AbortSignal;
@@ -19,6 +21,7 @@ export interface ShowOptions {
     skin?: number | null;
     background?: Background;
     padding?: number;
+    skinTransition?: SkinTransition;
 }
 export interface ShipView {
     setStance(stance: string, animate?: boolean): void;
