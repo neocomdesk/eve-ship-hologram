@@ -9,6 +9,12 @@ import { createEffectReader } from './effects.mjs';
 import { createParticleReader } from './particles.mjs';
 import { flameEntry, fogEntries, fogEntry, fogTextures } from './lib/hologramFog.mjs';
 import {
+  emitterEntries,
+  emitterEntry,
+  emitterTextures,
+  GPU_NOISE,
+} from './lib/hologramEmitters.mjs';
+import {
   BOOSTER_SPRITE,
   FLAME_NOISE,
   GLOW_NOISE,
@@ -647,12 +653,16 @@ const smartParts = smartLightMeshes({
   ),
 });
 const particleRows = createParticleReader(open, exists);
+const missed = (why) => !/^a Tr2Gpu\w+Emitter$/.test(why);
 const fogPicked = {};
 const warpFogPicked = {};
 const fogLeft = new Map();
 const flamePicked = {};
 const warpFlamePicked = {};
 const flameLeft = new Map();
+const emitterPicked = {};
+const warpEmitterPicked = {};
+const emitterLeft = new Map();
 for (const [hull, { sets, controllers, centre, size }] of Object.entries(effectPicks)) {
   const { rows, problems: rowProblems } = await particleRows({
     sets: sets.filter((set) => !set.unreadable),
@@ -667,32 +677,58 @@ for (const [hull, { sets, controllers, centre, size }] of Object.entries(effectP
   for (const faction of wearers) {
     const groups = factionGroups[faction] ?? [];
     const worn = rows.filter((row) => row.groups.some((group) => groups.includes(group)));
-    const { draws, skipped } = fogEntry(worn, centre, size);
-    for (const why of skipped) fogLeft.set(why, (fogLeft.get(why) ?? new Set()).add(hull));
+    const cpu = worn.filter((row) => row.emitterKinds.some((name) => !name.startsWith('Tr2Gpu')));
+    const { draws, skipped } = fogEntry(cpu, centre, size);
+    for (const why of skipped.filter(missed))
+      fogLeft.set(why, (fogLeft.get(why) ?? new Set()).add(hull));
     if (draws.length > 0) fogPicked[`${hull}__${faction}`] = { draws };
-    const inWarp = fogEntry(worn, centre, size, true).draws;
+    const inWarp = fogEntry(cpu, centre, size, true).draws;
     if (JSON.stringify(inWarp) !== JSON.stringify(draws))
       warpFogPicked[`${hull}__${faction}`] = { draws: inWarp };
     const colors = factionColors[faction] ?? {};
-    const { skipped: flameSkipped, ...flames } = flameEntry(worn, centre, size, false, colors);
-    for (const why of flameSkipped) flameLeft.set(why, (flameLeft.get(why) ?? new Set()).add(hull));
+    const { skipped: flameSkipped, ...flames } = flameEntry(cpu, centre, size, false, colors);
+    for (const why of flameSkipped.filter(missed))
+      flameLeft.set(why, (flameLeft.get(why) ?? new Set()).add(hull));
     if (flames.draws.length + flames.masks.length > 0) flamePicked[`${hull}__${faction}`] = flames;
-    const { skipped: _, ...warpFlames } = flameEntry(worn, centre, size, true, colors);
+    const { skipped: _, ...warpFlames } = flameEntry(cpu, centre, size, true, colors);
     if (JSON.stringify(warpFlames) !== JSON.stringify(flames))
       warpFlamePicked[`${hull}__${faction}`] = warpFlames;
+    const { emitters, skipped: emitterSkipped } = emitterEntry(worn, false, colors);
+    for (const why of emitterSkipped)
+      emitterLeft.set(why, (emitterLeft.get(why) ?? new Set()).add(hull));
+    if (emitters.length > 0) emitterPicked[`${hull}__${faction}`] = { centre, size, emitters };
+    const warped = emitterEntry(worn, true, colors).emitters;
+    if (JSON.stringify(warped) !== JSON.stringify(emitters))
+      warpEmitterPicked[`${hull}__${faction}`] = { centre, size, emitters: warped };
   }
 }
 for (const [why, hulls] of fogLeft) problems.push(`fog not drawn on ${listed([...hulls])}: ${why}`);
 for (const [why, hulls] of flameLeft)
   problems.push(`flames not drawn on ${listed([...hulls])}: ${why}`);
+for (const [why, hulls] of emitterLeft)
+  problems.push(`particles not drawn on ${listed([...hulls])}: ${why}`);
+const emitterMaps = emitterTextures([
+  ...Object.values(emitterPicked),
+  ...Object.values(warpEmitterPicked),
+]);
+const volumeManifest = await textureManifest(
+  'volume',
+  emitterMaps.filter((map) => map === GPU_NOISE),
+  'volume-'
+);
 const fogManifest = await textureManifest(
   'fog',
-  fogTextures([
-    ...Object.values(fogPicked),
-    ...Object.values(warpFogPicked),
-    ...Object.values(flamePicked),
-    ...Object.values(warpFlamePicked),
-  ]),
+  [
+    ...new Set([
+      ...emitterMaps.filter((map) => map !== GPU_NOISE),
+      ...fogTextures([
+        ...Object.values(fogPicked),
+        ...Object.values(warpFogPicked),
+        ...Object.values(flamePicked),
+        ...Object.values(warpFlamePicked),
+      ]),
+    ]),
+  ],
   'fog-'
 );
 const raceLooks = {};
@@ -800,6 +836,8 @@ execFileSync(
     join(raw, 'backdrop.json'),
     join(out, 'backdrop'),
     join(raw, 'fogs.json'),
+    join(out, 'effects'),
+    join(raw, 'volumes.json'),
     join(out, 'effects'),
   ],
   { stdio: 'inherit' }
@@ -932,6 +970,16 @@ for (const key of Object.keys(warpFlamePicked)) {
 for (const problem of [...flameProblems, ...warpFlameProblems])
   if (!fogProblems.includes(problem)) fogProblems.push(problem);
 problems.push(...fogProblems);
+const emitterFiles = new Map([
+  ...fogFiles,
+  ...(await textureFiles('volume', volumeManifest, 'effects')),
+]);
+const { emitters, problems: emitterProblems } = emitterEntries(emitterPicked, emitterFiles);
+const { emitters: emittersInWarp, problems: warpEmitterProblems } = emitterEntries(
+  warpEmitterPicked,
+  emitterFiles
+);
+problems.push(...new Set([...emitterProblems, ...warpEmitterProblems]));
 const boosterFiles = await textureFiles('booster', boosterManifest, 'effects');
 const { boosterLooks, problems: boosterProblems } = boosterNoise.flame
   ? boosterEntries({
@@ -1148,6 +1196,8 @@ await writeFile(
     fogInWarp,
     flames,
     flamesInWarp,
+    emitters,
+    emittersInWarp,
     occlusion,
     factions,
     turrets: hullTurrets,

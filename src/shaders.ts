@@ -14,7 +14,7 @@ import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from './pose.ts';
 import { warpLightGlsl } from './warpMix.ts';
 
 export const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
-const common = `#version 300 es
+export const common = `#version 300 es
 precision highp float;
 
 uniform vec3 eye;
@@ -1222,7 +1222,7 @@ void main() {
   cells[1] = cellOf(loop > 0.0 ? mod(first + 1.0, frames) : min(first + 1.0, frames - 1.0));
 }`;
 
-const particleOut = `
+export const particleOut = `
 uniform float fill;
 uniform float darken;
 out vec4 colour;

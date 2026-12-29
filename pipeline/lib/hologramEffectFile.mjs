@@ -266,8 +266,11 @@ export const EFFECT_CLASSES = {
     sortValueOffset: 'float',
     sortValueScale: 'float',
     reflectionMode: 'uint',
+    castShadow: 'bool',
+    updateAnimation: 'bool',
+    lowestLodVisible: 'uint',
   },
-  EveChildQuad: { ...CHILD, effect: 'object', color: 4, brightness: 'float' },
+  EveChildQuad: { ...CHILD, effect: 'object', color: 4, brightness: 'float', viewRotation: 'float' },
   EveChildInheritProperties: {},
   Tr2CurveColorMixer: {
     name: 'string',
