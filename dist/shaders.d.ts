@@ -13,6 +13,7 @@ export declare const skinShaders: Shaders;
 export declare const planeShaders: Shaders;
 export declare const glowShaders: Shaders;
 export declare const effectShaders: Shaders;
+export declare const glassShaders: Shaders;
 export declare const flareShaders: Shaders;
 export declare const toneShaders: Shaders;
 export declare const copyShaders: Shaders;

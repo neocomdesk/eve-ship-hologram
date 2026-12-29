@@ -15,6 +15,7 @@ import {
   parseFactionGroups,
   pickEffects,
   playsAt,
+  quadMesh,
   restActions,
   restEffect,
   scalarAt,
@@ -945,8 +946,8 @@ describe('effectDraws', () => {
     });
 
     it('names a shader it does not draw', () => {
-      expect(effectDraws(node(shaded('ubershader4layer.fx', []))).skipped).toEqual([
-        `the shader ${FX}ubershader4layer.fx`,
+      expect(effectDraws(node(shaded('ubershadercube.fx', []))).skipped).toEqual([
+        `the shader ${FX}ubershadercube.fx`,
       ]);
     });
   });
@@ -1849,5 +1850,206 @@ describe('a part of a colour', () => {
     const target = { color: [1, 1, 1, 1] };
     write(target, 'color.a', 0.5, 1, [0, 0, 0, 0]);
     expect(target.color).toEqual([1, 1, 1, 0.5]);
+  });
+});
+
+const textured = (effectFilePath, names, over = {}) => ({
+  effectFilePath,
+  resources: names.map((name) => ({ name, resourcePath: `res:/${name}.dds` })),
+  ...over,
+});
+const vector = (name, value) => ({ class: 'Tr2Vector4Parameter', name, value });
+const FX_V5 = 'res:/graphics/effect/managed/space/spaceobject/v5/fx/fxv5.fx';
+const meshWith = (list, effect) => ({
+  class: 'EveChildMesh',
+  mesh: { geometryResPath: 'res:/geo.gr2', [list]: [{ effect }] },
+});
+
+describe('fxv5', () => {
+  const effect = textured(FX_V5, ['Layer1Map', 'Layer2Map', 'LayerMaskMap'], {
+    parameters: [vector('BaseColor', [1, 0.5, 0, 1]), vector('FresnelFactors', undefined)],
+    constParameters: [{ name: 'Layer1Transform', value: [2, 3, 0.25, 0.5] }],
+  });
+
+  it('is an added layer of two maps and a mask, its transforms offset first', () => {
+    const [drawn] = effectDraws(meshWith('additiveAreas', effect)).layers;
+    expect(drawn).toMatchObject({
+      later: true,
+      twoSided: true,
+      perVertex: false,
+      color: [1, 0.5, 0],
+      fresnel: [1, 1, 1],
+      maps: ['res:/Layer1Map.dds', 'res:/Layer2Map.dds', 'res:/LayerMaskMap.dds'],
+    });
+    expect(drawn.transforms[0]).toEqual([0.25, 0.5, 2, 3]);
+    expect(drawn.scrolls[0]).toEqual([1, 1, 0, 0]);
+  });
+
+  it('adds light in a transparent area too, one face only', () => {
+    const [drawn] = effectDraws(meshWith('transparentAreas', effect)).layers;
+    expect(drawn.alpha).toBeUndefined();
+    expect(drawn.twoSided).toBe(false);
+  });
+});
+
+describe('ubershader4layer', () => {
+  const effect = textured(
+    `${FX}ubershader4layer.fx`,
+    ['DiffuseMap1', 'DiffuseMap2', 'DiffuseMap3', 'DiffuseMap4', 'MaskMap1', 'MaskMap2'],
+    {
+      parameters: [
+        vector('DiffuseColor1', [0, 0, 0, 1]),
+        vector('DiffuseColor2', [0.5, 0, 0, 0.75]),
+        vector('FresnelFactors2', [0.3, -3, 0, 0]),
+      ],
+    }
+  );
+
+  it('adds its two halves as two layers', () => {
+    const { layers } = effectDraws(meshWith('additiveAreas', effect));
+    expect(layers.map(({ maps, fresnel, perVertex }) => [maps, fresnel, perVertex])).toEqual([
+      [
+        ['res:/DiffuseMap1.dds', 'res:/DiffuseMap2.dds', 'res:/MaskMap1.dds'],
+        [1, 1, 0],
+        true,
+      ],
+      [
+        ['res:/DiffuseMap3.dds', 'res:/DiffuseMap4.dds', 'res:/MaskMap2.dds'],
+        [0.3, -3, 0],
+        true,
+      ],
+    ]);
+  });
+
+  it('blends both halves in one layer, each with its own alpha', () => {
+    const draws = effectDraws(meshWith('transparentAreas', effect));
+    expect(draws.layers).toHaveLength(1);
+    expect(draws.layers[0]).toMatchObject({ alpha: 1, second: { alpha: 0.75 } });
+    expect(effectTextures([draws]).every((map) => map.endsWith('#alpha'))).toBe(true);
+    expect(effectTextures([draws])).toHaveLength(6);
+  });
+});
+
+describe('the unlit PHONG variation', () => {
+  const phong = (color) =>
+    textured(`${FX}ubershader.fx`, ['DiffuseMap1', 'MaskMap'], {
+      options: [
+        ['VARIATION', 'PHONG'],
+        ['DIFFUSE_MAP_COUNT', 'ONE'],
+      ],
+      constParameters: [{ name: 'DiffuseColor', value: color }],
+    });
+
+  it('darkens like any blended layer when its colour is black, as the sun gives it none', () => {
+    const { layers } = effectDraws(meshWith('transparentAreas', phong([0, 0, 0, 0.9])));
+    expect(layers[0]).toMatchObject({ alpha: 0.9, color: [0, 0, 0], later: true });
+  });
+
+  it('is left out when it has a colour the sun would light', () => {
+    expect(effectDraws(meshWith('transparentAreas', phong([1, 0, 0, 1]))).skipped).toEqual([
+      'the shader option VARIATION=PHONG',
+    ]);
+  });
+});
+
+describe('ubershaderquad', () => {
+  const hung = (node) => ({ class: 'EveChildContainer', objects: [node] });
+  const quad = (over = {}) => hung({
+    class: 'EveChildQuad',
+    scaling: [4, 2, 1],
+    color: [1, 0.5, 0, 0.8],
+    brightness: 3,
+    effect: textured(`${FX}ubershaderquad.fx`, ['DiffuseMap1', 'DiffuseMap2', 'MaskMap'], {
+      constParameters: [{ name: 'FresnelFactors', value: [0.05, 1, 0, 0] }],
+    }),
+    ...over,
+  });
+
+  it('is a flat blended layer on the ship, seen from one side at one light', () => {
+    const [drawn] = effectDraws(quad()).layers;
+    expect(drawn).toMatchObject({
+      mesh: '#quad',
+      later: true,
+      twoSided: false,
+      alpha: 0.8,
+      color: [1, 0.5, 0],
+      fresnel: [0, 3, 0],
+    });
+    expect(drawn.frame.slice(0, 12)).toEqual([4, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0]);
+    expect(quadMesh().indices).toEqual([0, 2, 1, 0, 3, 2]);
+  });
+
+  it('draws nothing at no alpha, and names a mirrored one', () => {
+    expect(effectDraws(quad({ color: [1, 1, 1, 0] })).layers).toEqual([]);
+    expect(effectDraws(quad({ scaling: [-4, 2, 1] })).skipped).toEqual(['a mirrored quad']);
+  });
+});
+
+describe('flarequadsoft', () => {
+  const soft = { class: 'EveChildQuad', effect: { effectFilePath: `${FX}flarequadsoft.fx` } };
+
+  it('is written under its own key, flagged for the softer glare', () => {
+    const draws = effectDraws({ ...soft, color: [1, 0, 0, 1] });
+    expect(draws.turned[0].gentle).toBe(true);
+    const { entry } = effectEntry(draws, new Map(), new Map(), [0, 0, 0], 1);
+    expect(entry.flares).toEqual([]);
+    expect(entry.turned).toBeUndefined();
+    expect(entry.gleams).toHaveLength(1);
+    expect(entry.gleams[0]).toHaveLength(20);
+    expect(entry.gleams[0].slice(16)).toEqual([0, 0, 1, 1]);
+  });
+});
+
+describe('quadglassv5', () => {
+  const effect = textured(
+    'res:/graphics/effect/managed/space/spaceobject/v5/quad/quadglassv5.fx',
+    ['NormalMap', 'MaterialMap', 'PaintMaskMap', 'RoughnessMap', 'GlowMap'],
+    {
+      options: [['SPACE_OBJECT_TRANSPARENCY', 'SOT_TRANSPARENT']],
+      constParameters: [
+        { name: 'Mtl2DiffuseColor', value: [0.5, 0.25, 0, 1] },
+        { name: 'Mtl3Gloss', value: [0.7, 0, 0, 0] },
+      ],
+    }
+  );
+
+  it('is glass with its four materials in a transparent area', () => {
+    const [drawn] = effectDraws(meshWith('transparentAreas', effect)).layers;
+    expect(drawn).toMatchObject({
+      later: true,
+      alpha: 1,
+      maps: ['res:/NormalMap.dds', 'res:/MaterialMap.dds', 'res:/PaintMaskMap.dds'],
+    });
+    expect(drawn.glass).toMatchObject({
+      maps: ['res:/RoughnessMap.dds', 'res:/GlowMap.dds'],
+      gloss: [0.4, 0.4, 0.7, 0.4],
+      glow: [1, 1, 1],
+    });
+    expect(drawn.glass.diffuse.slice(3, 6)).toEqual([0.5, 0.25, 0]);
+  });
+
+  it('is left out of an additive area', () => {
+    expect(effectDraws(meshWith('additiveAreas', effect)).skipped).toEqual([
+      'the shader res:/graphics/effect/managed/space/spaceobject/v5/quad/quadglassv5.fx',
+    ]);
+  });
+});
+
+describe('a mesh a few millionths of the hull across', () => {
+  it('keeps its shape, for a frame scales it up', () => {
+    const vertices = [-2, 2, 3].map((x) => ({
+      position: [x / 1000, 0, 0],
+      normal: [0, 0, 1],
+      uv: [0, 0],
+    }));
+    const mesh = { vertices, indices: [0, 1, 2], groups: [[0, 1]] };
+    const { entry } = effectEntry(
+      { layers: [layer({ mesh: 'm', first: 0, count: 1 })], flares: [] },
+      new Map([['m', mesh]]),
+      FILES,
+      [0, 0, 0],
+      1234
+    );
+    expect(entry.meshes[0].vertices[0]).toBeCloseTo(-2 / 1000 / 1234, 10);
   });
 });

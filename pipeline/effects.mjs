@@ -9,7 +9,10 @@ import {
   REFERENCE,
   restEffect,
   SMART_LIGHT_SET,
+  QUAD_MESH,
+  quadMesh,
 } from './lib/hologramEffects.mjs';
+import { unpackNormal } from './mesh.mjs';
 import { profileSamples, restLights } from './lib/hologramPointLights.mjs';
 import { restSmartLights } from './lib/hologramSmartLights.mjs';
 
@@ -86,6 +89,7 @@ export function createEffectReader(open, readGr2) {
       return { ...drawn, skipped: [...drawn.skipped, ...uncoloured], flickers };
     },
     async mesh(path) {
+      if (path === QUAD_MESH) return quadMesh();
       const [mesh] = readGr2(await open(path)).get('Meshes');
       return {
         vertices: mesh
@@ -93,7 +97,7 @@ export function createEffectReader(open, readGr2) {
           .get('Vertices')
           .map((vertex) => ({
             position: vertex.get('Position'),
-            normal: vertex.get('Normal').slice(0, 3),
+            normal: vertex.get('Normal')?.slice(0, 3) ?? unpackNormal(vertex.get('Tangent')),
             uv: vertex.get('TextureCoordinates0'),
           })),
         indices: indicesOf(mesh),
