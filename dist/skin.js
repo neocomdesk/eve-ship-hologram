@@ -1,4 +1,5 @@
 import { layerMaps, layersOf, readEffectDraws, } from "./effects.js";
+import { readAreaLooks } from "./areaLooks.js";
 import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
 import { emitterFiles, readEmitters, withEmitterMaps } from "./emitters.js";
@@ -22,6 +23,8 @@ export function skinBitmaps(skin) {
         skin.decals?.atlas,
         skin.decals?.surface,
         skin.occlusion?.map,
+        skin.noise?.dust,
+        skin.noise?.heat,
         ...skin.planes.flatMap((set) => set.maps),
         ...skin.glows.flatMap((set) => set.maps),
         ...skinEffects(skin).flatMap((set) => layersOf(set).flatMap(layerMaps)),
@@ -276,7 +279,10 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         return { sets, files, settled };
     });
     const wantedPattern = (paint?.pattern ?? []).map((layer) => orNull(image(layer.mask, 'planes')));
-    const [settled, settledNormals, settledSurfaces, [settledAtlas, settledDecalSurface], [settledLook], [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets], settledPattern,] = await Promise.all([
+    const areaLooks = readAreaLooks(skins?.areaLooks?.[hull ?? '']);
+    const heated = areaLooks?.looks.some((look) => look.heat !== null) ?? false;
+    const wantedNoise = [skins?.noise?.dust, heated ? skins?.noise?.heat : undefined].map((file) => file === undefined ? Promise.resolve(null) : orNull(image(file, 'planes')));
+    const [settled, settledNormals, settledSurfaces, [settledAtlas, settledDecalSurface], [settledLook], [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets], settledPattern, settledNoise,] = await Promise.all([
         Promise.allSettled(wanted),
         Promise.allSettled(wantedNormals),
         Promise.allSettled(wantedSurfaces),
@@ -288,6 +294,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         Promise.allSettled(wantedBoosters),
         Promise.allSettled([wantedSpotlights]),
         Promise.allSettled(wantedPattern),
+        Promise.allSettled(wantedNoise),
     ]);
     const effectLoad = settledEffectSets.status === 'fulfilled'
         ? settledEffectSets.value
@@ -311,6 +318,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         ...settledFog,
         ...settledBoosters,
         ...settledPattern,
+        ...settledNoise,
     ];
     const failed = [...all, settledEffectSets, settledSpotlightSets, settledLook].find((result) => result.status === 'rejected');
     if (failed) {
@@ -423,6 +431,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     for (const map of fogMaps.values())
         if (map && !foggy.has(map))
             map.close();
+    const [dustNoise, heatNoise] = settledNoise.map(bitmap);
     const [sprite, shape, gradient] = settledBoosters.map(bitmap);
     const boosters = boosterEntry && sprite && shape && gradient
         ? { ...boosterEntry, sprite, shape, gradient }
@@ -436,6 +445,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         normals,
         colors,
         areaRuns: skins?.areas?.[hull ?? ''] ?? null,
+        areaLooks,
+        noise: { dust: dustNoise ?? null, heat: heatNoise ?? null },
         ...lookLoad.lit,
         engines: skins?.engines?.[hull ?? ''] ?? [],
         boosters,

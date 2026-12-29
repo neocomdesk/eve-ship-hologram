@@ -161,7 +161,9 @@ describe('cappedLight', () => {
 
   it('lights only the still hull, not the parts that move, as nothing shadows a light', () => {
     expect(skinShaders[0]).toContain('lampLit = bone < 0.5 ? 1.0 : 0.0;');
-    expect(skinShaders[1]).toContain('light += lampLit * pointLit(diffuse + fresnel, normal);');
+    expect(skinShaders[1]).toContain(
+      'light += lampLit * pointLit((diffuse + fresnel) * clean + (dustyDiffuse + dustyFresnel) * dirt, normal);'
+    );
   });
 });
 

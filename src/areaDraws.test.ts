@@ -60,6 +60,15 @@ describe('areaDraws', () => {
     ).toEqual([[{ type: 0, first: 0, count: 3 }]]);
   });
 
+  it('splits a part where its triangles change look', () => {
+    expect(areaDraws([3], null, undefined, [[0, 1, 2, 2]])).toEqual([
+      [
+        { type: 0, first: 0, count: 1 },
+        { type: 0, look: 2, first: 1, count: 2 },
+      ],
+    ]);
+  });
+
   it('follows the triangles that were kept when floating pieces were dropped', () => {
     const source = { triangles: Uint32Array.from([0, 3, 4]), parts: [5] };
     expect(areaDraws([3], [[0, 3, 1, 2]], source)).toEqual([

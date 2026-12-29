@@ -141,6 +141,9 @@ it; none stops the build.
 - `<hull>: the skin lists N parts, the hull has M`: the skin's part list does not match the packed hull, so
   the viewer skips the skin and draws the bare hull. The build lists the parts the packer keeps (it drops
   a part with no triangles, such as the carriers' empty booster area); none today.
+- `<hull>: its area shaders could not be read`: that hull's decal areas are drawn whole and its heat areas
+  glow as plain hull. `skins.json` lists these under `areaLooks` (per hull: `runs`, look and triangle count pairs
+  over each mesh part, and `looks`), with the dust and heat noise textures under `noise`.
 - `<hull>: its areas could not be read` or `faction <name>: no area of type <n>`: that hull's glass, sails or
   reactor take the hull's paint.
 - `<hull>: its turning parts stay still (...)`: a vertex sits on two bones, or the hull has more than 16

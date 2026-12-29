@@ -1,13 +1,26 @@
 import { detailedMesh, groupsOf, hullFrame, indicesOf } from './boosters.mjs';
 import { partKey } from './lib/hologramSkins.mjs';
 
+const SKINNED_SHADER = /\/quad(v5|sailsv5|oilv5)\.fx$/;
+
+export const skinnedDecalAreas = (hull) =>
+  (hull.decalAreas ?? []).filter((area) => SKINNED_SHADER.test(area.shader ?? ''));
+
+export const hullAreasOf = (hull) => [
+  ...skinnedDecalAreas(hull),
+  ...(hull.opaqueAreas ?? []),
+  ...(hull.transparentAreas ?? []),
+];
+
 export function readAreas(hull) {
-  return [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])].map(
-    ({ index = 0, count = 1, textures }) => {
+  const decals = new Set(skinnedDecalAreas(hull));
+  return [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? []), ...decals].map(
+    (area) => {
+      const { index = 0, count = 1, textures } = area;
       const normalMap = textures?.find(({ name }) => name === 'NormalMap')?.resFilePath;
       if (normalMap === undefined) throw new Error('A part has no normal map');
       const materialMap = textures.find(({ name }) => name === 'MaterialMap')?.resFilePath;
-      return { index, count, normalMap, materialMap, textures };
+      return { index, count, normalMap, materialMap, textures, decal: decals.has(area) };
     }
   );
 }
@@ -18,7 +31,8 @@ export function readMesh(file, hull) {
   const areas = readAreas(hull);
   const parts = new Map();
   groupsOf(mesh).forEach(({ first, length }, i) => {
-    const area = areas.findLast(({ index, count }) => i >= index && i < index + count);
+    const covers = ({ index, count }) => i >= index && i < index + count;
+    const area = areas.findLast((one) => !one.decal && covers(one)) ?? areas.findLast(covers);
     if (area === undefined) return;
     const name = partKey(area);
     const part = parts.get(name) ?? [];

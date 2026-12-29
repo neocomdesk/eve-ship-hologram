@@ -6,6 +6,7 @@ import {
   type EffectLayer,
   type EffectSet,
 } from './effects.ts';
+import { readAreaLooks, type AreaLooks } from './areaLooks.ts';
 import { readBoosters, type Boosters } from './boosters.ts';
 import { particleFiles, readFlames, readFog, type FogDraw, type Particles } from './fog.ts';
 import { emitterFiles, readEmitters, withEmitterMaps, type EmitterSet } from './emitters.ts';
@@ -38,6 +39,7 @@ export interface SkinColors extends AreaColors {
   spotlight?: Rgb[];
   turretUsage?: number[];
   lightColors?: Rgb[];
+  heat?: Rgb[];
 }
 
 const isSlot = (slot: unknown): slot is 0 | 1 | 2 | 3 =>
@@ -90,6 +92,8 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     skin.decals?.atlas,
     skin.decals?.surface,
     skin.occlusion?.map,
+    skin.noise?.dust,
+    skin.noise?.heat,
     ...skin.planes.flatMap((set) => set.maps),
     ...skin.glows.flatMap((set) => set.maps),
     ...skinEffects(skin).flatMap((set) => layersOf(set).flatMap(layerMaps)),
@@ -137,6 +141,8 @@ export interface Skin {
   normals: (ImageBitmap | null)[];
   colors: SkinColors;
   areaRuns: number[][] | null;
+  areaLooks?: AreaLooks | null;
+  noise?: { dust: ImageBitmap | null; heat: ImageBitmap | null };
   spins: SpinEntry | null;
   moves: MoveEntry | null;
   engines: number[][];
@@ -185,6 +191,8 @@ interface SkinIndex {
   normals?: Record<string, string>;
   surfaces?: Record<string, string>;
   areas?: Record<string, number[][]>;
+  areaLooks?: Record<string, unknown>;
+  noise?: { dust?: string; heat?: string };
   spins?: Record<string, SpinEntry>;
   moves?: Record<string, MoveEntry>;
   stances?: Record<string, string>;
@@ -506,6 +514,11 @@ export async function loadSkin(
     return { sets, files, settled };
   });
   const wantedPattern = (paint?.pattern ?? []).map((layer) => orNull(image(layer.mask, 'planes')));
+  const areaLooks = readAreaLooks(skins?.areaLooks?.[hull ?? '']);
+  const heated = areaLooks?.looks.some((look) => look.heat !== null) ?? false;
+  const wantedNoise = [skins?.noise?.dust, heated ? skins?.noise?.heat : undefined].map((file) =>
+    file === undefined ? Promise.resolve(null) : orNull(image(file, 'planes'))
+  );
   const [
     settled,
     settledNormals,
@@ -518,6 +531,7 @@ export async function loadSkin(
     settledBoosters,
     [settledSpotlightSets],
     settledPattern,
+    settledNoise,
   ] = await Promise.all([
     Promise.allSettled(wanted),
     Promise.allSettled(wantedNormals),
@@ -530,6 +544,7 @@ export async function loadSkin(
     Promise.allSettled(wantedBoosters),
     Promise.allSettled([wantedSpotlights]),
     Promise.allSettled(wantedPattern),
+    Promise.allSettled(wantedNoise),
   ]);
   const effectLoad =
     settledEffectSets.status === 'fulfilled'
@@ -556,6 +571,7 @@ export async function loadSkin(
     ...settledFog,
     ...settledBoosters,
     ...settledPattern,
+    ...settledNoise,
   ];
   const failed = [...all, settledEffectSets, settledSpotlightSets, settledLook].find(
     (result) => result.status === 'rejected'
@@ -669,6 +685,7 @@ export async function loadSkin(
     ...(warpFlames ? particleFiles(warpFlames) : []),
   ]);
   for (const map of fogMaps.values()) if (map && !foggy.has(map)) map.close();
+  const [dustNoise, heatNoise] = settledNoise.map(bitmap);
   const [sprite, shape, gradient] = settledBoosters.map(bitmap);
   const boosters =
     boosterEntry && sprite && shape && gradient
@@ -681,6 +698,8 @@ export async function loadSkin(
     normals,
     colors,
     areaRuns: skins?.areas?.[hull ?? ''] ?? null,
+    areaLooks,
+    noise: { dust: dustNoise ?? null, heat: heatNoise ?? null },
     ...lookLoad.lit,
     engines: skins?.engines?.[hull ?? ''] ?? [],
     boosters,

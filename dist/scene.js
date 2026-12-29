@@ -3,6 +3,7 @@ import { createFlatTexture, createPlainTexture, createProgram, createTexture, } 
 import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
 import { areaDraws, shownRuns } from "./areaDraws.js";
+import { PLAIN_LOOK } from "./areaLooks.js";
 import { createBoosterLayer } from "./boosterLayer.js";
 import { createEffectLayer } from "./effectLayer.js";
 import { particleShedding } from "./fog.js";
@@ -60,6 +61,11 @@ const SHADOW_UP = [
 const PLAIN_SURFACE = [200, 0, 0, 0];
 const OPEN_EVERYWHERE = [255, 255, 255, 255];
 const PLAIN_DECAL_SURFACE = [128, 128, 102, 255];
+const PLAIN_NOISE = [128, 128, 128, 128];
+const WHITE_HEAT = 2;
+const WHITE = [1, 1, 1];
+const DUST_UNIT = 11;
+const HEAT_UNIT = 12;
 const CONE_LENGTH = 0.65;
 const CONE_WIDTH = 0.6;
 export const SCENE_SHADERS = [
@@ -143,6 +149,8 @@ export function createScene(gl, { hull, whole }, ghost) {
     gl.bufferData(gl.UNIFORM_BUFFER, packPointLights(null).block, gl.STATIC_DRAW);
     gl.uniform1i(programs.skin.uniform('surface'), 6);
     gl.uniform1i(programs.skin.uniform('occlusionMap'), 7);
+    gl.uniform1i(programs.skin.uniform('dustNoise'), DUST_UNIT);
+    gl.uniform1i(programs.skin.uniform('heatNoise'), HEAT_UNIT);
     gl.uniform3fv(programs.skin.uniform('shadowRight'), SHADOW_RIGHT);
     gl.uniform3fv(programs.skin.uniform('shadowUp'), SHADOW_UP);
     for (const followed of [
@@ -294,6 +302,7 @@ export function createScene(gl, { hull, whole }, ghost) {
     const plainSurface = createPlainTexture(gl, PLAIN_SURFACE);
     const openEverywhere = createPlainTexture(gl, OPEN_EVERYWHERE);
     const plainDecalSurface = createPlainTexture(gl, PLAIN_DECAL_SURFACE);
+    const plainNoise = createPlainTexture(gl, PLAIN_NOISE);
     const uniformBuffer = (data) => {
         const buffer = gl.createBuffer();
         gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
@@ -321,6 +330,9 @@ export function createScene(gl, { hull, whole }, ghost) {
             decalBuffer: uniformBuffer(packDecalBoxes(decals?.items ?? [], decals?.repeats)),
             occlusion: shading ? createFlatTexture(gl, shading) : null,
             pattern,
+            looks: skin.areaLooks?.looks ?? [PLAIN_LOOK],
+            dustNoise: skin.noise?.dust ? createTexture(gl, [skin.noise.dust]) : null,
+            heatNoise: skin.noise?.heat ? createTexture(gl, [skin.noise.heat]) : null,
             pointCount: points.count,
             pointBuffer: uniformBuffer(points.block),
             points,
@@ -336,6 +348,8 @@ export function createScene(gl, { hull, whole }, ghost) {
             worn.decals,
             worn.decalSurface,
             worn.occlusion,
+            worn.dustNoise,
+            worn.heatNoise,
         ])
             gl.deleteTexture(texture);
         gl.deleteBuffer(worn.decalBuffer);
@@ -364,11 +378,12 @@ export function createScene(gl, { hull, whole }, ghost) {
         if (fill < 1 || sweep < 1)
             gl.enable(gl.CULL_FACE);
         select(programs.skin);
-        let painted = -1;
-        const paint = (type) => {
-            if (type === painted)
+        let painted = '';
+        const paint = (type, index = 0) => {
+            const key = `${type}:${index}`;
+            if (key === painted)
                 return;
-            painted = type;
+            painted = key;
             pattern.patterned(type !== TURRET_PAINT);
             const { materials, glow } = type === TURRET_PAINT
                 ? { ...hullPaint, materials: turretMaterials(hullPaint) }
@@ -385,14 +400,21 @@ export function createScene(gl, { hull, whole }, ghost) {
             gl.uniform3fv(programs.skin.uniform('slotFresnel'), sent.fresnel);
             gl.uniform3fv(programs.skin.uniform('slotDust'), sent.dust);
             gl.uniform1fv(programs.skin.uniform('slotGloss'), sent.gloss);
-            gl.uniform3fv(programs.skin.uniform('glowColor'), sent.glow);
+            const { cut, paint: paintScale, heat, tone } = worn.looks[index] ?? PLAIN_LOOK;
+            const heatColour = heat && (tone === WHITE_HEAT ? WHITE : hullPaint.heat?.[tone]);
+            gl.uniform3fv(programs.skin.uniform('glowColor'), heatColour || sent.glow);
+            gl.uniform1f(programs.skin.uniform('cutout'), cut ? 1 : 0);
+            gl.uniform1f(programs.skin.uniform('paintScale'), paintScale);
+            gl.uniform1f(programs.skin.uniform('heated'), heat && heatColour ? 1 : 0);
+            if (heat)
+                gl.uniform3fv(programs.skin.uniform('heatData'), heat);
         };
         gl.uniform1f(programs.skin.uniform('fill'), sweep < 1 ? sweep : fill);
         gl.uniform1f(programs.skin.uniform('before'), old ? 1 : 0);
         const clean = transition === 'line' && before !== null;
         gl.uniform2fv(programs.skin.uniform('span'), clean ? tall : around);
         gl.uniform1f(programs.skin.uniform('grain'), clean ? 0 : 1);
-        gl.uniform1f(programs.skin.uniform('time'), time);
+        gl.uniform1f(programs.skin.uniform('time'), live.animating ? time : 0);
         gl.uniform1f(programs.skin.uniform('warp'), warping.body(time));
         gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, worn.decalBuffer);
         gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, worn.pointBuffer);
@@ -408,6 +430,10 @@ export function createScene(gl, { hull, whole }, ghost) {
         gl.activeTexture(gl.TEXTURE7);
         gl.bindTexture(gl.TEXTURE_2D, worn.occlusion ?? openEverywhere);
         gl.uniform1i(programs.skin.uniform('decalCount'), worn.decalCount);
+        gl.activeTexture(gl.TEXTURE0 + DUST_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, worn.dustNoise ?? plainNoise);
+        gl.activeTexture(gl.TEXTURE0 + HEAT_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, worn.heatNoise ?? plainNoise);
         pattern.bind();
         gl.activeTexture(gl.TEXTURE0);
         draws.forEach((ranges, i) => {
@@ -419,8 +445,8 @@ export function createScene(gl, { hull, whole }, ghost) {
                 gl.bindTexture(gl.TEXTURE_2D, worn.surfaces[i] ?? plainSurface);
                 gl.activeTexture(gl.TEXTURE0);
                 gl.bindTexture(gl.TEXTURE_2D, worn.normals[i] ?? textures.normalMaps[i]);
-                for (const { type, first, count } of ranges) {
-                    paint(type);
+                for (const { type, look: index, first, count } of ranges) {
+                    paint(type, index);
                     gl.drawElements(gl.TRIANGLES, count * 3, gl.UNSIGNED_INT, first * 12);
                 }
             }
@@ -662,7 +688,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             colors = skin.colors;
             const reach = setPose(skin);
             live = liveness(turns, spins);
-            draws = areaDraws(ghost.partTriangles, skin.areaRuns, ghost.pieces.source);
+            draws = areaDraws(ghost.partTriangles, skin.areaRuns, ghost.pieces.source, skin.areaLooks?.runs ?? null);
             glowRuns = shownRuns(draws, look.sets.map((texture) => texture !== null));
             renderShadow();
             return reach;

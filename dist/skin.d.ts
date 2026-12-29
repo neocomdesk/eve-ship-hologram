@@ -1,4 +1,5 @@
 import { type EffectDraws, type EffectSet } from './effects.js';
+import { type AreaLooks } from './areaLooks.js';
 import { type Boosters } from './boosters.js';
 import { type FogDraw, type Particles } from './fog.js';
 import { type EmitterSet } from './emitters.js';
@@ -26,6 +27,7 @@ export interface SkinColors extends AreaColors {
     spotlight?: Rgb[];
     turretUsage?: number[];
     lightColors?: Rgb[];
+    heat?: Rgb[];
 }
 export declare function turretMaterials({ materials, turretUsage }: SkinColors): AreaColors['materials'];
 export type Cone = [
@@ -65,6 +67,11 @@ export interface Skin {
     normals: (ImageBitmap | null)[];
     colors: SkinColors;
     areaRuns: number[][] | null;
+    areaLooks?: AreaLooks | null;
+    noise?: {
+        dust: ImageBitmap | null;
+        heat: ImageBitmap | null;
+    };
     spins: SpinEntry | null;
     moves: MoveEntry | null;
     engines: number[][];
@@ -115,6 +122,11 @@ interface SkinIndex {
     normals?: Record<string, string>;
     surfaces?: Record<string, string>;
     areas?: Record<string, number[][]>;
+    areaLooks?: Record<string, unknown>;
+    noise?: {
+        dust?: string;
+        heat?: string;
+    };
     spins?: Record<string, SpinEntry>;
     moves?: Record<string, MoveEntry>;
     stances?: Record<string, string>;
