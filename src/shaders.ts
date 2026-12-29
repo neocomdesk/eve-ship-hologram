@@ -44,7 +44,7 @@ vec4 project(vec3 point) {
   return vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }
 `;
-type Shaders = readonly [vertex: string, fragment: string];
+export type Shaders = readonly [vertex: string, fragment: string];
 const spinOf = (bones: number) => `
 uniform vec4 boneTurns[${bones + 1}];
 uniform vec3 boneShifts[${bones + 1}];
@@ -949,7 +949,7 @@ void main() {
 }`,
 ];
 
-const edgeLight = `
+export const edgeLight = `
 uniform vec3 fresnel;
 
 float edgeBy(vec3 toEye, vec3 normal, vec3 factors) {
@@ -969,7 +969,18 @@ export const layerPlacing = `
     : frame;
   vec3 middle = riding(origin, part);
   mat3 spin = mat3(1.0);
-  if (facing > 1.5) {
+  if (facing > 2.5) {
+    axes = mat3(
+      vec3(view[0][0], view[1][0], view[2][0]),
+      vec3(view[0][1], view[1][1], view[2][1]),
+      -vec3(view[0][2], view[1][2], view[2][2])
+    ) * frame;
+    if (facing > 3.5) {
+      vec3 ahead = part > 0 ? turnedBy(axis, part) : axis;
+      float front = max(0.0, dot(normalize(eye - middle), ahead));
+      axes *= front * front;
+    }
+  } else if (facing > 1.5) {
     vec3 sight = normalize(eye - middle);
     vec3 side = normalize(cross(abs(sight.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), sight));
     axes = mat3(side, cross(sight, side), sight) * frame;
@@ -997,6 +1008,7 @@ uniform vec2 offsets2[3];
 uniform vec3 fresnel2;
 uniform int part;
 uniform vec4 soft;
+uniform vec3 axis;
 ${ridden}
 ${edgeLight}
 out vec3 point;
@@ -1101,6 +1113,7 @@ uniform vec3 slotDiffuse[4];
 uniform vec3 slotFresnel[4];
 uniform float slotGloss[4];
 uniform vec3 glowColor;
+uniform float added;
 uniform float fill;
 out vec4 colour;
 
@@ -1129,7 +1142,8 @@ void main() {
   light += surroundings(reflect(-toEye, normal), roughness) * mirrored(fresnel, roughness * roughness, facing);
   light += diffuse * painted * (1.0 - 0.75 * facing);
   light += pow(texture(glowMap, at).r, 2.4) * glowColor;
-  colour = vec4(mix(light / (1.01 - painted), light, shares.x), (1.0 - painted) * fill);
+  vec3 shaded = mix(light / (1.01 - painted), light, shares.x);
+  colour = vec4(shaded * (added > 0.0 ? fill : 1.0), (1.0 - painted) * fill);
 }`,
 ];
 

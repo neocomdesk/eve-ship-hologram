@@ -50,7 +50,7 @@ vec3 placedBy(vec3 position, int index) {
   return turnedBy(position, index) + boneShifts[index];
 }
 `;
-export const ridden = `
+const ridden = `
 uniform vec3 centre;
 uniform float size;
 ${spinOf(MAX_BONES)}
@@ -125,7 +125,7 @@ vec3 film(vec3 light) {
   return clamp(FROM_AP1 * max(toned, 0.0), 0.0, 1.0);
 }
 `;
-export const fullScreen = `${common}
+const fullScreen = `${common}
 out vec2 at;
 void main() {
   at = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0;
@@ -935,7 +935,7 @@ void main() {
   colour = vec4(light * fill, 0.0);
 }`,
 ];
-const edgeLight = `
+export const edgeLight = `
 uniform vec3 fresnel;
 
 float edgeBy(vec3 toEye, vec3 normal, vec3 factors) {
@@ -947,24 +947,6 @@ float edgeBy(vec3 toEye, vec3 normal, vec3 factors) {
 float edgeLight(vec3 toEye, vec3 normal) {
   return edgeBy(toEye, normal, fresnel);
 }
-`;
-export const layerPlacing = `
-  mat3 axes = part > 0
-    ? mat3(turnedBy(frame[0], part), turnedBy(frame[1], part), turnedBy(frame[2], part))
-    : frame;
-  vec3 middle = riding(origin, part);
-  mat3 spin = mat3(1.0);
-  if (facing > 1.5) {
-    vec3 sight = normalize(eye - middle);
-    vec3 side = normalize(cross(abs(sight.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), sight));
-    axes = mat3(side, cross(sight, side), sight) * frame;
-  } else if (facing > 0.5) {
-    vec3 toward = eye - middle;
-    vec2 seen = vec2(dot(normalize(axes[0]), toward), dot(normalize(axes[2]), toward));
-    float away = length(seen);
-    vec2 turn = away > 0.0 ? seen / away : vec2(0.0, 1.0);
-    spin = mat3(turn.y, 0.0, -turn.x, 0.0, 1.0, 0.0, turn.x, 0.0, turn.y);
-  }
 `;
 export const effectShaders = [
     `${common}
@@ -981,6 +963,7 @@ uniform vec2 offsets2[3];
 uniform vec3 fresnel2;
 uniform int part;
 uniform vec4 soft;
+uniform vec3 axis;
 ${ridden}
 ${edgeLight}
 out vec3 point;
@@ -999,9 +982,36 @@ vec2 placed(vec4 transform, vec2 offset) {
 }
 
 void main() {
-${layerPlacing}
-  vec3 local = spin * position;
-  vec3 localNormal = spin * normal;
+  vec3 local = position;
+  vec3 localNormal = normal;
+  mat3 axes = part > 0
+    ? mat3(turnedBy(frame[0], part), turnedBy(frame[1], part), turnedBy(frame[2], part))
+    : frame;
+  vec3 middle = riding(origin, part);
+  if (facing > 2.5) {
+    axes = mat3(
+      vec3(view[0][0], view[1][0], view[2][0]),
+      vec3(view[0][1], view[1][1], view[2][1]),
+      -vec3(view[0][2], view[1][2], view[2][2])
+    ) * frame;
+    if (facing > 3.5) {
+      vec3 ahead = part > 0 ? turnedBy(axis, part) : axis;
+      float front = max(0.0, dot(normalize(eye - middle), ahead));
+      axes *= front * front;
+    }
+  } else if (facing > 1.5) {
+    vec3 sight = normalize(eye - middle);
+    vec3 side = normalize(cross(abs(sight.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), sight));
+    axes = mat3(side, cross(sight, side), sight) * frame;
+  } else if (facing > 0.5) {
+    vec3 toEye = eye - middle;
+    vec2 seen = vec2(dot(normalize(axes[0]), toEye), dot(normalize(axes[2]), toEye));
+    float reach = length(seen);
+    vec2 turn = reach > 0.0 ? seen / reach : vec2(0.0, 1.0);
+    mat3 turned = mat3(turn.y, 0.0, -turn.x, 0.0, 1.0, 0.0, turn.x, 0.0, turn.y);
+    local = turned * position;
+    localNormal = turned * normal;
+  }
   point = axes * local + middle;
   outward = normalize(axes * localNormal);
   edge = edgeLight(normalize(eye - point), outward);
@@ -1084,6 +1094,7 @@ uniform vec3 slotDiffuse[4];
 uniform vec3 slotFresnel[4];
 uniform float slotGloss[4];
 uniform vec3 glowColor;
+uniform float added;
 uniform float fill;
 out vec4 colour;
 
@@ -1112,7 +1123,8 @@ void main() {
   light += surroundings(reflect(-toEye, normal), roughness) * mirrored(fresnel, roughness * roughness, facing);
   light += diffuse * painted * (1.0 - 0.75 * facing);
   light += pow(texture(glowMap, at).r, 2.4) * glowColor;
-  colour = vec4(mix(light / (1.01 - painted), light, shares.x), (1.0 - painted) * fill);
+  vec3 shaded = mix(light / (1.01 - painted), light, shares.x);
+  colour = vec4(shaded * (added > 0.0 ? fill : 1.0), (1.0 - painted) * fill);
 }`,
 ];
 export const flareShaders = [

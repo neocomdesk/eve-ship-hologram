@@ -671,7 +671,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       events.siegeExit.draw(select, scroll, emitterFill, lite);
       events.warpExit.draw(select, scroll, emitterFill, lite);
     }
-    const bends = !lite && distortion.gather(select, scroll, shown);
+    const bends = !lite && distortion.gather(select, scroll, shown, warped, sieged);
     light.resolve();
     gl.disable(gl.DEPTH_TEST);
     drawLight(programs.tone);
@@ -886,7 +886,9 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       planes.set(skin.planes, skin.planeTints);
       glows.set(skin.glows, skin.glowTints);
       effects.set(skinEffects(skin));
-      distortion.set(skinEffects(skin).flatMap((set) => set.distortion ?? []));
+      distortion.set(
+        skinEffects(skin).flatMap(({ distortion: bend, warp }) => (bend ? [{ ...bend, warp }] : []))
+      );
       fog.set({ draws: skin.fog, masks: [] });
       warpFog.set({ draws: skin.warpFog ?? [], masks: [] });
       warpFogged = skin.warpFog !== null;

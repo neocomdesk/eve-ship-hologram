@@ -1,10 +1,10 @@
 import { readDistortion, type Distortion } from './distortion.ts';
 import {
+  texturesOf,
   readEffectDraws,
   type EffectDraws,
   type EffectLayer,
   type EffectSet,
-  setMaps,
 } from './effects.ts';
 import { readBoosters, type Boosters } from './boosters.ts';
 import { particleFiles, readFlames, readFog, type FogDraw, type Particles } from './fog.ts';
@@ -98,7 +98,7 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     skin.occlusion?.map,
     ...skin.planes.flatMap((set) => set.maps),
     ...skin.glows.flatMap((set) => set.maps),
-    ...skinEffects(skin).flatMap(setMaps),
+    ...skinEffects(skin).flatMap(texturesOf),
     ...particleFiles({ draws: skin.fog, masks: [] }),
     ...particleFiles({ draws: skin.warpFog ?? [], masks: [] }),
     ...particleFiles(skin.flames),
@@ -609,7 +609,7 @@ export async function loadSkin(
             ...(siege ?? []),
             ...(smartLights ? [smartLights] : []),
           ].flatMap((set) =>
-            setMaps({ ...set, distortion: readDistortion(set.distortion) ?? undefined })
+            texturesOf({ ...set, distortion: readDistortion(set.distortion) ?? undefined })
           )
         ),
       ];
@@ -714,17 +714,19 @@ export async function loadSkin(
     return maps.length === files.length ? maps : null;
   };
   const withMaps = (layers: readonly EffectLayer<string>[]) =>
-    layers.flatMap(({ second, glass, ...layer }) => {
+    layers.flatMap(({ second, glass, motion, ...layer }) => {
       const maps = found(layer.maps);
       const more = second && found(second.maps);
       const shine = glass && found(glass.maps);
-      if (!maps || more === null || shine === null) return [];
+      const flow = motion && found(motion.maps);
+      if (!maps || more === null || shine === null || flow === null) return [];
       return [
         {
           ...layer,
           maps,
           ...(second ? { second: { ...second, maps: more! } } : {}),
           ...(glass ? { glass: { ...glass, maps: shine! } } : {}),
+          ...(motion ? { motion: { ...motion, maps: flow! } } : {}),
         },
       ];
     });
@@ -743,6 +745,12 @@ export async function loadSkin(
     layers: withMaps(set.layers),
     alphaLayers: withMaps(set.alphaLayers ?? []),
     moreLayers: withMaps(set.moreLayers ?? []),
+    shadedLayers: withMaps(set.shadedLayers ?? []),
+    insideLayers: withMaps(set.insideLayers ?? []),
+    traffic: (set.traffic ?? []).flatMap((flight) => {
+      const map = found([flight.map]);
+      return map ? [{ ...flight, map: map[0]! }] : [];
+    }),
   });
   const effects = effectLoad.sets.map(drawn);
   const warpLights = effectLoad.warp?.map(drawn) ?? null;
@@ -754,7 +762,7 @@ export async function loadSkin(
       ...(warpLights ?? []),
       ...(siegeEffects ?? []),
       ...(smart ? [smart] : []),
-    ].flatMap(setMaps)
+    ].flatMap(texturesOf)
   );
   const spotlightMaps = new Map(
     spotlightLoad.files.map((file, i) => [file, bitmap(spotlightLoad.settled[i]!)])

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { packDistortion, readDistortion, type Distortion } from './distortion.ts';
 import { createDistortionLayer } from './distortionLayer.ts';
-import { readEffectDraws, setMaps } from './effects.ts';
+import { readEffectDraws, texturesOf } from './effects.ts';
 
 const layer = {
   mesh: 0,
@@ -23,7 +23,7 @@ const loaded: Distortion<ImageBitmap> = { meshes, layers: [{ ...layer, maps: [im
 describe('distortion', () => {
   it('is read beside the other draws of a set, and left alone when malformed', () => {
     const entry = { meshes: [], layers: [], flares: [], distortion };
-    expect(setMaps(readEffectDraws(entry)!)).toEqual(['n.webp', 'm.webp']);
+    expect(texturesOf(readEffectDraws(entry)!)).toEqual(['n.webp', 'm.webp']);
     expect(readDistortion({ meshes, layers: [{ ...layer, factors: [8] }] })).toBeNull();
     expect(readEffectDraws({ ...entry, distortion: 1 })?.distortion).toBeUndefined();
   });

@@ -40,6 +40,22 @@ export function createEffectReader(open, readGr2) {
     if (!bytes.includes(PLAYS)) return [];
     return playsAt(parseEffectParts(bytes), held);
   };
+  const flight = async ({ positions, instances, ...drawn }) => {
+    const data = await open(positions);
+    if (data.toString('latin1', 84, 88) !== 'r\0\0\0')
+      throw new Error('traffic positions that are not one float each');
+    const [rows, width] = [data.readUInt32LE(12), data.readUInt32LE(16)];
+    const track = Array.from({ length: rows * width }, (_, i) =>
+      Number(data.readFloatLE(128 + i * 4).toPrecision(5))
+    );
+    const [mesh] = readGr2(await open(instances)).get('Meshes');
+    const ships = mesh
+      .get('PrimaryVertexData')
+      .get('Vertices')
+      .flatMap((ship) => [...ship.get('Position'), ...ship.get('TextureCoordinates0')])
+      .map((value) => Number(value.toPrecision(5)));
+    return { ...drawn, track, width, rows, instances: ships };
+  };
   const playedAtRest = async (controllers, held) => {
     const keys = controllers.map((path) => {
       const key = JSON.stringify([path, held]);
@@ -98,7 +114,17 @@ export function createEffectReader(open, readGr2) {
       const { flickers, lacking } = restEffect(root, played, colors, held);
       const drawn = effectDraws(root, item, states, parts);
       const uncoloured = lacking.map((name) => `the faction colour ${name}, which a faction lacks`);
-      return { ...drawn, skipped: [...drawn.skipped, ...uncoloured], flickers };
+      const traffic = [];
+      const unread = [];
+      for (const one of drawn.traffic) {
+        try {
+          traffic.push(await flight(one));
+        } catch (error) {
+          unread.push(error.message);
+        }
+      }
+      const skipped = [...drawn.skipped, ...uncoloured, ...unread];
+      return { ...drawn, traffic, skipped, flickers };
     },
     async mesh(path) {
       if (path === QUAD_MESH) return quadMesh();

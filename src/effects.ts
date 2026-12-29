@@ -1,5 +1,7 @@
 import { readDistortion, type Distortion } from './distortion.ts';
+import { isTraffic, type TrafficDraw } from './traffic.ts';
 import { sum } from './math.ts';
+import { isMotion, packedMotion, type EffectMotion, type PackedMotion } from './motion.ts';
 import { scrolled } from './planes.ts';
 
 export const EFFECT_VERTEX_FLOATS = 8;
@@ -20,6 +22,7 @@ export interface EffectLayer<Texture> {
   count: number;
   facing: number;
   solid?: number;
+  inside?: number;
   alpha?: number;
   twoSided: number;
   clamp: number;
@@ -35,6 +38,10 @@ export interface EffectLayer<Texture> {
   perVertex?: number;
   second?: EffectHalf<Texture>;
   glass?: EffectGlass<Texture>;
+  motion?: EffectMotion<Texture>;
+  twoColor?: number[];
+  axis?: number[];
+  haze?: number[];
 }
 
 export interface EffectGlass<Texture> {
@@ -59,6 +66,9 @@ export interface EffectDraws<Texture> {
   layers: EffectLayer<Texture>[];
   alphaLayers?: EffectLayer<Texture>[];
   moreLayers?: EffectLayer<Texture>[];
+  shadedLayers?: EffectLayer<Texture>[];
+  insideLayers?: EffectLayer<Texture>[];
+  traffic?: TrafficDraw<Texture>[];
   flares: number[][];
   halos?: number[][];
   turned?: number[][];
@@ -71,17 +81,27 @@ export const layersOf = <Texture>({
   layers,
   alphaLayers = [],
   moreLayers = [],
-}: EffectDraws<Texture>) => [...layers, ...alphaLayers, ...moreLayers];
-
-export const layerMaps = <Texture>({ maps, second, glass }: EffectLayer<Texture>) => [
-  ...maps,
-  ...(second?.maps ?? []),
-  ...(glass?.maps ?? []),
+  shadedLayers = [],
+  insideLayers = [],
+}: EffectDraws<Texture>) => [
+  ...layers,
+  ...alphaLayers,
+  ...moreLayers,
+  ...shadedLayers,
+  ...insideLayers,
 ];
 
-export const setMaps = <Texture>(set: EffectDraws<Texture>) => [
+export const texturesOf = <Texture>(set: EffectDraws<Texture>): Texture[] => [
   ...layersOf(set).flatMap(layerMaps),
+  ...(set.traffic ?? []).map((flight) => flight.map),
   ...(set.distortion?.layers.flatMap(({ maps }) => maps) ?? []),
+];
+
+export const layerMaps = <Texture>({ maps, second, glass, motion }: EffectLayer<Texture>) => [
+  ...maps,
+  ...(motion?.maps ?? []),
+  ...(second?.maps ?? []),
+  ...(glass?.maps ?? []),
 ];
 
 const KINDS = [0, 1, 2, 3, 4];
@@ -155,6 +175,10 @@ function isLayer(value: unknown): value is EffectLayer<string> {
     (layer.perVertex === undefined || typeof layer.perVertex === 'number') &&
     (layer.second === undefined || isHalf(layer.second)) &&
     (layer.glass === undefined || isGlass(layer.glass)) &&
+    (layer.motion === undefined || isMotion(layer.motion)) &&
+    (layer.twoColor === undefined || (numbers(layer.twoColor) && layer.twoColor.length === 8)) &&
+    (layer.haze === undefined || (numbers(layer.haze) && layer.haze.length === 12)) &&
+    (layer.axis === undefined || (numbers(layer.axis) && layer.axis.length === 3)) &&
     (layer.part === undefined || typeof layer.part === 'number') &&
     (layer.soft === undefined || numbers(layer.soft)) &&
     (layer.pulse === undefined || isPulse(layer.pulse))
@@ -171,6 +195,9 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
     layers,
     alphaLayers = [],
     moreLayers = [],
+    shadedLayers = [],
+    insideLayers = [],
+    traffic = [],
     flares,
     halos = [],
     turned = [],
@@ -178,8 +205,12 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
   } = entry as Record<string, unknown>;
   if (!listOf(meshes, isMesh) || !listOf(layers, isLayer)) return null;
   if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer)) return null;
+  if (!listOf(shadedLayers, isLayer) || !listOf(insideLayers, isLayer)) return null;
+  if (!listOf(traffic, isTraffic)) return null;
   if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers))) return null;
-  const lists = { layers, alphaLayers, moreLayers, flares, halos, turned, gleams };
+  const rows = { flares, halos, turned, gleams };
+  const later = { alphaLayers, moreLayers, shadedLayers, insideLayers };
+  const lists = { layers, ...later, traffic, ...rows };
   const distortion = readDistortion((entry as { distortion?: unknown }).distortion);
   return { meshes, ...lists, ...(distortion ? { distortion } : {}) } as EffectDraws<string>;
 }
@@ -193,6 +224,7 @@ export interface PackedLayer<Texture> {
   blended: boolean;
   twoSided: boolean;
   mirrored: boolean;
+  inside: boolean;
   clamp: boolean;
   single: number;
   part: number;
@@ -212,6 +244,10 @@ export interface PackedLayer<Texture> {
   perVertex: boolean;
   second: PackedHalf<Texture> | null;
   glass: PackedGlass<Texture> | null;
+  motion: PackedMotion<Texture> | null;
+  twoColor: Float32Array | null;
+  axis: Float32Array;
+  haze: Float32Array | null;
 }
 
 export interface PackedGlass<Texture> {
@@ -284,6 +320,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
   flares: Float32Array;
   flareCount: number;
   flareRuns: number[];
+  traffic: (TrafficDraw<Texture> & { warp: number })[];
 } {
   const sets = KINDS.flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
   const meshes = sets.flatMap((set) => set.meshes);
@@ -318,6 +355,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         blended: (layer.alpha ?? 0) > 0 || (layer.second?.alpha ?? 0) > 0,
         twoSided: layer.twoSided === 1,
         mirrored: volume(layer.frame) < 0,
+        inside: layer.inside === 1,
         clamp: layer.clamp === 1,
         single: layer.maps.length === 2 ? 1 : 0,
         part: layer.part ?? 0,
@@ -331,6 +369,10 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         perVertex: (layer.perVertex ?? layer.twoSided) === 1,
         second: packedHalf(layer.second),
         glass: packedGlass(layer.glass),
+        motion: packedMotion(layer.motion),
+        twoColor: layer.twoColor ? Float32Array.from(layer.twoColor) : null,
+        axis: Float32Array.from(layer.axis ?? [0, 0, 0]),
+        haze: layer.haze ? Float32Array.from(layer.haze) : null,
         pulse: layer.pulse ?? null,
         soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
         frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
@@ -356,6 +398,9 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
       flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))
     ),
     flareCount: flares.length,
+    traffic: sets.flatMap((set) =>
+      (set.traffic ?? []).map((flight) => ({ ...flight, warp: set.warp ?? 0 }))
+    ),
     flareRuns: KINDS.map((kind) =>
       sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))
     ),

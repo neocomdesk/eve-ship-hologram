@@ -1,7 +1,7 @@
 import { PARTICLE_CLASSES, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
 import { localOf, pastList, ridden, rideOf } from './hologramPointLights.mjs';
-import { markPulses } from './hologramPulses.mjs';
+import { markClocks, markPulses } from './hologramPulses.mjs';
 import { cross } from './hologramSpins.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 import {
@@ -49,10 +49,13 @@ const BILLBOARD = 'EveChildModifierBillboard2D';
 const FACING = 'EveChildModifierCameraOrientedRotationConstrained';
 const FACES_EYE = 'EveChildModifierBillboard3D';
 const HALO = 'EveChildModifierHalo';
+const FACES_SCREEN = 'EveChildModifierBillboard2D';
 const UNDER_HALO = `under the modifier ${HALO}`;
 const UPRIGHT_SLACK = 0.01;
 const ON_ITS_AXIS = 1;
 const TO_EYE = 2;
+const TO_SCREEN = 3;
+const TO_SCREEN_FADING = 4;
 const TURNS = { [FACING]: ON_ITS_AXIS, [FACES_EYE]: TO_EYE };
 const INHERITS = 'EveChildInheritProperties';
 const PARTICLES = 'EveChildParticleSystem';
@@ -65,7 +68,12 @@ const DEFAULTS = {
   color: [1, 1, 1, 1],
   value: [0, 0, 0, 0],
 };
-const QUIET_ACTIONS = ['Tr2ActionPlaySound', 'Tr2ActionPlayMeshAnimation', 'Tr2ActionSetValue'];
+const QUIET_ACTIONS = [
+  'Tr2ActionPlaySound',
+  'Tr2ActionPlayMeshAnimation',
+  'Tr2ActionSetValue',
+  'Tr2ActionSetExternalControllerVariable',
+];
 const MAX_HOPS = 8;
 const SAMPLES = 16;
 const STEADY = 1e-3;
@@ -440,6 +448,10 @@ export function restEffect(root, played = [], colors = {}, held) {
   settle(({ time }) => time);
   for (const { set, range } of loops)
     markPulses(set, range, (moment) => settle((one) => (one.set === set ? moment : one.time)));
+  for (const { set } of steps) {
+    const range = rangeOf(set, plays);
+    if (range) markClocks(set, range, bindingsOf(set), sourceAt);
+  }
   return { flickers, lacking: [...lacking] };
 }
 
@@ -562,6 +574,7 @@ export function effectDraws(root, placement = {}, states, parts) {
   const flares = [];
   const halos = [];
   const turned = [];
+  const traffic = [];
   const opaques = [];
   const distortion = [];
   const skipped = [];
@@ -609,34 +622,57 @@ export function effectDraws(root, placement = {}, states, parts) {
         glow(world, { size, light, soft: true });
       return;
     }
+    const screen =
+      node.class === 'EveChildMesh' && !halo && modifiers.length === 1
+        ? { [FACES_SCREEN]: TO_SCREEN, [HALO]: TO_SCREEN_FADING }[modifiers[0]]
+        : undefined;
     const turnsAgain = modifiers.some((name) => TURNS[name] === TO_EYE);
     if (halo && (turnsAgain || !['EveChildQuad', 'EveChildContainer'].includes(node.class))) {
       skipped.push(`${node.class === 'EveChildMesh' ? 'a mesh' : `a ${node.class}`} ${UNDER_HALO}`);
       return;
     }
-    const unread =
-      modifiers.find(
-        (name) => !(name in TURNS) && !(haloed && node.class === 'EveChildContainer')
-      ) ?? (node.class === 'EveChildMesh' ? undefined : modifiers.find((name) => name === FACING));
+    const unread = screen
+      ? undefined
+      : (modifiers.find(
+          (name) => !(name in TURNS) && !(haloed && node.class === 'EveChildContainer')
+        ) ??
+        (node.class === 'EveChildMesh' ? undefined : modifiers.find((name) => name === FACING)));
     if (unread) {
       skipped.push(`the modifier ${unread}`);
       return;
     }
     const billboard = modifiers.some((name) => TURNS[name] === TO_EYE);
-    const loose = billboard || haloed ? sizeOnly(world) : below && multiply(local, below);
+    const loose =
+      billboard || haloed || screen ? sizeOnly(world) : below && multiply(local, below);
     const frame = loose ? [...loose.slice(0, 12), ...world.slice(12)] : world;
-    const turn = loose ? TO_EYE : Math.max(0, ...modifiers.map((name) => TURNS[name]));
+    const turn =
+      screen ?? (loose ? TO_EYE : Math.max(0, ...modifiers.map((name) => TURNS[name])));
+    const faced = screen
+      ? {
+          later: true,
+          shaded: true,
+          ...(screen === TO_SCREEN_FADING ? { axis: haloOf(world).axis } : {}),
+        }
+      : {};
     lights += (node.lights ?? []).length;
     if (node.class === 'EveChildMesh') {
       if (!hidden(node.mesh ?? {}) && volume(world) !== 0)
         for (const opaque of meshOpaques(node.mesh ?? {}))
           opaques.push({ ...opaque, frame: world, ...riding });
       for (const layer of meshDistortion(node, skipped, volume(frame) < 0))
-        if (volume(world) !== 0) distortion.push({ ...layer, facing: turn, frame, ...riding });
+        if (volume(world) !== 0) {
+          const axis = faced.axis && { axis: faced.axis };
+          distortion.push({ ...layer, ...axis, facing: turn, frame, ...riding });
+        }
       for (const layer of meshLayers(node, skipped, volume(frame) < 0)) {
-        if (volume(world) !== 0)
+        if (layer.traffic) {
+          if (part) skipped.push('traffic on a moving part');
+          else if (volume(world) !== 0)
+            traffic.push({ ...layer.traffic, frame: world, later: true });
+        } else if (volume(world) !== 0)
           layers.push({
             ...layer,
+            ...faced,
             facing: turn,
             frame,
             ...riding,
@@ -683,7 +719,7 @@ export function effectDraws(root, placement = {}, states, parts) {
     for (const child of node.objects ?? []) walk(child, world, part, loose, fading, spare);
   };
   walk(placed, IDENTITY);
-  const found = { layers, flares, halos, turned, distortion, opaques };
+  const found = { layers, flares, halos, turned, distortion, traffic, opaques };
   return { ...found, skipped: [...new Set(skipped)], lights };
 }
 
@@ -699,7 +735,7 @@ export function parseFactionGroups(bytes) {
 
 export const listed = (names) => `${names.length} hulls (${names.slice(0, 3).join(', ')})`;
 
-const DRAWN_LISTS = ['layers', 'flares', 'halos', 'turned', 'distortion'];
+const DRAWN_LISTS = ['layers', 'flares', 'halos', 'turned', 'distortion', 'traffic'];
 
 export async function pickEffects({
   reader,

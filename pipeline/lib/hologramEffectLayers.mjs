@@ -26,6 +26,42 @@ const DISTORTION = `${SHADERS}ubershaderdistortion.fx`;
 
 const WHITE = 'res:/texture/global/white.dds';
 
+export const MOTION = `${SHADERS}motionvectorramp.fx`;
+
+const TWO_COLOR = `${SHADERS}twocolorflare.fx`;
+const HAZE = `${SHADERS}environment/childhazespherical.fx`;
+const TRAFFIC = 'res:/graphics/effect/managed/space/spaceobject/fx/traffic/traffic.fx';
+
+const TRAFFIC_DEFAULTS = {
+  TextureProperties: [64, 3, 1, 1],
+  SpriteSizes: [1, 1, 4, 0.5],
+  SpriteProperties: [0.8, 0.02, 1000, 1],
+  GlowColor1: [1, 1, 1, 1],
+  GlowColor2: [1, 1, 1, 1],
+  BoosterColor: [1, 1, 1, 1],
+};
+
+function trafficOf(area) {
+  const { effect } = area;
+  const values = valuesOf(effect, TRAFFIC_DEFAULTS);
+  if (values.SpriteSizes.every((size) => !size)) return [];
+  const [positions, map] = namedMaps(effect, ['PositionMap', 'TexMap']);
+  return [
+    {
+      traffic: {
+        positions,
+        map,
+        glow1: values.GlowColor1,
+        glow2: values.GlowColor2,
+        booster: values.BoosterColor,
+        sizes: values.SpriteSizes,
+        path: values.TextureProperties,
+        sprite: values.SpriteProperties,
+      },
+    },
+  ];
+}
+
 const EVEN_LIGHT = [0, 1, 0];
 
 const THIRD_MAP_LEVEL = 0.5;
@@ -366,8 +402,11 @@ const GLASS_DEFAULTS = {
   ),
 };
 
-function glassLayer(area, effect) {
-  if (Object.fromEntries(effect.options ?? []).SPACE_OBJECT_TRANSPARENCY !== 'SOT_TRANSPARENT')
+function glassLayer(area, effect, added) {
+  if (
+    !added &&
+    Object.fromEntries(effect.options ?? []).SPACE_OBJECT_TRANSPARENCY !== 'SOT_TRANSPARENT'
+  )
     throw new Error(`the shader ${GLASS} outside a transparent area`);
   const values = valuesOf(effect, GLASS_DEFAULTS);
   const slotted = (name, size) =>
@@ -379,7 +418,7 @@ function glassLayer(area, effect) {
     clamp: false,
     maps: namedMaps(effect, ['NormalMap', 'MaterialMap', 'PaintMaskMap']),
     color: [1, 1, 1],
-    alpha: 1,
+    ...(added ? { shaded: true } : { alpha: 1 }),
     fresnel: EVEN_LIGHT,
     transforms: [
       UBER_DEFAULTS.TextureTransform1,
@@ -398,8 +437,155 @@ function glassLayer(area, effect) {
   };
 }
 
+const MOTION_OPTIONS = {
+  INTERPOLATION: ['INTERPOLATION_ENABLED', 'INTERPOLATION_DISABLED'],
+  DIFFUSE_MAP_COUNT: ['ZERO', 'ONE', 'TWO'],
+  COLORMAP: ['COLORMAP_RAMP', 'COLORMAP_TEXTURE'],
+  MASK: ['MASK_DISABLED', 'MASK_ENABLED'],
+  TEXTURE_TRANSFORM: ['TRANSFORM_DISABLED'],
+  SPACE_OBJECT_CLIPPING: DRAWN_OPTIONS.SPACE_OBJECT_CLIPPING,
+  V5_DEBUG: DRAWN_OPTIONS.V5_DEBUG,
+};
+
+const MOTION_DEFAULTS = {
+  AtlasInfo: [6, 6, 10, 1],
+  Colors: [0, 1, 1, 0.01],
+  FresnelFactors: [1, 1, 0, 0],
+  CurrentTime: [0, 0, 0, 0],
+  TextureScroll1: [0, 0, 0, 0],
+  TextureScroll2: [0, 0, 0, 0],
+  TextureTransform1: [0, 0, 1, 1],
+  TextureTransform2: [0, 0, 1, 1],
+};
+
+function motionLayer(area, effect, blended) {
+  const options = {
+    INTERPOLATION: 'INTERPOLATION_ENABLED',
+    DIFFUSE_MAP_COUNT: 'ZERO',
+    COLORMAP: 'COLORMAP_RAMP',
+    MASK: 'MASK_DISABLED',
+    ...Object.fromEntries(effect.options ?? []),
+  };
+  for (const [option, value] of Object.entries(options))
+    if (!MOTION_OPTIONS[option]?.includes(value))
+      throw new Error(`the shader option ${option}=${value}`);
+  const values = valuesOf(effect, MOTION_DEFAULTS);
+  const interpolate = options.INTERPOLATION === 'INTERPOLATION_ENABLED';
+  const ramp = options.COLORMAP === 'COLORMAP_RAMP';
+  const diffuse = MOTION_OPTIONS.DIFFUSE_MAP_COUNT.indexOf(options.DIFFUSE_MAP_COUNT);
+  const flows = interpolate && values.Colors[3] > 0;
+  const named = (wanted, name) => (wanted ? namedMaps(effect, [name])[0] : WHITE);
+  const loopOf = (name) => (effect.parameters ?? []).find((one) => one.name === name)?.loop;
+  const [clock, flash] = [loopOf('CurrentTime'), loopOf('FresnelFactors')];
+  return {
+    ...spanOf(area),
+    twoSided: !blended,
+    perVertex: false,
+    clamp: false,
+    maps: asAlpha([
+      named(diffuse > 0, 'DiffuseMap1'),
+      named(diffuse > 1, 'DiffuseMap2'),
+      named(options.MASK === 'MASK_ENABLED', 'MaskMap'),
+    ]),
+    color: [1, 1, 1],
+    ...(blended ? { alpha: 1 } : {}),
+    fresnel: values.FresnelFactors.slice(0, 3),
+    transforms: [values.TextureTransform1, values.TextureTransform2, UBER_DEFAULTS.MaskTransform],
+    scrolls: [values.TextureScroll1, values.TextureScroll2, UBER_DEFAULTS.MaskScroll],
+    motion: {
+      maps: asAlpha([
+        namedMaps(effect, ['TextureMap'])[0],
+        named(ramp, 'ColorRampMap'),
+        named(flows, 'GradientMap'),
+      ]),
+      atlas: values.AtlasInfo.slice(0, 4),
+      colors: [...values.Colors.slice(0, 3), flows ? values.Colors[3] : 0],
+      time: values.CurrentTime[0],
+      interpolate: interpolate ? 1 : 0,
+      ramp: ramp ? 1 : 0,
+      ...(clock ? { clock } : {}),
+      ...(flash ? { flash } : {}),
+    },
+    later: true,
+    shaded: true,
+  };
+}
+
+const TWO_COLOR_DEFAULTS = { ColorInner: [1, 1, 1, 1], ColorOutter: [1, 1, 1, 1] };
+
+function twoColorLayer(area, effect) {
+  const values = valuesOf(effect, TWO_COLOR_DEFAULTS);
+  return {
+    ...spanOf(area),
+    twoSided: true,
+    perVertex: false,
+    clamp: false,
+    maps: asAlpha([WHITE, WHITE, WHITE]),
+    color: [1, 1, 1],
+    fresnel: EVEN_LIGHT,
+    transforms: [
+      UBER_DEFAULTS.TextureTransform1,
+      UBER_DEFAULTS.TextureTransform2,
+      UBER_DEFAULTS.MaskTransform,
+    ],
+    scrolls: [UBER_DEFAULTS.TextureScroll1, UBER_DEFAULTS.TextureScroll2, UBER_DEFAULTS.MaskScroll],
+    twoColor: [...values.ColorInner, ...values.ColorOutter],
+    later: true,
+    shaded: true,
+  };
+}
+
+const HAZE_DEFAULTS = {
+  HazeColor: [1, 1, 1, 1],
+  EdgeColor: [1, 1, 1, 1],
+  HazeData: [5, 1, 0.5, 0.333],
+};
+
+function hazeLayer(area, effect, blended) {
+  const values = valuesOf(effect, HAZE_DEFAULTS);
+  const one = Object.fromEntries(effect.options ?? []).COLOR_COUNT === 'ONE';
+  const [falloff, strength, , edge] = values.HazeData;
+  if (!(strength > 0)) return [];
+  return [
+    {
+      ...spanOf(area),
+      twoSided: false,
+      perVertex: false,
+      clamp: false,
+      maps: asAlpha([WHITE, WHITE, WHITE]),
+      color: [1, 1, 1],
+      fresnel: EVEN_LIGHT,
+      transforms: [
+        UBER_DEFAULTS.TextureTransform1,
+        UBER_DEFAULTS.TextureTransform2,
+        UBER_DEFAULTS.MaskTransform,
+      ],
+      scrolls: [
+        UBER_DEFAULTS.TextureScroll1,
+        UBER_DEFAULTS.TextureScroll2,
+        UBER_DEFAULTS.MaskScroll,
+      ],
+      haze: [
+        ...values.HazeColor,
+        ...(one ? values.HazeColor : values.EdgeColor),
+        Math.max(falloff, 0.01),
+        strength,
+        Math.max(edge, 0.01),
+      ],
+      ...(blended ? { alpha: 1 } : {}),
+      later: true,
+      shaded: true,
+    },
+  ];
+}
+
 function addedLayers(area) {
   const path = area.effect?.effectFilePath;
+  if (path === MOTION) return [motionLayer(area, area.effect, false)];
+  if (path === TWO_COLOR) return [twoColorLayer(area, area.effect)];
+  if (path === HAZE) return hazeLayer(area, area.effect, false);
+  if (path === TRAFFIC) return trafficOf(area);
+  if (path === GLASS) return [glassLayer(area, area.effect, true)];
   if (path === FX) return [fxLayer(area, area.effect, true)];
   if (path === FOUR_LAYERS) return halves(area).map((half) => half.layer);
   return [addedLayer(area)];
@@ -414,6 +600,8 @@ function addedLayer(area) {
 
 function blendedLayer(area) {
   const path = area.effect?.effectFilePath;
+  if (path === MOTION) return [motionLayer(area, area.effect, true)];
+  if (path === HAZE) return hazeLayer(area, area.effect, true);
   if (path === FX) return [fxLayer(area, area.effect, false)];
   if (path === FOUR_LAYERS) return [blendedHalves(area)];
   if (path === GLASS) return [glassLayer(area, area.effect)];
@@ -442,14 +630,23 @@ export function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
     areas.flatMap((area) => {
       if (hidden(area)) return [];
       try {
-        const layers = layerOf(area);
-        if (area.reversed && !mirrored) throw new Error('a mesh area drawn inside out');
+        const inside = area.reversed && !mirrored ? { inside: true, later: true } : {};
+        const layers = layerOf(area).map((layer) => ({ ...layer, ...inside }));
         return layers.flatMap((layer) => {
+          if (layer.traffic) {
+            const instances = mesh.instanceGeometryResPath;
+            return instances ? [{ traffic: { ...layer.traffic, instances } }] : [];
+          }
           const pulse = beats?.times ? layerPulse(beats, area, layer.fresnel) : null;
+          const placed = { ...layer, mesh: mesh.geometryResPath, ...(pulse ? { pulse } : {}) };
+          if (layer.motion) {
+            const dark = layer.fresnel[1] === 0 && !layer.motion.flash;
+            return layer.alpha !== undefined && dark ? [] : [placed];
+          }
           const unlit = layer.fresnel[1] === 0 && !(pulse && everLit(pulse));
           const faint = Math.max(layer.alpha ?? 0, layer.second?.alpha ?? 0);
           if (layer.alpha === undefined ? unlit : round4(faint) <= 0) return [];
-          return [{ ...layer, mesh: mesh.geometryResPath, ...(pulse ? { pulse } : {}) }];
+          return [placed];
         });
       } catch (error) {
         skipped.push(error.message);

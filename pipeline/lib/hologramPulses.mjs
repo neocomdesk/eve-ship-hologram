@@ -49,19 +49,19 @@ export function markPulses(set, { from, to }, settleAt) {
   }
 }
 
-function straight(rows, first, last) {
+function straight(rows, first, last, slack) {
   const [from, to] = [rows[first], rows[last]];
   return rows.slice(first + 1, last).every((row) => {
     const along = (row[0] - from[0]) / (to[0] - from[0]);
-    return row.every((value, i) => Math.abs(from[i] + (to[i] - from[i]) * along - value) <= CLOSE);
+    return row.every((value, i) => Math.abs(from[i] + (to[i] - from[i]) * along - value) <= slack);
   });
 }
 
-function thinned(rows) {
+function thinned(rows, slack = CLOSE) {
   const kept = [rows[0]];
   let first = 0;
   for (let last = 2; last < rows.length; last++) {
-    if (straight(rows, first, last)) continue;
+    if (straight(rows, first, last, slack)) continue;
     first = last - 1;
     kept.push(rows[first]);
   }
@@ -78,3 +78,40 @@ export function layerPulse({ length, times, sizes, brightness }, area, fresnel) 
 }
 
 export const everLit = ({ rows }) => rows.some((row) => row[LIT] !== 0);
+
+const CLOCKED = { CurrentTime: 'value', FresnelFactors: 'value.y' };
+const CYCLE = 1;
+const SAMPLES_A_SECOND = 30;
+const MAX_SAMPLES = 720;
+const SLACK = 0.002;
+
+function loopedSpan(curve, range) {
+  if (range.looped) return [range.from, range.to];
+  if (curve.extrapolationAfter !== CYCLE) return null;
+  const last = curve.keys?.at(-1)?.time ?? 0;
+  return [0, (last + (curve.timeOffset ?? 0)) * (curve.timeScale ?? 1)];
+}
+
+export function markClocks(set, range, bindings, sourceAt) {
+  const speed = set.scale > 0 ? set.scale : 1;
+  for (const binding of bindings) {
+    const { sourceObject: curve, destinationObject: target } = binding;
+    if (curve?.class !== 'Tr2CurveScalar' || !target) continue;
+    if (CLOCKED[target.name] !== binding.destinationAttribute) continue;
+    const span = loopedSpan(curve, range);
+    if (!span || !(span[1] > span[0])) continue;
+    const [from, to] = span;
+    const steps = Math.min(MAX_SAMPLES, Math.ceil((to - from) * SAMPLES_A_SECOND));
+    const rows = Array.from({ length: steps + 1 }, (_, i) => {
+      const at = ((to - from) * i) / steps;
+      const time = from + Math.min(at, (to - from) * (1 - 1e-6));
+      const value = sourceAt(binding, time) * (binding.scale ?? 1) + (binding.offset?.[0] ?? 0);
+      return [at / speed, value];
+    });
+    if (rows.every(([, value]) => Math.abs(value - rows[0][1]) <= STEADY)) continue;
+    target.loop = {
+      length: round4((to - from) / speed),
+      rows: thinned(rows, SLACK).map((row) => row.map(round4)),
+    };
+  }
+}

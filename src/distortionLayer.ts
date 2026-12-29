@@ -5,7 +5,7 @@ import {
   type PackedDistortion,
 } from './distortion.ts';
 import { distortionShaders, warpedShaders } from './distortionShaders.ts';
-import { layerOffsets } from './effects.ts';
+import { layerOffsets, warpWeight } from './effects.ts';
 import { createProgram, createTextureMemo, type Program } from './gl.ts';
 
 const FLOAT_BYTES = 4;
@@ -22,6 +22,7 @@ const UNIFORMS = [
   'fresnel',
   'reach',
   'taken',
+  'axis',
 ] as const;
 
 export function createDistortionLayer(gl: WebGL2RenderingContext) {
@@ -132,8 +133,15 @@ export function createDistortionLayer(gl: WebGL2RenderingContext) {
       }, 0);
       gl.bindVertexArray(null);
     },
-    gather(select: (program: Program) => void, time: number, strength: number): boolean {
-      if (layers.length === 0 || strength <= 0) return false;
+    gather(
+      select: (program: Program) => void,
+      time: number,
+      strength: number,
+      warp = 0,
+      siege = 0
+    ): boolean {
+      const chosen = layers.filter((layer) => warpWeight(layer.warp, warp, siege) > 0);
+      if (chosen.length === 0 || strength <= 0) return false;
       const drawing = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
       const { framebuffer } = targets();
       const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
@@ -150,7 +158,7 @@ export function createDistortionLayer(gl: WebGL2RenderingContext) {
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.enable(gl.CULL_FACE);
       gl.depthMask(false);
-      for (const layer of layers) {
+      for (const layer of chosen) {
         layer.maps.forEach((map, unit) => {
           gl.activeTexture(gl.TEXTURE0 + unit);
           gl.bindTexture(gl.TEXTURE_2D, map);
@@ -163,7 +171,9 @@ export function createDistortionLayer(gl: WebGL2RenderingContext) {
         gl.uniform1i(at.part, layer.part);
         gl.uniform4fv(at.transforms, layer.transforms);
         gl.uniform2fv(at.offsets, layerOffsets({ ...layer, clamp: false }, time));
-        gl.uniform3f(at.factors, amount * strength, chromatic, bumpiness);
+        const weight = strength * warpWeight(layer.warp, warp, siege);
+        gl.uniform3f(at.factors, amount * weight, chromatic, bumpiness);
+        gl.uniform3fv(at.axis, layer.axis);
         gl.uniform3fv(at.fresnel, layer.fresnel);
         gl.uniform1f(at.reach, reach);
         for (const taken of [false, true]) {

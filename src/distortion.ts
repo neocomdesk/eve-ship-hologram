@@ -15,9 +15,11 @@ export interface DistortionLayer<Texture> {
   transforms: number[];
   scrolls: number[];
   part?: number;
+  axis?: number[];
 }
 
 export interface Distortion<Texture> {
+  warp?: number;
   meshes: { vertices: number[]; indices: number[] }[];
   layers: DistortionLayer<Texture>[];
 }
@@ -27,6 +29,8 @@ export interface PackedDistortion<Texture> {
   count: number;
   facing: number;
   part: number;
+  warp: number;
+  axis: Float32Array;
   mirrored: boolean;
   maps: [normal: Texture, mask: Texture];
   frame: Float32Array;
@@ -59,7 +63,8 @@ export function readDistortion(entry: unknown): Distortion<string> | null {
     Array.isArray(layer.maps) &&
     layer.maps.length === 2 &&
     layer.maps.every((map) => typeof map === 'string') &&
-    (layer.part === undefined || typeof layer.part === 'number');
+    (layer.part === undefined || typeof layer.part === 'number') &&
+    (layer.axis === undefined || (numbers(layer.axis) && layer.axis.length === 3));
   return layers.every(fits) ? { meshes, layers } : null;
 }
 
@@ -101,6 +106,8 @@ export function packDistortion<Texture>(given: readonly Distortion<Texture>[]): 
         count: layer.count,
         facing: layer.facing,
         part: layer.part ?? 0,
+        warp: set.warp ?? 0,
+        axis: Float32Array.from({ length: 3 }, (_, i) => layer.axis?.[i] ?? 0),
         mirrored: volume(layer.frame) < 0,
         maps: [normal, mask],
         frame: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
