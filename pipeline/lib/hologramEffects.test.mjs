@@ -13,6 +13,7 @@ import {
   effectTextures,
   parseFactionGroups,
   pickEffects,
+  playsAt,
   restActions,
   restEffect,
   scalarAt,
@@ -372,7 +373,7 @@ describe('curveValue of an expression', () => {
   });
 
   it('refuses a function it does not know', () => {
-    expect(() => curveValue(curve('randconst(0, 1)'), 0)).toThrow('calls randconst');
+    expect(() => curveValue(curve('random(0, 1)'), 0)).toThrow('calls random');
   });
 
   it('turns by yaw, pitch and roll expressions, a blank one as 0', () => {
@@ -1275,10 +1276,96 @@ describe('effects the Perseverance hangar and vents use', () => {
 });
 
 describe('write', () => {
-  it('refuses to put a vector in a number', () => {
-    expect(() => write({ input1: 0.5 }, 'input1', [1, 2, 3], 1, [0, 0, 0, 0])).toThrow(
-      'a vector in a number'
+  it('leaves a number a vector is bound to, as the engine does', () => {
+    const held = { input1: 0.5 };
+    expect(write(held, 'input1', [1, 2, 3], 1, [0, 0, 0, 0])).toBe(false);
+    expect(held.input1).toBe(0.5);
+    const unset = { class: 'Tr2CurveScalarExpression' };
+    expect(write(unset, 'input2', [1, 2, 3, 4], 1, [0, 0, 0, 0])).toBe(false);
+    expect(unset.input2).toBeUndefined();
+  });
+});
+
+describe('what drives an effect', () => {
+  const bound = (source, sourceAttribute, target, attribute) => ({
+    class: 'EveChildContainer',
+    curveSets: [
+      { playOnLoad: true, bindings: [bind(source, target, attribute, { sourceAttribute })] },
+    ],
+  });
+
+  it('reads a vector of expressions, and one part of it', () => {
+    const curve = {
+      class: 'Tr2CurveVector3Expression',
+      expressionX: 'input1',
+      expressionY: 'input1*2',
+      input1: 3,
+    };
+    expect(curveValue(curve, 0)).toEqual([3, 6, 0]);
+    const target = { class: 'Tr2CurveScalar' };
+    restEffect(bound(curve, 'currentValue.y', target, 'timeOffset'));
+    expect(target.timeOffset).toBe(6);
+  });
+
+  it('takes a curve random number as the middle of its range', () => {
+    const curve = (expression) => ({ class: 'Tr2CurveScalarExpression', expression });
+    expect(curveValue(curve('randconst(0, 12)'), 0)).toBe(6);
+    expect(curveValue(curve('randomConstant(2, 4) + randhash(0, 2, time)'), 0)).toBe(4);
+  });
+
+  it('gives a switched-on ship full strength, no kills and no firing turrets', () => {
+    const fx = { class: 'EveSpaceObjectFxAttributes' };
+    const target = {};
+    restEffect(bound(fx, 'activationStrength', target, 'input2'));
+    restEffect(bound(fx, 'killCount', target, 'input3'));
+    expect(target).toEqual({ input2: 1, input3: 0 });
+    expect(() => restEffect(bound(fx, 'ship', target, 'input1'))).toThrow("the ship's ship");
+  });
+
+  it('reads a controller variable another binding wrote', () => {
+    const fx = { class: 'EveSpaceObjectFxAttributes' };
+    const variable = { class: 'Tr2ControllerFloatVariable', name: 'kills', defaultValue: 4 };
+    const target = {};
+    const bindings = [
+      bind(fx, variable, 'value', { sourceAttribute: 'killCount' }),
+      bind(variable, target, 'input1', { sourceAttribute: 'value', offset: [1, 0, 0, 0] }),
+    ];
+    restEffect({ class: 'EveChildContainer', curveSets: [{ playOnLoad: true, bindings }] });
+    expect(variable.value).toBe(0);
+    expect(target.input1).toBe(1);
+  });
+
+  it('lets the last of two bindings on one value win, as the engine does each frame', () => {
+    const target = {};
+    const bindings = [
+      bind(scalar('a', [0, 1]), target, 'brightness'),
+      bind(scalar('b', [0, 2]), target, 'brightness'),
+    ];
+    restEffect({ class: 'EveChildContainer', curveSets: [{ playOnLoad: true, bindings }] });
+    expect(target.brightness).toBe(2);
+  });
+
+  it('is read past a sound curve', () => {
+    const curveSets = [{ curves: [{ class: 'AudEventCurve', unread: true }] }];
+    expect(() => assertDriversRead({ class: 'EveChildContainer', curveSets })).not.toThrow();
+  });
+});
+
+describe('playsAt', () => {
+  const play = { class: 'Tr2ActionPlayCurveSet', curveSetName: 'a' };
+  const controller = (...actions) => ({ stateMachines: [{ states: [state('start', [], actions)] }] });
+
+  it('finds the curve sets played at rest beside actions it does not read', () => {
+    expect(playsAt(controller({ class: 'Tr2ActionAnimateValue', unread: true }, play))).toEqual([
+      play,
+    ]);
+  });
+
+  it('refuses a controller whose states or plays could not be read', () => {
+    expect(() => playsAt({ stateMachines: [{ states: [{ unread: true }] }] })).toThrow(
+      'could not be read'
     );
+    expect(() => playsAt(controller({ ...play, unread: true }))).toThrow('could not be read');
   });
 });
 
@@ -1523,5 +1610,13 @@ describe('halos on a moving part', () => {
     const { riders } = riderEntries(picked, new Map(), new Map(), () => 0);
     expect(riders.a__b.halos).toEqual([[1, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 3, 1]]);
     expect(riders.a__b.flares).toEqual([]);
+  });
+});
+
+describe('a part of a colour', () => {
+  it('writes only the channel named, by either spelling', () => {
+    const target = { color: [1, 1, 1, 1] };
+    write(target, 'color.a', 0.5, 1, [0, 0, 0, 0]);
+    expect(target.color).toEqual([1, 1, 1, 0.5]);
   });
 });

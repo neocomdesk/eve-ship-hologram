@@ -6,6 +6,7 @@ import {
   multiply,
   restActions,
   rowOf,
+  sourceAt,
   write,
 } from "./hologramEffects.mjs";
 import { evaluate } from "./hologramExpression.mjs";
@@ -238,13 +239,12 @@ function endOf(source, to) {
   return Number.isFinite(to) ? to : last;
 }
 
-function closes(source, end) {
-  const [first, last] = [0, end].map(
-    (time) => [curveValue(source, time)].flat()[0],
-  );
+function closes(binding, end) {
+  const at = (time) => [sourceAt(binding, time)].flat()[0];
+  const [first, last] = [0, end].map(at);
   const values = Array.from(
     { length: 65 },
-    (_, i) => [curveValue(source, (end * i) / 64)].flat()[0],
+    (_, i) => at((end * i) / 64),
   );
   return (
     Math.abs(first - last) <= STEADY &&
@@ -258,7 +258,7 @@ function sampled(binding, { from, to, looped }, samples = SAMPLES) {
     throw new Error(`a rate taken from ${source?.class ?? "nothing"}`);
   const end = endOf(source, to);
   const cycles =
-    looped || source.extrapolationAfter === CYCLE || closes(source, end);
+    looped || source.extrapolationAfter === CYCLE || closes(binding, end);
   const times = cycles
     ? Array.from(
         { length: samples + 1 },
@@ -267,7 +267,7 @@ function sampled(binding, { from, to, looped }, samples = SAMPLES) {
     : [end];
   return times.map(
     (time) =>
-      [curveValue(source, time)].flat()[0] * (binding.scale ?? 1) +
+      [sourceAt(binding, time)].flat()[0] * (binding.scale ?? 1) +
       (binding.offset?.[0] ?? 0),
   );
 }
@@ -305,7 +305,7 @@ function settle(bindings, control) {
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     const changed = active.filter(({ binding, time }) => {
       try {
-        const value = curveValue(binding.sourceObject, time);
+        const value = sourceAt(binding, time);
         const {
           destinationObject,
           destinationAttribute = "",

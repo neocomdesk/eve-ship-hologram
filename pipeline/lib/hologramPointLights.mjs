@@ -11,6 +11,7 @@ import {
   reachOf,
   restActions,
   rowOf,
+  sourceAt,
   write,
 } from './hologramEffects.mjs';
 import { COLOR_TYPE_NAMES, round4, round5 } from './hologramSkins.mjs';
@@ -138,7 +139,7 @@ function sourceValue(binding, time, colors, atRest) {
     return color;
   }
   try {
-    return curveValue(source, time);
+    return sourceAt(binding, time);
   } catch {
     throw new Error(`a light driven by a ${source.class}`);
   }
