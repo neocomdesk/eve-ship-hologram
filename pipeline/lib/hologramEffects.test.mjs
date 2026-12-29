@@ -533,6 +533,7 @@ describe('effectDraws', () => {
       layers: [],
       flares: [],
       halos: [],
+      turned: [],
       opaques: [],
       lights: 0,
       skipped: ['what sits on a moving part'],
@@ -566,6 +567,7 @@ describe('effectDraws', () => {
       layers: [],
       flares: [],
       halos: [],
+      turned: [],
       opaques: [],
       lights: 0,
       skipped: ["what sits on a moving part, placed off the ship's frame"],
@@ -705,6 +707,76 @@ describe('effectDraws', () => {
     expect(flares).toEqual([{ at: [1, 2, 0], size: [6, 8], light: [0.1, 0.3, 0.4] }]);
   });
 
+  const flareOf = (over) =>
+    effectDraws({
+      class: 'EveChildContainer',
+      objects: [
+        {
+          class: 'EveChildContainer',
+          scaling: [2, 2, 2],
+          translation: [1, 0, 0],
+          objects: [
+            { class: 'EveChildQuad', effect: { effectFilePath: `${FX}flarequad.fx` }, ...over },
+          ],
+        },
+      ],
+    });
+
+  it('draws a square quad turned in the screen, or mirrored, as an upright one', () => {
+    for (const rotation of [
+      [0, 0, HALF, HALF],
+      [0, 0, 1, 0],
+      [0, 0, Math.sin(0.3), Math.cos(0.3)],
+    ]) {
+      const { flares, turned, skipped } = flareOf({
+        scaling: [3, 3, 3],
+        rotation,
+      });
+      expect(skipped).toEqual([]);
+      expect(turned).toEqual([]);
+      expect(flares[0].size.map((side) => Math.round(side * 1e6) / 1e6)).toEqual([6, 6]);
+    }
+  });
+
+  it('keeps the two sides of a quad leant out of the screen, or stretched and turned', () => {
+    const leant = flareOf({ scaling: [3, 3, 3], rotation: [HALF, 0, 0, HALF] });
+    expect(leant.flares).toEqual([]);
+    const sides = ({ turned }) =>
+      turned[0].axes.map((side) => side.map((value) => Math.round(value * 1e6) / 1e6 + 0));
+    expect(sides(leant)).toEqual([
+      [6, 0, 0],
+      [0, 0, 6],
+    ]);
+    expect(leant.turned[0].at).toEqual([1, 0, 0]);
+    expect(sides(flareOf({ scaling: [3, 4, 1], rotation: [0, 0, HALF, HALF] }))).toEqual([
+      [0, 6, 0],
+      [-8, 0, 0],
+    ]);
+  });
+
+  it('writes a turned quad apart, as two sides in the eye space', () => {
+    const turned = [
+      {
+        at: [3, 2, 1],
+        axes: [
+          [2, 0, 0],
+          [0, 0, 4],
+        ],
+        light: [1, 0.5, 0],
+        part: 3,
+      },
+    ];
+    const { entry } = effectEntry(
+      { layers: [], flares: [], turned },
+      new Map(),
+      new Map(),
+      [1, 0, 1],
+      2
+    );
+    expect(entry.flares).toEqual([]);
+    expect(entry.turned).toEqual([[1, 1, 0, 0, 0, 1, 0.5, 0, 1, 0, 0, 0, 0, 0, 2, 0, 3, 0, 1]]);
+  });
+
   it('names what it cannot draw, once each', () => {
     const quad = (effectFilePath, over = {}) => ({
       class: 'EveChildQuad',
@@ -723,7 +795,6 @@ describe('effectDraws', () => {
         }),
         { ...meshNode([]), mesh: { opaqueAreas: [{}] } },
         quad('res:/quad.fx'),
-        quad(`${FX}flarequad.fx`, { rotation: [0, 0, HALF, HALF] }),
         {
           class: 'EveChildSmartLightSet',
           objects: [meshNode([{ effect: uber() }])],
@@ -739,7 +810,6 @@ describe('effectDraws', () => {
       'the modifier EveChildModifierHalo',
       "a mesh's opaqueAreas",
       'the shader res:/quad.fx',
-      'a turned flare',
       'a EveChildUnknown',
     ]);
   });
@@ -1504,6 +1574,15 @@ describe('the halo modifier', () => {
     transformModifiers: [{ class: 'EveChildModifierHalo' }],
     objects,
     ...over,
+  });
+
+  it('names a leant quad under it, which it cannot draw', () => {
+    const { halos, turned, skipped } = effectDraws({
+      class: 'EveChildContainer',
+      objects: [halo([quad({ rotation: [HALF, 0, 0, HALF] })])],
+    });
+    expect([halos, turned]).toEqual([[], []]);
+    expect(skipped).toEqual(['a turned flare']);
   });
 
   it('takes the size from the whole frame and fades round its third axis', () => {

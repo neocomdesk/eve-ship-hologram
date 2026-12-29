@@ -1059,7 +1059,10 @@ void main() {
   float away = aim.w > 0.0 ? 1.0 - front : front;
   hue = mix(glow.yzw, turn.xyz, away * turn.w) * (1.0 - abs(aim.w) * away) * ahead * ahead;
   soft = int(place.w < 0.0);
-  seen.xy += (at - 0.5) * vec2(abs(place.w), glow.x) * kept;
+  if (ride.z > 0.5) {
+    vec3 offset = (at.x - 0.5) * aim.xyz + (at.y - 0.5) * turn.xyz;
+    seen += vec3(offset.xy, -offset.z);
+  } else seen.xy += (at - 0.5) * vec2(abs(place.w), glow.x) * kept;
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }`,
   `${common}
