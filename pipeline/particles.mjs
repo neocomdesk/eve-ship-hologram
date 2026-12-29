@@ -101,7 +101,7 @@ export function createParticleReader(open, exists) {
             onEvent[event].push({ groups: [...groups], ...burst });
         const reveals = {
           siege: { played: siegePlayed, held: IN_SIEGE },
-          warp: { played: warpPlayed },
+          warp: { played: [...warpPlayed.map((play) => ({ ...play, over: true })), ...played] },
         };
         for (const [held, state] of Object.entries(reveals))
           for (const burst of revealedEmitters(() => parseEffectParts(bytes, PARTICLE_CLASSES), {

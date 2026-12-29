@@ -3,10 +3,11 @@
 _Recorded 2026-12-29. Replaces "Effect curve sets are not played in siege" and the event-fired propagators of
 `20261229-140000-propagators-an-idle-ship-fires-are-drawn.md`._
 
-- **Siege is the hull at rest with `InSiegeMode` 1.** The controllers are walked again, and what differs is written
+- **Siege is the hull at rest with `InSiegeMode` 1.** The controllers are walked again, a curve set with no siege range
+  keeps the range it plays at rest, as the game leaves it, and what differs is written
   under new keys: effect layers and flares (`effectsInSiege`), point and spot lights (`pointLightsInSiege`,
   `pointConesInSiege`, `spotLightsInSiege`), fog, flames and particles (`fogInSiege`, `flamesInSiege`,
-  `emittersInSiege`). A range is read a quarter second in, since some curves switch just after it starts.
+  `emittersInSiege`). A siege range is read a quarter second in, since some curves switch just after it starts.
 - **The way into and out of siege is a crossfade over the siege clip.** The shapes of the `StartSiege` and `EndSiege`
   curves are not played.
 - **Propagators are timed from the event:** entering siege (`emittersOnSiege`), leaving it (`emittersOnSiegeExit`)

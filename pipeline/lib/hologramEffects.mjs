@@ -102,7 +102,29 @@ const SHIP_AT_REST = { ActivationStrength: 1 };
 
 export const IN_SIEGE = { InSiegeMode: 1 };
 
-export function restActions(controller, held = {}) {
+const PLAY_SET = 'Tr2ActionPlayCurveSet';
+
+export function playsFor(set, plays) {
+  const named = plays.filter((play) => play.curveSetName === set.name);
+  const over = named.filter(
+    (play) => play.over && (set.ranges ?? []).some((range) => range.name === play.rangeName)
+  );
+  return [...over, ...named.filter((play) => !play.over)];
+}
+
+export function restActions(controller, held) {
+  if (!held) return walkedActions(controller, {});
+  const played = walkedActions(controller, {}).filter(({ action }) => action.class === PLAY_SET);
+  return [
+    ...walkedActions(controller, held).map(({ action, variables }) => ({
+      action: action.class === PLAY_SET ? { ...action, over: true } : action,
+      variables,
+    })),
+    ...played,
+  ];
+}
+
+function walkedActions(controller, held) {
   const variables = Object.fromEntries(
     (controller.variables ?? []).map(({ name, defaultValue }) => [
       name,
@@ -293,8 +315,7 @@ export function everyNode(root, childrenOf = (node) => node.objects ?? []) {
 
 function rangeOf(set, plays) {
   const whole = { from: 0, to: Math.max(0, ...(set.curves ?? []).map(lastKey)), looped: false };
-  const ranges = plays
-    .filter((play) => play.curveSetName === set.name)
+  const ranges = playsFor(set, plays)
     .map((play) => {
       if (!play.rangeName) return whole;
       const range = (set.ranges ?? []).find((other) => other.name === play.rangeName);
@@ -303,6 +324,7 @@ function rangeOf(set, plays) {
           from: range.startTime ?? 0,
           to: range.endTime ?? 0,
           looped: Boolean(range.looped),
+          sieged: /siege/i.test(range.name),
         }
       );
     })
@@ -373,7 +395,7 @@ export function restEffect(root, played = [], colors = {}, held) {
       if (!curve || [INHERITS, MIXER, SHIP_FX, VARIABLE].includes(curve.class)) continue;
       if (curve.class === 'TriPerlinCurve' || moves(curve, from, to)) flickers += 1;
     }
-    const settledIn = held ? Math.max(0, Math.min(INTO_A_HELD_RANGE, (to - from) / 2)) : 0;
+    const settledIn = held && range.sieged ? Math.max(0, Math.min(INTO_A_HELD_RANGE, (to - from) / 2)) : 0;
     steps.push({ set, time: from + settledIn });
   }
   const bound = steps.flatMap(({ set, time }) =>

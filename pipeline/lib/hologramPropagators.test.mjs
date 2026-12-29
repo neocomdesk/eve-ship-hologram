@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { playsFor, restActions } from './hologramEffects.mjs';
 import { eventEmitters, firedEmitters, firedEntry, ONCE, revealedEmitters } from './hologramPropagators.mjs';
 
 const keys = (...pairs) => ({
@@ -238,5 +239,37 @@ describe('revealedEmitters', () => {
     });
     expect(shown[0].period).toBeCloseTo(5, 1);
     expect(revealedEmitters(smoking, { ...options, state: { played: [] } })).toEqual([]);
+  });
+});
+
+describe('restActions held', () => {
+  const play = (rangeName) => ({
+    class: 'Tr2ActionPlayCurveSet',
+    curveSetName: 'ShipStandard',
+    rangeName,
+  });
+  const controller = {
+    variables: [{ name: 'InSiegeMode', defaultValue: 0 }],
+    stateMachines: [
+      {
+        states: [
+          {
+            name: 'normal',
+            actions: [play('NormalLoop')],
+            transitions: [{ name: 'siege', condition: 'InSiegeMode!=0' }],
+          },
+          { name: 'siege', actions: [play('SiegeLoop')] },
+        ],
+      },
+    ],
+  };
+  const plays = restActions(controller, { InSiegeMode: 1 }).map(({ action }) => action);
+  const rangeFor = (...names) =>
+    playsFor({ name: 'ShipStandard', ranges: names.map((name) => ({ name })) }, plays)[0]
+      .rangeName;
+
+  it('plays the siege range a set has, and keeps the rest range of one without it', () => {
+    expect(rangeFor('NormalLoop', 'SiegeLoop')).toBe('SiegeLoop');
+    expect(rangeFor('NormalLoop')).toBe('NormalLoop');
   });
 });

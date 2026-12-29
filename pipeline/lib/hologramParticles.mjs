@@ -4,6 +4,7 @@ import {
   curveValue,
   hidden,
   multiply,
+  playsFor,
   restActions,
   rowOf,
   sourceAt,
@@ -214,7 +215,7 @@ function restPlay(set, control) {
     if (time instanceof Error) throw time;
     return { from: time, to: time, looped: false };
   }
-  const play = control.plays.find((action) => action.curveSetName === set.name);
+  const [play] = playsFor(set, control.plays);
   const range = (set.ranges ?? []).find(
     (other) => other.name === play?.rangeName,
   );
