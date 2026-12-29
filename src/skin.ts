@@ -104,18 +104,21 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     skin.boosters?.gradient,
     ...skin.spotlights.flatMap((set) => [set.cone, set.glow]),
     ...skin.pattern.map((layer) => layer.mask),
-    ...(skin.sails?.weaves.flatMap((weave) => weave?.map ?? []) ?? []),
+    ...(skin.finishes?.sets.flatMap((set) => set?.maps ?? []) ?? []),
     ...skin.opaques.flatMap((placed) => placed.turret.maps),
   ];
 }
 
-export interface SailEntry {
-  sets: [tile: number, angle: number, map: string | null][];
-  runs: number[][];
+export interface Finish {
+  sail?: [tile: number, angle: number];
+  detail?: [tile: number, strength: number, z: number, w: number][];
+  selector?: number[];
+  albedo?: number[];
+  fresnel?: number[];
 }
 
-export interface Sails<Image> {
-  weaves: ({ tile: number; angle: number; map: Image } | null)[];
+export interface Finishes<Map> {
+  sets: ((Finish & { maps: Map[] }) | null)[];
   runs: number[][];
 }
 
@@ -148,7 +151,7 @@ export interface Skin {
   normals: (ImageBitmap | null)[];
   colors: SkinColors;
   areaRuns: number[][] | null;
-  sails: Sails<ImageBitmap> | null;
+  finishes: Finishes<ImageBitmap> | null;
   spins: SpinEntry | null;
   moves: MoveEntry | null;
   engines: number[][];
@@ -198,7 +201,7 @@ interface SkinIndex {
   normals?: Record<string, string>;
   surfaces?: Record<string, string>;
   areas?: Record<string, number[][]>;
-  sails?: Record<string, SailEntry>;
+  finishes?: Record<string, Finishes<string>>;
   spins?: Record<string, SpinEntry>;
   moves?: Record<string, MoveEntry>;
   stances?: Record<string, string>;
@@ -524,9 +527,9 @@ export async function loadSkin(
     return { sets, files, settled };
   });
   const wantedPattern = (paint?.pattern ?? []).map((layer) => orNull(image(layer.mask, 'planes')));
-  const sailEntry = skins?.sails?.[hull ?? ''];
-  const wantedSails = (sailEntry?.sets ?? []).map(([, , file]) =>
-    file ? orNull(image(file, 'planes')) : Promise.resolve(null)
+  const finishEntry = skins?.finishes?.[hull ?? ''];
+  const wantedFinishes = (finishEntry?.sets ?? []).map((set) =>
+    Promise.all((set?.maps ?? []).map((file) => orNull(image(file, 'planes'))))
   );
   const [
     settled,
@@ -540,7 +543,7 @@ export async function loadSkin(
     settledBoosters,
     [settledSpotlightSets],
     settledPattern,
-    settledSails,
+    settledFinishes,
   ] = await Promise.all([
     Promise.allSettled(wanted),
     Promise.allSettled(wantedNormals),
@@ -553,7 +556,7 @@ export async function loadSkin(
     Promise.allSettled(wantedBoosters),
     Promise.allSettled([wantedSpotlights]),
     Promise.allSettled(wantedPattern),
-    Promise.allSettled(wantedSails),
+    Promise.allSettled(wantedFinishes),
   ]);
   const effectLoad =
     settledEffectSets.status === 'fulfilled'
@@ -705,13 +708,14 @@ export async function loadSkin(
     normals,
     colors,
     areaRuns: skins?.areas?.[hull ?? ''] ?? null,
-    sails: sailEntry
+    finishes: finishEntry
       ? {
-          weaves: sailEntry.sets.map(([tile, angle], i) => {
-            const map = bitmap(settledSails[i]!);
-            return map ? { tile, angle, map } : null;
+          sets: finishEntry.sets.map((set, i) => {
+            const settled = settledFinishes[i]!;
+            const maps = settled.status === 'fulfilled' ? settled.value : [];
+            return set && maps.every((map) => map !== null) ? { ...set, maps } : null;
           }),
-          runs: sailEntry.runs,
+          runs: finishEntry.runs,
         }
       : null,
     ...lookLoad.lit,

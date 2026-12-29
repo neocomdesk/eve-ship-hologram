@@ -4,11 +4,11 @@ export interface TriangleSource {
 }
 export interface AreaDraw {
     type: number;
-    sail?: number;
+    finish?: number;
     first: number;
     count: number;
 }
 export declare function fillRuns(runs: unknown, into: Uint8Array, from: number, to: number): boolean;
-export declare function areaDraws(parts: number[], runs: number[][] | null, source?: TriangleSource, sails?: number[][] | null): AreaDraw[][];
+export declare function areaDraws(parts: number[], runs: number[][] | null, source?: TriangleSource, finishes?: number[][] | null): AreaDraw[][];
 export type TriangleRun = Pick<AreaDraw, 'first' | 'count'>;
 export declare function shownRuns(draws: readonly AreaDraw[][], shown: readonly boolean[]): TriangleRun[];

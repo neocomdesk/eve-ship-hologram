@@ -19,7 +19,7 @@ import { createGr2Reader } from './gr2.mjs';
 import { openClient } from './client.mjs';
 import { readAreas, readMesh, unpackNormal } from './mesh.mjs';
 import { hullEffects } from './lib/hologramHullEffects.mjs';
-import { sailsOf } from './lib/hologramSails.mjs';
+import { finishesOf, GENERIC_FILE, shaderDefaults } from './lib/hologramFinishes.mjs';
 import { averageColor } from './lib/hologramAverageColor.mjs';
 import { lightsPlanes } from './lib/hologramPointLights.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
@@ -113,6 +113,8 @@ function hullAreaRuns(hull, file, show, idOf) {
   );
 }
 
+const defaults = once(async () => shaderDefaults(await open(GENERIC_FILE)));
+
 async function planeLightSets(hull, problems, hullName) {
   if (hull.sof6 !== true) return [];
   const planes = [];
@@ -205,11 +207,11 @@ async function readHull(hullName) {
       problems.push(`${hullName}: its areas could not be read (${error.message})`);
     }
     try {
-      const { sets, idOf } = sailsOf(shownAreas(hull));
+      const { sets, idOf } = finishesOf(shownAreas(hull), await defaults());
       const runs = hullAreaRuns(hull, file, shown, idOf);
-      if (runs) found.sails = { sets, runs };
+      if (runs) found.finishes = { sets, runs };
     } catch (error) {
-      problems.push(`${hullName}: its sails could not be read (${error.message})`);
+      problems.push(`${hullName}: its sails and plating detail could not be read (${error.message})`);
     }
     try {
       const sets = readChildSets(hull);

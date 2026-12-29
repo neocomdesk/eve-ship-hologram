@@ -57,16 +57,17 @@ export interface PlaneSet<Texture> {
     items: number[][];
 }
 export declare function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[];
-export interface SailEntry {
-    sets: [tile: number, angle: number, map: string | null][];
-    runs: number[][];
+export interface Finish {
+    sail?: [tile: number, angle: number];
+    detail?: [tile: number, strength: number, z: number, w: number][];
+    selector?: number[];
+    albedo?: number[];
+    fresnel?: number[];
 }
-export interface Sails<Image> {
-    weaves: ({
-        tile: number;
-        angle: number;
-        map: Image;
-    } | null)[];
+export interface Finishes<Map> {
+    sets: ((Finish & {
+        maps: Map[];
+    }) | null)[];
     runs: number[][];
 }
 export declare function skinEffects(skin: Skin): readonly EffectDraws<ImageBitmap>[];
@@ -77,7 +78,7 @@ export interface Skin {
     normals: (ImageBitmap | null)[];
     colors: SkinColors;
     areaRuns: number[][] | null;
-    sails: Sails<ImageBitmap> | null;
+    finishes: Finishes<ImageBitmap> | null;
     spins: SpinEntry | null;
     moves: MoveEntry | null;
     engines: number[][];
@@ -129,7 +130,7 @@ interface SkinIndex {
     normals?: Record<string, string>;
     surfaces?: Record<string, string>;
     areas?: Record<string, number[][]>;
-    sails?: Record<string, SailEntry>;
+    finishes?: Record<string, Finishes<string>>;
     spins?: Record<string, SpinEntry>;
     moves?: Record<string, MoveEntry>;
     stances?: Record<string, string>;

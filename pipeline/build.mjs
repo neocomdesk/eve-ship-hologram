@@ -26,7 +26,7 @@ import {
   raceBooster,
 } from './lib/hologramBoosters.mjs';
 import { hullEffectEntry, hullEffectTextures } from './lib/hologramHullEffects.mjs';
-import { sailsEntry } from './lib/hologramSails.mjs';
+import { finishesEntry, finishTextures } from './lib/hologramFinishes.mjs';
 import { createGr2Reader } from './gr2.mjs';
 import { hullTypes, openClient, readHullTables } from './client.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
@@ -183,7 +183,7 @@ const factionColors = {};
 const factionPlanes = {};
 const effectPicks = {};
 const hullFxPicks = {};
-const hullSails = {};
+const hullFinishes = {};
 const smartPicks = {};
 const POINT_LIGHTS_OFF = ['angdn1_t1', 'afaux1_t1', 'mfaux1_t1', 'mca1_t1', 'gca1_t1'];
 const lightPicks = {};
@@ -239,7 +239,7 @@ const gathered = {
   areas: hullAreas,
   effects: effectPicks,
   hullFx: hullFxPicks,
-  sails: hullSails,
+  finishes: hullFinishes,
   smart: smartPicks,
   pointLights: lightPicks,
   spins: hullSpins,
@@ -554,7 +554,7 @@ const planeManifest = await textureManifest('plane', [
       ...Object.values(lookLightPicks).flatMap(({ planes, glows }) => [planes, glows]),
     ]),
     ...paintPlan.masks,
-    ...Object.values(hullSails).flatMap(({ sets }) => sets.map(([, , map]) => map)),
+    ...finishTextures(hullFinishes),
   ]),
 ]);
 const normalMapManifest = await textureManifest('normal', [
@@ -1211,8 +1211,8 @@ await writeFile(
     normals,
     surfaces: surfaceFiles,
     areas: hullAreas,
-    sails: Object.fromEntries(
-      Object.entries(hullSails).map(([hull, pick]) => [hull, sailsEntry(pick, planeFiles)])
+    finishes: Object.fromEntries(
+      Object.entries(hullFinishes).map(([hull, pick]) => [hull, finishesEntry(pick, planeFiles)])
     ),
     spins: hullSpins,
     moves: hullMoves,

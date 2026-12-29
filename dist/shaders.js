@@ -464,7 +464,7 @@ const float MIRROR_LODS = 6.0;
 const float BACKDROP_LODS = 1.585;
 const vec3 SUN_LIGHT = vec3(2.0) * 0.6667;
 
-vec3 detailedNormal(vec3 smoothed, vec2 at) {
+vec3 detailedNormal(vec3 smoothed, vec2 at, vec4 relief) {
   vec3 normal = normalize(smoothed);
   vec3 across = cross(dFdy(point), normal);
   vec3 down = cross(normal, dFdx(point));
@@ -473,7 +473,9 @@ vec3 detailedNormal(vec3 smoothed, vec2 at) {
   vec3 v = across * dx.y + down * dy.y;
   float size = inversesqrt(max(max(dot(u, u), dot(v, v)), 1e-20));
   vec2 tilt = texture(normalMap, at).xy * 2.0 - 1.0;
-  return normalize((u * tilt.x - v * tilt.y) * size + normal * sqrt(max(0.0, 1.0 - min(dot(tilt, tilt), 0.95))));
+  float rise = mix(sqrt(max(0.0, 1.0 - min(dot(tilt, tilt), 0.95))), 1.0 + relief.z, relief.w);
+  tilt += relief.xy;
+  return normalize((u * tilt.x - v * tilt.y) * size + normal * rise);
 }
 
 vec3 toLinear(vec3 value) {
@@ -573,8 +575,14 @@ uniform samplerCube nebula;
 uniform sampler2D normalMap;
 uniform sampler2D skin;
 uniform sampler2D surface;
-uniform sampler2D sailMap;
-uniform vec3 sailWeave;
+uniform sampler2D finishMap0;
+uniform sampler2D finishMap1;
+uniform sampler2D finishMap2;
+uniform int finishKind;
+uniform vec4 finishData[3];
+uniform vec4 detailSelector;
+uniform vec3 detailAlbedo;
+uniform vec3 detailFresnel;
 precision highp sampler2DShadow;
 uniform sampler2DShadow shadowMap;
 uniform vec3 shadowRight;
@@ -686,13 +694,18 @@ float patternCover(sampler2D mask, vec2 at, vec2 border) {
 }
 
 float woven(float material) {
-  if (sailWeave.z < 0.5) return material;
+  if (finishKind != 1) return material;
   float weight = clamp(1.031915 - abs(material * 3.191489), 0.0, 1.0);
-  vec2 tiled = at * sailWeave.x;
-  float c = cos(sailWeave.y);
-  float s = sin(sailWeave.y);
-  float thread = texture(sailMap, vec2(c * tiled.x - s * tiled.y, s * tiled.x + c * tiled.y)).r;
+  vec2 tiled = at * finishData[0].x;
+  float c = cos(finishData[0].y);
+  float s = sin(finishData[0].y);
+  float thread = texture(finishMap0, vec2(c * tiled.x - s * tiled.y, s * tiled.x + c * tiled.y)).r;
   return mix(material, thread, weight);
+}
+
+vec4 plating(sampler2D map, vec4 data) {
+  vec4 found = texture(map, at * data.x + data.zw);
+  return vec4(2.0 * (found.rgb + vec3(0.002, 0.002, 0.0)) - 1.0, found.a);
 }
 
 void main() {
@@ -714,6 +727,7 @@ void main() {
     patternCover(patternMask0, patternAt.xy, patternBorder.xy),
     patternCover(patternMask1, patternAt.zw, patternBorder.zw));
   float material = woven(paint.a);
+  float detailed = 0.0;
   for (int i = 0; i < 4; i++) {
     float share = clamp(1.0319 - 3.1915 * abs(material - float(i) / 3.0), 0.0, 1.0);
     vec3 slotD = slotDiffuse[i];
@@ -730,6 +744,17 @@ void main() {
     fresnel += slotF * share;
     dust += slotDust[i] * share;
     gloss += slotG * share;
+    if (finishKind == 2) detailed += detailSelector[i] * share;
+  }
+  vec4 relief = vec4(0.0);
+  if (finishKind == 2) {
+    vec4 one = plating(finishMap0, finishData[0]);
+    vec4 two = plating(finishMap1, finishData[1]);
+    vec4 three = plating(finishMap2, finishData[2]);
+    float grooved = clamp(finishData[0].y * one.a + finishData[1].y * two.a + finishData[2].y * three.a, 0.0, 1.0) * detailed;
+    diffuse = mix(diffuse, detailAlbedo, grooved);
+    fresnel = mix(fresnel, detailFresnel, grooved);
+    relief = vec4((one.xyz + two.xyz + three.xyz) * detailed, 1.0);
   }
   float painted = finish.g;
   gloss = mix(gloss * finish.r, PAINT_GLOSS, painted);
@@ -742,7 +767,7 @@ void main() {
   fresnel = fresnel * clean + DUST_FRESNEL * dirt;
   gloss = mix(gloss, PAINT_GLOSS * finish.r, dirt);
 
-  vec3 normal = detailedNormal(smoothNormal, at);
+  vec3 normal = detailedNormal(smoothNormal, at, relief);
   vec3 faceNormal = normalize(restNormal);
   int decalHigh = min(decalCount, ${DECAL_COLUMN});
   float decalWide = float((decalCount + ${DECAL_COLUMN - 1}) / ${DECAL_COLUMN});
@@ -1115,7 +1140,7 @@ void main() {
   float painted = texture(paintMap, at).r;
   vec3 toEye = normalize(eye - point);
   vec3 face = normalize(outward);
-  vec3 normal = detailedNormal(dot(face, toEye) < 0.0 ? -face : face, at);
+  vec3 normal = detailedNormal(dot(face, toEye) < 0.0 ? -face : face, at, vec4(0.0));
   float facing = max(dot(normal, toEye), 0.0);
   float roughness = clamp(1.0 - texture(roughnessMap, at).r * gloss, 0.12, 1.0);
   vec3 keyDirection = normalize(vec3(0.539, 0.539, 0.647));

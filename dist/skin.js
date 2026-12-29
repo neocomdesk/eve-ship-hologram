@@ -36,7 +36,7 @@ export function skinBitmaps(skin) {
         skin.boosters?.gradient,
         ...skin.spotlights.flatMap((set) => [set.cone, set.glow]),
         ...skin.pattern.map((layer) => layer.mask),
-        ...(skin.sails?.weaves.flatMap((weave) => weave?.map ?? []) ?? []),
+        ...(skin.finishes?.sets.flatMap((set) => set?.maps ?? []) ?? []),
         ...skin.opaques.flatMap((placed) => placed.turret.maps),
     ];
 }
@@ -279,9 +279,9 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         return { sets, files, settled };
     });
     const wantedPattern = (paint?.pattern ?? []).map((layer) => orNull(image(layer.mask, 'planes')));
-    const sailEntry = skins?.sails?.[hull ?? ''];
-    const wantedSails = (sailEntry?.sets ?? []).map(([, , file]) => file ? orNull(image(file, 'planes')) : Promise.resolve(null));
-    const [settled, settledNormals, settledSurfaces, [settledAtlas, settledDecalSurface], [settledLook], [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets], settledPattern, settledSails,] = await Promise.all([
+    const finishEntry = skins?.finishes?.[hull ?? ''];
+    const wantedFinishes = (finishEntry?.sets ?? []).map((set) => Promise.all((set?.maps ?? []).map((file) => orNull(image(file, 'planes')))));
+    const [settled, settledNormals, settledSurfaces, [settledAtlas, settledDecalSurface], [settledLook], [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets], settledPattern, settledFinishes,] = await Promise.all([
         Promise.allSettled(wanted),
         Promise.allSettled(wantedNormals),
         Promise.allSettled(wantedSurfaces),
@@ -293,7 +293,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         Promise.allSettled(wantedBoosters),
         Promise.allSettled([wantedSpotlights]),
         Promise.allSettled(wantedPattern),
-        Promise.allSettled(wantedSails),
+        Promise.allSettled(wantedFinishes),
     ]);
     const effectLoad = settledEffectSets.status === 'fulfilled'
         ? settledEffectSets.value
@@ -442,13 +442,14 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         normals,
         colors,
         areaRuns: skins?.areas?.[hull ?? ''] ?? null,
-        sails: sailEntry
+        finishes: finishEntry
             ? {
-                weaves: sailEntry.sets.map(([tile, angle], i) => {
-                    const map = bitmap(settledSails[i]);
-                    return map ? { tile, angle, map } : null;
+                sets: finishEntry.sets.map((set, i) => {
+                    const settled = settledFinishes[i];
+                    const maps = settled.status === 'fulfilled' ? settled.value : [];
+                    return set && maps.every((map) => map !== null) ? { ...set, maps } : null;
                 }),
-                runs: sailEntry.runs,
+                runs: finishEntry.runs,
             }
             : null,
         ...lookLoad.lit,

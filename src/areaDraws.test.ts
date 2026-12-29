@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { areaDraws, fillRuns, shownRuns } from './areaDraws.ts';
 
 describe('fillRuns', () => {
-  it('splits a draw where the sail weave changes', () => {
+  it('splits a draw where the area finish changes', () => {
     expect(areaDraws([4], null, undefined, [[0, 1, 1, 2, 0, 1]])).toEqual([
       [
         { type: 0, first: 0, count: 1 },
-        { type: 0, sail: 1, first: 1, count: 2 },
+        { type: 0, finish: 1, first: 1, count: 2 },
         { type: 0, first: 3, count: 1 },
       ],
     ]);

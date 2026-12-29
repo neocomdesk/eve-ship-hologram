@@ -41,7 +41,10 @@ import { engineShaders, copyShaders, lightShaders, shadowShaders, skinShaders, t
 import { emitterShaders } from "./emitterShaders.js";
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
-const SAIL_UNIT = 11;
+const FINISH_UNIT = 11;
+const FINISH_MAPS = 3;
+const SAILED = 1;
+const DETAILED = 2;
 const FOG_FADE_SECONDS = 1.2;
 const KEY = (() => {
     const raw = [0.539, 0.539, 0.647];
@@ -144,7 +147,8 @@ export function createScene(gl, { hull, whole }, ghost) {
     gl.bufferData(gl.UNIFORM_BUFFER, packPointLights(null).block, gl.STATIC_DRAW);
     gl.uniform1i(programs.skin.uniform('surface'), 6);
     gl.uniform1i(programs.skin.uniform('occlusionMap'), 7);
-    gl.uniform1i(programs.skin.uniform('sailMap'), SAIL_UNIT);
+    for (let i = 0; i < FINISH_MAPS; i++)
+        gl.uniform1i(programs.skin.uniform(`finishMap${i}`), FINISH_UNIT + i);
     gl.uniform3fv(programs.skin.uniform('shadowRight'), SHADOW_RIGHT);
     gl.uniform3fv(programs.skin.uniform('shadowUp'), SHADOW_UP);
     for (const followed of [
@@ -323,7 +327,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             decalBuffer: uniformBuffer(packDecalBoxes(decals?.items ?? [], decals?.repeats)),
             occlusion: shading ? createFlatTexture(gl, shading) : null,
             pattern,
-            weaves: (skin.sails?.weaves ?? []).map((weave) => weave && { ...weave, map: createTexture(gl, [weave.map]) }),
+            finishes: (skin.finishes?.sets ?? []).map((set) => set && { ...set, maps: set.maps.map((map) => createTexture(gl, [map])) }),
             pointCount: points.count,
             pointBuffer: uniformBuffer(points.block),
             points,
@@ -336,7 +340,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             ...worn.sets,
             ...worn.normals,
             ...worn.surfaces,
-            ...worn.weaves.map((weave) => weave?.map ?? null),
+            ...worn.finishes.flatMap((set) => set?.maps ?? []),
             worn.decals,
             worn.decalSurface,
             worn.occlusion,
@@ -413,17 +417,27 @@ export function createScene(gl, { hull, whole }, ghost) {
         gl.bindTexture(gl.TEXTURE_2D, worn.occlusion ?? openEverywhere);
         gl.uniform1i(programs.skin.uniform('decalCount'), worn.decalCount);
         pattern.bind();
-        let woven = -1;
-        const weave = (sail) => {
-            if (sail === woven)
+        let finished = -1;
+        const finish = (id) => {
+            if (id === finished)
                 return;
-            woven = sail;
-            const found = worn.weaves[sail - 1];
-            gl.uniform3f(programs.skin.uniform('sailWeave'), found?.tile ?? 0, found?.angle ?? 0, found ? 1 : 0);
-            if (!found)
+            finished = id;
+            const set = worn.finishes[id - 1];
+            const kind = set ? (set.sail ? SAILED : DETAILED) : 0;
+            gl.uniform1i(programs.skin.uniform('finishKind'), kind);
+            if (!set)
                 return;
-            gl.activeTexture(gl.TEXTURE0 + SAIL_UNIT);
-            gl.bindTexture(gl.TEXTURE_2D, found.map);
+            const data = set.sail ? [[...set.sail, 0, 0]] : set.detail;
+            gl.uniform4fv(programs.skin.uniform('finishData'), data.flat());
+            if (kind === DETAILED) {
+                gl.uniform4fv(programs.skin.uniform('detailSelector'), set.selector);
+                gl.uniform3fv(programs.skin.uniform('detailAlbedo'), set.albedo);
+                gl.uniform3fv(programs.skin.uniform('detailFresnel'), set.fresnel);
+            }
+            set.maps.forEach((map, i) => {
+                gl.activeTexture(gl.TEXTURE0 + FINISH_UNIT + i);
+                gl.bindTexture(gl.TEXTURE_2D, map);
+            });
             gl.activeTexture(gl.TEXTURE0);
         };
         gl.activeTexture(gl.TEXTURE0);
@@ -436,16 +450,16 @@ export function createScene(gl, { hull, whole }, ghost) {
                 gl.bindTexture(gl.TEXTURE_2D, worn.surfaces[i] ?? plainSurface);
                 gl.activeTexture(gl.TEXTURE0);
                 gl.bindTexture(gl.TEXTURE_2D, worn.normals[i] ?? textures.normalMaps[i]);
-                for (const { type, sail, first, count } of ranges) {
+                for (const { type, finish: id, first, count } of ranges) {
                     paint(type);
-                    weave(sail ?? 0);
+                    finish(id ?? 0);
                     gl.drawElements(gl.TRIANGLES, count * 3, gl.UNSIGNED_INT, first * 12);
                 }
             }
         });
         if (turrets.count > 0 || opaques.count > 0) {
             paint(TURRET_PAINT);
-            weave(0);
+            finish(0);
             turrets.draw();
             opaques.draw();
         }
@@ -681,7 +695,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             colors = skin.colors;
             const reach = setPose(skin);
             live = liveness(turns, spins);
-            draws = areaDraws(ghost.partTriangles, skin.areaRuns, ghost.pieces.source, skin.sails?.runs);
+            draws = areaDraws(ghost.partTriangles, skin.areaRuns, ghost.pieces.source, skin.finishes?.runs);
             glowRuns = shownRuns(draws, look.sets.map((texture) => texture !== null));
             renderShadow();
             return reach;
