@@ -1,3 +1,4 @@
+import { type Distortion } from './distortion.js';
 import { type TrafficDraw } from './traffic.js';
 import { type EffectMotion, type PackedMotion } from './motion.js';
 export declare const EFFECT_VERTEX_FLOATS = 8;
@@ -63,12 +64,13 @@ export interface EffectDraws<Texture> {
     halos?: number[][];
     turned?: number[][];
     gleams?: number[][];
+    distortion?: Distortion<Texture>;
     warp?: number;
 }
 export declare const layersOf: <Texture>({ layers, alphaLayers, moreLayers, shadedLayers, insideLayers, }: EffectDraws<Texture>) => EffectLayer<Texture>[];
 export declare const texturesOf: <Texture>(set: EffectDraws<Texture>) => Texture[];
 export declare const layerMaps: <Texture>({ maps, second, glass, motion }: EffectLayer<Texture>) => Texture[];
-export declare const warpWeight: (kind: number, warp: number) => number;
+export declare const warpWeight: (kind: number, warp: number, siege?: number) => number;
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
     group: string;
 }

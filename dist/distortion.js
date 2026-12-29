@@ -17,7 +17,8 @@ export function readDistortion(entry) {
         Array.isArray(layer.maps) &&
         layer.maps.length === 2 &&
         layer.maps.every((map) => typeof map === 'string') &&
-        (layer.part === undefined || typeof layer.part === 'number');
+        (layer.part === undefined || typeof layer.part === 'number') &&
+        (layer.axis === undefined || (numbers(layer.axis) && layer.axis.length === 3));
     return layers.every(fits) ? { meshes, layers } : null;
 }
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]) {
@@ -53,6 +54,8 @@ export function packDistortion(given) {
                 count: layer.count,
                 facing: layer.facing,
                 part: layer.part ?? 0,
+                warp: set.warp ?? 0,
+                axis: Float32Array.from({ length: 3 }, (_, i) => layer.axis?.[i] ?? 0),
                 mirrored: volume(layer.frame) < 0,
                 maps: [normal, mask],
                 frame: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),

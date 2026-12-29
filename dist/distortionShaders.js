@@ -13,6 +13,7 @@ uniform vec4 transforms[2];
 uniform vec2 offsets[2];
 uniform float reach;
 uniform int part;
+uniform vec3 axis;
 ${ridden}
 out vec4 mapAt;
 out vec3 outward;

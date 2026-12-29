@@ -1,6 +1,6 @@
 import { DISTORTION_VERTEX_FLOATS, packDistortion, } from "./distortion.js";
 import { distortionShaders, warpedShaders } from "./distortionShaders.js";
-import { layerOffsets } from "./effects.js";
+import { layerOffsets, warpWeight } from "./effects.js";
 import { createProgram, createTextureMemo } from "./gl.js";
 const FLOAT_BYTES = 4;
 const INDEX_BYTES = 4;
@@ -16,6 +16,7 @@ const UNIFORMS = [
     'fresnel',
     'reach',
     'taken',
+    'axis',
 ];
 export function createDistortionLayer(gl) {
     const bend = createProgram(gl, distortionShaders);
@@ -102,8 +103,9 @@ export function createDistortionLayer(gl) {
             }, 0);
             gl.bindVertexArray(null);
         },
-        gather(select, time, strength) {
-            if (layers.length === 0 || strength <= 0)
+        gather(select, time, strength, warp = 0, siege = 0) {
+            const chosen = layers.filter((layer) => warpWeight(layer.warp, warp, siege) > 0);
+            if (chosen.length === 0 || strength <= 0)
                 return false;
             const drawing = gl.getParameter(gl.FRAMEBUFFER_BINDING);
             const { framebuffer } = targets();
@@ -121,7 +123,7 @@ export function createDistortionLayer(gl) {
             gl.blendFunc(gl.ONE, gl.ONE);
             gl.enable(gl.CULL_FACE);
             gl.depthMask(false);
-            for (const layer of layers) {
+            for (const layer of chosen) {
                 layer.maps.forEach((map, unit) => {
                     gl.activeTexture(gl.TEXTURE0 + unit);
                     gl.bindTexture(gl.TEXTURE_2D, map);
@@ -134,7 +136,9 @@ export function createDistortionLayer(gl) {
                 gl.uniform1i(at.part, layer.part);
                 gl.uniform4fv(at.transforms, layer.transforms);
                 gl.uniform2fv(at.offsets, layerOffsets({ ...layer, clamp: false }, time));
-                gl.uniform3f(at.factors, amount * strength, chromatic, bumpiness);
+                const weight = strength * warpWeight(layer.warp, warp, siege);
+                gl.uniform3f(at.factors, amount * weight, chromatic, bumpiness);
+                gl.uniform3fv(at.axis, layer.axis);
                 gl.uniform3fv(at.fresnel, layer.fresnel);
                 gl.uniform1f(at.reach, reach);
                 for (const taken of [false, true]) {

@@ -11,8 +11,10 @@ export interface DistortionLayer<Texture> {
     transforms: number[];
     scrolls: number[];
     part?: number;
+    axis?: number[];
 }
 export interface Distortion<Texture> {
+    warp?: number;
     meshes: {
         vertices: number[];
         indices: number[];
@@ -24,6 +26,8 @@ export interface PackedDistortion<Texture> {
     count: number;
     facing: number;
     part: number;
+    warp: number;
+    axis: Float32Array;
     mirrored: boolean;
     maps: [normal: Texture, mask: Texture];
     frame: Float32Array;

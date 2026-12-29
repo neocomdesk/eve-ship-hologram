@@ -396,7 +396,7 @@ export function createEffectLayer(gl, sky) {
             }
             if (flying > 0) {
                 select(traffic.program);
-                traffic.draw(time, (kind) => fill * warpWeight(kind, warp), PLANE_COVER);
+                traffic.draw(time, (kind) => fill * warpWeight(kind, warp, siege), PLANE_COVER);
             }
             if (flaring > 0) {
                 select(flare);
