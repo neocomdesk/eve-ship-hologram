@@ -1,3 +1,4 @@
+const isHaze = (haze) => haze === undefined || (Array.isArray(haze.items) && Array.isArray(haze.tints));
 const isPainted = (kind) => kind === undefined ||
     (Array.isArray(kind.tints) &&
         Array.isArray(kind.sets) &&
@@ -5,11 +6,12 @@ const isPainted = (kind) => kind === undefined ||
 function isLookLights(file) {
     if (typeof file !== 'object' || file === null)
         return false;
-    const { lamps, cones, planes, glows } = file;
+    const { lamps, cones, planes, glows, haze } = file;
     return ((lamps === undefined || Array.isArray(lamps?.rows)) &&
         (cones === undefined || Array.isArray(cones)) &&
         isPainted(planes) &&
-        isPainted(glows));
+        isPainted(glows) &&
+        isHaze(haze));
 }
 export const readLookLights = (file) => (isLookLights(file) ? file : {});
 function withLookParts(entry, { lamps, cones }) {
@@ -26,7 +28,7 @@ function withLookParts(entry, { lamps, cones }) {
     return worn;
 }
 export function wornLights(own, look) {
-    const { lamps, cones, planes, glows } = look;
+    const { lamps, cones, planes, glows, haze } = look;
     return {
         lights: lamps?.rows ?? own.lights,
         lightTones: lamps ? (lamps.tones ?? null) : own.lightTones,
@@ -35,5 +37,6 @@ export function wornLights(own, look) {
         moves: withLookParts(own.moves, look),
         planes: planes ?? own.planes,
         glows: glows ?? own.glows,
+        haze: haze ?? own.haze,
     };
 }

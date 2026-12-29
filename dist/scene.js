@@ -3,6 +3,7 @@ import { createFlatTexture, createPlainTexture, createProgram, createTexture, } 
 import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
 import { areaDraws, shownRuns } from "./areaDraws.js";
+import { createHazeLayer } from "./hazeLayer.js";
 import { createBoosterLayer } from "./boosterLayer.js";
 import { createEffectLayer } from "./effectLayer.js";
 import { particleShedding } from "./fog.js";
@@ -93,6 +94,7 @@ export function createScene(gl, { hull, whole }, ghost) {
     };
     const { light, textures, drawLight } = ghost;
     const planes = createPlaneLayer(gl);
+    const haze = createHazeLayer(gl);
     const effects = createEffectLayer(gl, () => textures.nebula);
     const fog = createFogLayer(gl);
     const warpFog = createFogLayer(gl);
@@ -150,6 +152,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         programs.engine,
         ...spotlights.programs,
         ...planes.programs,
+        ...haze.programs,
         ...effects.programs,
     ]) {
         gl.useProgram(followed.program);
@@ -188,6 +191,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         programs.shadow,
         glows.program,
         ...planes.programs,
+        ...haze.programs,
         ...effects.programs,
     ].map(posedBy);
     const riderPrograms = [
@@ -477,6 +481,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         effects.draw(select, scroll, shown, warped, true);
         glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
         planes.draw(select, scroll, shown, !live.animating);
+        haze.draw(select, shown, warping.engines(time));
         effects.draw(select, scroll, shown, warped);
         const left = shedding.left(time);
         const fogFill = fill * fill * left.fog;
@@ -677,6 +682,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             lookRiders();
             lights.follow(follows);
             planes.set(skin.planes, skin.planeTints);
+            haze.set(skin.haze, skin.hazeTints);
             glows.set(skin.glows, skin.glowTints);
             effects.set(skinEffects(skin));
             fog.set({ draws: skin.fog, masks: [] });

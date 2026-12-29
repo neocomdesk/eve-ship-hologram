@@ -35,6 +35,7 @@ import {
   areaRuns,
   partSets,
 } from './lib/hologramSkins.mjs';
+import { pickHaze } from './lib/hologramHaze.mjs';
 import { pickPlanes, planeBones } from './lib/hologramPlanes.mjs';
 import { pickGlows } from './lib/hologramGlows.mjs';
 import { otherLampBones } from './lib/hologramLookLights.mjs';
@@ -283,7 +284,29 @@ async function readHull(hullName) {
     } catch (error) {
       problems.push(`${hullName}: its plane sets could not be read (${error.message})`);
     }
+    let hazeSets = [];
+    try {
+      hazeSets = readHazeSets(hullBytes);
+      const picked = pickHaze(
+        hazeSets,
+        centre,
+        size,
+        hull.sof6 === true,
+        idleStates,
+        found.boneParts
+      );
+      if (picked.items.length > 0) found.haze = picked;
+      if (picked.unreadable > 0)
+        problems.push(`${hullName}: ${picked.unreadable} haze sets/items could not be read`);
+      if (picked.halfSpherical > 0)
+        problems.push(
+          `${hullName}: ${picked.halfSpherical} half spherical haze sets are not drawn`
+        );
+    } catch (error) {
+      problems.push(`${hullName}: its haze sets could not be read (${error.message})`);
+    }
     found.lookLights = {
+      haze: hazeSets,
       lamps,
       lampParts,
       planes: planeSets,

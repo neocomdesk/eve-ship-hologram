@@ -13,6 +13,11 @@ export interface LookLights {
     cones?: Cone[];
     planes?: Painted<PlaneSet<string>>;
     glows?: Painted<GlowSet<string>>;
+    haze?: Haze;
+}
+interface Haze {
+    items: number[][];
+    tints: number[][];
 }
 export declare const readLookLights: (file: unknown) => LookLights;
 export interface HullLights {
@@ -23,6 +28,7 @@ export interface HullLights {
     moves: Skin['moves'];
     planes: Painted<PlaneSet<string>>;
     glows: Painted<GlowSet<string>>;
+    haze: Haze;
 }
 export declare function wornLights(own: HullLights, look: LookLights): HullLights;
 export {};

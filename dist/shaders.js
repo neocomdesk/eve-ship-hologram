@@ -6,6 +6,8 @@ import { GLOWS_PER_DRAW } from "./glows.js";
 import { MAX_LIGHT_PROFILES, MAX_POINT_LIGHTS, POINT_KNEE, POINT_PEAK, PROFILE_SAMPLES, } from "./pointLights.js";
 import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from "./pose.js";
 import { warpLightGlsl } from "./warpMix.js";
+export const BOOSTER_ALWAYS_ON = 0.5;
+export const BOOSTER_WARP = 2;
 export const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
 export const common = `#version 300 es
 precision highp float;
@@ -50,7 +52,7 @@ vec3 placedBy(vec3 position, int index) {
   return turnedBy(position, index) + boneShifts[index];
 }
 `;
-const ridden = `
+export const ridden = `
 uniform vec3 centre;
 uniform float size;
 ${spinOf(MAX_BONES)}
@@ -1381,8 +1383,8 @@ void main() {
 }`,
 ];
 const boosterLight = `
-const float BOOSTER_ALWAYS_ON = 0.5;
-const float BOOSTER_WARP = 2.0;
+const float BOOSTER_ALWAYS_ON = ${BOOSTER_ALWAYS_ON.toFixed(1)};
+const float BOOSTER_WARP = ${BOOSTER_WARP.toFixed(1)};
 uniform vec3 centre;
 uniform float size;
 uniform float warp;

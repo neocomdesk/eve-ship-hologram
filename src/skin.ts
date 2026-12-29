@@ -153,6 +153,8 @@ export interface Skin {
   } | null;
   planes: PlaneSet<ImageBitmap>[];
   planeTints: number[][];
+  haze: number[][];
+  hazeTints: number[][];
   glows: GlowSet<ImageBitmap>[];
   glowTints: number[][];
   effects: EffectSet<ImageBitmap>[];
@@ -194,6 +196,8 @@ interface SkinIndex {
   decalSurfaces?: Record<string, { file: string; repeats: number[] }>;
   planes?: Record<string, PlaneSet<string>[]>;
   planeTints?: Record<string, number[][]>;
+  haze?: Record<string, number[][]>;
+  hazeTints?: Record<string, number[][]>;
   glows?: Record<string, GlowSet<string>[]>;
   glowTints?: Record<string, number[][]>;
   effectSets?: Record<string, string>;
@@ -427,6 +431,10 @@ export async function loadSkin(
     moves: skins?.moves?.[hull ?? ''] ?? null,
     planes: painted(skins?.planes?.[hull ?? ''], worn('planeTints', skins?.planeTints?.[own])),
     glows: painted(skins?.glows?.[hull ?? ''], worn('glowTints', skins?.glowTints?.[own])),
+    haze: {
+      items: skins?.haze?.[hull ?? ''] ?? [],
+      tints: worn('hazeTints', skins?.hazeTints?.[own]) ?? [],
+    },
   };
   const lookFile = effectFile(worn('lookLights', skins?.lookLights?.[own]));
   const wantedLook = lookFile.then(async (file) => {
@@ -696,6 +704,8 @@ export async function loadSkin(
         : null,
     planes,
     planeTints: lookLoad.lit.planes.tints,
+    haze: lookLoad.lit.haze.items,
+    hazeTints: lookLoad.lit.haze.tints,
     glows,
     glowTints: lookLoad.lit.glows.tints,
     effects,

@@ -81,6 +81,8 @@ export interface Skin {
     } | null;
     planes: PlaneSet<ImageBitmap>[];
     planeTints: number[][];
+    haze: number[][];
+    hazeTints: number[][];
     glows: GlowSet<ImageBitmap>[];
     glowTints: number[][];
     effects: EffectSet<ImageBitmap>[];
@@ -130,6 +132,8 @@ interface SkinIndex {
     }>;
     planes?: Record<string, PlaneSet<string>[]>;
     planeTints?: Record<string, number[][]>;
+    haze?: Record<string, number[][]>;
+    hazeTints?: Record<string, number[][]>;
     glows?: Record<string, GlowSet<string>[]>;
     glowTints?: Record<string, number[][]>;
     effectSets?: Record<string, string>;

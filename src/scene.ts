@@ -12,6 +12,7 @@ import {
 import { MAX_DECALS, packDecalBoxes } from './decals.ts';
 import { MAX_ENGINES } from './engines.ts';
 import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
+import { createHazeLayer } from './hazeLayer.ts';
 import { createBoosterLayer } from './boosterLayer.ts';
 import { createEffectLayer } from './effectLayer.ts';
 import { particleShedding } from './fog.ts';
@@ -194,6 +195,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   };
   const { light, textures, drawLight } = ghost;
   const planes = createPlaneLayer(gl);
+  const haze = createHazeLayer(gl);
   const effects = createEffectLayer(gl, () => textures.nebula);
   const fog = createFogLayer(gl);
   const warpFog = createFogLayer(gl);
@@ -251,6 +253,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     programs.engine,
     ...spotlights.programs,
     ...planes.programs,
+    ...haze.programs,
     ...effects.programs,
   ]) {
     gl.useProgram(followed.program);
@@ -289,6 +292,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     programs.shadow,
     glows.program,
     ...planes.programs,
+    ...haze.programs,
     ...effects.programs,
   ].map(posedBy);
   const riderPrograms = [
@@ -591,6 +595,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     effects.draw(select, scroll, shown, warped, true);
     glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
     planes.draw(select, scroll, shown, !live.animating);
+    haze.draw(select, shown, warping.engines(time));
     effects.draw(select, scroll, shown, warped);
     const left = shedding.left(time);
     const fogFill = fill * fill * left.fog;
@@ -603,7 +608,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     if (flameMix.inWarp > 0) warpFlames.draw(select, scroll, fogFill * flameMix.inWarp);
     const emitterMix = warpMix(warped, warpEmitted);
     if (emitterMix.rest > 0) emitters.draw(select, scroll, emitterFill * emitterMix.rest, lite);
-    if (emitterMix.inWarp > 0) warpEmitters.draw(select, scroll, emitterFill * emitterMix.inWarp, lite);
+    if (emitterMix.inWarp > 0)
+      warpEmitters.draw(select, scroll, emitterFill * emitterMix.inWarp, lite);
     light.resolve();
     gl.disable(gl.DEPTH_TEST);
     drawLight(programs.tone);
@@ -796,6 +802,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       lookRiders();
       lights.follow(follows);
       planes.set(skin.planes, skin.planeTints);
+      haze.set(skin.haze, skin.hazeTints);
       glows.set(skin.glows, skin.glowTints);
       effects.set(skinEffects(skin));
       fog.set({ draws: skin.fog, masks: [] });
