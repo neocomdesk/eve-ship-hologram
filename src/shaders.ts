@@ -966,6 +966,7 @@ uniform float facing;
 uniform vec4 transforms[3];
 uniform vec2 offsets[3];
 uniform int part;
+uniform vec4 soft;
 ${ridden}
 ${edgeLight}
 out vec3 point;
@@ -973,6 +974,8 @@ out vec3 outward;
 out vec4 layerAt;
 out vec2 maskAt;
 out float edge;
+out float ahead;
+out float span;
 
 vec2 placed(int layer) {
   vec4 transform = transforms[layer];
@@ -1004,6 +1007,8 @@ void main() {
   edge = edgeLight(normalize(eye - point), outward);
   layerAt = vec4(placed(0), placed(1));
   maskAt = placed(2);
+  ahead = (view * (point + vec3(0.0, 0.0, soft.x) - eye)).z + soft.y;
+  span = soft.z + soft.w * length(axes[2]);
   gl_Position = project(point);
 }`,
   `${common}
@@ -1012,6 +1017,9 @@ in vec3 outward;
 in vec4 layerAt;
 in vec2 maskAt;
 in float edge;
+in float ahead;
+in float span;
+uniform highp sampler2D sceneDepth;
 uniform sampler2D layer1;
 uniform sampler2D layer2;
 uniform sampler2D mask;
@@ -1027,7 +1035,12 @@ void main() {
   float lit = perVertex > 0.5 ? edge : edgeLight(normalize(eye - point), normalize(outward));
   vec3 second = mix(texture(layer2, layerAt.zw).rgb, vec3(1.0), single);
   vec3 light = texture(layer1, layerAt.xy).rgb * second * texture(mask, maskAt).rgb;
-  colour = vec4(light * tint * lit * fill, cover);
+  float fade = 1.0;
+  if (span > 0.0) {
+    float stored = texelFetch(sceneDepth, ivec2(gl_FragCoord.xy), 0).r;
+    fade = clamp((0.05 / max(1.0 - stored, 1e-7) - ahead) / span, 0.0, 1.0);
+  }
+  colour = vec4(light * tint * lit * fill * fade, cover);
 }`,
 ];
 

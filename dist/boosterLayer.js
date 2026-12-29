@@ -1,5 +1,5 @@
 import { PACKED_FLOATS, SPRITE_FLOATS, boosterSprites, packBoosters, } from "./boosters.js";
-import { createProgram, createTexture } from "./gl.js";
+import { createDepthCopy, createProgram, createTexture } from "./gl.js";
 import { boosterFlameShaders, boosterSpriteShaders } from "./shaders.js";
 const FLOAT_BYTES = 4;
 const BOX_VERTICES = 36;
@@ -38,32 +38,10 @@ export function createBoosterLayer(gl, hull) {
     gl.uniform1i(flame.uniform('gradient'), 1);
     const sprites = instanced(gl, SPRITE_FLOATS);
     const boxes = instanced(gl, PACKED_FLOATS);
-    const depth = gl.createTexture();
-    const depthFramebuffer = gl.createFramebuffer();
-    let depthSize = '';
+    const copyDepth = createDepthCopy(gl);
     let shown = null;
     let spriteCount = 0;
     let boxCount = 0;
-    const copyDepth = () => {
-        const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
-        const drawing = gl.getParameter(gl.FRAMEBUFFER_BINDING);
-        if (depthSize !== `${width}x${height}`) {
-            depthSize = `${width}x${height}`;
-            gl.bindTexture(gl.TEXTURE_2D, depth);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, width, height, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, depthFramebuffer);
-            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
-        }
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawing);
-        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, depthFramebuffer);
-        gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, drawing);
-        return { width, height };
-    };
     let items = [];
     let placedBy = (engine) => Math.max(engine, 0);
     const place = (follow) => {
@@ -119,7 +97,7 @@ export function createBoosterLayer(gl, hull) {
         draw(select, time, fill, warp) {
             if (shown === null)
                 return;
-            const { width, height } = copyDepth();
+            const { texture: depth, width, height } = copyDepth();
             gl.enable(gl.CULL_FACE);
             select(flame);
             gl.uniform1f(flame.uniform('time'), time);

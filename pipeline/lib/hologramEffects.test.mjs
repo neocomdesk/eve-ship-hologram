@@ -715,7 +715,7 @@ describe('effectDraws', () => {
       class: 'EveChildContainer',
       objects: [
         meshNode([{ effect: uber({ effectFilePath: 'res:/other.fx' }) }]),
-        meshNode([{ effect: uber({ options: [['UBER_DEPTH', 'UBER_DEPTH_ON']] }) }]),
+        meshNode([{ effect: uber({ options: [['VARIATION', 'PHONG']] }) }]),
         meshNode([{ effect: uber({ resources: [] }) }]),
         meshNode([{ effect: uber({ resources: [] }) }]),
         meshNode([], {
@@ -734,7 +734,7 @@ describe('effectDraws', () => {
     expect([layers, flares]).toEqual([[], []]);
     expect(skipped).toEqual([
       'the shader res:/other.fx',
-      'the shader option UBER_DEPTH=UBER_DEPTH_ON',
+      'the shader option VARIATION=PHONG',
       'a layer that names no texture',
       'the modifier EveChildModifierHalo',
       "a mesh's opaqueAreas",
@@ -1200,6 +1200,27 @@ describe('effects the Perseverance hangar and vents use', () => {
     const layer = uberLayer({ index: 0 }, three);
     expect(layer.maps).toEqual(uberLayer({ index: 0 }, uber()).maps);
     expect(layer.color).toEqual([0.1, 0.3, 0.35]);
+  });
+
+  it('fades a depth layer over half its own length, a beam over its depth along the view', () => {
+    const on = { options: [['UBER_DEPTH', 'UBER_DEPTH_ON']] };
+    const depth = { ...on, parameters: [{ name: 'Depth', value: [25, 0, 0, 0] }] };
+    expect(uberLayer({ index: 0 }, uber()).soft).toBeUndefined();
+    expect(uberLayer({ index: 0 }, uber(on)).soft).toEqual([10, 0, 0, 0.5]);
+    expect(uberLayer({ index: 0 }, uber(depth)).soft).toEqual([25, 0, 0, 0.5]);
+    const beam = uber({ ...on, effectFilePath: `${FX}ubershaderinstanced.fx` });
+    expect(uberLayer({ index: 0 }, beam).soft).toEqual([0, 1, 1, 0]);
+  });
+
+  it('writes the depth fade in hull sizes', () => {
+    const effect = uber({ options: [['UBER_DEPTH', 'UBER_DEPTH_ON']] });
+    const draws = only(meshNode([{ effect }]));
+    const geometry = new Map([['res:/geo.gr2', { vertices: [], indices: [], groups: [[0, 1]] }]]);
+    const files = new Map(
+      ['res:/a.dds', 'res:/b.dds', 'res:/m.dds'].map((map) => [map, map])
+    );
+    const { entry } = effectEntry(draws, geometry, files, [0, 0, 0], 4000);
+    expect(entry.layers[0].soft).toEqual([0.0025, 0, 0, 0.000125]);
   });
 
   it('draws a plain textured mesh as one even layer against a white mask', () => {

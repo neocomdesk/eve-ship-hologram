@@ -6,6 +6,7 @@ import { round4, round5 } from './hologramSkins.mjs';
 
 export const SHADERS = 'res:/graphics/effect/managed/space/specialfx/';
 const UBER = `${SHADERS}ubershader.fx`;
+export const INSTANCED = `${SHADERS}ubershaderinstanced.fx`;
 const TWO_SIDED = `${SHADERS}ubershadertwosided.fx`;
 export const FLARE = `${SHADERS}flarequad.fx`;
 const CARD = `${SHADERS}lensflares/flare.fx`;
@@ -46,7 +47,7 @@ const UBER_DEFAULTS = {
 export const DRAWN_OPTIONS = {
   VARIATION: ['REGULAR'],
   COLOR_TYPE: ['DEFAULT'],
-  UBER_DEPTH: ['UBER_DEPTH_OFF'],
+  UBER_DEPTH: ['UBER_DEPTH_OFF', 'UBER_DEPTH_ON'],
   DIFFUSE_MAP_COUNT: ['ONE', 'TWO', 'THREE'],
   MASK_TEXTURE_SAMPLING: ['WRAP', 'CLAMP'],
   MASK_TRANSFORM: ['OFF', 'ON'],
@@ -504,10 +505,23 @@ function plainLayer(area, effect) {
   };
 }
 
-export function uberLayer(area, effect, drawn = DRAWN_OPTIONS) {
+const DEPTHS = {
+  [UBER]: { metres: 10, soft: (depth) => [depth, 0, 0, 0.5] },
+  [INSTANCED]: { metres: 1, soft: (depth) => [0, depth, depth, 0] },
+};
+
+function softOf(effect, options) {
+  const read = options.UBER_DEPTH === 'UBER_DEPTH_ON' && DEPTHS[effect.effectFilePath];
+  return read
+    ? { soft: read.soft(valuesOf(effect, { Depth: [read.metres, 0, 0, 0] }).Depth[0]) }
+    : {};
+}
+
+export function uberLayer(area, effect) {
   const options = Object.fromEntries(effect.options ?? []);
   for (const [option, value] of Object.entries(options)) {
-    if (!drawn[option]?.includes(value)) throw new Error(`the shader option ${option}=${value}`);
+    if (!DRAWN_OPTIONS[option]?.includes(value))
+      throw new Error(`the shader option ${option}=${value}`);
   }
   const values = valuesOf(effect, UBER_DEFAULTS);
   const maps = mapsOf(effect);
@@ -536,6 +550,7 @@ export function uberLayer(area, effect, drawn = DRAWN_OPTIONS) {
       single ? UBER_DEFAULTS.TextureScroll2 : values.TextureScroll2,
       moved ? values.MaskScroll : UBER_DEFAULTS.MaskScroll,
     ],
+    ...softOf(effect, options),
   };
 }
 
@@ -837,6 +852,9 @@ export function effectEntry(draws, meshes, files, centre, size) {
           transforms: layer.transforms.flat().map(round4),
           scrolls: layer.scrolls.flat().map(round4),
           ...(layer.part ? { part: layer.part } : {}),
+          ...(layer.soft
+            ? { soft: layer.soft.map((value) => Number((value / size).toPrecision(5))) }
+            : {}),
           ...(layer.pulse ? { pulse: layer.pulse } : {}),
         };
       }),

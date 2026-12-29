@@ -36,6 +36,14 @@ const set = (over: Partial<EffectSet<string>> = {}): EffectSet<string> => ({
 });
 
 describe('packEffects', () => {
+  it('carries a depth fade, and none for a layer without one', () => {
+    const faded = set({ layers: [layer({ soft: [0.5, 0, 0, 0.25] }), layer()] });
+    expect(packEffects([faded]).layers.map(({ soft }) => [...soft])).toEqual([
+      [0.5, 0, 0, 0.25],
+      [0, 0, 0, 0],
+    ]);
+  });
+
   it('joins every mesh into one buffer, each layer pointing at its own triangles', () => {
     const second = set({
       meshes: [

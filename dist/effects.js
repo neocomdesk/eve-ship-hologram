@@ -30,6 +30,7 @@ function isLayer(value) {
         LAYER_LISTS.every((name) => numbers(layer[name])) &&
         listOf(layer.maps, (map) => typeof map === 'string') &&
         (layer.part === undefined || typeof layer.part === 'number') &&
+        (layer.soft === undefined || numbers(layer.soft)) &&
         (layer.pulse === undefined || isPulse(layer.pulse)));
 }
 export function readEffectDraws(entry) {
@@ -91,6 +92,7 @@ export function packEffects(given) {
                 rests: Float32Array.from({ length: MAPS * 2 }, (_, i) => layer.scrolls[(i >> 1) * 4 + 2 + (i & 1)] ?? 0),
                 offsets: new Float32Array(MAPS * 2),
                 pulse: layer.pulse ?? null,
+                soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
                 frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
             });
         }

@@ -1,11 +1,12 @@
 import { applyPulse, EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffects, warpWeight, } from "./effects.js";
-import { addingLight, createProgram, createTextureMemo } from "./gl.js";
+import { addingLight, createDepthCopy, createProgram, createTextureMemo, } from "./gl.js";
 import { effectShaders, flareShaders, PLANE_COVER } from "./shaders.js";
 const FLOAT_BYTES = 4;
 const VERTEX_BYTES = EFFECT_VERTEX_FLOATS * FLOAT_BYTES;
 const FLARE_BYTES = FLARE_FLOATS * FLOAT_BYTES;
 const INDEX_BYTES = 4;
 const MASK_UNIT = 2;
+const DEPTH_UNIT = 3;
 const LAYER_UNIFORMS = [
     'fill',
     'frame',
@@ -19,12 +20,14 @@ const LAYER_UNIFORMS = [
     'single',
     'perVertex',
     'part',
+    'soft',
 ];
 export function createEffectLayer(gl) {
     const mesh = createProgram(gl, effectShaders);
     const flare = createProgram(gl, flareShaders);
     gl.useProgram(mesh.program);
     ['layer1', 'layer2', 'mask'].forEach((name, unit) => gl.uniform1i(mesh.uniform(name), unit));
+    gl.uniform1i(mesh.uniform('sceneDepth'), DEPTH_UNIT);
     const at = Object.fromEntries(LAYER_UNIFORMS.map((name) => [name, mesh.uniform(name)]));
     const flareFill = flare.uniform('fill');
     const clamped = gl.createSampler();
@@ -57,6 +60,7 @@ export function createEffectLayer(gl) {
     flaresFrom(0);
     gl.bindVertexArray(null);
     const textures = createTextureMemo(gl);
+    const copyDepth = createDepthCopy(gl);
     let layers = [];
     let flareCount = 0;
     let flareRuns = [0, 0, 0];
@@ -86,6 +90,7 @@ export function createEffectLayer(gl) {
             if (layers.length > 0) {
                 select(mesh);
                 gl.bindVertexArray(meshArray);
+                let depth = null;
                 for (const layer of layers) {
                     const weight = warpWeight(layer.warp, warp);
                     if (weight <= 0)
@@ -95,6 +100,12 @@ export function createEffectLayer(gl) {
                     else
                         gl.enable(gl.BLEND);
                     gl.depthMask(layer.solid);
+                    if (depth === null && layer.soft.some((value) => value !== 0)) {
+                        gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
+                        depth = copyDepth().texture;
+                        gl.bindTexture(gl.TEXTURE_2D, depth);
+                    }
+                    gl.uniform4fv(at.soft, layer.soft);
                     gl.uniform1f(at.cover, layer.solid ? 1 : PLANE_COVER);
                     gl.uniform1f(at.fill, fill * weight);
                     for (let unit = 0; unit < layer.maps.length; unit++) {
@@ -125,6 +136,8 @@ export function createEffectLayer(gl) {
                 gl.bindSampler(MASK_UNIT, null);
                 gl.frontFace(gl.CCW);
                 gl.disable(gl.CULL_FACE);
+                gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
+                gl.bindTexture(gl.TEXTURE_2D, null);
             }
             if (flareCount > 0) {
                 select(flare);

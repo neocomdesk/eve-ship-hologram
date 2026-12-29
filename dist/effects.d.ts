@@ -20,6 +20,7 @@ export interface EffectLayer<Texture> {
     scrolls: number[];
     part?: number;
     pulse?: Pulse;
+    soft?: number[];
 }
 export interface EffectDraws<Texture> {
     meshes: {
@@ -57,6 +58,7 @@ export interface PackedLayer<Texture> {
     rests: Float32Array;
     offsets: Float32Array;
     pulse: Pulse | null;
+    soft: Float32Array;
     frameNow: Float32Array;
 }
 export declare function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {

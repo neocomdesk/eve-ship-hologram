@@ -29,6 +29,7 @@ export interface EffectLayer<Texture> {
   scrolls: number[];
   part?: number;
   pulse?: Pulse;
+  soft?: number[];
 }
 
 export interface EffectDraws<Texture> {
@@ -78,6 +79,7 @@ function isLayer(value: unknown): value is EffectLayer<string> {
     LAYER_LISTS.every((name) => numbers(layer[name])) &&
     listOf(layer.maps, (map): map is string => typeof map === 'string') &&
     (layer.part === undefined || typeof layer.part === 'number') &&
+    (layer.soft === undefined || numbers(layer.soft)) &&
     (layer.pulse === undefined || isPulse(layer.pulse))
   );
 }
@@ -111,6 +113,7 @@ export interface PackedLayer<Texture> {
   rests: Float32Array;
   offsets: Float32Array;
   pulse: Pulse | null;
+  soft: Float32Array;
   frameNow: Float32Array;
 }
 
@@ -177,6 +180,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         ),
         offsets: new Float32Array(MAPS * 2),
         pulse: layer.pulse ?? null,
+        soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
         frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
       });
     }
