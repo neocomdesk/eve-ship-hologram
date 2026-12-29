@@ -43,7 +43,7 @@ describe('emitterEntry', () => {
   it('leaves out what a propagator fires, what emits nothing in warp and what is past the cap', () => {
     expect(emitterEntry([row(gpu, { propagator: '' })])).toEqual({
       emitters: [],
-      skipped: ['a particle system an effect propagator fires'],
+      skipped: ['a particle system an effect propagator fires on an event'],
     });
     expect(emitterEntry([row(gpu)], true).emitters).toEqual([]);
     const many = { ...gpu, rate: MAX_EMITTER_PARTICLES };

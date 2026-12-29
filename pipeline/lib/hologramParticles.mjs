@@ -133,7 +133,7 @@ function resolve(owner, path = "") {
   return node;
 }
 
-const targetOf = (action, owner) =>
+export const targetOf = (action, owner) =>
   action.destination ?? resolve(owner, action.path);
 
 function controlOf(nodes, played, hullWarpPlays, rangesLoop) {

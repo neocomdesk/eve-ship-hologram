@@ -79,7 +79,7 @@ const unit = (vector) => {
   return vector.map((value) => value / length);
 };
 
-function gpuEmitter(given, frame) {
+export function gpuEmitter(given, frame) {
   const emitter = { ...GPU_DEFAULTS, ...given };
   if (!emitter.continuousEmitter) return { why: 'a GPU emitter that only emits when told to' };
   if (!(emitter.maxLifeTime > 0) || !(Math.max(...emitter.sizes) > 0)) return null;
@@ -260,7 +260,7 @@ export function emitterEntry(rows, inWarp = false, colors = {}) {
   for (const row of rows) {
     if (!(inWarp ? warpEmits(row) : EMITTING.includes(row.state))) continue;
     if (row.propagator !== null) {
-      skipped.add('a particle system an effect propagator fires');
+      skipped.add('a particle system an effect propagator fires on an event');
       continue;
     }
     const frame = row.restFrame ?? row.frame;

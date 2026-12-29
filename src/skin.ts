@@ -8,7 +8,13 @@ import {
 } from './effects.ts';
 import { readBoosters, type Boosters } from './boosters.ts';
 import { particleFiles, readFlames, readFog, type FogDraw, type Particles } from './fog.ts';
-import { emitterFiles, readEmitters, withEmitterMaps, type EmitterSet } from './emitters.ts';
+import {
+  emitterFiles,
+  readEmitters,
+  withEmitterMaps,
+  withFired,
+  type EmitterSet,
+} from './emitters.ts';
 import type { GlowSet } from './glows.ts';
 import type { MoveEntry } from './moves.ts';
 import type { StanceEntry } from './stances.ts';
@@ -212,6 +218,7 @@ interface SkinIndex {
   flamesInWarp?: Record<string, Record<string, unknown>>;
   emitters?: Record<string, Record<string, unknown>>;
   emittersInWarp?: Record<string, Record<string, unknown>>;
+  emittersFired?: Record<string, Record<string, unknown>>;
   occlusion?: Record<string, { file?: unknown; vertices?: unknown }>;
   factions: Record<string, SkinColors>;
   turrets?: Record<string, string>;
@@ -446,8 +453,9 @@ export async function loadSkin(
     : { draws: [], masks: [] };
   const warpFlameEntry = particles ? skins?.flamesInWarp?.[hull ?? '']?.[faction ?? ''] : undefined;
   const warpFlameDraws = warpFlameEntry === undefined ? null : readFlames(warpFlameEntry);
-  const emitterSet = readEmitters(
-    particles ? skins?.emitters?.[hull ?? '']?.[faction ?? ''] : undefined
+  const emitterSet = withFired(
+    readEmitters(particles ? skins?.emitters?.[hull ?? '']?.[faction ?? ''] : undefined),
+    readEmitters(particles ? skins?.emittersFired?.[hull ?? '']?.[faction ?? ''] : undefined)
   );
   const warpEmitterEntry = particles
     ? skins?.emittersInWarp?.[hull ?? '']?.[faction ?? '']

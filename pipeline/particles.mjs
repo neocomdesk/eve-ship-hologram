@@ -1,5 +1,6 @@
 import { PARTICLE_CLASSES, parseEffectParts } from './lib/hologramEffectFile.mjs';
 import { restActions } from './lib/hologramEffects.mjs';
+import { firedEmitters } from './lib/hologramPropagators.mjs';
 import { PARTICLE_SYSTEM, surveyEffect, warpPlays } from './lib/hologramParticles.mjs';
 
 const black = (path) => path.replace(/\.red$/i, '.black');
@@ -33,7 +34,13 @@ export function createParticleReader(open, exists) {
     return controllers.get(path);
   };
 
-  return async function particleRows({ sets, controllers: paths, rangesLoop = false }) {
+  return async function particleRows({
+    sets,
+    controllers: paths,
+    rangesLoop = false,
+    locatorSets = [],
+    radius = 0,
+  }) {
     const problems = [];
     const hullControls = await Promise.all(paths.map(controllerPlays));
     for (const { problem } of hullControls) if (problem) problems.push(problem);
@@ -52,6 +59,7 @@ export function createParticleReader(open, exists) {
       }
     }
     const rows = [];
+    const fired = [];
     for (const { item, groups } of items.values()) {
       const file = black(item.redFilePath);
       try {
@@ -61,10 +69,12 @@ export function createParticleReader(open, exists) {
         const options = { played, warpPlayed, placement: item, rangesLoop };
         for (const row of surveyEffect(root, options))
           rows.push({ file, groups: [...groups], ...row });
+        for (const burst of firedEmitters(root, { locatorSets, radius, placement: item }))
+          fired.push({ groups: [...groups], ...burst });
       } catch (error) {
         problems.push(`${file}: ${error.message}`);
       }
     }
-    return { rows, problems };
+    return { rows, fired, problems };
   };
 }

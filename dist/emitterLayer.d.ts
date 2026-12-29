@@ -1,4 +1,4 @@
-import type { EmitterSet } from './emitters.js';
+import { type EmitterSet } from './emitters.js';
 import { type Program } from './gl.js';
 export declare function createEmitterLayer(gl: WebGL2RenderingContext): {
     set(next: EmitterSet<ImageBitmap>): void;

@@ -1,4 +1,10 @@
-import type { Emitter, EmitterSet, GpuEmitter, SpriteEmitter } from './emitters.ts';
+import {
+  firedClock,
+  type Emitter,
+  type EmitterSet,
+  type GpuEmitter,
+  type SpriteEmitter,
+} from './emitters.ts';
 import { emitterShaders } from './emitterShaders.ts';
 import { addingLight, createProgram, createTextureMemo, type Program } from './gl.ts';
 
@@ -67,6 +73,7 @@ export function createEmitterLayer(gl: WebGL2RenderingContext) {
   let set: EmitterSet<ImageBitmap> | null = null;
   let flat: WebGLTexture[][] = [];
   let noises: (WebGLTexture | null)[] = [];
+  let shown: number | null = null;
   const clear = () => {
     textures.clear();
     for (const texture of volumes.values()) gl.deleteTexture(texture);
@@ -154,11 +161,15 @@ export function createEmitterLayer(gl: WebGL2RenderingContext) {
       gl.bindVertexArray(array);
       select(program);
       gl.uniform1i(uniform('maxSteps'), lite ? LITE_STEPS : STEPS);
-      gl.uniform1f(uniform('time'), time);
+      if (time > 0) shown ??= time;
+      const since = time - (shown ?? time);
       gl.uniform1f(uniform('fill'), fill);
       gl.uniform3fv(uniform('centre'), set.centre);
       gl.uniform1f(uniform('size'), set.size);
       set.emitters.forEach((emitter, i) => {
+        const clock = emitter.start === undefined ? time : firedClock(emitter, since);
+        if (clock === null) return;
+        gl.uniform1f(uniform('time'), clock);
         common(emitter, share);
         const count = Math.ceil(emitter.slots * share);
         gl.uniform1f(uniform('seed'), i + 1);

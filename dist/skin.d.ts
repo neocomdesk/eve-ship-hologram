@@ -148,6 +148,7 @@ interface SkinIndex {
     flamesInWarp?: Record<string, Record<string, unknown>>;
     emitters?: Record<string, Record<string, unknown>>;
     emittersInWarp?: Record<string, Record<string, unknown>>;
+    emittersFired?: Record<string, Record<string, unknown>>;
     occlusion?: Record<string, {
         file?: unknown;
         vertices?: unknown;

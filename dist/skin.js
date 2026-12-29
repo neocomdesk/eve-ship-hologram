@@ -1,7 +1,7 @@
 import { layerMaps, layersOf, readEffectDraws, } from "./effects.js";
 import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
-import { emitterFiles, readEmitters, withEmitterMaps } from "./emitters.js";
+import { emitterFiles, readEmitters, withEmitterMaps, withFired, } from "./emitters.js";
 import { readLookLights, wornLights } from "./lookLights.js";
 import { readSpotlights } from "./spotlights.js";
 import { fixedColors, fixedEffect } from "./materialFixes.js";
@@ -230,7 +230,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         : { draws: [], masks: [] };
     const warpFlameEntry = particles ? skins?.flamesInWarp?.[hull ?? '']?.[faction ?? ''] : undefined;
     const warpFlameDraws = warpFlameEntry === undefined ? null : readFlames(warpFlameEntry);
-    const emitterSet = readEmitters(particles ? skins?.emitters?.[hull ?? '']?.[faction ?? ''] : undefined);
+    const emitterSet = withFired(readEmitters(particles ? skins?.emitters?.[hull ?? '']?.[faction ?? ''] : undefined), readEmitters(particles ? skins?.emittersFired?.[hull ?? '']?.[faction ?? ''] : undefined));
     const warpEmitterEntry = particles
         ? skins?.emittersInWarp?.[hull ?? '']?.[faction ?? '']
         : undefined;

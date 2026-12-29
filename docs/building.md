@@ -93,7 +93,7 @@ draw differently, with their cone and glow textures beside them.
 
 The ship's fog (`fog` in `skins.json`) and flames (`flames`, `flamesInWarp`) take their flipbooks, colour ramps,
 flow maps and flame layers from `effects/`, named `fog-…`. Its other particle systems (`emitters`,
-`emittersInWarp`: GPU emitters and the one layer and two layer mask sprites) take their sprites from the
+`emittersInWarp`, and `emittersFired`, the bursts an idle ship fires: GPU emitters and the one layer and two layer mask sprites) take their sprites from the
 same files and the GPU turbulence noise as `volume-…`, its slices stacked down one picture. To
 see every particle system the game files carry, with its rest state, warp keying and settings:
 `node pipeline/surveyParticles.mjs --cache-dir <dir> [--only <hulls>] [--json <file>]`.

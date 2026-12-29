@@ -14,6 +14,7 @@ import {
   emitterTextures,
   GPU_NOISE,
 } from './lib/hologramEmitters.mjs';
+import { firedEntry } from './lib/hologramPropagators.mjs';
 import {
   BOOSTER_SPRITE,
   FLAME_NOISE,
@@ -682,10 +683,14 @@ const flameLeft = new Map();
 const emitterPicked = {};
 const warpEmitterPicked = {};
 const emitterLeft = new Map();
-for (const [hull, { sets, controllers, centre, size }] of Object.entries(effectPicks)) {
-  const { rows, problems: rowProblems } = await particleRows({
+const firedPicked = {};
+for (const [hull, picks] of Object.entries(effectPicks)) {
+  const { sets, controllers, locatorSets, radius, centre, size } = picks;
+  const { rows, fired, problems: rowProblems } = await particleRows({
     sets: sets.filter((set) => !set.unreadable),
     controllers,
+    locatorSets,
+    radius,
   });
   for (const problem of rowProblems) problems.push(`${hull}: fog: ${problem}`);
   const wearers = new Set(
@@ -719,6 +724,10 @@ for (const [hull, { sets, controllers, centre, size }] of Object.entries(effectP
     const warped = emitterEntry(worn, true, colors).emitters;
     if (JSON.stringify(warped) !== JSON.stringify(emitters))
       warpEmitterPicked[`${hull}__${faction}`] = { centre, size, emitters: warped };
+    const bursts = firedEntry(
+      fired.filter((burst) => burst.groups.some((group) => groups.includes(group)))
+    );
+    if (bursts.length > 0) firedPicked[`${hull}__${faction}`] = { centre, size, emitters: bursts };
   }
 }
 for (const [why, hulls] of fogLeft) problems.push(`fog not drawn on ${listed([...hulls])}: ${why}`);
@@ -729,6 +738,7 @@ for (const [why, hulls] of emitterLeft)
 const emitterMaps = emitterTextures([
   ...Object.values(emitterPicked),
   ...Object.values(warpEmitterPicked),
+  ...Object.values(firedPicked),
 ]);
 const volumeManifest = await textureManifest(
   'volume',
@@ -998,7 +1008,11 @@ const { emitters: emittersInWarp, problems: warpEmitterProblems } = emitterEntri
   warpEmitterPicked,
   emitterFiles
 );
-problems.push(...new Set([...emitterProblems, ...warpEmitterProblems]));
+const { emitters: emittersFired, problems: firedProblems } = emitterEntries(
+  firedPicked,
+  emitterFiles
+);
+problems.push(...new Set([...emitterProblems, ...warpEmitterProblems, ...firedProblems]));
 const boosterFiles = await textureFiles('booster', boosterManifest, 'effects');
 const { boosterLooks, problems: boosterProblems } = boosterNoise.flame
   ? boosterEntries({
@@ -1218,6 +1232,7 @@ await writeFile(
     flamesInWarp,
     emitters,
     emittersInWarp,
+    emittersFired,
     occlusion,
     factions,
     turrets: hullTurrets,
