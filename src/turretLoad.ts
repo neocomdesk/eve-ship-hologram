@@ -1,4 +1,5 @@
 import { unpackHull, type Hull } from './hull.ts';
+import type { SiegeEntry } from './siege.ts';
 import type { SkinSource } from './skin.ts';
 import {
   fittedMounts,
@@ -106,6 +107,12 @@ export function turretLoader(source: SkinSource, typeId: number, signal: AbortSi
   };
   const hullMounts = async () => {
     const { skins, hull } = await hullOf();
+    const siege = hull === undefined ? undefined : skins?.siege?.[hull];
+    const sieged =
+      typeof siege === 'string'
+        ? await json<SiegeEntry>(`${source.base}siege/${siege}.json`, signal).catch(() => null)
+        : null;
+    if (sieged?.mounts) return sieged.mounts as TurretMounts;
     const file = hull === undefined ? undefined : skins?.turrets?.[hull];
     return typeof file === 'string'
       ? json<TurretMounts>(`${source.base}turrets/${file}.json`, signal)

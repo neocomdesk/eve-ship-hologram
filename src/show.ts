@@ -28,6 +28,8 @@ export interface ShowOptions {
   stance?: string;
   warps?: Promise<StanceEntry | null>;
   warp?: boolean;
+  sieges?: Promise<StanceEntry | null>;
+  siege?: boolean;
   highSlots?: HighSlots;
   subsystems?: ReadonlyArray<number>;
   transparent?: boolean;
@@ -40,6 +42,7 @@ export interface ShownShip {
   applySkin: (skin: Skin, animate: boolean) => void;
   setStance: (kind: string, animate: boolean) => void;
   setWarp: (warp: boolean, animate: boolean) => void;
+  setSiege: (siege: boolean, animate: boolean) => void;
   setExpanded: (expanded: boolean) => void;
   setHighSlots: (slots: HighSlots) => void;
   setSubsystems: (subsystems: ReadonlyArray<number>) => void;
@@ -109,6 +112,8 @@ export async function showShip(
     stance,
     warps,
     warp = false,
+    sieges,
+    siege = false,
     highSlots,
     subsystems,
     transparent = false,
@@ -240,6 +245,7 @@ export async function showShip(
       })
     : Promise.resolve();
   if (warp) scene.setWarp('warp', false, performance.now() / 1000);
+  if (siege) scene.setSiege(true, false, performance.now() / 1000);
   const clipsFrom = (
     clips: Promise<StanceEntry | null> | undefined,
     set: (entry: StanceEntry) => number | null
@@ -257,6 +263,7 @@ export async function showShip(
   };
   clipsFrom(stances, scene.setStances);
   clipsFrom(warps, scene.setWarps);
+  clipsFrom(sieges, scene.setSiegeEntry);
   let turretRequest = 0;
   let fitSlots: HighSlots = highSlots ?? [];
   let fitSubsystems: ReadonlyArray<number> = subsystems ?? [];
@@ -333,6 +340,11 @@ export async function showShip(
     setWarp(on, animate) {
       if (signal.aborted) return;
       scene.setWarp(on ? 'warp' : 'rest', animate, performance.now() / 1000);
+      wake();
+    },
+    setSiege(on, animate) {
+      if (signal.aborted) return;
+      scene.setSiege(on, animate, performance.now() / 1000);
       wake();
     },
     applySkin(skin, animate) {

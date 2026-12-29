@@ -23,6 +23,7 @@ export function createHologram(urls) {
             return (await loadShips()).ship(typeId) !== undefined;
         },
         hasWarpClip: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
+        hasSiege: (typeId) => hasClips(skins, typeId, 'siege').catch(() => false),
         skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
         async show(canvas, typeId, options = {}) {
             const { signal = new AbortController().signal, animate = true, particles = true, skin, background = 'default', ...rest } = options;
@@ -34,6 +35,7 @@ export function createHologram(urls) {
                 pose: loadIdlePose(skins, typeId).catch(() => null),
                 stances: loadClips(skins, typeId, signal).catch(() => null),
                 warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
+                sieges: loadClips(skins, typeId, signal, 'siege').catch(() => null),
                 turrets: turretLoader(skins, typeId, signal),
             });
             let wearing = new AbortController();
@@ -81,6 +83,7 @@ export function createHologram(urls) {
             return {
                 setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
                 setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
+                setSiege: (siege, animateIt = animate) => shown.setSiege(siege, animateIt),
                 setExpanded: (expanded) => shown.setExpanded(expanded),
                 setHighSlots: (slots) => shown.setHighSlots(slots),
                 setSubsystems: (ids) => shown.setSubsystems(ids),

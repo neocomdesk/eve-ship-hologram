@@ -1,6 +1,6 @@
 import { screenShape } from "./screenShape.js";
 import { heightSpan } from "./hull.js";
-import { warpMix, warpSequence } from "./warpMix.js";
+import { WARP_ENGINE_SECONDS, warpMix, warpSequence } from "./warpMix.js";
 import { createFlatTexture, createLightBuffer, createPlainTexture, createProgram, createTexture, } from "./gl.js";
 import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
@@ -20,6 +20,7 @@ import { dropFloatingPieces } from "./floatingPieces.js";
 import { unpackMoves } from "./moves.js";
 import { copyBones, lightSlots, liveness, loopTimes, MAX_LIGHT_BONES, placedVertices, posedReach, stillPose, } from "./pose.js";
 import { createPatterns } from "./patterns.js";
+import { withSiege } from "./siege.js";
 import { unpackSpins } from "./spins.js";
 import { isShift, overlayParts, STANCE_CLIPS, StanceDirector, unpackClips, WARP_CLIPS, } from "./stances.js";
 const clipLayer = (names, kind) => ({
@@ -29,8 +30,8 @@ const clipLayer = (names, kind) => ({
     director: null,
     kind,
 });
-function unpackLayer(layer, moves, vertices, lights, riders) {
-    layer.clips = unpackClips(layer.entry, layer.names, moves, vertices, lights, riders);
+function unpackLayer(layer, entry, moves, vertices, lights, riders) {
+    layer.clips = unpackClips(entry, layer.names, moves, vertices, lights, riders);
     const lengths = layer.clips?.lengths;
     layer.director = lengths
         ? new StanceDirector(layer.director?.kind ?? layer.kind, (clip) => lengths.get(clip) ?? 0)
@@ -229,7 +230,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     let lastIdle = null;
     const stanceLayer = clipLayer(STANCE_CLIPS, 'defense');
     const warpLayer = clipLayer(WARP_CLIPS, 'rest');
-    const layers = [stanceLayer, warpLayer];
+    const siegeLayer = clipLayer(WARP_CLIPS, 'rest');
+    const layers = [stanceLayer, warpLayer, siegeLayer];
+    const siegeLoops = () => siegeLayer.clips?.clips.get(siegeLayer.director?.kind ?? '')?.moving ?? false;
     let clipsPending = false;
     let turretsPending = false;
     const layersMoving = (seconds) => {
@@ -548,9 +551,10 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         const shifting = layersMoving(seconds);
         const turretsShifting = turrets.moving(seconds);
         turrets.pose(seconds, live.animating ? seconds : null);
-        const hullPosed = spins !== null && (live.posing || shifting || clipsPending);
+        const looping = live.posing || (live.animating && siegeLoops());
+        const hullPosed = spins !== null && (looping || shifting || clipsPending);
         if (hullPosed && spins !== null)
-            poseSpins(spins, live.posing ? seconds : null, seconds);
+            poseSpins(spins, looping ? seconds : null, seconds);
         if (colors !== null && (hullPosed || turretsShifting || turretsPending))
             renderShadow();
         clipsPending = shifting;
@@ -630,17 +634,22 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             posedFrom.spins === idle.spins &&
             posedFrom.lights === lit &&
             posedFrom.stances === stanceLayer.entry &&
-            posedFrom.warps === warpLayer.entry) {
+            posedFrom.warps === warpLayer.entry &&
+            posedFrom.siege === siegeLayer.entry) {
             if (spins !== null)
                 poseSpins(spins, null);
             return posedFrom.reach;
         }
         const riders = { cones: idle.cones.length, engines: idle.engines.length };
         riderStart = { cones: lit, engines: lit + riders.cones };
-        const moves = unpackMoves(idle.moves, hull.vertices, lit, riders);
+        const entry = siegeLayer.entry;
+        const found = entry ? withSiege(idle, warpLayer.entry, entry) : null;
+        const grown = found?.fits && unpackMoves(found.pose.moves, hull.vertices, lit, riders);
+        const posed = grown && found ? found : { pose: idle, warps: warpLayer.entry };
+        const moves = grown || unpackMoves(idle.moves, hull.vertices, lit, riders);
         spins = moves ?? unpackSpins(idle.spins, hull.vertices, lit);
-        for (const layer of layers)
-            unpackLayer(layer, idle.moves, hull.vertices, lit, riders);
+        const entries = [stanceLayer.entry, posed.warps, grown ? entry : null];
+        layers.forEach((layer, i) => unpackLayer(layer, entries[i], posed.pose.moves, hull.vertices, lit, riders));
         const clipTimes = layers.flatMap(({ clips }) => [...(clips?.clips ?? [])].map(([clip, posed]) => [posed, isShift(clip) ? (clips?.lengths.get(clip) ?? 0) / 2 : null]));
         const placings = moves
             ? [...loopTimes(moves).map((seconds) => [moves, seconds]), ...clipTimes].map(([posed, seconds]) => {
@@ -672,6 +681,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             lights: lit,
             stances: stanceLayer.entry,
             warps: warpLayer.entry,
+            siege: siegeLayer.entry,
             reach,
         };
         lookRiders();
@@ -691,19 +701,44 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         layer.director?.request(kind, starts, animate, now);
         clipsPending = true;
     };
+    const shiftSeconds = (layer, shift) => layer.clips?.lengths.get(shift) ?? 0;
+    const moveToWarp = (kind, animate, seconds, after = 0) => {
+        const shift = kind === 'warp' ? 'rest>warp' : 'warp>rest';
+        const length = warpLayer.clips?.lengths.get(shift);
+        const starts = warping.set(kind === 'warp', animate, length, seconds + after);
+        requestClip(warpLayer, kind, animate, starts, seconds);
+        turrets.setWarp(kind, animate, starts, seconds);
+        turretsPending = true;
+    };
     return {
         draw,
         setPose,
+        setSiegeEntry(entry) {
+            const reach = setClips(siegeLayer, entry);
+            if (siegeLayer.clips && siegeLayer.kind === 'warp' && warpLayer.kind === 'warp')
+                moveToWarp('rest', false, time);
+            return reach;
+        },
+        setSiege(on, animate, seconds) {
+            let after = 0;
+            if (on && warpLayer.kind === 'warp' && siegeLayer.clips) {
+                moveToWarp('rest', animate, seconds);
+                if (animate)
+                    after = WARP_ENGINE_SECONDS + shiftSeconds(warpLayer, 'warp>rest');
+            }
+            requestClip(siegeLayer, on ? 'warp' : 'rest', animate, seconds + after, seconds);
+        },
         setStances: (entry) => setClips(stanceLayer, entry),
         setWarps: (entry) => setClips(warpLayer, entry),
         setStance: (kind, animate, seconds) => requestClip(stanceLayer, kind, animate, seconds),
         setWarp: (kind, animate, seconds) => {
-            const shift = kind === 'warp' ? 'rest>warp' : 'warp>rest';
-            const length = warpLayer.clips?.lengths.get(shift);
-            const starts = warping.set(kind === 'warp', animate, length, seconds);
-            requestClip(warpLayer, kind, animate, starts, seconds);
-            turrets.setWarp(kind, animate, starts, seconds);
-            turretsPending = true;
+            let after = 0;
+            if (kind === 'warp' && siegeLayer.kind === 'warp') {
+                requestClip(siegeLayer, 'rest', animate, seconds);
+                if (animate)
+                    after = shiftSeconds(siegeLayer, 'warp>rest');
+            }
+            moveToWarp(kind, animate, seconds, after);
         },
         shifting(seconds) {
             return (backdropBefore !== null ||

@@ -21,6 +21,7 @@ const fetchMock = vi.fn();
 const applySkin = vi.fn();
 const setStance = vi.fn();
 const setWarp = vi.fn();
+const setSiege = vi.fn();
 const setBackground = vi.fn();
 const capture = vi.fn();
 
@@ -46,6 +47,7 @@ beforeEach(() => {
   setStance.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   setWarp.mockReset();
+  setSiege.mockReset();
   setBackground.mockReset();
   capture.mockReset();
   showShip.mockResolvedValue({
@@ -53,6 +55,7 @@ beforeEach(() => {
     applySkin,
     setStance,
     setWarp,
+    setSiege,
     setExpanded: vi.fn(),
     setBackground,
     capture,
@@ -181,6 +184,17 @@ describe('createHologram', () => {
     await expect(options.warps).resolves.toBeNull();
     view.setWarp(true);
     expect(setWarp).toHaveBeenLastCalledWith(true, true);
+  });
+
+  it('offers siege only for a hull with a siege pose, and passes the toggle on', async () => {
+    answer({ ...SKINS, siege: { mf4_t1: 'mf4_t1.ab' } });
+    const hologram = createHologram({ baseUrl: BASE });
+    await expect(hologram.hasSiege(587)).resolves.toBe(true);
+    await expect(hologram.hasSiege(9)).resolves.toBe(false);
+    const view = await hologram.show({} as HTMLCanvasElement, 587, { siege: true });
+    expect(showShip.mock.calls[0]![3]).toMatchObject({ siege: true });
+    view.setSiege(false, false);
+    expect(setSiege).toHaveBeenLastCalledWith(false, false);
   });
 
   it('offers warp for every ship it can draw, and names the warp pose separately', async () => {

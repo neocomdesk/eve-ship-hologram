@@ -7,6 +7,8 @@ import { type StanceEntry, type StanceKind, type WarpKind } from './stances.js';
 export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, normalMaps, nebula, grid }: Files): {
     draw: ({ position, view }: Eye, seconds?: number) => void;
     setPose: (idle: IdlePose) => number;
+    setSiegeEntry(entry: StanceEntry | null): number | null;
+    setSiege(on: boolean, animate: boolean, seconds: number): void;
     setStances: (entry: StanceEntry | null) => number | null;
     setWarps: (entry: StanceEntry | null) => number | null;
     setStance: (kind: StanceKind, animate: boolean, seconds: number) => void;

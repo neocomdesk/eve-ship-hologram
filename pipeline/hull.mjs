@@ -215,6 +215,7 @@ async function readHull(hullName) {
     let lampParts = {};
     let moves = null;
     let partOf;
+    let siegePartOf;
     let idleStates;
     try {
       const played = await playedLoops(readControllers(hull));
@@ -243,6 +244,13 @@ async function readHull(hullName) {
       if (moves) found.moves = moves;
       if (moves && spins.moves.stances) found.stanceRows = spins.moves.stances;
       if (moves && spins.moves.warp) found.warpRows = spins.moves.warp;
+      if (spins.siege?.entry) {
+        found.siegeRows = spins.siege.entry;
+        siegePartOf = spins.siege.partOf;
+      }
+      if (spins.siege?.problem)
+        problems.push(`${hullName}: its siege pose is left out (${spins.siege.problem})`);
+      for (const note of spins.siege?.notes ?? []) problems.push(`${hullName}: siege: ${note}`);
       if (spins.moves.looped > 0) found.looped = true;
       if (spins.refused && !spins.moves.entry) found.otherwiseMoving = true;
       if (spins.problem)
@@ -288,7 +296,10 @@ async function readHull(hullName) {
       states: idleStates,
       parts: found.boneParts,
     };
-    const mounts = turretMounts(hull.locatorTurrets, partOf, turretJoints(hull, file));
+    const joints = turretJoints(hull, file);
+    const mounts = turretMounts(hull.locatorTurrets, partOf, joints);
+    if (found.siegeRows && mounts)
+      found.siegeRows.mounts = turretMounts(hull.locatorTurrets, siegePartOf, joints);
     if (mounts)
       found.turrets = await savedFile('turrets', hullName, JSON.stringify(mounts), 'json');
     try {

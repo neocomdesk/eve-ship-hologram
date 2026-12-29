@@ -168,6 +168,11 @@ reveal from the hologram always uses `'blocks'`.
   Animated, it plays CCP's own way in or way out; a change asked for mid-clip waits for it to end. Only the
   moving parts change: no warp flames, lights or glows. A T3 destroyer keeps its tactical mode.
 
+- `setSiege(siege, animate = options.animate)`: put a hull into its siege, bastion, triage or industrial core
+  pose (`true`) or back. Animated, it plays CCP's own way in and way out, which run for as long as in game
+  (up to 52 s for the Rorqual). The pose excludes warp: entering one leaves the other first. Weapons, lights and
+  engines ride the moving parts where they are bound to them; flames, glows and effect colours do not change.
+  `show` takes `siege: true` to start in it. Ignored by a hull without one (see `hasSiege`).
 - `setHighSlots(slots)`: draw another fit's high slot modules without loading the hull again. `slots[i]` is the
   type ID in high slot `i` (or `null`); it is drawn on every mount of the hull's group `i + 1`, so a module's slot,
   not its place among the turrets, decides where it sits. Turrets, launchers, mining lasers and other modules
@@ -192,6 +197,10 @@ reveal from the hologram always uses `'blocks'`.
 The type's CCP SKINs, sorted by name: `{ skinId, name, materialSetId }` (`name` in English). Empty for a type with
 none, or a build from before SKINs. Pass `materialSetId` to `show(..., { skin })` or `setSkin`; it is what stays
 the same between builds, so keep that to remember a choice. SKINR player designs are not listed.
+
+### `hologram.hasSiege(typeId) → Promise<boolean>`
+
+Whether the build has a siege pose for the type's hull. False with a build that predates siege poses.
 
 ### `hologram.hasWarp(typeId) → Promise<boolean>`
 

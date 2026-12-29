@@ -123,7 +123,7 @@ const effectReader = createEffectReader(open, readGr2);
 
 const out = resolve(values.out);
 await Promise.all(
-  ['hulls', 'normals', 'stances', 'warps', 'turrets', 'backdrop', 'paints'].map((folder) =>
+  ['hulls', 'normals', 'stances', 'warps', 'siege', 'turrets', 'backdrop', 'paints'].map((folder) =>
     rm(join(out, folder), { recursive: true, force: true })
   )
 );
@@ -161,6 +161,8 @@ const hullStances = {};
 const hullWarps = {};
 const hullStanceRows = {};
 const hullWarpRows = {};
+const hullSiege = {};
+const hullSiegeRows = {};
 const hullTurrets = {};
 const hullBlocked = {};
 let loopedHulls = 0;
@@ -232,6 +234,7 @@ const gathered = {
   moves: hullMoves,
   stanceRows: hullStanceRows,
   warpRows: hullWarpRows,
+  siegeRows: hullSiegeRows,
   turrets: hullTurrets,
   boneStates: hullBones,
   boneParts: hullBoneParts,
@@ -263,6 +266,7 @@ for (const [hullName, parts] of Object.entries(hullBoneParts)) {
     moves: hullMoves[hullName],
     stances: hullStanceRows[hullName] ?? null,
     warp: hullWarpRows[hullName] ?? null,
+    siege: hullSiegeRows[hullName] ?? null,
   });
   derivers[hullName] = deriver;
   parts.derive = deriver.derive;
@@ -622,13 +626,20 @@ async function savedClips(folder, name, rows) {
   return `${name}.${hash}`;
 }
 for (const [hullName, deriver] of Object.entries(derivers)) {
-  const { moves, stances, warp } = deriver.finish();
+  const { moves, stances, warp, siege } = deriver.finish();
   hullMoves[hullName] = moves;
+  if (siege) hullSiegeRows[hullName] = siege;
+  else if (hullSiegeRows[hullName]) {
+    delete hullSiegeRows[hullName];
+    problems.push(`${hullName}: its siege pose is left out (more than 64 moving parts)`);
+  }
   if (stances) hullStances[hullName] = await savedClips('stances', hullName, stances);
   if (warp) hullWarps[hullName] = await savedClips('warps', hullName, warp);
   derivedCount += deriver.count();
 }
 for (const spun of spinDerivers) derivedCount += spun.count();
+for (const [hullName, siege] of Object.entries(hullSiegeRows))
+  hullSiege[hullName] = await savedClips('siege', hullName, siege);
 if (glowsDropped.length > 0)
   problems.push(
     `glow decals left out on ${listed(glowsDropped)}: the faintest, past the ${MAX_GLOWS} decals and ${MAX_GLOW_PAIRS} pairs of textures a hull may carry`
@@ -1137,6 +1148,7 @@ await writeFile(
     moves: hullMoves,
     stances: hullStances,
     warps: hullWarps,
+    siege: hullSiege,
     decals: decalEntries,
     decalSurfaces,
     planes,

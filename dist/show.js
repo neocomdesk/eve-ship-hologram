@@ -27,7 +27,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, highSlots, subsystems, transparent = false, padding = 0, skinTransition = 'blocks', turrets, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, sieges, siege = false, highSlots, subsystems, transparent = false, padding = 0, skinTransition = 'blocks', turrets, }) {
     signal.throwIfAborted();
     const gl = canvas.getContext('webgl2', { alpha: true, depth: false, antialias: false });
     if (gl === null)
@@ -151,6 +151,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         : Promise.resolve();
     if (warp)
         scene.setWarp('warp', false, performance.now() / 1000);
+    if (siege)
+        scene.setSiege(true, false, performance.now() / 1000);
     const clipsFrom = (clips, set) => {
         if (!clips)
             return;
@@ -165,6 +167,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     };
     clipsFrom(stances, scene.setStances);
     clipsFrom(warps, scene.setWarps);
+    clipsFrom(sieges, scene.setSiegeEntry);
     let turretRequest = 0;
     let fitSlots = highSlots ?? [];
     let fitSubsystems = subsystems ?? [];
@@ -246,6 +249,12 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             if (signal.aborted)
                 return;
             scene.setWarp(on ? 'warp' : 'rest', animate, performance.now() / 1000);
+            wake();
+        },
+        setSiege(on, animate) {
+            if (signal.aborted)
+                return;
+            scene.setSiege(on, animate, performance.now() / 1000);
             wake();
         },
         applySkin(skin, animate) {
