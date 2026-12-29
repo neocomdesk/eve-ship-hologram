@@ -341,6 +341,7 @@ function restValues({ binding, set }, control) {
         values: sampled(binding, play),
         curve: () => ({
           period: endOf(binding.sourceObject, play.to) - play.from,
+          once: !(play.looped || binding.sourceObject.extrapolationAfter === CYCLE),
           values: sampled(binding, play, CURVE_SAMPLES),
         }),
       }
@@ -575,13 +576,16 @@ export function surveyEffect(
   { played = [], warpPlayed = [], placement = null, rangesLoop = false } = {},
 ) {
   const found = [];
-  const visit = (node, path, frame) => {
+  const placed = (node, frame) => {
     const srt = node === root && placement ? placement : node;
     const local =
       srt.useSRT === false
         ? (srt.localTransform ?? compose())
         : compose(srt.scaling, srt.rotation, srt.translation);
-    const world = multiply(local, frame);
+    return multiply(local, frame);
+  };
+  const visit = (node, path, frame) => {
+    const world = placed(node, frame);
     const here = [...path, node];
     if (node.class === PARTICLE_SYSTEM)
       found.push({ system: node, path: here, world });
@@ -683,6 +687,7 @@ export function surveyEffect(
       kindWhy,
       at: rowOf(world, 3),
       frame: world,
+      restFrame: path.reduce((frame, node) => placed(node, frame), compose()),
       emitterKinds: [...new Set(emitters.map((emitter) => emitter.class))],
       ...systemSettings(system, inherited),
     };

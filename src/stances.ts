@@ -162,6 +162,13 @@ export class StanceDirector<K extends string = StanceKind> {
     this.held = starts > now;
   }
 
+  settlesAt(seconds: number): number {
+    this.settle(seconds);
+    if (this.to === null) return seconds;
+    const then = this.next === null ? 0 : this.length(shiftKey(this.to, this.next));
+    return Math.max(seconds, this.since + this.length(this.shiftClip) + then);
+  }
+
   moving(seconds: number): boolean {
     this.settle(seconds);
     return this.to !== null;

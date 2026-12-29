@@ -131,8 +131,11 @@ Returns a `Hologram` for one hosted build. Create it once and reuse it: it reads
 
 ### `hologram.show(canvas, typeId, options?) → Promise<ShipView>`
 
-Draws the type's hull on the canvas and resolves once it is on screen; the paint, lights and effects load
-after and fade in. Rejects when the build has no hull for the type, the browser has no WebGL 2, or a hull
+Draws the type's hull on the canvas and resolves once that bare hull is drawn, which is the signal to reveal
+the canvas. The backdrop, paint, lights and effects load after and fade in; the view's methods can be called at
+once, and what needs more than the hull is applied when it is ready. Do not wait for anything else before
+revealing: `skinsFor` and `hasWarpClip` read `skins.json`, which is large. Call them after `show`, or in the
+same tick: `skins.json` is then not asked for until the hull is drawn. If a shader the paint needs cannot be built, `onLost` is called. Rejects when the build has no hull for the type, the browser has no WebGL 2, or a hull
 file cannot be loaded. Options:
 
 | Option     | Default   | What it does                                                                                     |
@@ -145,7 +148,7 @@ file cannot be loaded. Options:
 | `glide`    | `true`    | the camera glides in from a wider angle as the ship appears                                       |
 | `controls` | the canvas | the element that takes drag, wheel and pinch input; `null` for none                              |
 | `onLost`   | none      | called when the browser loses the WebGL context (a phone under memory pressure): show a fallback |
-| `particles` | `true`   | draw the ship's fog and flames; `false` skips them and their textures. The viewer also drops them by itself when frames run slow |
+| `particles` | `true`   | draw the ship's fog, flames and particle emitters; `false` skips them and their textures. When frames run slow the viewer drops the particle emitters first, then the fog and flames; a `compact` view draws half the emitter particles until `setExpanded(true)` |
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
 | `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. A strategic cruiser draws its high slot modules on its subsystems' mounts, so without them it draws none (see `setSubsystems`) |
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
@@ -168,6 +171,13 @@ reveal from the hologram always uses `'blocks'`.
   Animated, it plays CCP's own way in or way out; a change asked for mid-clip waits for it to end. Only the
   moving parts change: no warp flames, lights or glows. A T3 destroyer keeps its tactical mode.
 
+- `setSiege(siege, animate = options.animate)`: put a hull into its siege, bastion, triage or industrial core
+  pose (`true`) or back. Animated, it plays CCP's own way in and way out, which run for as long as in game
+  (up to 52 s for the Rorqual). The pose excludes warp: entering one leaves the other first. The viewer does not
+  report that, so a page with both toggles turns its warp one off when it calls `setSiege(true)`, and its siege one
+  off when it calls `setWarp(true)`. Weapons, lights and
+  engines ride the moving parts where they are bound to them; flames, glows and effect colours do not change.
+  `show` takes `siege: true` to start in it. Ignored by a hull without one (see `hasSiege`).
 - `setHighSlots(slots)`: draw another fit's high slot modules without loading the hull again. `slots[i]` is the
   type ID in high slot `i` (or `null`); it is drawn on every mount of the hull's group `i + 1`, so a module's slot,
   not its place among the turrets, decides where it sits. Turrets, launchers, mining lasers and other modules
@@ -193,6 +203,10 @@ The type's CCP SKINs, sorted by name: `{ skinId, name, materialSetId }` (`name` 
 none, or a build from before SKINs. Pass `materialSetId` to `show(..., { skin })` or `setSkin`; it is what stays
 the same between builds, so keep that to remember a choice. SKINR player designs are not listed.
 
+### `hologram.hasSiege(typeId) → Promise<boolean>`
+
+Whether the build has a siege pose for the type's hull. False with a build that predates siege poses.
+
 ### `hologram.hasWarp(typeId) → Promise<boolean>`
 
 Whether the build has a warp pose for the type's hull: only hulls whose parts sit somewhere else in warp. Use it to
@@ -213,7 +227,8 @@ Each layer degrades on its own:
 
 | Missing                                                    | What the viewer does                                           |
 | ---------------------------------------------------------- | -------------------------------------------------------------- |
-| `ships.json`, the type's hull, a normal map or the backdrop | `show()` rejects: show your fallback                           |
+| `ships.json`, the type's hull, a normal map or the grid    | `show()` rejects: show your fallback                           |
+| the nebula (the backdrop's six faces)                      | the ship without its backdrop, and without its reflections     |
 | `skins.json`, or the type is not in it                      | the bare hull, in the hologram look, with no idle pose         |
 | a paint set (`sets/<set>.<hash>.webp`)                       | the whole skin is skipped: the bare hull                       |
 | a surface, normal, decal, plane, effect or recess-shading file | that piece is left out; the rest of the skin is drawn        |

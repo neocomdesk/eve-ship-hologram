@@ -89,4 +89,14 @@ describe('dropFloatingPieces', () => {
     ]);
     expect(dropFloatingPieces(hull)).toBe(hull);
   });
+
+  it('joins pieces at the same point, though one spells a zero negative', () => {
+    const hull = hullOf([
+      { at: [0, 0, 0], size: 50 },
+      { at: [0, -40, 0], size: 2 },
+      { at: [0, 0, 1], size: 50 },
+    ]);
+    hull.vertexData.set([-0, -0, -0], 3 * 8);
+    expect(dropFloatingPieces(hull)).toBe(hull);
+  });
 });

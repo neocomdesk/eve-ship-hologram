@@ -33,19 +33,23 @@ export function unpackHull(data: ArrayBuffer): Hull {
     return value;
   };
   const references = (length: number) => {
+    const out = new Uint32Array(length);
     let seen = 0;
-    return Uint32Array.from({ length }, () => {
+    for (let i = 0; i < length; i++) {
       const back = next();
-      return back === 0 ? seen++ : seen - back;
-    });
+      out[i] = back === 0 ? seen++ : seen - back;
+    }
+    return out;
   };
   const column = (length: number) => {
+    const out = new Int32Array(length);
     let value = 0;
-    return Int32Array.from({ length }, () => {
+    for (let i = 0; i < length; i++) {
       const difference = next();
       value += difference & 1 ? -(difference + 1) / 2 : difference / 2;
-      return value;
-    });
+      out[i] = value;
+    }
+    return out;
   };
 
   const indices = references(header.parts.reduce((sum, { triangles }) => sum + triangles * 3, 0));
@@ -56,16 +60,22 @@ export function unpackHull(data: ArrayBuffer): Hull {
   ) as [Int32Array, Int32Array, Int32Array, Int32Array];
 
   const vertexData = new Float32Array(header.vertices * STRIDE);
+  const [originX, originY, originZ] = header.origin as [number, number, number];
+  const [positionsX, positionsY, positionsZ] = positions as [Int32Array, Int32Array, Int32Array];
+  const { step } = header;
   const normal = [0, 0, 0];
-  positionOf.forEach((position, i) => {
-    const at = i * STRIDE;
-    for (let axis = 0; axis < 3; axis++)
-      vertexData[at + axis] = header.origin[axis]! + positions[axis]![position]! * header.step;
+  for (let i = 0, at = 0; i < header.vertices; i++, at += STRIDE) {
+    const position = positionOf[i]!;
+    vertexData[at] = originX + positionsX[position]! * step;
+    vertexData[at + 1] = originY + positionsY[position]! * step;
+    vertexData[at + 2] = originZ + positionsZ[position]! * step;
     unfold(normalX[i]!, normalY[i]!, normal);
-    vertexData.set(normal, at + 3);
+    vertexData[at + 3] = normal[0]!;
+    vertexData[at + 4] = normal[1]!;
+    vertexData[at + 5] = normal[2]!;
     vertexData[at + 6] = u[i]! / UV_STEPS;
     vertexData[at + 7] = v[i]! / UV_STEPS;
-  });
+  }
   return { ...header, vertexData, indices };
 }
 

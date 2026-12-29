@@ -47,7 +47,13 @@ export const unheld = (node, states) =>
     (modifier) => modifier.class !== ATTACHED || rides(modifier.boneIndex ?? 0, states)
   );
 export const rides = (index, states) =>
-  boned(index) && (states === undefined || (states.length > 0 && states[index] !== 'still'));
+  boned(index) && (states === undefined || (index < states.length && states[index] !== 'still'));
+export const pastList = (node, states) =>
+  states?.length > 0 &&
+  (node.transformModifiers ?? []).some(
+    ({ class: kind, boneIndex = 0 }) =>
+      kind === ATTACHED && boned(boneIndex) && boneIndex >= states.length
+  );
 const SAME_TURN = 1e-4;
 const SAME_PLACE = 1e-3;
 export const onShipFrame = (frame) =>

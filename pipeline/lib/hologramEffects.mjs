@@ -1,7 +1,8 @@
 import { PARTICLE_CLASSES, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
-import { localOf, ridden, rideOf } from './hologramPointLights.mjs';
+import { localOf, pastList, ridden, rideOf } from './hologramPointLights.mjs';
 import { markPulses } from './hologramPulses.mjs';
+import { cross } from './hologramSpins.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 import {
   SHADERS,
@@ -12,12 +13,36 @@ import {
   PLAIN_DEFAULTS,
   meshOpaques,
   meshLayers,
+  UBER_QUAD,
+  quadLayer,
 } from './hologramEffectLayers.mjs';
+import { rowOf } from './hologramEffectEntry.mjs';
+
+export {
+  EFFECT_VERTEX_CAP,
+  MORE_VERTEX_CAP,
+  rowOf,
+  effectTextures,
+  effectMeshes,
+  haloRows,
+  turnedRows,
+  effectEntry,
+  entryVertices,
+  effectEntries,
+} from './hologramEffectEntry.mjs';
 
 export { SHADERS, hidden };
-export { INSTANCED, DRAWN_OPTIONS, uberLayer, ALPHA_MAP } from './hologramEffectLayers.mjs';
+export {
+  INSTANCED,
+  DRAWN_OPTIONS,
+  uberLayer,
+  ALPHA_MAP,
+  QUAD_MESH,
+  quadMesh,
+} from './hologramEffectLayers.mjs';
 
 export const FLARE = `${SHADERS}flarequad.fx`;
+const SOFT_FLARE = `${SHADERS}flarequadsoft.fx`;
 const CARD = `${SHADERS}lensflares/flare.fx`;
 const BILLBOARD = 'EveChildModifierBillboard2D';
 const FACING = 'EveChildModifierCameraOrientedRotationConstrained';
@@ -29,6 +54,7 @@ const ON_ITS_AXIS = 1;
 const TO_EYE = 2;
 const TURNS = { [FACING]: ON_ITS_AXIS, [FACES_EYE]: TO_EYE };
 const INHERITS = 'EveChildInheritProperties';
+const PARTICLES = 'EveChildParticleSystem';
 export const SMART_LIGHT_SET = 'EveChildSmartLightSet';
 export const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const DEFAULTS = {
@@ -43,9 +69,6 @@ const MAX_HOPS = 8;
 const SAMPLES = 16;
 const STEADY = 1e-3;
 const MAX_PASSES = 16;
-export const EFFECT_VERTEX_CAP = 4096;
-export const MORE_VERTEX_CAP = 28672;
-const VERTEX_NUMBERS = 8;
 export const AT_REST = { ShipSpeed: () => 0, ShipMaxSpeed: () => 1 };
 const SETTLED = { ...AT_REST, StateTime: () => Infinity, CurveSetTime: () => 0 };
 const midway = (from, to) => (from + to) / 2;
@@ -414,7 +437,6 @@ export function multiply(a, b) {
   });
 }
 
-export const rowOf = (matrix, row) => matrix.slice(row * 4, row * 4 + 3);
 export const lengthOf = (vector) => Math.hypot(...vector);
 
 export const reachOf = (matrix) =>
@@ -498,6 +520,16 @@ function facesScreen(across, up) {
   return none(wide - tall, wide) && none(dot, wide * tall);
 }
 
+
+function flatQuad(frame) {
+  const normal = cross(rowOf(frame, 0), rowOf(frame, 1));
+  const length = lengthOf(normal);
+  if (length === 0) return null;
+  if (normal.reduce((sum, value, i) => sum + value * frame[8 + i], 0) < 0)
+    throw new Error('a mirrored quad');
+  return [...frame.slice(0, 8), ...normal.map((value) => value / length), 0, ...frame.slice(12)];
+}
+
 export function effectDraws(root, placement = {}, states, parts) {
   const layers = [];
   const flares = [];
@@ -513,10 +545,10 @@ export function effectDraws(root, placement = {}, states, parts) {
     translation: placement.translation,
     useSRT: true,
   };
-  const walk = (node, parent, carried = 0, below = null, halo = null) => {
+  const walk = (node, parent, carried = 0, below = null, halo = null, freed = false) => {
     if (hidden(node)) return;
     if (node.unread) {
-      skipped.push(`a ${node.class} it could not read`);
+      if (node.class !== PARTICLES) skipped.push(`a ${node.class} it could not read`);
       return;
     }
     const local = localOf(node);
@@ -527,6 +559,7 @@ export function effectDraws(root, placement = {}, states, parts) {
       return;
     }
     const riding = part > 0 ? { part } : {};
+    const spare = freed || pastList(node, states);
     const modifiers = ridden(node, states).map((modifier) => modifier.class);
     const haloed = !halo && modifiers.join() === HALO;
     const fading = haloed ? haloOf(world) : halo;
@@ -577,10 +610,26 @@ export function effectDraws(root, placement = {}, states, parts) {
             facing: turn,
             frame,
             ...riding,
+            ...(spare ? { spare } : {}),
           });
       }
+    } else if (node.class === 'EveChildQuad' && node.effect?.effectFilePath === UBER_QUAD) {
+      if (halo) {
+        skipped.push(`a quad ${UNDER_HALO}`);
+        return;
+      }
+      try {
+        const color = node.color ?? DEFAULTS.color;
+        const layer = quadLayer(node.effect, color, node.brightness ?? 1);
+        const flat = flatQuad(frame);
+        if (flat && round4(layer.alpha) > 0)
+          layers.push({ ...layer, facing: turn, frame: flat, ...riding });
+      } catch (error) {
+        skipped.push(error.message);
+      }
     } else if (node.class === 'EveChildQuad') {
-      if (node.effect?.effectFilePath !== FLARE) {
+      const gentle = node.effect?.effectFilePath === SOFT_FLARE ? { gentle: true } : {};
+      if (!gentle.gentle && node.effect?.effectFilePath !== FLARE) {
         skipped.push(`the shader ${node.effect?.effectFilePath}`);
         return;
       }
@@ -590,130 +639,21 @@ export function effectDraws(root, placement = {}, states, parts) {
       const reach = reachOf(halo ? below : parent);
       if (brightness === 0 || wide * tall * reach === 0) return;
       const light = (node.color ?? DEFAULTS.color).slice(0, 3).map((value) => value * brightness);
-      if (facesScreen(...sides))
-        glow(halo ? loose : world, { size: [wide * reach, tall * reach], light });
+      if (facesScreen(...sides) && (halo || !gentle.gentle))
+        glow(halo ? loose : world, { size: [wide * reach, tall * reach], light, ...gentle });
       else if (halo) skipped.push('a turned flare');
       else {
         const axes = sides.map((side) => side.map((value) => value * reach));
-        turned.push({ at: rowOf(world, 3), axes, light, ...riding });
+        turned.push({ at: rowOf(world, 3), axes, light, ...riding, ...gentle });
       }
     } else if (node.class !== 'EveChildContainer') {
       if (node.class !== SMART_LIGHT_SET) skipped.push(`a ${node.class}`);
       return;
     }
-    for (const child of node.objects ?? []) walk(child, world, part, loose, fading);
+    for (const child of node.objects ?? []) walk(child, world, part, loose, fading, spare);
   };
   walk(placed, IDENTITY);
   return { layers, flares, halos, turned, opaques, skipped: [...new Set(skipped)], lights };
-}
-
-export function effectTextures(draws) {
-  return [...new Set(draws.flatMap(({ layers }) => layers.flatMap((layer) => layer.maps)))];
-}
-
-export function effectMeshes(draws) {
-  return [...new Set(draws.flatMap(({ layers }) => layers.map((layer) => layer.mesh)))];
-}
-
-const flareHead = ({ at, size: [width, height], light, soft }, centre, size) => [
-  ...at.map((value, axis) => round5((value - centre[axis]) / size)),
-  round5((soft ? -width : width) / size),
-  round5(height / size),
-  ...light.map(round4),
-];
-
-export function haloRows(halos, centre, size) {
-  const scaled = (value) => round5(value / size);
-  return halos.map(({ offset, axis, part = 0, ...flare }) => [
-    ...flareHead(flare, centre, size),
-    ...axis.map(round4),
-    0,
-    ...offset.map((value) => round5(value / size)),
-    0,
-    part,
-    1,
-  ]);
-}
-
-export function turnedRows(turned, centre, size) {
-  const scaled = (value) => round5(value / size);
-  return turned.map(({ at, axes: [across, up], light, part = 0 }) => [
-    ...at.map((value, axis) => scaled(value - centre[axis])),
-    0,
-    0,
-    ...light.map(round4),
-    ...across.map(scaled),
-    0,
-    ...up.map(scaled),
-    0,
-    part,
-    0,
-    1,
-  ]);
-}
-
-function layersByBlend(layers, written) {
-  const blended = layers.filter((layer) => layer.alpha !== undefined);
-  return {
-    layers: layers.filter((layer) => layer.alpha === undefined).map(written),
-    ...(blended.length > 0 ? { alphaLayers: blended.map(written) } : {}),
-  };
-}
-
-export function effectEntry(draws, meshes, files, centre, size) {
-  const halos = haloRows(draws.halos ?? [], centre, size);
-  const turned = turnedRows(draws.turned ?? [], centre, size);
-  const paths = effectMeshes([draws]).filter((path) => meshes.has(path));
-  const kept = draws.layers.filter(
-    (layer) => meshes.has(layer.mesh) && layer.maps.every((map) => files.has(map))
-  );
-  const used = paths.filter((path) => kept.some((layer) => layer.mesh === path));
-  return {
-    lost: draws.layers.length - kept.length,
-    entry: {
-      meshes: used.map((path) => {
-        const { vertices, indices } = meshes.get(path);
-        return {
-          vertices: vertices.flatMap(({ position, normal, uv }) => [
-            ...position.map((value) => round5(value / size)),
-            ...normal.map(round4),
-            ...uv.map(round5),
-          ]),
-          indices,
-        };
-      }),
-      ...layersByBlend(kept, (layer) => {
-        const groups = meshes.get(layer.mesh).groups.slice(layer.first, layer.first + layer.count);
-        return {
-          mesh: used.indexOf(layer.mesh),
-          first: (groups[0]?.[0] ?? 0) * 3,
-          count: groups.reduce((sum, [, triangles]) => sum + triangles, 0) * 3,
-          facing: Number(layer.facing),
-          ...(layer.solid ? { solid: 1 } : {}),
-          ...(layer.alpha === undefined ? {} : { alpha: round4(layer.alpha) }),
-          twoSided: layer.twoSided ? 1 : 0,
-          clamp: layer.clamp ? 1 : 0,
-          maps: layer.maps.map((map) => files.get(map)),
-          frame: [
-            ...[0, 1, 2].flatMap((row) => rowOf(layer.frame, row)).map(round5),
-            ...rowOf(layer.frame, 3).map((value, axis) => round5((value - centre[axis]) / size)),
-          ],
-          color: layer.color.map(round4),
-          fresnel: layer.fresnel.map(round4),
-          transforms: layer.transforms.flat().map(round4),
-          scrolls: layer.scrolls.flat().map(round4),
-          ...(layer.part ? { part: layer.part } : {}),
-          ...(layer.soft
-            ? { soft: layer.soft.map((value) => Number((value / size).toPrecision(5))) }
-            : {}),
-          ...(layer.pulse ? { pulse: layer.pulse } : {}),
-        };
-      }),
-      flares: draws.flares.map((flare) => flareHead(flare, centre, size)),
-      ...(halos.length > 0 ? { halos } : {}),
-      ...(turned.length > 0 ? { turned } : {}),
-    },
-  };
 }
 
 const FACTION_GROUPS = {
@@ -724,61 +664,6 @@ const FACTION_GROUPS = {
 export function parseFactionGroups(bytes) {
   const set = parseFirst(bytes, 'EveSOFDataFactionVisibilityGroupSet', FACTION_GROUPS);
   return (set?.visibilityGroups ?? []).flatMap((group) => group?.str ?? []);
-}
-
-export function entryVertices({ meshes, layers, alphaLayers = [] }) {
-  const onlyBlended = new Set(alphaLayers.map((layer) => layer.mesh));
-  for (const { mesh } of layers) onlyBlended.delete(mesh);
-  const counted = meshes.filter((_, mesh) => !onlyBlended.has(mesh));
-  return counted.reduce((sum, mesh) => sum + mesh.vertices.length, 0) / VERTEX_NUMBERS;
-}
-
-const shown = (entry) =>
-  [entry.layers, entry.alphaLayers, entry.flares, entry.halos, entry.turned].some(
-    (list) => list?.length > 0
-  );
-
-export function effectEntries(picked, meshes, files) {
-  const effects = {};
-  const more = {};
-  const carriedBy = {};
-  const carriedMore = {};
-  const problems = new Set();
-  for (const [key, { centre, size, sets }] of Object.entries(picked)) {
-    const [hull] = key.split('__');
-    let carried = 0;
-    let extra = 0;
-    const entries = [];
-    const past = [];
-    for (const { group, draws } of sets) {
-      const { entry, lost } = effectEntry(draws, meshes, files, centre, size);
-      if (lost > 0)
-        problems.add(`${hull}: ${lost} effect layers lack a mesh or a texture, so are not drawn`);
-      const vertices = entryVertices(entry);
-      if (carried + vertices <= EFFECT_VERTEX_CAP) {
-        carried += vertices;
-        if (shown(entry)) entries.push({ group, ...entry });
-      } else if (!shown(entry)) continue;
-      else if (extra + vertices <= MORE_VERTEX_CAP) {
-        extra += vertices;
-        past.push({ group, ...entry });
-      } else
-        problems.add(
-          `${hull}: an effect set of ${vertices} vertices is left out, past the ${EFFECT_VERTEX_CAP + MORE_VERTEX_CAP} a hull may carry`
-        );
-    }
-    if (entries.length > 0) effects[key] = entries;
-    if (past.length > 0) more[key] = past;
-    carriedBy[key] = carried;
-    carriedMore[key] = extra;
-  }
-  return {
-    effects,
-    more,
-    carried: carriedBy,
-    carriedMore,
-    problems: [...problems],
-  };
 }
 
 export const listed = (names) => `${names.length} hulls (${names.slice(0, 3).join(', ')})`;
@@ -835,8 +720,10 @@ export async function pickEffects({
             const riding = { layers: [], flares: [], halos: [], turned: [] };
             const draws = { ...found, layers: [], flares: [], halos: [], turned: [] };
             for (const list of DRAWN_LISTS)
-              for (const drawn of found[list] ?? [])
-                (drawn.part && drawn.alpha === undefined ? riding : draws)[list].push(drawn);
+              for (const drawn of found[list] ?? []) {
+                const stays = drawn.alpha !== undefined || drawn.later || drawn.gentle;
+                (drawn.part && !stays ? riding : draws)[list].push(drawn);
+              }
             if (DRAWN_LISTS.some((list) => riding[list].length > 0)) {
               riders[key] ??= {
                 centre,

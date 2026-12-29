@@ -47,12 +47,12 @@ export async function loadFiles(hologram, typeId, signal) {
         return unpackHull(await new Response(packed).arrayBuffer());
     };
     try {
-        const [whole, normalMaps, nebula, grid] = await Promise.all([
+        const [whole, normalMaps, grid] = await Promise.all([
             loadHull(),
             Promise.all(ship.normalMaps.map(loadImage)),
-            Promise.all(hologram.backdrop.nebula.map(loadImage)),
             loadImage(hologram.backdrop.grid),
         ]);
+        const nebula = loadFaces(hologram.backdrop.nebula, signal);
         return { hull: dropFloatingPieces(whole), whole, normalMaps, nebula, grid };
     }
     catch (error) {

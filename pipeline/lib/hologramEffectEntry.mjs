@@ -1,0 +1,281 @@
+import { round4, round5 } from './hologramSkins.mjs';
+
+export const EFFECT_VERTEX_CAP = 4096;
+export const MORE_VERTEX_CAP = 28672;
+const VERTEX_NUMBERS = 8;
+
+export const rowOf = (matrix, row) => matrix.slice(row * 4, row * 4 + 3);
+
+const layerMaps = (layer) => [
+  ...layer.maps,
+  ...(layer.second?.maps ?? []),
+  ...(layer.glass?.maps ?? []),
+];
+
+export function effectTextures(draws) {
+  return [...new Set(draws.flatMap(({ layers }) => layers.flatMap(layerMaps)))];
+}
+
+export function effectMeshes(draws) {
+  return [...new Set(draws.flatMap(({ layers }) => layers.map((layer) => layer.mesh)))];
+}
+
+const flareHead = ({ at, size: [width, height], light, soft }, centre, size) => [
+  ...at.map((value, axis) => round5((value - centre[axis]) / size)),
+  round5((soft ? -width : width) / size),
+  round5(height / size),
+  ...light.map(round4),
+];
+
+export function haloRows(halos, centre, size) {
+  const scaled = (value) => round5(value / size);
+  return halos.map(({ offset, axis, part = 0, ...flare }) => [
+    ...flareHead(flare, centre, size),
+    ...axis.map(round4),
+    0,
+    ...offset.map((value) => round5(value / size)),
+    0,
+    part,
+    1,
+  ]);
+}
+
+export function turnedRows(turned, centre, size) {
+  const scaled = (value) => round5(value / size);
+  return turned.map(({ at, axes: [across, up], light, part = 0 }) => [
+    ...at.map((value, axis) => scaled(value - centre[axis])),
+    0,
+    0,
+    ...light.map(round4),
+    ...across.map(scaled),
+    0,
+    ...up.map(scaled),
+    0,
+    part,
+    0,
+    1,
+  ]);
+}
+
+function layersByBlend(layers, written) {
+  const known = layers.filter((layer) => !layer.later);
+  const blended = known.filter((layer) => layer.alpha !== undefined);
+  const more = layers.filter((layer) => layer.later);
+  return {
+    layers: known.filter((layer) => layer.alpha === undefined).map(written),
+    ...(blended.length > 0 ? { alphaLayers: blended.map(written) } : {}),
+    ...(more.length > 0 ? { moreLayers: more.map(written) } : {}),
+  };
+}
+
+const GENTLE_AT = 19;
+const FLARE_ROW = 20;
+const PART_AT = 16;
+
+const gentleRow = (row, part = 0) =>
+  Array.from({ length: FLARE_ROW }, (_, i) => {
+    if (i === GENTLE_AT) return 1;
+    return row[i] ?? (i === PART_AT ? part : 0);
+  });
+
+function flaresByProfile(flares, halos, turned, centre, size) {
+  const plain = (list) => list.filter((flare) => !flare.gentle);
+  const gentle = (list) => list.filter((flare) => flare.gentle);
+  const gleams = [
+    ...gentle(flares).map((flare) => gentleRow(flareHead(flare, centre, size), flare.part)),
+    ...haloRows(gentle(halos), centre, size).map((row) => gentleRow(row)),
+    ...turnedRows(gentle(turned), centre, size).map((row) => gentleRow(row)),
+  ];
+  const [hard, hazy, skew] = [plain(flares), plain(halos), plain(turned)];
+  return {
+    flares: hard.map((flare) => flareHead(flare, centre, size)),
+    ...(hazy.length > 0 ? { halos: haloRows(hazy, centre, size) } : {}),
+    ...(skew.length > 0 ? { turned: turnedRows(skew, centre, size) } : {}),
+    ...(gleams.length > 0 ? { gleams } : {}),
+  };
+}
+
+const writtenHalf = ({ alpha, maps, color, fresnel, transforms, scrolls }, files) => ({
+  alpha: round4(alpha),
+  maps: maps.map((map) => files.get(map)),
+  color: color.map(round4),
+  fresnel: fresnel.map(round4),
+  transforms: transforms.flat().map(round4),
+  scrolls: scrolls.flat().map(round4),
+});
+
+const writtenGlass = ({ maps, diffuse, fresnel, gloss, glow }, files) => ({
+  maps: maps.map((map) => files.get(map)),
+  diffuse: diffuse.map(round5),
+  fresnel: fresnel.map(round5),
+  gloss: gloss.map(round4),
+  glow: glow.map(round4),
+});
+
+const triangleSpan = (groups, { first, count }) => {
+  const taken = groups.slice(first, first + count);
+  return {
+    first: (taken[0]?.[0] ?? 0) * 3,
+    count: taken.reduce((sum, [, triangles]) => sum + triangles, 0) * 3,
+  };
+};
+
+function meshTaken({ vertices, indices, groups }, layers, only) {
+  if (!only) return { vertices, indices, spans: layers.map((layer) => triangleSpan(groups, layer)) };
+  const kept = new Map();
+  const packed = [];
+  const spans = layers.map((layer) => {
+    const { first, count } = triangleSpan(groups, layer);
+    const at = packed.length;
+    for (const index of indices.slice(first, first + count)) {
+      if (!kept.has(index)) kept.set(index, kept.size);
+      packed.push(kept.get(index));
+    }
+    return { first: at, count };
+  });
+  return { vertices: [...kept.keys()].map((index) => vertices[index]), indices: packed, spans };
+}
+
+function meshesTaken(layers, meshes) {
+  const known = layers.filter((layer) => !layer.later).map((layer) => layer.mesh);
+  const used = [...new Set([...known, ...layers.map((layer) => layer.mesh)])];
+  const spans = new Map();
+  const taken = used.map((path) => {
+    const drawn = layers.filter((layer) => layer.mesh === path);
+    const mesh = meshTaken(meshes.get(path), drawn, !known.includes(path));
+    drawn.forEach((layer, i) => spans.set(layer, mesh.spans[i]));
+    return mesh;
+  });
+  return { used, taken, spans };
+}
+
+const SPECK = 1e-3;
+
+function placedVertices(vertices, size) {
+  const speck = vertices.every(({ position }) =>
+    position.every((value) => Math.abs(value / size) < SPECK)
+  );
+  const scaled = speck
+    ? (value) => Number((value / size).toPrecision(5))
+    : (value) => round5(value / size);
+  return vertices.flatMap(({ position, normal, uv }) => [
+    ...position.map(scaled),
+    ...normal.map(round4),
+    ...uv.map(round5),
+  ]);
+}
+
+export function effectEntry(draws, meshes, files, centre, size) {
+  const kept = draws.layers.filter(
+    (layer) => meshes.has(layer.mesh) && layerMaps(layer).every((map) => files.has(map))
+  );
+  const { used, taken, spans } = meshesTaken(kept, meshes);
+  return {
+    lost: draws.layers.length - kept.length,
+    entry: {
+      meshes: taken.map(({ vertices, indices }) => ({
+        vertices: placedVertices(vertices, size),
+        indices,
+      })),
+      ...layersByBlend(kept, (layer) => ({
+          mesh: used.indexOf(layer.mesh),
+          ...spans.get(layer),
+          facing: Number(layer.facing),
+          ...(layer.solid ? { solid: 1 } : {}),
+          ...(layer.alpha === undefined ? {} : { alpha: round4(layer.alpha) }),
+          twoSided: layer.twoSided ? 1 : 0,
+          clamp: layer.clamp ? 1 : 0,
+          maps: layer.maps.map((map) => files.get(map)),
+          frame: [
+            ...[0, 1, 2].flatMap((row) => rowOf(layer.frame, row)).map(round5),
+            ...rowOf(layer.frame, 3).map((value, axis) => round5((value - centre[axis]) / size)),
+          ],
+          color: layer.color.map(round4),
+          fresnel: layer.fresnel.map(round4),
+          transforms: layer.transforms.flat().map(round4),
+          scrolls: layer.scrolls.flat().map(round4),
+          ...(layer.part ? { part: layer.part } : {}),
+          ...(layer.soft
+            ? { soft: layer.soft.map((value) => Number((value / size).toPrecision(5))) }
+            : {}),
+          ...(layer.pulse ? { pulse: layer.pulse } : {}),
+          ...(layer.later ? { perVertex: layer.perVertex ?? layer.twoSided ? 1 : 0 } : {}),
+          ...(layer.second ? { second: writtenHalf(layer.second, files) } : {}),
+          ...(layer.glass ? { glass: writtenGlass(layer.glass, files) } : {}),
+      })),
+      ...flaresByProfile(draws.flares, draws.halos ?? [], draws.turned ?? [], centre, size),
+    },
+  };
+}
+
+export function entryVertices({ meshes, layers, alphaLayers = [], moreLayers = [] }) {
+  const onlyBlended = new Set([...alphaLayers, ...moreLayers].map((layer) => layer.mesh));
+  for (const { mesh } of layers) onlyBlended.delete(mesh);
+  const counted = meshes.filter((_, mesh) => !onlyBlended.has(mesh));
+  return counted.reduce((sum, mesh) => sum + mesh.vertices.length, 0) / VERTEX_NUMBERS;
+}
+
+const ENTRY_LISTS = [
+  'layers',
+  'alphaLayers',
+  'moreLayers',
+  'flares',
+  'halos',
+  'turned',
+  'gleams',
+];
+
+const shown = (entry) => ENTRY_LISTS.some((list) => entry[list]?.length > 0);
+
+export function effectEntries(picked, meshes, files) {
+  const effects = {};
+  const more = {};
+  const carriedBy = {};
+  const carriedMore = {};
+  const problems = new Set();
+  for (const [key, { centre, size, sets }] of Object.entries(picked)) {
+    const [hull] = key.split('__');
+    let carried = 0;
+    let extra = 0;
+    const entries = [];
+    const past = [];
+    for (const { group, draws } of sets) {
+      const { entry, lost } = effectEntry(draws, meshes, files, centre, size);
+      if (lost > 0)
+        problems.add(`${hull}: ${lost} effect layers lack a mesh or a texture, so are not drawn`);
+      const vertices = entryVertices(
+        draws.layers.some(({ spare }) => spare)
+          ? effectEntry(
+              { ...draws, layers: draws.layers.filter(({ spare }) => !spare) },
+              meshes,
+              files,
+              centre,
+              size
+            ).entry
+          : entry
+      );
+      if (carried + vertices <= EFFECT_VERTEX_CAP) {
+        carried += vertices;
+        if (shown(entry)) entries.push({ group, ...entry });
+      } else if (!shown(entry)) continue;
+      else if (extra + vertices <= MORE_VERTEX_CAP) {
+        extra += vertices;
+        past.push({ group, ...entry });
+      } else
+        problems.add(
+          `${hull}: an effect set of ${vertices} vertices is left out, past the ${EFFECT_VERTEX_CAP + MORE_VERTEX_CAP} a hull may carry`
+        );
+    }
+    if (entries.length > 0) effects[key] = entries;
+    if (past.length > 0) more[key] = past;
+    carriedBy[key] = carried;
+    carriedMore[key] = extra;
+  }
+  return {
+    effects,
+    more,
+    carried: carriedBy,
+    carriedMore,
+    problems: [...problems],
+  };
+}

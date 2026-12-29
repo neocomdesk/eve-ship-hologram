@@ -42,3 +42,15 @@ export declare function packFog<Draw extends {
     bursts?: number[][];
 }>(draws: readonly Draw[], carried?: number): PackedFog<Draw>;
 export declare function slowFrames(limitMs?: number, frames?: number): (elapsedMs: number) => boolean;
+export declare function particleShedding(fadeSeconds: number, gone?: {
+    emitters?: () => void;
+    fog?: () => void;
+}): {
+    reset(emitters: boolean, fog: boolean): void;
+    shed(seconds: number): void;
+    left: (seconds: number) => {
+        emitters: number;
+        fog: number;
+    };
+    readonly any: boolean;
+};

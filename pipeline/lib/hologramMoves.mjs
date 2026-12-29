@@ -482,7 +482,7 @@ function riderRuns(followed, lights, cones) {
 
 function fittedMoves(parts, bound, loose) {
   const { bones, mesh, base, layer, stances = [], warps = [], riderCones = 0 } = parts;
-  const riding = stances.length > 0;
+  const riding = parts.riding ?? stances.length > 0;
   const clips = clipsOf(stances, warps);
   const measured = clips.map((clip) =>
     hullMoves({

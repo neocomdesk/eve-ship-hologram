@@ -22,6 +22,24 @@ export interface EffectLayer<Texture> {
     part?: number;
     pulse?: Pulse;
     soft?: number[];
+    perVertex?: number;
+    second?: EffectHalf<Texture>;
+    glass?: EffectGlass<Texture>;
+}
+export interface EffectGlass<Texture> {
+    maps: Texture[];
+    diffuse: number[];
+    fresnel: number[];
+    gloss: number[];
+    glow: number[];
+}
+export interface EffectHalf<Texture> {
+    alpha: number;
+    maps: Texture[];
+    color: number[];
+    fresnel: number[];
+    transforms: number[];
+    scrolls: number[];
 }
 export interface EffectDraws<Texture> {
     meshes: {
@@ -30,12 +48,15 @@ export interface EffectDraws<Texture> {
     }[];
     layers: EffectLayer<Texture>[];
     alphaLayers?: EffectLayer<Texture>[];
+    moreLayers?: EffectLayer<Texture>[];
     flares: number[][];
     halos?: number[][];
     turned?: number[][];
+    gleams?: number[][];
     warp?: number;
 }
-export declare const layersOf: <Texture>({ layers, alphaLayers }: EffectDraws<Texture>) => EffectLayer<Texture>[];
+export declare const layersOf: <Texture>({ layers, alphaLayers, moreLayers, }: EffectDraws<Texture>) => EffectLayer<Texture>[];
+export declare const layerMaps: <Texture>({ maps, second, glass }: EffectLayer<Texture>) => Texture[];
 export declare const warpWeight: (kind: number, warp: number) => number;
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
     group: string;
@@ -47,6 +68,7 @@ export interface PackedLayer<Texture> {
     facing: number;
     solid: boolean;
     alpha: number;
+    blended: boolean;
     twoSided: boolean;
     mirrored: boolean;
     clamp: boolean;
@@ -65,6 +87,28 @@ export interface PackedLayer<Texture> {
     pulse: Pulse | null;
     soft: Float32Array;
     frameNow: Float32Array;
+    perVertex: boolean;
+    second: PackedHalf<Texture> | null;
+    glass: PackedGlass<Texture> | null;
+}
+export interface PackedGlass<Texture> {
+    maps: [roughness: Texture, glow: Texture];
+    diffuse: Float32Array;
+    fresnel: Float32Array;
+    gloss: Float32Array;
+    glow: Float32Array;
+}
+export interface PackedHalf<Texture> extends Moving {
+    alpha: number;
+    maps: [Texture, Texture, Texture];
+    color: Float32Array;
+    fresnel: Float32Array;
+}
+interface Moving {
+    transforms: Float32Array;
+    rates: Float32Array;
+    rests: Float32Array;
+    offsets: Float32Array;
 }
 export declare function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
     vertices: Float32Array;
@@ -76,3 +120,4 @@ export declare function packEffects<Texture>(given: readonly EffectDraws<Texture
 };
 export declare function applyPulse({ pulse, frame, frameNow, fresnel, }: Pick<PackedLayer<unknown>, 'pulse' | 'frame' | 'frameNow' | 'fresnel'>, time: number): void;
 export declare function layerOffsets({ rates, rests, offsets, clamp, }: Pick<PackedLayer<unknown>, 'rates' | 'rests' | 'offsets' | 'clamp'>, time: number): Float32Array;
+export {};

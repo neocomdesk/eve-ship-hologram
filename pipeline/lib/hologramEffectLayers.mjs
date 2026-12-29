@@ -12,6 +12,16 @@ const TWO_SIDED = `${SHADERS}ubershadertwosided.fx`;
 
 const PLAIN = `${SHADERS}texturecolor.fx`;
 
+const FX = 'res:/graphics/effect/managed/space/spaceobject/v5/fx/fxv5.fx';
+
+const FOUR_LAYERS = `${SHADERS}ubershader4layer.fx`;
+
+export const UBER_QUAD = `${SHADERS}ubershaderquad.fx`;
+
+export const QUAD_MESH = '#quad';
+
+const GLASS = 'res:/graphics/effect/managed/space/spaceobject/v5/quad/quadglassv5.fx';
+
 const WHITE = 'res:/texture/global/white.dds';
 
 const EVEN_LIGHT = [0, 1, 0];
@@ -47,11 +57,18 @@ export const DRAWN_OPTIONS = {
 
 export const LONE = 'Tr2FloatParameter';
 
+const VECTOR = 'Tr2Vector4Parameter';
+
+const UNSET_VECTOR = [1, 1, 1, 1];
+
 export function valuesOf(effect, defaults) {
   const parameters = effect.parameters ?? [];
   if (parameters.some(({ unread }) => unread))
     throw new Error('a shader setting it could not read');
-  const lone = ({ class: kind, value }) => (kind === LONE ? [value ?? 1, 0, 0, 0] : value);
+  const lone = ({ class: kind, value }) => {
+    if (kind === LONE) return [value ?? 1, 0, 0, 0];
+    return kind === VECTOR ? (value ?? UNSET_VECTOR) : value;
+  };
   return {
     ...defaults,
     ...Object.fromEntries((effect.constParameters ?? []).map(({ name, value }) => [name, value])),
@@ -108,12 +125,17 @@ function softOf(effect, options) {
     : {};
 }
 
-export function uberLayer(area, effect) {
+function optionsOf(effect) {
   const options = Object.fromEntries(effect.options ?? []);
   for (const [option, value] of Object.entries(options)) {
     if (!DRAWN_OPTIONS[option]?.includes(value))
       throw new Error(`the shader option ${option}=${value}`);
   }
+  return options;
+}
+
+export function uberLayer(area, effect) {
+  const options = optionsOf(effect);
   const values = valuesOf(effect, UBER_DEFAULTS);
   const maps = mapsOf(effect);
   const twoSided = effect.effectFilePath === TWO_SIDED;
@@ -185,6 +207,200 @@ function solidLayer(area) {
   return { ...layer, solid: true };
 }
 
+const FX_DEFAULTS = {
+  BaseColor: [1, 1, 1, 1],
+  FresnelFactors: [1, 1, 0, 0],
+  Layer1Transform: [1, 1, 0, 0],
+  Layer2Transform: [1, 1, 0, 0],
+  Layer1Scroll: [1, 1, 0, 0],
+  Layer2Scroll: [1, 1, 0, 0],
+};
+
+const namedMaps = (effect, names) => {
+  const maps = mapsOf(effect);
+  if (!names.every((name) => maps[name])) throw new Error('a layer that names no texture');
+  return names.map((name) => maps[name]);
+};
+
+const spanOf = (area) => ({ first: area.index ?? 0, count: area.count ?? 1 });
+
+function fxLayer(area, effect, twoSided) {
+  optionsOf(effect);
+  const values = valuesOf(effect, FX_DEFAULTS);
+  const offsetFirst = ([x, y, z, w]) => [z, w, x, y];
+  return {
+    ...spanOf(area),
+    twoSided,
+    perVertex: false,
+    clamp: false,
+    maps: namedMaps(effect, ['Layer1Map', 'Layer2Map', 'LayerMaskMap']),
+    color: values.BaseColor.slice(0, 3),
+    fresnel: values.FresnelFactors.slice(0, 3),
+    transforms: [
+      offsetFirst(values.Layer1Transform),
+      offsetFirst(values.Layer2Transform),
+      UBER_DEFAULTS.MaskTransform,
+    ],
+    scrolls: [values.Layer1Scroll, values.Layer2Scroll, UBER_DEFAULTS.MaskScroll],
+    later: true,
+  };
+}
+
+const HALF_DEFAULTS = {
+  DiffuseColor: [0.8, 0.8, 0.8, 1],
+  FresnelFactors: [1, 1, 0, 0],
+};
+
+function halfLayer(area, effect, [mask, one, two], at) {
+  const values = valuesOf(effect, {
+    [`DiffuseColor${at}`]: HALF_DEFAULTS.DiffuseColor,
+    [`FresnelFactors${at}`]: HALF_DEFAULTS.FresnelFactors,
+  });
+  const scrolls = [at * 2 - 1, at * 2].map((i) => values[`TextureScroll${i}`] ?? [0, 0, 0, 0]);
+  const transforms = [at * 2 - 1, at * 2].map((i) => values[`TextureTransform${i}`] ?? [0, 0, 1, 1]);
+  const color = values[`DiffuseColor${at}`];
+  return {
+    layer: {
+      ...spanOf(area),
+      twoSided: false,
+      perVertex: true,
+      clamp: false,
+      maps: namedMaps(effect, [one, two, mask]),
+      color: color.slice(0, 3),
+      fresnel: values[`FresnelFactors${at}`].slice(0, 3),
+      transforms: [...transforms, UBER_DEFAULTS.MaskTransform],
+      scrolls: [...scrolls, UBER_DEFAULTS.MaskScroll],
+      later: true,
+    },
+    alpha: color[3],
+  };
+}
+
+function halves(area) {
+  optionsOf(area.effect);
+  return [
+    halfLayer(area, area.effect, ['MaskMap1', 'DiffuseMap1', 'DiffuseMap2'], 1),
+    halfLayer(area, area.effect, ['MaskMap2', 'DiffuseMap3', 'DiffuseMap4'], 2),
+  ];
+}
+
+const asAlpha = (maps) => maps.map((map) => `${map}${ALPHA_MAP}`);
+
+function blendedHalves(area) {
+  const [first, second] = halves(area);
+  const { maps, color, fresnel, transforms, scrolls } = second.layer;
+  return {
+    ...first.layer,
+    alpha: first.alpha,
+    maps: asAlpha(first.layer.maps),
+    second: { alpha: second.alpha, maps: asAlpha(maps), color, fresnel, transforms, scrolls },
+  };
+}
+
+function unlitPhong(area) {
+  const { effect } = area;
+  const options = Object.fromEntries(effect.options ?? []);
+  if (options.VARIATION !== 'PHONG') return null;
+  if (
+    valuesOf(effect, UBER_DEFAULTS)
+      .DiffuseColor.slice(0, 3)
+      .some((value) => value !== 0)
+  )
+    return null;
+  return {
+    ...effect,
+    options: Object.entries({ ...options, VARIATION: 'REGULAR' }),
+  };
+}
+
+export function quadLayer(effect, color, brightness) {
+  optionsOf(effect);
+  const values = valuesOf(effect, {
+    ...UBER_DEFAULTS,
+    FresnelFactors: HALF_DEFAULTS.FresnelFactors,
+  });
+  const [, strength, inner] = values.FresnelFactors;
+  if (strength < 0 || inner !== 0) throw new Error('a quad with fresnel factors it does not draw');
+  return {
+    mesh: QUAD_MESH,
+    first: 0,
+    count: 1,
+    twoSided: false,
+    perVertex: false,
+    clamp: false,
+    maps: asAlpha(namedMaps(effect, ['DiffuseMap1', 'DiffuseMap2', 'MaskMap'])),
+    color: color.slice(0, 3),
+    alpha: color[3],
+    fresnel: [0, strength * brightness, 0],
+    transforms: [values.TextureTransform1, values.TextureTransform2, UBER_DEFAULTS.MaskTransform],
+    scrolls: [values.TextureScroll1, values.TextureScroll2, UBER_DEFAULTS.MaskScroll],
+    later: true,
+  };
+}
+
+export const quadMesh = () => ({
+  vertices: [
+    [-0.5, -0.5, 0, 0],
+    [0.5, -0.5, 1, 0],
+    [0.5, 0.5, 1, 1],
+    [-0.5, 0.5, 0, 1],
+  ].map(([x, y, u, v]) => ({ position: [x, y, 0], normal: [0, 0, -1], uv: [u, v] })),
+  indices: [0, 2, 1, 0, 3, 2],
+  groups: [[0, 2]],
+});
+
+const SLOTS = [1, 2, 3, 4];
+
+const GLASS_DEFAULTS = {
+  GeneralGlowColor: [1, 1, 1, 1],
+  ...Object.fromEntries(
+    SLOTS.flatMap((slot) => [
+      [`Mtl${slot}DiffuseColor`, [1, 1, 1, 1]],
+      [`Mtl${slot}FresnelColor`, [1, 1, 1, 1]],
+      [`Mtl${slot}Gloss`, [0.4, 1, 1, 1]],
+    ])
+  ),
+};
+
+function glassLayer(area, effect) {
+  if (Object.fromEntries(effect.options ?? []).SPACE_OBJECT_TRANSPARENCY !== 'SOT_TRANSPARENT')
+    throw new Error(`the shader ${GLASS} outside a transparent area`);
+  const values = valuesOf(effect, GLASS_DEFAULTS);
+  const slotted = (name, size) =>
+    SLOTS.flatMap((slot) => values[`Mtl${slot}${name}`].slice(0, size));
+  return {
+    ...spanOf(area),
+    twoSided: false,
+    perVertex: false,
+    clamp: false,
+    maps: namedMaps(effect, ['NormalMap', 'MaterialMap', 'PaintMaskMap']),
+    color: [1, 1, 1],
+    alpha: 1,
+    fresnel: EVEN_LIGHT,
+    transforms: [
+      UBER_DEFAULTS.TextureTransform1,
+      UBER_DEFAULTS.TextureTransform2,
+      UBER_DEFAULTS.MaskTransform,
+    ],
+    scrolls: [UBER_DEFAULTS.TextureScroll1, UBER_DEFAULTS.TextureScroll2, UBER_DEFAULTS.MaskScroll],
+    glass: {
+      maps: namedMaps(effect, ['RoughnessMap', 'GlowMap']),
+      diffuse: slotted('DiffuseColor', 3),
+      fresnel: slotted('FresnelColor', 3),
+      gloss: slotted('Gloss', 1),
+      glow: values.GeneralGlowColor.slice(0, 3),
+    },
+    later: true,
+  };
+}
+
+function addedLayers(area) {
+  const path = area.effect?.effectFilePath;
+  if (path === FX) return [fxLayer(area, area.effect, true)];
+  if (path === FOUR_LAYERS) return halves(area).map((half) => half.layer);
+  return [addedLayer(area)];
+}
+
 function addedLayer(area) {
   const path = area.effect?.effectFilePath;
   if (path === PLAIN) return plainLayer(area, area.effect);
@@ -194,16 +410,23 @@ function addedLayer(area) {
 
 function blendedLayer(area) {
   const path = area.effect?.effectFilePath;
+  if (path === FX) return [fxLayer(area, area.effect, false)];
+  if (path === FOUR_LAYERS) return [blendedHalves(area)];
+  if (path === GLASS) return [glassLayer(area, area.effect)];
   if (path !== PLAIN && path !== UBER) throw new Error(`the shader ${path}`);
-  const layer = addedLayer(area);
+  const phong = path === UBER ? unlitPhong(area) : null;
+  const layer = addedLayer(phong ? { ...area, effect: phong } : area);
   const plain = path === PLAIN;
   const values = valuesOf(area.effect, plain ? PLAIN_DEFAULTS : UBER_DEFAULTS);
-  return {
-    ...layer,
-    twoSided: plain,
-    alpha: values.DiffuseColor[3] * (plain ? values.Brightness[0] : 1),
-    maps: layer.maps.map((map) => `${map}${ALPHA_MAP}`),
-  };
+  return [
+    {
+      ...layer,
+      twoSided: plain,
+      alpha: values.DiffuseColor[3] * (plain ? values.Brightness[0] : 1),
+      maps: asAlpha(layer.maps),
+      ...(phong ? { later: true } : {}),
+    },
+  ];
 }
 
 export function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
@@ -215,12 +438,15 @@ export function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
     areas.flatMap((area) => {
       if (hidden(area)) return [];
       try {
-        const layer = layerOf(area);
+        const layers = layerOf(area);
         if (area.reversed && !mirrored) throw new Error('a mesh area drawn inside out');
-        const pulse = beats?.times ? layerPulse(beats, area, layer.fresnel) : null;
-        const unlit = layer.fresnel[1] === 0 && !(pulse && everLit(pulse));
-        if (layer.alpha === undefined ? unlit : round4(layer.alpha) <= 0) return [];
-        return [{ ...layer, mesh: mesh.geometryResPath, ...(pulse ? { pulse } : {}) }];
+        return layers.flatMap((layer) => {
+          const pulse = beats?.times ? layerPulse(beats, area, layer.fresnel) : null;
+          const unlit = layer.fresnel[1] === 0 && !(pulse && everLit(pulse));
+          const faint = Math.max(layer.alpha ?? 0, layer.second?.alpha ?? 0);
+          if (layer.alpha === undefined ? unlit : round4(faint) <= 0) return [];
+          return [{ ...layer, mesh: mesh.geometryResPath, ...(pulse ? { pulse } : {}) }];
+        });
       } catch (error) {
         skipped.push(error.message);
         return [];
@@ -229,9 +455,9 @@ export function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
   return [
     ...drawn(
       (mesh.opaqueAreas ?? []).filter((area) => !isQuad(area)),
-      solidLayer
+      (area) => [solidLayer(area)]
     ),
     ...drawn(mesh.transparentAreas ?? [], blendedLayer),
-    ...drawn(mesh.additiveAreas ?? [], addedLayer),
+    ...drawn(mesh.additiveAreas ?? [], addedLayers),
   ];
 }

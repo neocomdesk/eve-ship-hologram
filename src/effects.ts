@@ -31,21 +31,50 @@ export interface EffectLayer<Texture> {
   part?: number;
   pulse?: Pulse;
   soft?: number[];
+  perVertex?: number;
+  second?: EffectHalf<Texture>;
+  glass?: EffectGlass<Texture>;
+}
+
+export interface EffectGlass<Texture> {
+  maps: Texture[];
+  diffuse: number[];
+  fresnel: number[];
+  gloss: number[];
+  glow: number[];
+}
+
+export interface EffectHalf<Texture> {
+  alpha: number;
+  maps: Texture[];
+  color: number[];
+  fresnel: number[];
+  transforms: number[];
+  scrolls: number[];
 }
 
 export interface EffectDraws<Texture> {
   meshes: { vertices: number[]; indices: number[] }[];
   layers: EffectLayer<Texture>[];
   alphaLayers?: EffectLayer<Texture>[];
+  moreLayers?: EffectLayer<Texture>[];
   flares: number[][];
   halos?: number[][];
   turned?: number[][];
+  gleams?: number[][];
   warp?: number;
 }
 
-export const layersOf = <Texture>({ layers, alphaLayers = [] }: EffectDraws<Texture>) => [
-  ...layers,
-  ...alphaLayers,
+export const layersOf = <Texture>({
+  layers,
+  alphaLayers = [],
+  moreLayers = [],
+}: EffectDraws<Texture>) => [...layers, ...alphaLayers, ...moreLayers];
+
+export const layerMaps = <Texture>({ maps, second, glass }: EffectLayer<Texture>) => [
+  ...maps,
+  ...(second?.maps ?? []),
+  ...(glass?.maps ?? []),
 ];
 
 export const warpWeight = (kind: number, warp: number) =>
@@ -59,7 +88,8 @@ const numbers = (value: unknown): value is number[] =>
   Array.isArray(value) && value.every((part) => typeof part === 'number');
 const listOf = <Item>(value: unknown, fits: (item: unknown) => item is Item): value is Item[] =>
   Array.isArray(value) && value.every(fits);
-const LAYER_LISTS = ['frame', 'color', 'fresnel', 'transforms', 'scrolls'] as const;
+const HALF_LISTS = ['color', 'fresnel', 'transforms', 'scrolls'] as const;
+const LAYER_LISTS = ['frame', ...HALF_LISTS] as const;
 const LAYER_NUMBERS = ['mesh', 'first', 'count', 'facing', 'twoSided', 'clamp'] as const;
 
 function isMesh(value: unknown): value is EffectDraws<string>['meshes'][number] {
@@ -79,13 +109,43 @@ function isPulse(value: unknown): value is Pulse {
   );
 }
 
+const names = (value: unknown): value is string[] =>
+  listOf(value, (map): map is string => typeof map === 'string');
+
+const GLASS_LISTS = { diffuse: 12, fresnel: 12, gloss: 4, glow: 3 } as const;
+
+function isGlass(value: unknown): value is EffectGlass<string> {
+  const glass = value as Partial<Record<keyof EffectGlass<string>, unknown>> | null;
+  return (
+    Object.entries(GLASS_LISTS).every(([name, length]) => {
+      const list = glass?.[name as keyof typeof GLASS_LISTS];
+      return numbers(list) && list.length === length;
+    }) &&
+    names(glass?.maps) &&
+    glass.maps.length === 2
+  );
+}
+
+function isHalf(value: unknown): value is EffectHalf<string> {
+  const half = value as Partial<Record<keyof EffectHalf<string>, unknown>> | null;
+  return (
+    typeof half?.alpha === 'number' &&
+    HALF_LISTS.every((name) => numbers(half[name])) &&
+    names(half.maps) &&
+    half.maps.length === MAPS
+  );
+}
+
 function isLayer(value: unknown): value is EffectLayer<string> {
   if (typeof value !== 'object' || value === null) return false;
   const layer = value as Record<string, unknown>;
   return (
     LAYER_NUMBERS.every((name) => typeof layer[name] === 'number') &&
     LAYER_LISTS.every((name) => numbers(layer[name])) &&
-    listOf(layer.maps, (map): map is string => typeof map === 'string') &&
+    names(layer.maps) &&
+    (layer.perVertex === undefined || typeof layer.perVertex === 'number') &&
+    (layer.second === undefined || isHalf(layer.second)) &&
+    (layer.glass === undefined || isGlass(layer.glass)) &&
     (layer.part === undefined || typeof layer.part === 'number') &&
     (layer.soft === undefined || numbers(layer.soft)) &&
     (layer.pulse === undefined || isPulse(layer.pulse))
@@ -101,14 +161,17 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
     meshes,
     layers,
     alphaLayers = [],
+    moreLayers = [],
     flares,
     halos = [],
     turned = [],
+    gleams = [],
   } = entry as Record<string, unknown>;
   if (!listOf(meshes, isMesh) || !listOf(layers, isLayer)) return null;
-  if (!listOf(alphaLayers, isBlended)) return null;
-  if (![flares, halos, turned].every((rows) => listOf(rows, numbers))) return null;
-  return { meshes, layers, alphaLayers, flares, halos, turned } as EffectDraws<string>;
+  if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer)) return null;
+  if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers))) return null;
+  const lists = { layers, alphaLayers, moreLayers, flares, halos, turned, gleams };
+  return { meshes, ...lists } as EffectDraws<string>;
 }
 
 export interface PackedLayer<Texture> {
@@ -117,6 +180,7 @@ export interface PackedLayer<Texture> {
   facing: number;
   solid: boolean;
   alpha: number;
+  blended: boolean;
   twoSided: boolean;
   mirrored: boolean;
   clamp: boolean;
@@ -135,10 +199,72 @@ export interface PackedLayer<Texture> {
   pulse: Pulse | null;
   soft: Float32Array;
   frameNow: Float32Array;
+  perVertex: boolean;
+  second: PackedHalf<Texture> | null;
+  glass: PackedGlass<Texture> | null;
+}
+
+export interface PackedGlass<Texture> {
+  maps: [roughness: Texture, glow: Texture];
+  diffuse: Float32Array;
+  fresnel: Float32Array;
+  gloss: Float32Array;
+  glow: Float32Array;
+}
+
+export interface PackedHalf<Texture> extends Moving {
+  alpha: number;
+  maps: [Texture, Texture, Texture];
+  color: Float32Array;
+  fresnel: Float32Array;
+}
+
+interface Moving {
+  transforms: Float32Array;
+  rates: Float32Array;
+  rests: Float32Array;
+  offsets: Float32Array;
 }
 
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]: number[]): number {
   return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+}
+
+const moving = ({ transforms, scrolls }: { transforms: number[]; scrolls: number[] }): Moving => {
+  const scroll = (from: number) =>
+    Float32Array.from(
+      { length: MAPS * 2 },
+      (_, i) => scrolls[(i >> 1) * 4 + from + (i & 1)] ?? 0
+    );
+  return {
+    transforms: Float32Array.from(transforms),
+    rates: scroll(0),
+    rests: scroll(2),
+    offsets: new Float32Array(MAPS * 2),
+  };
+};
+
+function packedHalf<Texture>(half: EffectHalf<Texture> | undefined): PackedHalf<Texture> | null {
+  const [first, last, mask] = half?.maps ?? [];
+  if (!half || first === undefined || last === undefined || mask === undefined) return null;
+  return {
+    alpha: half.alpha,
+    maps: [first, last, mask],
+    color: Float32Array.from(half.color),
+    fresnel: Float32Array.from(half.fresnel),
+    ...moving(half),
+  };
+}
+
+function packedGlass<Texture>(glass?: EffectGlass<Texture>): PackedGlass<Texture> | null {
+  if (!glass) return null;
+  return {
+    maps: [glass.maps[0]!, glass.maps[1]!],
+    diffuse: Float32Array.from(glass.diffuse),
+    fresnel: Float32Array.from(glass.fresnel),
+    gloss: Float32Array.from(glass.gloss),
+    glow: Float32Array.from(glass.glow),
+  };
 }
 
 export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
@@ -179,6 +305,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         facing: layer.facing,
         solid: layer.solid === 1,
         alpha: layer.alpha ?? 0,
+        blended: (layer.alpha ?? 0) > 0 || (layer.second?.alpha ?? 0) > 0,
         twoSided: layer.twoSided === 1,
         mirrored: volume(layer.frame) < 0,
         clamp: layer.clamp === 1,
@@ -190,16 +317,10 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         origin: Float32Array.from(layer.frame.slice(FRAME_FLOATS)),
         color: Float32Array.from(layer.color),
         fresnel: Float32Array.from(layer.fresnel),
-        transforms: Float32Array.from(layer.transforms),
-        rates: Float32Array.from(
-          { length: MAPS * 2 },
-          (_, i) => layer.scrolls[(i >> 1) * 4 + (i & 1)] ?? 0
-        ),
-        rests: Float32Array.from(
-          { length: MAPS * 2 },
-          (_, i) => layer.scrolls[(i >> 1) * 4 + 2 + (i & 1)] ?? 0
-        ),
-        offsets: new Float32Array(MAPS * 2),
+        ...moving(layer),
+        perVertex: (layer.perVertex ?? layer.twoSided) === 1,
+        second: packedHalf(layer.second),
+        glass: packedGlass(layer.glass),
         pulse: layer.pulse ?? null,
         soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
         frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
@@ -210,6 +331,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
     ...set.flares,
     ...(set.halos ?? []),
     ...(set.turned ?? []),
+    ...(set.gleams ?? []),
   ];
   const flares = sets.flatMap(flaresOf);
   return {
@@ -217,8 +339,8 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
     indices,
     layers: [
       ...layers.filter(({ solid }) => solid),
-      ...layers.filter(({ alpha }) => alpha > 0),
-      ...layers.filter(({ solid, alpha }) => !solid && alpha === 0),
+      ...layers.filter(({ blended }) => blended),
+      ...layers.filter(({ solid, blended }) => !solid && !blended),
     ],
     flares: Float32Array.from(
       flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))

@@ -173,7 +173,7 @@ function factionColour(source, colors) {
   return mixed({ ...source, color1: named(color1), color2: named(color2) }).slice(0, 3);
 }
 
-function coloured(draw, colors) {
+export function coloured(draw, colors) {
   const parameters = { ...draw.parameters };
   for (const [name, [source, scale]] of Object.entries(draw.inherits ?? {})) {
     const rgb = factionColour(source, colors);
@@ -224,7 +224,7 @@ function particleDraw(row, rates, curves, centre, size, masked, legacy, colors) 
   };
 }
 
-const warpEmits = (row) =>
+export const warpEmits = (row) =>
   row.state !== 'hidden' && !row.hiddenInWarp && (row.warpRates ?? []).some((rate) => rate > 0);
 
 function capped(draw, carried) {

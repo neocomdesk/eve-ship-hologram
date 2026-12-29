@@ -1,36 +1,70 @@
 import { applyPulse, EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffects, warpWeight, } from "./effects.js";
 import { addingLight, createDepthCopy, createProgram, createTextureMemo, } from "./gl.js";
-import { effectShaders, flareShaders, PLANE_COVER } from "./shaders.js";
+import { effectShaders, flareShaders, glassShaders, PLANE_COVER } from "./shaders.js";
 const FLOAT_BYTES = 4;
 const VERTEX_BYTES = EFFECT_VERTEX_FLOATS * FLOAT_BYTES;
 const FLARE_BYTES = FLARE_FLOATS * FLOAT_BYTES;
 const INDEX_BYTES = 4;
 const MASK_UNIT = 2;
 const DEPTH_UNIT = 3;
-const LAYER_UNIFORMS = [
-    'fill',
-    'alpha',
-    'darken',
+const SECOND_UNIT = 5;
+const GLASS_SAMPLERS = [
+    ['normalMap', 0],
+    ['materialMap', 1],
+    ['paintMap', 2],
+    ['roughnessMap', SECOND_UNIT],
+    ['glowMap', SECOND_UNIT + 1],
+    ['nebula', DEPTH_UNIT],
+];
+const PLACING_UNIFORMS = [
     'frame',
     'origin',
     'facing',
+    'part',
+    'transforms',
+    'offsets',
+];
+const GLASS_UNIFORMS = [
+    ...PLACING_UNIFORMS,
+    'fill',
+    'slotDiffuse',
+    'slotFresnel',
+    'slotGloss',
+    'glowColor',
+];
+const LAYER_UNIFORMS = [
+    ...PLACING_UNIFORMS,
+    'fill',
+    'alpha',
+    'blended',
+    'darken',
     'cover',
     'tint',
     'fresnel',
-    'transforms',
-    'offsets',
     'single',
     'perVertex',
-    'part',
     'soft',
+    'dual',
+    'tint2',
+    'alpha2',
+    'fresnel2',
+    'transforms2',
+    'offsets2',
 ];
-export function createEffectLayer(gl) {
+export function createEffectLayer(gl, sky) {
     const mesh = createProgram(gl, effectShaders);
     const flare = createProgram(gl, flareShaders);
+    const glass = createProgram(gl, glassShaders);
+    const located = (program, names) => Object.fromEntries(names.map((name) => [name, program.uniform(name)]));
+    gl.useProgram(glass.program);
+    for (const [name, unit] of GLASS_SAMPLERS)
+        gl.uniform1i(glass.uniform(name), unit);
+    const onGlass = located(glass, GLASS_UNIFORMS);
     gl.useProgram(mesh.program);
     ['layer1', 'layer2', 'mask'].forEach((name, unit) => gl.uniform1i(mesh.uniform(name), unit));
     gl.uniform1i(mesh.uniform('sceneDepth'), DEPTH_UNIT);
-    const at = Object.fromEntries(LAYER_UNIFORMS.map((name) => [name, mesh.uniform(name)]));
+    ['layer3', 'layer4', 'mask2'].forEach((name, unit) => gl.uniform1i(mesh.uniform(name), SECOND_UNIT + unit));
+    const at = located(mesh, LAYER_UNIFORMS);
     const flareFill = flare.uniform('fill');
     const clamped = gl.createSampler();
     gl.samplerParameteri(clamped, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -66,8 +100,53 @@ export function createEffectLayer(gl) {
     let layers = [];
     let flareCount = 0;
     let flareRuns = [0, 0, 0];
+    const place = (on, layer, time) => {
+        applyPulse(layer, time);
+        gl.frontFace(layer.mirrored ? gl.CW : gl.CCW);
+        gl.uniformMatrix3fv(on.frame, false, layer.frameNow);
+        gl.uniform3fv(on.origin, layer.origin);
+        gl.uniform1f(on.facing, layer.facing);
+        gl.uniform1i(on.part, layer.part);
+        gl.uniform4fv(on.transforms, layer.transforms);
+        gl.uniform2fv(on.offsets, layerOffsets(layer, time));
+    };
+    const drawGlass = (layer, shine, time, fill) => {
+        place(onGlass, layer, time);
+        gl.bindSampler(MASK_UNIT, null);
+        [...layer.maps.entries(), ...shine.maps.map((map, i) => [SECOND_UNIT + i, map])].forEach(([unit, map]) => {
+            gl.activeTexture(gl.TEXTURE0 + unit);
+            gl.bindTexture(gl.TEXTURE_2D, map);
+        });
+        gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
+        gl.bindTexture(gl.TEXTURE_CUBE_MAP, sky());
+        gl.uniform1f(onGlass.fill, fill);
+        gl.uniform3fv(onGlass.slotDiffuse, shine.diffuse);
+        gl.uniform3fv(onGlass.slotFresnel, shine.fresnel);
+        gl.uniform1fv(onGlass.slotGloss, shine.gloss);
+        gl.uniform3fv(onGlass.glowColor, shine.glow);
+        gl.enable(gl.BLEND);
+        gl.depthMask(false);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
+        gl.enable(gl.CULL_FACE);
+        for (const side of [gl.FRONT, gl.BACK]) {
+            gl.cullFace(side);
+            gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
+        }
+        gl.blendFunc(gl.ONE, gl.ONE);
+    };
+    const drawSecond = (half, time) => {
+        half.maps.forEach((map, unit) => {
+            gl.activeTexture(gl.TEXTURE0 + SECOND_UNIT + unit);
+            gl.bindTexture(gl.TEXTURE_2D, map);
+        });
+        gl.uniform3fv(at.tint2, half.color);
+        gl.uniform1f(at.alpha2, half.alpha);
+        gl.uniform3fv(at.fresnel2, half.fresnel);
+        gl.uniform4fv(at.transforms2, half.transforms);
+        gl.uniform2fv(at.offsets2, layerOffsets({ ...half, clamp: false }, time));
+    };
     return {
-        programs: [mesh, flare],
+        programs: [mesh, flare, glass],
         set(sets) {
             textures.clear();
             const packed = packEffects(sets);
@@ -78,15 +157,21 @@ export function createEffectLayer(gl) {
             gl.bindVertexArray(null);
             gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
             gl.bufferData(gl.ARRAY_BUFFER, packed.flares, gl.STATIC_DRAW);
+            const uploaded = ([one, two, mask]) => [textures.of(one), textures.of(two), textures.of(mask)];
             layers = packed.layers.map((layer) => ({
                 ...layer,
-                maps: [textures.of(layer.maps[0]), textures.of(layer.maps[1]), textures.of(layer.maps[2])],
+                maps: uploaded(layer.maps),
+                second: layer.second && { ...layer.second, maps: uploaded(layer.second.maps) },
+                glass: layer.glass && {
+                    ...layer.glass,
+                    maps: [textures.of(layer.glass.maps[0]), textures.of(layer.glass.maps[1])],
+                },
             }));
             flareCount = packed.flareCount;
             flareRuns = packed.flareRuns;
         },
         draw(select, time, fill, warp = 0, under = false) {
-            const chosen = layers.filter(({ solid, alpha }) => (solid || alpha > 0) === under);
+            const chosen = layers.filter(({ solid, blended }) => (solid || blended) === under);
             const flaring = under ? 0 : flareCount;
             if (chosen.length === 0 && flaring === 0)
                 return;
@@ -99,6 +184,12 @@ export function createEffectLayer(gl) {
                     const weight = warpWeight(layer.warp, warp);
                     if (weight <= 0)
                         continue;
+                    if (layer.glass) {
+                        select(glass);
+                        drawGlass(layer, layer.glass, time, fill * weight);
+                        select(mesh);
+                        continue;
+                    }
                     if (layer.solid)
                         gl.disable(gl.BLEND);
                     else
@@ -121,21 +212,18 @@ export function createEffectLayer(gl) {
                         gl.disable(gl.CULL_FACE);
                     else
                         gl.enable(gl.CULL_FACE);
-                    gl.frontFace(layer.mirrored ? gl.CW : gl.CCW);
-                    applyPulse(layer, time);
-                    gl.uniformMatrix3fv(at.frame, false, layer.frameNow);
-                    gl.uniform3fv(at.origin, layer.origin);
-                    gl.uniform1f(at.facing, layer.facing);
+                    place(at, layer, time);
                     gl.uniform3fv(at.tint, layer.color);
                     gl.uniform3fv(at.fresnel, layer.fresnel);
-                    gl.uniform4fv(at.transforms, layer.transforms);
-                    gl.uniform2fv(at.offsets, layerOffsets(layer, time));
                     gl.uniform1f(at.single, layer.single);
-                    gl.uniform1f(at.perVertex, layer.twoSided ? 1 : 0);
-                    gl.uniform1i(at.part, layer.part);
+                    gl.uniform1f(at.perVertex, layer.perVertex ? 1 : 0);
+                    gl.uniform1f(at.dual, layer.second ? 1 : 0);
+                    if (layer.second)
+                        drawSecond(layer.second, time);
                     gl.uniform1f(at.alpha, layer.alpha);
+                    gl.uniform1f(at.blended, layer.blended ? 1 : 0);
                     const triangles = () => gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
-                    if (layer.alpha > 0) {
+                    if (layer.blended) {
                         gl.colorMask(true, true, true, false);
                         gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
                         gl.uniform1f(at.darken, 1);

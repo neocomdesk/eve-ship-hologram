@@ -1,11 +1,9 @@
-import { screenShape } from './screenShape.ts';
-import { heightSpan } from './hull.ts';
+import type { Ghost } from './ghost.ts';
 import type { SkinTransition } from './skinSwitch.ts';
 import type { Eye } from './camera.ts';
 import { warpMix, warpSequence } from './warpMix.ts';
 import {
   createFlatTexture,
-  createLightBuffer,
   createPlainTexture,
   createProgram,
   createTexture,
@@ -16,7 +14,9 @@ import { MAX_ENGINES } from './engines.ts';
 import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
 import { createBoosterLayer } from './boosterLayer.ts';
 import { createEffectLayer } from './effectLayer.ts';
+import { particleShedding } from './fog.ts';
 import { createFogLayer } from './fogLayer.ts';
+import { createEmitterLayer } from './emitterLayer.ts';
 import { createGlowLayer } from './glowLayer.ts';
 import { createLightLayer } from './lightLayer.ts';
 import { createSpotlightLayer } from './spotlightLayer.ts';
@@ -34,7 +34,7 @@ import {
   type IdlePose,
   type Skin,
 } from './skin.ts';
-import { dropFloatingPieces, type ShownHull } from './floatingPieces.ts';
+import { dropFloatingPieces } from './floatingPieces.ts';
 import { unpackMoves, type MoveEntry, type Riders } from './moves.ts';
 import {
   copyBones,
@@ -48,6 +48,7 @@ import {
   type Posed,
 } from './pose.ts';
 import { createPatterns } from './patterns.ts';
+import { withSiege, type SiegeEntry } from './siege.ts';
 import { unpackSpins } from './spins.ts';
 import {
   isShift,
@@ -80,29 +81,38 @@ const clipLayer = <K extends string>(names: readonly string[], kind: K): ClipLay
 
 function unpackLayer<K extends string>(
   layer: ClipLayer<K>,
+  entry: StanceEntry | null,
   moves: MoveEntry | null | undefined,
   vertices: number,
   lights: number,
   riders: Riders
 ): void {
-  layer.clips = unpackClips(layer.entry, layer.names, moves, vertices, lights, riders);
+  layer.clips = unpackClips(entry, layer.names, moves, vertices, lights, riders);
   const lengths = layer.clips?.lengths;
   layer.director = lengths
     ? new StanceDirector<K>(layer.director?.kind ?? layer.kind, (clip) => lengths.get(clip) ?? 0)
     : null;
 }
 import {
-  finishShaders,
-  gridShaders,
-  hullShaders,
   engineShaders,
   copyShaders,
   lightShaders,
-  nebulaShaders,
   shadowShaders,
   skinShaders,
   toneShaders,
+  planeShaders,
+  effectShaders,
+  flareShaders,
+  glassShaders,
+  fogShaders,
+  maskShaders,
+  glowShaders,
+  spotlightConeShaders,
+  spotlightGlowShaders,
+  boosterSpriteShaders,
+  boosterFlameShaders,
 } from './shaders.ts';
+import { emitterShaders } from './emitterShaders.ts';
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
 const FOG_FADE_SECONDS = 1.2;
@@ -124,12 +134,8 @@ const SHADOW_UP: [number, number, number] = [
 const PLAIN_SURFACE = [200, 0, 0, 0];
 const OPEN_EVERYWHERE = [255, 255, 255, 255];
 const PLAIN_DECAL_SURFACE = [128, 128, 102, 255];
-const BEHIND = 0.15;
 const CONE_LENGTH = 0.65;
 const CONE_WIDTH = 0.6;
-const GRID_CELL = 182;
-const GRID_DEPTH = 0.91;
-const BACKDROP_FADE_SECONDS = 0.35;
 
 interface PaintLook {
   sets: (WebGLTexture | null)[];
@@ -156,15 +162,29 @@ interface PaintLook {
   pointBuffer: WebGLBuffer | null;
   points: PackedPointLights;
 }
-export function createScene(
-  gl: WebGL2RenderingContext,
-  { hull, whole, normalMaps, nebula, grid }: Files
-) {
+export const SCENE_SHADERS = [
+  skinShaders,
+  shadowShaders,
+  engineShaders,
+  lightShaders,
+  toneShaders,
+  copyShaders,
+  planeShaders,
+  effectShaders,
+  flareShaders,
+  glassShaders,
+  fogShaders,
+  maskShaders,
+  glowShaders,
+  spotlightConeShaders,
+  spotlightGlowShaders,
+  boosterSpriteShaders,
+  boosterFlameShaders,
+  emitterShaders,
+] as const;
+
+export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, ghost: Ghost) {
   const programs = {
-    nebula: createProgram(gl, nebulaShaders),
-    hull: createProgram(gl, hullShaders),
-    grid: createProgram(gl, gridShaders),
-    finish: createProgram(gl, finishShaders),
     skin: createProgram(gl, skinShaders),
     shadow: createProgram(gl, shadowShaders),
     engine: createProgram(gl, engineShaders),
@@ -172,60 +192,37 @@ export function createScene(
     tone: createProgram(gl, toneShaders),
     copy: createProgram(gl, copyShaders),
   };
-  const light = createLightBuffer(gl);
+  const { light, textures, drawLight } = ghost;
   const planes = createPlaneLayer(gl);
-  const effects = createEffectLayer(gl);
+  const effects = createEffectLayer(gl, () => textures.nebula);
   const fog = createFogLayer(gl);
   const warpFog = createFogLayer(gl);
   const flames = createFogLayer(gl, true);
   const warpFlames = createFogLayer(gl, true);
+  const emitters = createEmitterLayer(gl);
+  const warpEmitters = createEmitterLayer(gl);
+  let warpEmitted = false;
   let warpFogged = false;
   let warpFlamed = false;
   const boosters = createBoosterLayer(gl, hull);
-  let foggy = false;
-  let fogEnds: number | null = null;
-  const clearFog = () => {
-    fog.clear();
-    warpFog.clear();
-    flames.clear();
-    warpFlames.clear();
-    foggy = false;
-    fogEnds = null;
-  };
+  const shedding = particleShedding(FOG_FADE_SECONDS, {
+    emitters() {
+      emitters.clear();
+      warpEmitters.clear();
+    },
+    fog() {
+      fog.clear();
+      warpFog.clear();
+      flames.clear();
+      warpFlames.clear();
+    },
+  });
+  let lite = false;
   const glows = createGlowLayer(gl, hull);
   const lights = createLightLayer(gl, programs.light);
   const spotlights = createSpotlightLayer(gl);
   const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
   const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
-  interface Backdrop {
-    sky: WebGLTexture | null;
-    clear: boolean;
-  }
-  let backdrop: Backdrop = { sky: null, clear: false };
-  let backdropBefore: Backdrop | null = null;
-  let backdropFadeStart: number | null = null;
-  const dropSky = (old: Backdrop | null) => {
-    if (old?.sky) gl.deleteTexture(old.sky);
-  };
-  const textures = {
-    nebula: createTexture(gl, nebula),
-    normalMaps: normalMaps.map((image) => createTexture(gl, [image])),
-    grid: createTexture(gl, [grid]),
-  };
-  gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, hull.vertexData, gl.STATIC_DRAW);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, hull.indices, gl.STATIC_DRAW);
-  [3, 3, 2].forEach((size, i) => {
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, i * 12);
-  });
-  const lowest = (hull.origin[1]! - hull.centre[1]!) / hull.size;
-  const cell = GRID_CELL / hull.size;
-  gl.useProgram(programs.hull.program);
-  gl.uniform3fv(programs.hull.uniform('centre'), hull.centre);
-  gl.uniform1f(programs.hull.uniform('size'), hull.size);
   gl.useProgram(programs.skin.program);
   gl.uniform3fv(programs.skin.uniform('centre'), hull.centre);
   gl.uniform1f(programs.skin.uniform('size'), hull.size);
@@ -281,23 +278,13 @@ export function createScene(
   gl.drawBuffers([gl.NONE]);
   gl.readBuffer(gl.NONE);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  let pieces: ShownHull = hull;
-  let partTriangles = pieces.parts.map(({ triangles }) => triangles);
-  let triangleCount = partTriangles.reduce((sum, triangles) => sum + triangles, 0);
-  const showPieces = (next: ShownHull) => {
-    if (next.indices !== pieces.indices)
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, next.indices, gl.STATIC_DRAW);
-    pieces = next;
-    partTriangles = pieces.parts.map(({ triangles }) => triangles);
-    triangleCount = partTriangles.reduce((sum, triangles) => sum + triangles, 0);
-  };
   const posedBy = (spun: Program) => ({
     program: spun.program,
     turns: spun.uniform('boneTurns'),
     shifts: spun.uniform('boneShifts'),
   });
   const spinPrograms = [
-    programs.hull,
+    ghost.hull,
     programs.skin,
     programs.shadow,
     glows.program,
@@ -329,12 +316,16 @@ export function createScene(
     lights: number;
     stances: unknown;
     warps: unknown;
+    siege: unknown;
     reach: number;
   } | null = null;
   let lastIdle: IdlePose | null = null;
   const stanceLayer = clipLayer<StanceKind>(STANCE_CLIPS, 'defense');
   const warpLayer = clipLayer<WarpKind>(WARP_CLIPS, 'rest');
-  const layers: ClipLayer<string>[] = [stanceLayer, warpLayer];
+  const siegeLayer = clipLayer<WarpKind>(WARP_CLIPS, 'rest');
+  const layers: ClipLayer<string>[] = [stanceLayer, warpLayer, siegeLayer];
+  const siegeLoops = () =>
+    siegeLayer.clips?.clips.get(siegeLayer.director?.kind ?? '')?.moving ?? false;
   let clipsPending = false;
   let turretsPending = false;
   const layersMoving = (seconds: number) => {
@@ -346,6 +337,7 @@ export function createScene(
   let riderStart = { cones: 0, engines: 0 };
   let engineLooks: number[] = [];
   const warping = warpSequence();
+  let warpEnds = 0;
   let coneLooks: number[] = [];
   const lookRiders = () => {
     engineLooks = engines.flatMap((_, i) => [0, 0, follows[riderStart.engines + i] ?? 0, 0]);
@@ -401,26 +393,10 @@ export function createScene(
     gl.depthMask(true);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(programs.shadow.program);
-    gl.drawElements(gl.TRIANGLES, triangleCount * 3, gl.UNSIGNED_INT, 0);
+    gl.drawElements(gl.TRIANGLES, ghost.triangleCount * 3, gl.UNSIGNED_INT, 0);
     turrets.shadow();
     opaques.shadow();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  };
-  gl.useProgram(programs.grid.program);
-  gl.uniform1f(programs.grid.uniform('height'), Math.min(-Math.max(GRID_DEPTH, cell / 2), lowest));
-  gl.uniform1f(programs.grid.uniform('cell'), cell);
-  gl.useProgram(programs.finish.program);
-  gl.uniform1i(programs.finish.uniform('mean'), 1);
-  gl.blendFunc(gl.ONE, gl.ONE);
-  gl.depthFunc(gl.LEQUAL);
-  const drawHull = (strength: number) => {
-    gl.uniform1f(programs.hull.uniform('strength'), strength);
-    let first = 0;
-    partTriangles.forEach((triangles, i) => {
-      gl.bindTexture(gl.TEXTURE_2D, textures.normalMaps[i]!);
-      gl.drawElements(gl.TRIANGLES, triangles * 3, gl.UNSIGNED_INT, first * 12);
-      first += triangles;
-    });
   };
   const plainSurface = createPlainTexture(gl, PLAIN_SURFACE);
   const openEverywhere = createPlainTexture(gl, OPEN_EVERYWHERE);
@@ -482,7 +458,7 @@ export function createScene(
   let before: PaintLook | null = null;
   let colors: Skin['colors'] | null = null;
   let layerColors: Skin['colors'] | null = null;
-  let draws = areaDraws(partTriangles, null);
+  let draws = areaDraws(ghost.partTriangles, null);
   let glowRuns: TriangleRun[] = [];
   let fill = 0;
   let sweep = 1;
@@ -492,14 +468,8 @@ export function createScene(
   let engines: number[][] = [];
   let cones: Cone[] = [];
   let space = 0;
-  const drawLight = ({ program }: Program) => {
-    gl.useProgram(program);
-    gl.bindTexture(gl.TEXTURE_2D, light.texture);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-  };
   let transition: SkinTransition = 'blocks';
-  const tall = heightSpan(hull);
+  const tall = ghost.heights;
   const around: [number, number] = [-hull.radius / hull.size, hull.radius / hull.size];
   const drawPaint = (select: (program: Program) => void, worn: PaintLook, old: boolean) => {
     const { colors: hullPaint, paints, pattern } = worn;
@@ -622,15 +592,18 @@ export function createScene(
     glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
     planes.draw(select, scroll, shown, !live.animating);
     effects.draw(select, scroll, shown, warped);
-    const left = fogEnds === null ? 1 : Math.max(0, (fogEnds - time) / FOG_FADE_SECONDS);
-    if (fogEnds !== null && left === 0) clearFog();
-    const fogFill = fill * fill * left;
+    const left = shedding.left(time);
+    const fogFill = fill * fill * left.fog;
+    const emitterFill = fill * fill * left.emitters;
     const fogMix = warpMix(warped, warpFogged);
     if (fogMix.rest > 0) fog.draw(select, scroll, fogFill * fogMix.rest);
     if (fogMix.inWarp > 0) warpFog.draw(select, scroll, fogFill * fogMix.inWarp);
     const flameMix = warpMix(warped, warpFlamed);
     if (flameMix.rest > 0) flames.draw(select, scroll, fogFill * flameMix.rest);
     if (flameMix.inWarp > 0) warpFlames.draw(select, scroll, fogFill * flameMix.inWarp);
+    const emitterMix = warpMix(warped, warpEmitted);
+    if (emitterMix.rest > 0) emitters.draw(select, scroll, emitterFill * emitterMix.rest, lite);
+    if (emitterMix.inWarp > 0) warpEmitters.draw(select, scroll, emitterFill * emitterMix.inWarp, lite);
     light.resolve();
     gl.disable(gl.DEPTH_TEST);
     drawLight(programs.tone);
@@ -645,86 +618,45 @@ export function createScene(
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
   };
-  let padding = 0;
-  const draw = ({ position, view }: Eye, seconds = 0) => {
+  const draw = (eye: Eye, seconds = 0) => {
     glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
     time = seconds;
     const shifting = layersMoving(seconds);
     const turretsShifting = turrets.moving(seconds);
     turrets.pose(seconds, live.animating ? seconds : null);
-    const hullPosed = spins !== null && (live.posing || shifting || clipsPending);
-    if (hullPosed && spins !== null) poseSpins(spins, live.posing ? seconds : null, seconds);
+    const looping = live.posing || (live.animating && siegeLoops());
+    const hullPosed = spins !== null && (looping || shifting || clipsPending);
+    if (hullPosed && spins !== null) poseSpins(spins, looping ? seconds : null, seconds);
     if (colors !== null && (hullPosed || turretsShifting || turretsPending)) renderShadow();
     clipsPending = shifting;
     turretsPending = turretsShifting;
-    const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
-    const shape = screenShape(width, height, padding);
-    const select = ({ program, uniform }: Program) => {
-      gl.useProgram(program);
-      gl.uniform3fv(uniform('eye'), position);
-      gl.uniformMatrix3fv(uniform('view'), false, view);
-      gl.uniform2f(uniform('screenShape'), ...shape);
-    };
-    light.bind();
-    gl.enable(gl.BLEND);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthMask(false);
-    let backdropMix = 1;
-    if (backdropBefore !== null) {
-      backdropFadeStart ??= seconds;
-      const raw = Math.min(1, (seconds - backdropFadeStart) / BACKDROP_FADE_SECONDS);
-      backdropMix = raw * raw * (3 - 2 * raw);
-    }
-    const backdrops: [Backdrop, number][] =
-      backdropBefore === null
-        ? [[backdrop, 1]]
-        : [
-            [backdropBefore, 1 - backdropMix],
-            [backdrop, backdropMix],
-          ];
-    let backdropWeight = 0;
-    for (const [shown, weight] of backdrops) {
-      if (shown.clear || weight <= 0) continue;
-      backdropWeight += weight;
-      select(programs.nebula);
-      gl.uniform1f(programs.nebula.uniform('space'), space);
-      gl.uniform1f(programs.nebula.uniform('weight'), weight);
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, shown.sky ?? textures.nebula);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
-    }
-    gl.enable(gl.CULL_FACE);
-    if ((fill < 1 && before === null) || colors === null) {
-      select(programs.hull);
-      drawHull(BEHIND);
-      gl.depthMask(true);
-      drawHull(0);
-      drawHull(1 - BEHIND);
-    }
-    gl.depthMask(true);
-    gl.disable(gl.CULL_FACE);
-    if (backdropWeight > 0) {
-      select(programs.grid);
-      gl.uniform1f(programs.grid.uniform('space'), space);
-      gl.uniform1f(programs.grid.uniform('weight'), backdropWeight);
-      gl.bindTexture(gl.TEXTURE_2D, textures.grid);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
-    light.measure();
-    gl.disable(gl.BLEND);
-    gl.disable(gl.DEPTH_TEST);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, light.mean);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.useProgram(programs.finish.program);
-    gl.uniform1f(programs.finish.uniform('clear'), 1 - backdropWeight);
-    drawLight(programs.finish);
+    const select = ghost.select(eye);
+    ghost.ground(select, seconds, space, (fill < 1 && before === null) || colors === null);
     drawSkin(select);
-    if (backdropBefore !== null && backdropMix >= 1) {
-      dropSky(backdropBefore);
-      backdropBefore = null;
-    }
   };
+  const requestClip = <K extends string>(
+    layer: ClipLayer<K>,
+    kind: K,
+    animate: boolean,
+    starts: number,
+    now = starts
+  ) => {
+    layer.kind = kind;
+    layer.director?.request(kind, starts, animate, now);
+    clipsPending = true;
+  };
+  const moveToWarp = (kind: WarpKind, animate: boolean, seconds: number, after = 0) => {
+    const shift = kind === 'warp' ? 'rest>warp' : 'warp>rest';
+    const length = warpLayer.clips?.lengths.get(shift);
+    const starts = warping.set(kind === 'warp', animate, length, seconds + after);
+    if (kind === 'rest') warpEnds = starts;
+    requestClip(warpLayer, kind, animate, starts, seconds);
+    turrets.setWarp(kind, animate, starts, seconds);
+    turretsPending = true;
+  };
+  const siegeLeavesWarp = () => siegeLayer.clips !== null && warpLayer.kind === 'warp';
+  const settlesAt = (layer: ClipLayer<WarpKind>, seconds: number, otherwise = seconds) =>
+    layer.director?.settlesAt(seconds) ?? Math.max(seconds, otherwise);
   const setPose = (idle: IdlePose) => {
     lastIdle = idle;
     const lit = Math.min(idle.lights.length, MAX_LIGHTS);
@@ -733,16 +665,24 @@ export function createScene(
       posedFrom.spins === idle.spins &&
       posedFrom.lights === lit &&
       posedFrom.stances === stanceLayer.entry &&
-      posedFrom.warps === warpLayer.entry
+      posedFrom.warps === warpLayer.entry &&
+      posedFrom.siege === siegeLayer.entry
     ) {
       if (spins !== null) poseSpins(spins, null);
       return posedFrom.reach;
     }
     const riders = { cones: idle.cones.length, engines: idle.engines.length };
     riderStart = { cones: lit, engines: lit + riders.cones };
-    const moves = unpackMoves(idle.moves, hull.vertices, lit, riders);
+    const entry = siegeLayer.entry as SiegeEntry | null;
+    const found = entry ? withSiege(idle, warpLayer.entry, entry) : null;
+    const grown = found?.fits && unpackMoves(found.pose.moves, hull.vertices, lit, riders);
+    const posed = grown && found ? found : { pose: idle, warps: warpLayer.entry };
+    const moves = grown || unpackMoves(idle.moves, hull.vertices, lit, riders);
     spins = moves ?? unpackSpins(idle.spins, hull.vertices, lit);
-    for (const layer of layers) unpackLayer(layer, idle.moves, hull.vertices, lit, riders);
+    const entries = [stanceLayer.entry, posed.warps, grown ? entry : null];
+    layers.forEach((layer, i) =>
+      unpackLayer(layer, entries[i]!, posed.pose.moves, hull.vertices, lit, riders)
+    );
     const clipTimes = layers.flatMap(({ clips }) =>
       [...(clips?.clips ?? [])].map(
         ([clip, posed]) =>
@@ -757,7 +697,7 @@ export function createScene(
           }
         )
       : null;
-    showPieces(placings ? dropFloatingPieces(whole, placings) : hull);
+    ghost.showPieces(placings ? dropFloatingPieces(whole, placings) : hull);
     const reach =
       Math.max(hull.radius, placings ? posedReach(placings, 8, hull.centre) : 0) / hull.size;
     setReach(reach);
@@ -775,12 +715,14 @@ export function createScene(
       gl.vertexAttribPointer(3, 1, gl.UNSIGNED_BYTE, false, 1, 0);
       poseSpins(spins, null);
     }
+    if (siegeLayer.kind === 'warp' && siegeLeavesWarp()) moveToWarp('rest', false, time);
     posedFrom = {
       moves: idle.moves,
       spins: idle.spins,
       lights: lit,
       stances: stanceLayer.entry,
       warps: warpLayer.entry,
+      siege: siegeLayer.entry,
       reach,
     };
     lookRiders();
@@ -793,35 +735,33 @@ export function createScene(
     if (colors !== null) renderShadow();
     return reach;
   };
-  const requestClip = <K extends string>(
-    layer: ClipLayer<K>,
-    kind: K,
-    animate: boolean,
-    starts: number,
-    now = starts
-  ) => {
-    layer.kind = kind;
-    layer.director?.request(kind, starts, animate, now);
-    clipsPending = true;
-  };
   return {
     draw,
     setPose,
+    setSiegeEntry: (entry: StanceEntry | null) => setClips(siegeLayer, entry),
+    setSiege(on: boolean, animate: boolean, seconds: number) {
+      let starts = seconds;
+      if (on && siegeLayer.clips) {
+        if (siegeLeavesWarp()) moveToWarp('rest', animate, seconds);
+        if (animate) starts = settlesAt(warpLayer, seconds, warpEnds);
+      }
+      requestClip(siegeLayer, on ? 'warp' : 'rest', animate, starts, seconds);
+    },
     setStances: (entry: StanceEntry | null) => setClips(stanceLayer, entry),
     setWarps: (entry: StanceEntry | null) => setClips(warpLayer, entry),
     setStance: (kind: StanceKind, animate: boolean, seconds: number) =>
       requestClip(stanceLayer, kind, animate, seconds),
     setWarp: (kind: WarpKind, animate: boolean, seconds: number) => {
-      const shift = kind === 'warp' ? 'rest>warp' : 'warp>rest';
-      const length = warpLayer.clips?.lengths.get(shift);
-      const starts = warping.set(kind === 'warp', animate, length, seconds);
-      requestClip(warpLayer, kind, animate, starts, seconds);
-      turrets.setWarp(kind, animate, starts, seconds);
-      turretsPending = true;
+      let after = 0;
+      if (kind === 'warp') {
+        if (siegeLayer.kind === 'warp') requestClip(siegeLayer, 'rest', animate, seconds);
+        if (animate) after = settlesAt(siegeLayer, seconds) - seconds;
+      }
+      moveToWarp(kind, animate, seconds, after);
     },
     shifting(seconds: number) {
       return (
-        backdropBefore !== null ||
+        ghost.shifting() ||
         clipsPending ||
         turretsPending ||
         layersMoving(seconds) ||
@@ -838,7 +778,7 @@ export function createScene(
       colors = skin.colors;
       const reach = setPose(skin);
       live = liveness(turns, spins);
-      draws = areaDraws(partTriangles, skin.areaRuns, pieces.source);
+      draws = areaDraws(ghost.partTriangles, skin.areaRuns, ghost.pieces.source);
       glowRuns = shownRuns(
         draws,
         look.sets.map((texture) => texture !== null)
@@ -864,19 +804,21 @@ export function createScene(
       flames.set(skin.flames);
       warpFlames.set(skin.warpFlames ?? { draws: [], masks: [] });
       warpFlamed = skin.warpFlames !== null;
-      fogEnds = null;
-      foggy = [
-        skin.flames,
-        skin.warpFlames,
-        { draws: skin.fog, masks: [] },
-        { draws: skin.warpFog ?? [], masks: [] },
-      ].some((set) => set !== null && set.draws.length + set.masks.length > 0);
+      emitters.set(skin.emitters);
+      warpEmitters.set(skin.warpEmitters ?? { ...skin.emitters, emitters: [] });
+      warpEmitted = skin.warpEmitters !== null;
+      shedding.reset(
+        [skin.emitters, skin.warpEmitters].some((set) => !!set && set.emitters.length > 0),
+        [
+          skin.flames,
+          skin.warpFlames,
+          { draws: skin.fog, masks: [] },
+          { draws: skin.warpFog ?? [], masks: [] },
+        ].some((set) => set !== null && set.draws.length + set.masks.length > 0)
+      );
     },
     setTransition(style: SkinTransition) {
       transition = style;
-    },
-    setPadding(value: number) {
-      padding = value;
     },
     setSweep(value: number, layers = 1) {
       sweep = value;
@@ -898,19 +840,6 @@ export function createScene(
     setAlive(alive: boolean) {
       live = liveness(alive, spins);
     },
-    setBackground(faces: ImageBitmap[] | null, clear: boolean, fade: boolean) {
-      const next: Backdrop = { sky: faces && createTexture(gl, faces), clear };
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
-      dropSky(backdropBefore);
-      if (fade) {
-        backdropBefore = backdrop;
-        backdropFadeStart = null;
-      } else {
-        dropSky(backdrop);
-        backdropBefore = null;
-      }
-      backdrop = next;
-    },
     setFill(value: number) {
       fill = value;
       const spaced = Math.min(1, Math.max(0, (value - 0.35) / 0.65));
@@ -919,11 +848,14 @@ export function createScene(
     get skinned() {
       return colors !== null;
     },
+    setLite(on: boolean) {
+      lite = on;
+    },
     get foggy() {
-      return foggy;
+      return shedding.any;
     },
     dropFog() {
-      if (fogEnds === null) fogEnds = time + FOG_FADE_SECONDS;
+      shedding.shed(time);
     },
   };
 }

@@ -14,7 +14,7 @@ import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from './pose.ts';
 import { warpLightGlsl } from './warpMix.ts';
 
 export const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
-const common = `#version 300 es
+export const common = `#version 300 es
 precision highp float;
 
 uniform vec3 eye;
@@ -468,6 +468,57 @@ void main() {
 }`,
 ];
 
+const reflecting = `const float PI = 3.14159265;
+const float BACKDROP_EXPOSURE = 1.5;
+const float MIRROR_LODS = 6.0;
+const float BACKDROP_LODS = 1.585;
+const vec3 SUN_LIGHT = vec3(2.0) * 0.6667;
+
+vec3 detailedNormal(vec3 smoothed, vec2 at) {
+  vec3 normal = normalize(smoothed);
+  vec3 across = cross(dFdy(point), normal);
+  vec3 down = cross(normal, dFdx(point));
+  vec2 dx = dFdx(at), dy = dFdy(at);
+  vec3 u = across * dx.x + down * dy.x;
+  vec3 v = across * dx.y + down * dy.y;
+  float size = inversesqrt(max(max(dot(u, u), dot(v, v)), 1e-20));
+  vec2 tilt = texture(normalMap, at).xy * 2.0 - 1.0;
+  return normalize((u * tilt.x - v * tilt.y) * size + normal * sqrt(max(0.0, 1.0 - min(dot(tilt, tilt), 0.95))));
+}
+
+vec3 toLinear(vec3 value) {
+  return pow(value, vec3(2.2));
+}
+
+vec3 surroundings(vec3 direction, float roughness) {
+  float lod = roughness * MIRROR_LODS + BACKDROP_LODS;
+  return toLinear(unshoulder(textureLod(nebula, direction, lod).rgb)) / BACKDROP_EXPOSURE;
+}
+
+vec3 mirrored(vec3 fresnel, float roughness, float facing) {
+  vec4 fit = (1.0 - roughness) * vec4(1.0417, 0.475, 0.01823, 0.25) + vec4(0.0, 0.0, -0.015625, 0.75);
+  float grazing = min(fit.y, exp2(-9.28 * facing)) * fit.x + fit.z;
+  return clamp(mix(vec3(grazing), vec3(fit.w), fresnel), 0.0, 1.0);
+}
+
+vec3 schlick(vec3 fresnel, float cosine) {
+  return fresnel + (1.0 - fresnel) * pow(1.0 - cosine, 5.0);
+}
+
+vec3 sheen(vec3 fresnel, float roughness, vec3 normal, vec3 toEye, vec3 toLight) {
+  vec3 halfway = normalize(toLight + toEye);
+  float alpha = roughness * roughness;
+  float a2 = alpha * alpha;
+  float nh = max(dot(normal, halfway), 0.0);
+  float spread = nh * nh * (a2 - 1.0) + 1.0;
+  float vh = max(dot(toEye, halfway), 0.0);
+  float k = min(1.545 - roughness, 1.0);
+  float seen = 1.0 / (vh * vh * k + 1.1 - k);
+  return schlick(fresnel, vh) * (a2 / (PI * spread * spread)) * seen;
+}
+
+`;
+
 export const skinShaders: Shaders = [
   `${common}
 layout(location = 0) in vec3 position;
@@ -529,10 +580,10 @@ uniform vec3 patternDiffuse[2];
 uniform vec3 patternFresnel[2];
 uniform float patternGloss[2];
 uniform float patterned;
+uniform samplerCube nebula;
 uniform sampler2D normalMap;
 uniform sampler2D skin;
 uniform sampler2D surface;
-uniform samplerCube nebula;
 precision highp sampler2DShadow;
 uniform sampler2DShadow shadowMap;
 uniform vec3 shadowRight;
@@ -566,7 +617,6 @@ layout(std140) uniform PointLights {
 };
 out vec4 colour;
 
-const float PI = 3.14159265;
 const float POINT_GAIN = 0.2;
 const float POINT_CORE = 8.0;
 const float POINT_KNEE = ${POINT_KNEE.toFixed(4)};
@@ -575,7 +625,6 @@ const int PROFILE_SAMPLES = ${PROFILE_SAMPLES};
 const float PAINT_GLOSS = 0.4;
 const vec3 PAINT_FRESNEL = vec3(0.039);
 const vec3 DUST_FRESNEL = vec3(0.019, 0.017, 0.014);
-const vec3 SUN_LIGHT = vec3(2.0) * 0.6667;
 const float AMBIENT_FLOOR = 0.12;
 const float AMBIENT_GAIN = 5.0;
 const float SHADOWED_SUN = 0.55;
@@ -584,60 +633,15 @@ const float SPUN_SUN = 0.5;
 const float SPUN_OPEN = 0.6;
 const float SHADOW_BLUR = 3.5;
 const int SHADOW_TAPS = 2;
-const float BACKDROP_EXPOSURE = 1.5;
-const float MIRROR_LODS = 6.0;
-const float BACKDROP_LODS = 1.585;
 const vec3 SCAN = vec3(0.35, 0.9, 1.3);
 
+${reflecting}
 float hash(vec3 cell) {
   return fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 }
 
-vec3 detailedNormal() {
-  vec3 normal = normalize(smoothNormal);
-  vec3 across = cross(dFdy(point), normal);
-  vec3 down = cross(normal, dFdx(point));
-  vec2 dx = dFdx(at), dy = dFdy(at);
-  vec3 u = across * dx.x + down * dy.x;
-  vec3 v = across * dx.y + down * dy.y;
-  float size = inversesqrt(max(max(dot(u, u), dot(v, v)), 1e-20));
-  vec2 tilt = texture(normalMap, at).xy * 2.0 - 1.0;
-  return normalize((u * tilt.x - v * tilt.y) * size + normal * sqrt(max(0.0, 1.0 - min(dot(tilt, tilt), 0.95))));
-}
-
 vec3 turnedAbout(vec3 v, vec3 axis, float angle) {
   return v * cos(angle) + cross(axis, v) * sin(angle) + axis * dot(axis, v) * (1.0 - cos(angle));
-}
-
-vec3 toLinear(vec3 value) {
-  return pow(value, vec3(2.2));
-}
-
-vec3 surroundings(vec3 direction, float roughness) {
-  float lod = roughness * MIRROR_LODS + BACKDROP_LODS;
-  return toLinear(unshoulder(textureLod(nebula, direction, lod).rgb)) / BACKDROP_EXPOSURE;
-}
-
-vec3 mirrored(vec3 fresnel, float roughness, float facing) {
-  vec4 fit = (1.0 - roughness) * vec4(1.0417, 0.475, 0.01823, 0.25) + vec4(0.0, 0.0, -0.015625, 0.75);
-  float grazing = min(fit.y, exp2(-9.28 * facing)) * fit.x + fit.z;
-  return clamp(mix(vec3(grazing), vec3(fit.w), fresnel), 0.0, 1.0);
-}
-
-vec3 schlick(vec3 fresnel, float cosine) {
-  return fresnel + (1.0 - fresnel) * pow(1.0 - cosine, 5.0);
-}
-
-vec3 sheen(vec3 fresnel, float roughness, vec3 normal, vec3 toEye, vec3 toLight) {
-  vec3 halfway = normalize(toLight + toEye);
-  float alpha = roughness * roughness;
-  float a2 = alpha * alpha;
-  float nh = max(dot(normal, halfway), 0.0);
-  float spread = nh * nh * (a2 - 1.0) + 1.0;
-  float vh = max(dot(toEye, halfway), 0.0);
-  float k = min(1.545 - roughness, 1.0);
-  float seen = 1.0 / (vh * vh * k + 1.1 - k);
-  return schlick(fresnel, vh) * (a2 / (PI * spread * spread)) * seen;
 }
 
 vec3 cappedLight(vec3 shed) {
@@ -736,7 +740,7 @@ void main() {
   fresnel = fresnel * clean + DUST_FRESNEL * dirt;
   gloss = mix(gloss, PAINT_GLOSS * finish.r, dirt);
 
-  vec3 normal = detailedNormal();
+  vec3 normal = detailedNormal(smoothNormal, at);
   vec3 faceNormal = normalize(restNormal);
   int decalHigh = min(decalCount, ${DECAL_COLUMN});
   float decalWide = float((decalCount + ${DECAL_COLUMN - 1}) / ${DECAL_COLUMN});
@@ -948,10 +952,14 @@ void main() {
 const edgeLight = `
 uniform vec3 fresnel;
 
+float edgeBy(vec3 toEye, vec3 normal, vec3 factors) {
+  float seen = clamp(dot(toEye, normal) - factors.z, 0.0, 1.0);
+  float power = pow(max(1.0 - seen, 0.0001), factors.x);
+  return factors.y < 0.0 ? (1.0 - min(power, 1.0)) * -factors.y : power * factors.y;
+}
+
 float edgeLight(vec3 toEye, vec3 normal) {
-  float seen = clamp(dot(toEye, normal) - fresnel.z, 0.0, 1.0);
-  float power = pow(max(1.0 - seen, 0.0001), fresnel.x);
-  return fresnel.y < 0.0 ? (1.0 - min(power, 1.0)) * -fresnel.y : power * fresnel.y;
+  return edgeBy(toEye, normal, fresnel);
 }
 `;
 
@@ -965,6 +973,9 @@ uniform vec3 origin;
 uniform float facing;
 uniform vec4 transforms[3];
 uniform vec2 offsets[3];
+uniform vec4 transforms2[3];
+uniform vec2 offsets2[3];
+uniform vec3 fresnel2;
 uniform int part;
 uniform vec4 soft;
 ${ridden}
@@ -973,13 +984,15 @@ out vec3 point;
 out vec3 outward;
 out vec4 layerAt;
 out vec2 maskAt;
+out vec4 layerAt2;
+out vec2 maskAt2;
 out float edge;
+out float edge2;
 out float ahead;
 out float span;
 
-vec2 placed(int layer) {
-  vec4 transform = transforms[layer];
-  return uv * transform.zw + transform.xy + offsets[layer];
+vec2 placed(vec4 transform, vec2 offset) {
+  return uv * transform.zw + transform.xy + offset;
 }
 
 void main() {
@@ -1005,8 +1018,11 @@ void main() {
   point = axes * local + middle;
   outward = normalize(axes * localNormal);
   edge = edgeLight(normalize(eye - point), outward);
-  layerAt = vec4(placed(0), placed(1));
-  maskAt = placed(2);
+  layerAt = vec4(placed(transforms[0], offsets[0]), placed(transforms[1], offsets[1]));
+  maskAt = placed(transforms[2], offsets[2]);
+  edge2 = edgeBy(normalize(eye - point), outward, fresnel2);
+  layerAt2 = vec4(placed(transforms2[0], offsets2[0]), placed(transforms2[1], offsets2[1]));
+  maskAt2 = placed(transforms2[2], offsets2[2]);
   ahead = (view * (point + vec3(0.0, 0.0, soft.x) - eye)).z + soft.y;
   span = soft.z + soft.w * length(axes[2]);
   gl_Position = project(point);
@@ -1016,19 +1032,29 @@ in vec3 point;
 in vec3 outward;
 in vec4 layerAt;
 in vec2 maskAt;
+in vec4 layerAt2;
+in vec2 maskAt2;
 in float edge;
+in float edge2;
 in float ahead;
 in float span;
 uniform highp sampler2D sceneDepth;
 uniform sampler2D layer1;
 uniform sampler2D layer2;
 uniform sampler2D mask;
+uniform sampler2D layer3;
+uniform sampler2D layer4;
+uniform sampler2D mask2;
 uniform vec3 tint;
+uniform vec3 tint2;
+uniform float alpha2;
+uniform float dual;
 uniform float single;
 uniform float perVertex;
 uniform float cover;
 uniform float fill;
 uniform float alpha;
+uniform float blended;
 uniform float darken;
 ${edgeLight}
 out vec4 colour;
@@ -1037,7 +1063,14 @@ void main() {
   float lit = perVertex > 0.5 ? edge : edgeLight(normalize(eye - point), normalize(outward));
   vec4 second = mix(texture(layer2, layerAt.zw), vec4(1.0), single);
   vec4 map = texture(layer1, layerAt.xy) * second * texture(mask, maskAt);
-  float kept = alpha > 0.0 ? clamp(map.a * alpha, 0.0, 1.0) : 1.0;
+  vec3 shone = map.rgb * tint * lit;
+  float covered = map.a * alpha;
+  if (dual > 0.5) {
+    vec4 more = texture(layer3, layerAt2.xy) * texture(layer4, layerAt2.zw) * texture(mask2, maskAt2);
+    shone += more.rgb * tint2 * edge2;
+    covered = covered * lit + more.a * alpha2 * edge2;
+  }
+  float kept = blended > 0.5 ? clamp(covered, 0.0, 1.0) : 1.0;
   float fade = 1.0;
   if (span > 0.0) {
     float stored = texelFetch(sceneDepth, ivec2(gl_FragCoord.xy), 0).r;
@@ -1045,7 +1078,55 @@ void main() {
   }
   colour = darken > 0.0
     ? vec4(0.0, 0.0, 0.0, kept * fill * fade)
-    : vec4(map.rgb * tint * lit * kept * fill * fade * (alpha > 0.0 ? fade : 1.0), cover);
+    : vec4(shone * kept * fill * fade * (blended > 0.5 ? fade : 1.0), cover);
+}`,
+];
+
+export const glassShaders: Shaders = [
+  effectShaders[0],
+  `${common}
+in vec3 point;
+in vec3 outward;
+in vec4 layerAt;
+uniform samplerCube nebula;
+uniform sampler2D normalMap;
+uniform sampler2D materialMap;
+uniform sampler2D paintMap;
+uniform sampler2D roughnessMap;
+uniform sampler2D glowMap;
+uniform vec3 slotDiffuse[4];
+uniform vec3 slotFresnel[4];
+uniform float slotGloss[4];
+uniform vec3 glowColor;
+uniform float fill;
+out vec4 colour;
+
+${reflecting}
+void main() {
+  vec2 at = layerAt.xy;
+  float material = texture(materialMap, at).r;
+  vec4 shares = clamp(1.0319 - 3.1915 * abs(material - vec4(0.0, 1.0, 2.0, 3.0) / 3.0), 0.0, 1.0);
+  vec3 diffuse = vec3(0.0);
+  vec3 fresnel = vec3(0.0);
+  float gloss = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float share = dot(shares, picking(i));
+    diffuse += slotDiffuse[i] * share;
+    fresnel += slotFresnel[i] * share;
+    gloss += slotGloss[i] * share;
+  }
+  float painted = texture(paintMap, at).r;
+  vec3 toEye = normalize(eye - point);
+  vec3 face = normalize(outward);
+  vec3 normal = detailedNormal(dot(face, toEye) < 0.0 ? -face : face, at);
+  float facing = max(dot(normal, toEye), 0.0);
+  float roughness = clamp(1.0 - texture(roughnessMap, at).r * gloss, 0.12, 1.0);
+  vec3 keyDirection = normalize(vec3(0.539, 0.539, 0.647));
+  vec3 light = sheen(fresnel, roughness, normal, toEye, keyDirection) * SUN_LIGHT * max(dot(normal, keyDirection), 0.0);
+  light += surroundings(reflect(-toEye, normal), roughness) * mirrored(fresnel, roughness * roughness, facing);
+  light += diffuse * painted * (1.0 - 0.75 * facing);
+  light += pow(texture(glowMap, at).r, 2.4) * glowColor;
+  colour = vec4(mix(light / (1.01 - painted), light, shares.x), (1.0 - painted) * fill);
 }`,
 ];
 
@@ -1076,7 +1157,7 @@ void main() {
   float ahead = asin(clamp(seen.z / length(seen), 0.0, 1.0)) * QUARTER_TURNS;
   float away = aim.w > 0.0 ? 1.0 - front : front;
   hue = mix(glow.yzw, turn.xyz, away * turn.w) * (1.0 - abs(aim.w) * away) * ahead * ahead;
-  soft = int(place.w < 0.0);
+  soft = ride.w > 0.5 ? 2 : int(place.w < 0.0);
   if (ride.z > 0.5) {
     vec3 offset = (at.x - 0.5) * aim.xyz + (at.y - 0.5) * turn.xyz;
     seen += vec3(offset.xy, -offset.z);
@@ -1094,8 +1175,9 @@ ${cardGlowGlsl}
 
 void main() {
   float reach = min(length(2.0 * (at - 0.5)), 1.0);
-  float glare =
-    soft == 1 ? cardGlow(reach) : (1.0 / (reach + 0.001) - 0.999001) * 1.001;
+  float glare = soft == 1 ? cardGlow(reach)
+    : soft == 2 ? inversesqrt(reach + 0.1) - 0.953463
+    : (1.0 / (reach + 0.001) - 0.999001) * 1.001;
   colour = vec4(hue * glare * fill, ${PLANE_COVER});
 }`,
 ];
@@ -1222,7 +1304,7 @@ void main() {
   cells[1] = cellOf(loop > 0.0 ? mod(first + 1.0, frames) : min(first + 1.0, frames - 1.0));
 }`;
 
-const particleOut = `
+export const particleOut = `
 uniform float fill;
 uniform float darken;
 out vec4 colour;
