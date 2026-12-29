@@ -10,6 +10,7 @@ const layerMaps = (layer) => [
   ...layer.maps,
   ...(layer.second?.maps ?? []),
   ...(layer.glass?.maps ?? []),
+  ...(layer.motion?.maps ?? []),
 ];
 
 export function effectTextures(draws) {
@@ -60,11 +61,16 @@ export function turnedRows(turned, centre, size) {
 function layersByBlend(layers, written) {
   const known = layers.filter((layer) => !layer.later);
   const blended = known.filter((layer) => layer.alpha !== undefined);
-  const more = layers.filter((layer) => layer.later);
+  const later = layers.filter((layer) => layer.later && !layer.motion);
+  const more = later.filter((layer) => !layer.inside);
+  const inside = later.filter((layer) => layer.inside);
+  const motion = layers.filter((layer) => layer.motion);
   return {
     layers: known.filter((layer) => layer.alpha === undefined).map(written),
     ...(blended.length > 0 ? { alphaLayers: blended.map(written) } : {}),
     ...(more.length > 0 ? { moreLayers: more.map(written) } : {}),
+    ...(motion.length > 0 ? { motionLayers: motion.map(written) } : {}),
+    ...(inside.length > 0 ? { insideLayers: inside.map(written) } : {}),
   };
 }
 
@@ -110,6 +116,16 @@ const writtenGlass = ({ maps, diffuse, fresnel, gloss, glow }, files) => ({
   fresnel: fresnel.map(round5),
   gloss: gloss.map(round4),
   glow: glow.map(round4),
+});
+
+const writtenMotion = ({ maps, atlas, colors, time, clock, flash, ...flags }, files) => ({
+  maps: maps.map((map) => files.get(map)),
+  atlas: atlas.map(round4),
+  colors: colors.map(round4),
+  time: round5(time),
+  ...flags,
+  ...(clock ? { clock } : {}),
+  ...(flash ? { flash } : {}),
 });
 
 const triangleSpan = (groups, { first, count }) => {
@@ -182,6 +198,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           ...spans.get(layer),
           facing: Number(layer.facing),
           ...(layer.solid ? { solid: 1 } : {}),
+          ...(layer.inside ? { inside: 1 } : {}),
           ...(layer.alpha === undefined ? {} : { alpha: round4(layer.alpha) }),
           twoSided: layer.twoSided ? 1 : 0,
           clamp: layer.clamp ? 1 : 0,
@@ -202,14 +219,23 @@ export function effectEntry(draws, meshes, files, centre, size) {
           ...(layer.later ? { perVertex: layer.perVertex ?? layer.twoSided ? 1 : 0 } : {}),
           ...(layer.second ? { second: writtenHalf(layer.second, files) } : {}),
           ...(layer.glass ? { glass: writtenGlass(layer.glass, files) } : {}),
+          ...(layer.motion ? { motion: writtenMotion(layer.motion, files) } : {}),
       })),
       ...flaresByProfile(draws.flares, draws.halos ?? [], draws.turned ?? [], centre, size),
     },
   };
 }
 
-export function entryVertices({ meshes, layers, alphaLayers = [], moreLayers = [] }) {
-  const onlyBlended = new Set([...alphaLayers, ...moreLayers].map((layer) => layer.mesh));
+export function entryVertices({
+  meshes,
+  layers,
+  alphaLayers = [],
+  moreLayers = [],
+  motionLayers = [],
+  insideLayers = [],
+}) {
+  const later = [...alphaLayers, ...moreLayers, ...motionLayers, ...insideLayers];
+  const onlyBlended = new Set(later.map((layer) => layer.mesh));
   for (const { mesh } of layers) onlyBlended.delete(mesh);
   const counted = meshes.filter((_, mesh) => !onlyBlended.has(mesh));
   return counted.reduce((sum, mesh) => sum + mesh.vertices.length, 0) / VERTEX_NUMBERS;
@@ -219,6 +245,8 @@ const ENTRY_LISTS = [
   'layers',
   'alphaLayers',
   'moreLayers',
+  'motionLayers',
+  'insideLayers',
   'flares',
   'halos',
   'turned',

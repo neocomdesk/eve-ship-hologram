@@ -1,4 +1,5 @@
 import { sum } from "./math.js";
+import { isMotion, packedMotion } from "./motion.js";
 import { scrolled } from "./planes.js";
 export const EFFECT_VERTEX_FLOATS = 8;
 export const FLARE_FLOATS = 20;
@@ -6,9 +7,16 @@ const FRAME_FLOATS = 9;
 const PULSE_FLOATS = 7;
 const MAPS = 3;
 const MASK = 2;
-export const layersOf = ({ layers, alphaLayers = [], moreLayers = [], }) => [...layers, ...alphaLayers, ...moreLayers];
-export const layerMaps = ({ maps, second, glass }) => [
+export const layersOf = ({ layers, alphaLayers = [], moreLayers = [], motionLayers = [], insideLayers = [], }) => [
+    ...layers,
+    ...alphaLayers,
+    ...moreLayers,
+    ...motionLayers,
+    ...insideLayers,
+];
+export const layerMaps = ({ maps, second, glass, motion }) => [
     ...maps,
+    ...(motion?.maps ?? []),
     ...(second?.maps ?? []),
     ...(glass?.maps ?? []),
 ];
@@ -57,6 +65,7 @@ function isLayer(value) {
         (layer.perVertex === undefined || typeof layer.perVertex === 'number') &&
         (layer.second === undefined || isHalf(layer.second)) &&
         (layer.glass === undefined || isGlass(layer.glass)) &&
+        (layer.motion === undefined || isMotion(layer.motion)) &&
         (layer.part === undefined || typeof layer.part === 'number') &&
         (layer.soft === undefined || numbers(layer.soft)) &&
         (layer.pulse === undefined || isPulse(layer.pulse)));
@@ -65,14 +74,18 @@ const isBlended = (value) => isLayer(value) && typeof value.alpha === 'number';
 export function readEffectDraws(entry) {
     if (typeof entry !== 'object' || entry === null)
         return null;
-    const { meshes, layers, alphaLayers = [], moreLayers = [], flares, halos = [], turned = [], gleams = [], } = entry;
+    const { meshes, layers, alphaLayers = [], moreLayers = [], motionLayers = [], insideLayers = [], flares, halos = [], turned = [], gleams = [], } = entry;
     if (!listOf(meshes, isMesh) || !listOf(layers, isLayer))
         return null;
     if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer))
         return null;
+    if (!listOf(motionLayers, isLayer) || !listOf(insideLayers, isLayer))
+        return null;
     if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers)))
         return null;
-    const lists = { layers, alphaLayers, moreLayers, flares, halos, turned, gleams };
+    const rows = { flares, halos, turned, gleams };
+    const later = { alphaLayers, moreLayers, motionLayers, insideLayers };
+    const lists = { layers, ...later, ...rows };
     return { meshes, ...lists };
 }
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]) {
@@ -144,6 +157,7 @@ export function packEffects(given) {
                 blended: (layer.alpha ?? 0) > 0 || (layer.second?.alpha ?? 0) > 0,
                 twoSided: layer.twoSided === 1,
                 mirrored: volume(layer.frame) < 0,
+                inside: layer.inside === 1,
                 clamp: layer.clamp === 1,
                 single: layer.maps.length === 2 ? 1 : 0,
                 part: layer.part ?? 0,
@@ -157,6 +171,7 @@ export function packEffects(given) {
                 perVertex: (layer.perVertex ?? layer.twoSided) === 1,
                 second: packedHalf(layer.second),
                 glass: packedGlass(layer.glass),
+                motion: packedMotion(layer.motion),
                 pulse: layer.pulse ?? null,
                 soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
                 frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),

@@ -1,3 +1,4 @@
+import { type EffectMotion, type PackedMotion } from './motion.js';
 export declare const EFFECT_VERTEX_FLOATS = 8;
 export declare const FLARE_FLOATS = 20;
 export interface Pulse {
@@ -10,6 +11,7 @@ export interface EffectLayer<Texture> {
     count: number;
     facing: number;
     solid?: number;
+    inside?: number;
     alpha?: number;
     twoSided: number;
     clamp: number;
@@ -25,6 +27,7 @@ export interface EffectLayer<Texture> {
     perVertex?: number;
     second?: EffectHalf<Texture>;
     glass?: EffectGlass<Texture>;
+    motion?: EffectMotion<Texture>;
 }
 export interface EffectGlass<Texture> {
     maps: Texture[];
@@ -49,14 +52,16 @@ export interface EffectDraws<Texture> {
     layers: EffectLayer<Texture>[];
     alphaLayers?: EffectLayer<Texture>[];
     moreLayers?: EffectLayer<Texture>[];
+    motionLayers?: EffectLayer<Texture>[];
+    insideLayers?: EffectLayer<Texture>[];
     flares: number[][];
     halos?: number[][];
     turned?: number[][];
     gleams?: number[][];
     warp?: number;
 }
-export declare const layersOf: <Texture>({ layers, alphaLayers, moreLayers, }: EffectDraws<Texture>) => EffectLayer<Texture>[];
-export declare const layerMaps: <Texture>({ maps, second, glass }: EffectLayer<Texture>) => Texture[];
+export declare const layersOf: <Texture>({ layers, alphaLayers, moreLayers, motionLayers, insideLayers, }: EffectDraws<Texture>) => EffectLayer<Texture>[];
+export declare const layerMaps: <Texture>({ maps, second, glass, motion }: EffectLayer<Texture>) => Texture[];
 export declare const warpWeight: (kind: number, warp: number) => number;
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
     group: string;
@@ -71,6 +76,7 @@ export interface PackedLayer<Texture> {
     blended: boolean;
     twoSided: boolean;
     mirrored: boolean;
+    inside: boolean;
     clamp: boolean;
     single: number;
     part: number;
@@ -90,6 +96,7 @@ export interface PackedLayer<Texture> {
     perVertex: boolean;
     second: PackedHalf<Texture> | null;
     glass: PackedGlass<Texture> | null;
+    motion: PackedMotion<Texture> | null;
 }
 export interface PackedGlass<Texture> {
     maps: [roughness: Texture, glow: Texture];

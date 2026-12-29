@@ -44,7 +44,7 @@ vec4 project(vec3 point) {
   return vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }
 `;
-type Shaders = readonly [vertex: string, fragment: string];
+export type Shaders = readonly [vertex: string, fragment: string];
 const spinOf = (bones: number) => `
 uniform vec4 boneTurns[${bones + 1}];
 uniform vec3 boneShifts[${bones + 1}];
@@ -949,7 +949,7 @@ void main() {
 }`,
 ];
 
-const edgeLight = `
+export const edgeLight = `
 uniform vec3 fresnel;
 
 float edgeBy(vec3 toEye, vec3 normal, vec3 factors) {

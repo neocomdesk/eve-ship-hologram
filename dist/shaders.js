@@ -935,7 +935,7 @@ void main() {
   colour = vec4(light * fill, 0.0);
 }`,
 ];
-const edgeLight = `
+export const edgeLight = `
 uniform vec3 fresnel;
 
 float edgeBy(vec3 toEye, vec3 normal, vec3 factors) {

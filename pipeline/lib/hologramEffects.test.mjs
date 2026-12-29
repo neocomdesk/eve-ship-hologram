@@ -876,15 +876,15 @@ describe('effectDraws', () => {
     expect(skipped).toEqual(["a mesh's opaqueAreas"]);
   });
 
-  it('leaves out a hidden mesh, and names an area drawn inside out', () => {
+  it('leaves out a hidden mesh, and marks an area drawn inside out', () => {
     const hidden = meshNode([{ effect: uber() }]);
     hidden.mesh.display = false;
     const { layers, skipped } = effectDraws({
       class: 'EveChildContainer',
       objects: [hidden, meshNode([{ effect: uber(), reversed: true }, { effect: uber() }])],
     });
-    expect(layers).toHaveLength(1);
-    expect(skipped).toEqual(['a mesh area drawn inside out']);
+    expect(layers.map(({ inside = false }) => inside)).toEqual([true, false]);
+    expect(skipped).toEqual([]);
   });
 
   it('draws an area turned inside out to undo a mirrored frame', () => {
@@ -900,7 +900,60 @@ describe('effectDraws', () => {
       ],
     });
     expect(layers).toHaveLength(1);
+    expect(layers[0].inside).toBeUndefined();
     expect(skipped).toEqual([]);
+  });
+  describe('motionvectorramp', () => {
+    const flip = (over = {}) => ({
+      effect: {
+        effectFilePath: `${FX}motionvectorramp.fx`,
+        parameters: [{ class: 'Tr2FloatParameter', name: 'CurrentTime', value: 0 }],
+        resources: [
+          { name: 'TextureMap', resourcePath: 'res:/book.dds' },
+          { name: 'ColorRampMap', resourcePath: 'res:/ramp.dds' },
+        ],
+        options: [['INTERPOLATION', 'INTERPOLATION_DISABLED']],
+        ...over,
+      },
+    });
+    const node = (area) => ({
+      class: 'EveChildMesh',
+      mesh: { geometryResPath: 'res:/m.gr2', additiveAreas: [area] },
+    });
+
+    it('draws a flipbook with white in place of the maps it does not use', () => {
+      const { layers, skipped } = effectDraws(node(flip()));
+      expect(skipped).toEqual([]);
+      expect(layers[0].maps).toEqual(Array(3).fill('res:/texture/global/white.dds#alpha'));
+      expect(layers[0].motion).toMatchObject({
+        maps: ['res:/book.dds#alpha', 'res:/ramp.dds#alpha', 'res:/texture/global/white.dds#alpha'],
+        atlas: [6, 6, 10, 1],
+        interpolate: 0,
+        ramp: 1,
+      });
+    });
+
+    it('refuses an option it does not draw', () => {
+      const options = [['TEXTURE_TRANSFORM', 'TRANSFORM_ENABLED']];
+      const { layers, skipped } = effectDraws(node(flip({ options })));
+      expect(layers).toEqual([]);
+      expect(skipped).toEqual(['the shader option TEXTURE_TRANSFORM=TRANSFORM_ENABLED']);
+    });
+
+    it('takes the clock from a curve that cycles', () => {
+      const area = flip();
+      const [clock] = area.effect.parameters;
+      const curve = { ...scalar('time', [0, 0], [2, 1]), extrapolationAfter: 1 };
+      const root = {
+        ...node(area),
+        curveSets: [{ bindings: [bind(curve, clock, 'value', { sourceAttribute: '' })] }],
+      };
+      restEffect(root);
+      const [layer] = effectDraws(root).layers;
+      expect(layer.motion.clock.length).toBe(2);
+      expect(layer.motion.clock.rows.at(0)).toEqual([0, 0]);
+      expect(layer.motion.clock.rows.at(-1)).toEqual([2, 1]);
+    });
   });
   describe('transparent areas', () => {
     const shaded = (path, parameters, over = {}) => ({
@@ -1611,7 +1664,6 @@ describe('black areas and billboards', () => {
   it.each([
     ['setting', plain({ parameters: [{ unread: true }] }), 'a shader setting it could not read'],
     ['missing texture', plain({ resources: [] }), 'a layer that names no texture'],
-    ['reversed side', { ...plain(), reversed: true }, 'a mesh area drawn inside out'],
   ])('skips only the black area with a bad %s', (_, area, why) => {
     const { layers, skipped } = effectDraws(ball(area));
     expect(layers.map(({ solid = false }) => solid)).toEqual([false]);

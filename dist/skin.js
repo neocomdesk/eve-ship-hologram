@@ -347,11 +347,12 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         const maps = files.flatMap((file) => effectMaps.get(file) ?? []);
         return maps.length === files.length ? maps : null;
     };
-    const withMaps = (layers) => layers.flatMap(({ second, glass, ...layer }) => {
+    const withMaps = (layers) => layers.flatMap(({ second, glass, motion, ...layer }) => {
         const maps = found(layer.maps);
         const more = second && found(second.maps);
         const shine = glass && found(glass.maps);
-        if (!maps || more === null || shine === null)
+        const flow = motion && found(motion.maps);
+        if (!maps || more === null || shine === null || flow === null)
             return [];
         return [
             {
@@ -359,6 +360,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
                 maps,
                 ...(second ? { second: { ...second, maps: more } } : {}),
                 ...(glass ? { glass: { ...glass, maps: shine } } : {}),
+                ...(motion ? { motion: { ...motion, maps: flow } } : {}),
             },
         ];
     });
@@ -367,6 +369,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         layers: withMaps(set.layers),
         alphaLayers: withMaps(set.alphaLayers ?? []),
         moreLayers: withMaps(set.moreLayers ?? []),
+        motionLayers: withMaps(set.motionLayers ?? []),
+        insideLayers: withMaps(set.insideLayers ?? []),
     });
     const effects = effectLoad.sets.map(drawn);
     const warpLights = effectLoad.warp?.map(drawn) ?? null;

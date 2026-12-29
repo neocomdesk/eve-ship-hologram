@@ -1,7 +1,7 @@
 import { PARTICLE_CLASSES, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
 import { localOf, pastList, ridden, rideOf } from './hologramPointLights.mjs';
-import { markPulses } from './hologramPulses.mjs';
+import { markClocks, markPulses } from './hologramPulses.mjs';
 import { cross } from './hologramSpins.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 import {
@@ -413,6 +413,10 @@ export function restEffect(root, played = [], colors = {}) {
   settle(({ time }) => time);
   for (const { set, range } of loops)
     markPulses(set, range, (moment) => settle((one) => (one.set === set ? moment : one.time)));
+  for (const { set } of steps) {
+    const range = rangeOf(set, plays);
+    if (range) markClocks(set, range, bindingsOf(set), sourceAt);
+  }
   return { flickers, lacking: [...lacking] };
 }
 

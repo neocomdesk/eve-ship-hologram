@@ -17,6 +17,8 @@ import {
   createTextureMemo,
   type Program,
 } from './gl.ts';
+import { loopAt, type PackedMotion } from './motion.ts';
+import { motionShaders } from './motionShaders.ts';
 import { effectShaders, flareShaders, glassShaders, PLANE_COVER } from './shaders.ts';
 
 const FLOAT_BYTES = 4;
@@ -26,6 +28,15 @@ const INDEX_BYTES = 4;
 const MASK_UNIT = 2;
 const DEPTH_UNIT = 3;
 const SECOND_UNIT = 5;
+const FLIPBOOK_UNIT = SECOND_UNIT;
+const MOTION_SAMPLERS = [
+  ['layer1', 0],
+  ['layer2', 1],
+  ['mask', 2],
+  ['flipbook', FLIPBOOK_UNIT],
+  ['ramp', FLIPBOOK_UNIT + 1],
+  ['flow', FLIPBOOK_UNIT + 2],
+] as const;
 const GLASS_SAMPLERS = [
   ['normalMap', 0],
   ['materialMap', 1],
@@ -49,6 +60,20 @@ const GLASS_UNIFORMS = [
   'slotFresnel',
   'slotGloss',
   'glowColor',
+] as const;
+const MOTION_UNIFORMS = [
+  ...PLACING_UNIFORMS,
+  'fresnel',
+  'perVertex',
+  'fill',
+  'cover',
+  'darken',
+  'blended',
+  'atlas',
+  'colors',
+  'clock',
+  'interpolate',
+  'ramped',
 ] as const;
 const LAYER_UNIFORMS = [
   ...PLACING_UNIFORMS,
@@ -74,6 +99,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
   const mesh = createProgram(gl, effectShaders);
   const flare = createProgram(gl, flareShaders);
   const glass = createProgram(gl, glassShaders);
+  const motion = createProgram(gl, motionShaders);
   const located = <Name extends string>(program: Program, names: readonly Name[]) =>
     Object.fromEntries(names.map((name) => [name, program.uniform(name)])) as Record<
       Name,
@@ -82,6 +108,9 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
   gl.useProgram(glass.program);
   for (const [name, unit] of GLASS_SAMPLERS) gl.uniform1i(glass.uniform(name), unit);
   const onGlass = located(glass, GLASS_UNIFORMS);
+  gl.useProgram(motion.program);
+  for (const [name, unit] of MOTION_SAMPLERS) gl.uniform1i(motion.uniform(name), unit);
+  const onMotion = located(motion, MOTION_UNIFORMS);
   gl.useProgram(mesh.program);
   ['layer1', 'layer2', 'mask'].forEach((name, unit) => gl.uniform1i(mesh.uniform(name), unit));
   gl.uniform1i(mesh.uniform('sceneDepth'), DEPTH_UNIT);
@@ -137,7 +166,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
     time: number
   ) => {
     applyPulse(layer, time);
-    gl.frontFace(layer.mirrored ? gl.CW : gl.CCW);
+    gl.frontFace(layer.mirrored !== layer.inside ? gl.CW : gl.CCW);
     gl.uniformMatrix3fv(on.frame, false, layer.frameNow);
     gl.uniform3fv(on.origin, layer.origin);
     gl.uniform1f(on.facing, layer.facing);
@@ -176,6 +205,56 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
     }
     gl.blendFunc(gl.ONE, gl.ONE);
   };
+  const drawMotion = (
+    layer: PackedLayer<WebGLTexture>,
+    moving: PackedMotion<WebGLTexture>,
+    time: number,
+    fill: number
+  ) => {
+    place(onMotion, layer, time);
+    gl.bindSampler(MASK_UNIT, clamped);
+    layer.maps.forEach((map, unit) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, map);
+    });
+    moving.maps.forEach((map, unit) => {
+      gl.activeTexture(gl.TEXTURE0 + FLIPBOOK_UNIT + unit);
+      gl.bindTexture(gl.TEXTURE_2D, map);
+    });
+    const [power, factor, inner] = layer.fresnel;
+    gl.uniform3f(
+      onMotion.fresnel,
+      power!,
+      moving.flash ? loopAt(moving.flash, time) : factor!,
+      inner!
+    );
+    gl.uniform1f(onMotion.perVertex, 0);
+    gl.uniform1f(onMotion.fill, fill);
+    gl.uniform4fv(onMotion.atlas, moving.atlas);
+    gl.uniform4fv(onMotion.colors, moving.colors);
+    gl.uniform1f(onMotion.clock, moving.clock ? loopAt(moving.clock, time) : moving.time);
+    gl.uniform1f(onMotion.interpolate, moving.interpolate);
+    gl.uniform1f(onMotion.ramped, moving.ramp);
+    gl.uniform1f(onMotion.cover, PLANE_COVER);
+    gl.uniform1f(onMotion.blended, layer.blended ? 1 : 0);
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    if (layer.twoSided) gl.disable(gl.CULL_FACE);
+    else gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    const triangles = () =>
+      gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
+    if (layer.blended) {
+      gl.colorMask(true, true, true, false);
+      gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+      gl.uniform1f(onMotion.darken, 1);
+      triangles();
+      gl.colorMask(true, true, true, true);
+      gl.blendFunc(gl.ONE, gl.ONE);
+    }
+    gl.uniform1f(onMotion.darken, 0);
+    triangles();
+  };
   const drawSecond = (half: PackedHalf<WebGLTexture>, time: number) => {
     half.maps.forEach((map, unit) => {
       gl.activeTexture(gl.TEXTURE0 + SECOND_UNIT + unit);
@@ -188,7 +267,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
     gl.uniform2fv(at.offsets2, layerOffsets({ ...half, clamp: false }, time));
   };
   return {
-    programs: [mesh, flare, glass],
+    programs: [mesh, flare, glass, motion],
     set(sets: readonly EffectDraws<ImageBitmap>[]) {
       textures.clear();
       const packed = packEffects(sets);
@@ -209,6 +288,10 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
         ...layer,
         maps: uploaded(layer.maps),
         second: layer.second && { ...layer.second, maps: uploaded(layer.second.maps) },
+        motion: layer.motion && {
+          ...layer.motion,
+          maps: uploaded(layer.motion.maps),
+        },
         glass: layer.glass && {
           ...layer.glass,
           maps: [textures.of(layer.glass.maps[0]), textures.of(layer.glass.maps[1])] as [
@@ -232,6 +315,12 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
         for (const layer of chosen) {
           const weight = warpWeight(layer.warp, warp);
           if (weight <= 0) continue;
+          if (layer.motion) {
+            select(motion);
+            drawMotion(layer, layer.motion, time, fill * weight);
+            select(mesh);
+            continue;
+          }
           if (layer.glass) {
             select(glass);
             drawGlass(layer, layer.glass, time, fill * weight);

@@ -1,4 +1,5 @@
 import { sum } from './math.ts';
+import { isMotion, packedMotion, type EffectMotion, type PackedMotion } from './motion.ts';
 import { scrolled } from './planes.ts';
 
 export const EFFECT_VERTEX_FLOATS = 8;
@@ -19,6 +20,7 @@ export interface EffectLayer<Texture> {
   count: number;
   facing: number;
   solid?: number;
+  inside?: number;
   alpha?: number;
   twoSided: number;
   clamp: number;
@@ -34,6 +36,7 @@ export interface EffectLayer<Texture> {
   perVertex?: number;
   second?: EffectHalf<Texture>;
   glass?: EffectGlass<Texture>;
+  motion?: EffectMotion<Texture>;
 }
 
 export interface EffectGlass<Texture> {
@@ -58,6 +61,8 @@ export interface EffectDraws<Texture> {
   layers: EffectLayer<Texture>[];
   alphaLayers?: EffectLayer<Texture>[];
   moreLayers?: EffectLayer<Texture>[];
+  motionLayers?: EffectLayer<Texture>[];
+  insideLayers?: EffectLayer<Texture>[];
   flares: number[][];
   halos?: number[][];
   turned?: number[][];
@@ -69,10 +74,19 @@ export const layersOf = <Texture>({
   layers,
   alphaLayers = [],
   moreLayers = [],
-}: EffectDraws<Texture>) => [...layers, ...alphaLayers, ...moreLayers];
+  motionLayers = [],
+  insideLayers = [],
+}: EffectDraws<Texture>) => [
+  ...layers,
+  ...alphaLayers,
+  ...moreLayers,
+  ...motionLayers,
+  ...insideLayers,
+];
 
-export const layerMaps = <Texture>({ maps, second, glass }: EffectLayer<Texture>) => [
+export const layerMaps = <Texture>({ maps, second, glass, motion }: EffectLayer<Texture>) => [
   ...maps,
+  ...(motion?.maps ?? []),
   ...(second?.maps ?? []),
   ...(glass?.maps ?? []),
 ];
@@ -146,6 +160,7 @@ function isLayer(value: unknown): value is EffectLayer<string> {
     (layer.perVertex === undefined || typeof layer.perVertex === 'number') &&
     (layer.second === undefined || isHalf(layer.second)) &&
     (layer.glass === undefined || isGlass(layer.glass)) &&
+    (layer.motion === undefined || isMotion(layer.motion)) &&
     (layer.part === undefined || typeof layer.part === 'number') &&
     (layer.soft === undefined || numbers(layer.soft)) &&
     (layer.pulse === undefined || isPulse(layer.pulse))
@@ -162,6 +177,8 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
     layers,
     alphaLayers = [],
     moreLayers = [],
+    motionLayers = [],
+    insideLayers = [],
     flares,
     halos = [],
     turned = [],
@@ -169,8 +186,11 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
   } = entry as Record<string, unknown>;
   if (!listOf(meshes, isMesh) || !listOf(layers, isLayer)) return null;
   if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer)) return null;
+  if (!listOf(motionLayers, isLayer) || !listOf(insideLayers, isLayer)) return null;
   if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers))) return null;
-  const lists = { layers, alphaLayers, moreLayers, flares, halos, turned, gleams };
+  const rows = { flares, halos, turned, gleams };
+  const later = { alphaLayers, moreLayers, motionLayers, insideLayers };
+  const lists = { layers, ...later, ...rows };
   return { meshes, ...lists } as EffectDraws<string>;
 }
 
@@ -183,6 +203,7 @@ export interface PackedLayer<Texture> {
   blended: boolean;
   twoSided: boolean;
   mirrored: boolean;
+  inside: boolean;
   clamp: boolean;
   single: number;
   part: number;
@@ -202,6 +223,7 @@ export interface PackedLayer<Texture> {
   perVertex: boolean;
   second: PackedHalf<Texture> | null;
   glass: PackedGlass<Texture> | null;
+  motion: PackedMotion<Texture> | null;
 }
 
 export interface PackedGlass<Texture> {
@@ -308,6 +330,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         blended: (layer.alpha ?? 0) > 0 || (layer.second?.alpha ?? 0) > 0,
         twoSided: layer.twoSided === 1,
         mirrored: volume(layer.frame) < 0,
+        inside: layer.inside === 1,
         clamp: layer.clamp === 1,
         single: layer.maps.length === 2 ? 1 : 0,
         part: layer.part ?? 0,
@@ -321,6 +344,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         perVertex: (layer.perVertex ?? layer.twoSided) === 1,
         second: packedHalf(layer.second),
         glass: packedGlass(layer.glass),
+        motion: packedMotion(layer.motion),
         pulse: layer.pulse ?? null,
         soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
         frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
