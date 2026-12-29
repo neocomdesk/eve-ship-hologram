@@ -624,7 +624,7 @@ export function effectDraws(root, placement = {}, states, parts) {
           ...riding,
         });
     };
-    const card = haloed || modifiers.join() === BILLBOARD ? cardOf(node) : null;
+    const card = haloed || (!halo && modifiers.join() === BILLBOARD) ? cardOf(node) : null;
     if (card) {
       const size = [0, 1].map((row) => lengthOf(rowOf(world, row)));
       const light = tinted(valuesOf(card, PLAIN_DEFAULTS));
@@ -632,7 +632,8 @@ export function effectDraws(root, placement = {}, states, parts) {
         glow(world, { size, light, soft: true });
       return;
     }
-    if (halo && !['EveChildQuad', 'EveChildContainer'].includes(node.class)) {
+    const turnsAgain = modifiers.some((name) => TURNS[name] === TO_EYE);
+    if (halo && (turnsAgain || !['EveChildQuad', 'EveChildContainer'].includes(node.class))) {
       skipped.push(`${node.class === 'EveChildMesh' ? 'a mesh' : `a ${node.class}`} ${UNDER_HALO}`);
       return;
     }
@@ -697,16 +698,20 @@ export function effectMeshes(draws) {
   return [...new Set(draws.flatMap(({ layers }) => layers.map((layer) => layer.mesh)))];
 }
 
+const flareHead = ({ at, size: [width, height], light, soft }, centre, size) => [
+  ...at.map((value, axis) => round5((value - centre[axis]) / size)),
+  round5((soft ? -width : width) / size),
+  round5(height / size),
+  ...light.map(round4),
+];
+
 export function haloRows(halos, centre, size) {
   const scaled = (value) => round5(value / size);
-  return halos.map(({ at, offset, axis, size: [width, height], light, soft, part = 0 }) => [
-    ...at.map((value, i) => round5((value - centre[i]) / size)),
-    scaled(soft ? -width : width),
-    scaled(height),
-    ...light.map(round4),
+  return halos.map(({ offset, axis, part = 0, ...flare }) => [
+    ...flareHead(flare, centre, size),
     ...axis.map(round4),
     0,
-    ...offset.map(scaled),
+    ...offset.map((value) => round5(value / size)),
     0,
     part,
     1,
@@ -757,12 +762,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           ...(layer.pulse ? { pulse: layer.pulse } : {}),
         };
       }),
-      flares: draws.flares.map(({ at, size: [width, height], light, soft }) => [
-        ...at.map((value, axis) => round5((value - centre[axis]) / size)),
-        round5((soft ? -width : width) / size),
-        round5(height / size),
-        ...light.map(round4),
-      ]),
+      flares: draws.flares.map((flare) => flareHead(flare, centre, size)),
       ...(halos.length > 0 ? { halos } : {}),
     },
   };
