@@ -152,6 +152,7 @@ file cannot be loaded. Options:
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
 | `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. A strategic cruiser draws its high slot modules on its subsystems' mounts, so without them it draws none (see `setSubsystems`) |
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
+| `emblems`  | none      | `{ allianceId, corporationId }` whose logos the hull's banners show, read from `images.evetech.net`; without an ID that logo is not drawn (see `setEmblems`) |
 | `skinTransition` | `'blocks'` | how `setSkin` replaces one paint with another: see [SKIN transitions](#skin-transitions) |
 
 ### SKIN transitions
@@ -190,6 +191,9 @@ reveal from the hologram always uses `'blocks'`.
   so a strategic cruiser draws no turrets until its subsystems are given. A subsystem the build does not know, or
   of another hull, is ignored; a subsystem left out also leaves out the offset it gives the ones after it.
   Other hulls ignore the call.
+
+- `setEmblems(emblems)`: show other logos on the hull's banners, or `null` for none. Each banner also lights the
+  hull around it in its logo's average colour. A logo that cannot be loaded is left out.
 
 - `setSkin(materialSetId)`: wear another of the type's CCP SKINs (see `skinsFor`), or `null` for its own paint.
   The new paint loads, then fades in as the first did (`animate: false`: at once). A call before the last one has

@@ -1,5 +1,6 @@
 import { type EffectDraws, type EffectSet } from './effects.js';
 import { type AreaLooks } from './areaLooks.js';
+import { type Banners } from './banners.js';
 import { type Boosters } from './boosters.js';
 import { type FogDraw, type Particles } from './fog.js';
 import { type EmitterSet } from './emitters.js';
@@ -100,6 +101,7 @@ export interface Skin {
         surface: ImageBitmap | null;
         repeats: number[];
     } | null;
+    banners?: Banners<ImageBitmap> | null;
     planes: PlaneSet<ImageBitmap>[];
     planeTints: number[][];
     glows: GlowSet<ImageBitmap>[];
@@ -187,6 +189,8 @@ interface SkinIndex {
         file: string;
         repeats: number[];
     }>;
+    bannerLook?: unknown;
+    banners?: Record<string, Record<string, unknown>>;
     planes?: Record<string, PlaneSet<string>[]>;
     planeTints?: Record<string, number[][]>;
     glows?: Record<string, GlowSet<string>[]>;

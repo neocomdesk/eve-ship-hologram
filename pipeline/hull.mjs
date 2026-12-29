@@ -5,6 +5,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { gunzipSync } from 'node:zlib';
 import {
   parseHull,
+  readBannerSets,
   readChildSets,
   readHazeSets,
   readLocatorSets,
@@ -165,6 +166,8 @@ async function readHull(hullName) {
     };
     found.engines = readEngines(file, hull);
     const { centre, size } = hullFrame(hull);
+    const banners = readBannerSets(hull);
+    if (banners.length > 0) found.banners = { sets: banners, centre, size };
     const boosters = boosterRows(hull.booster?.items, centre, size, found.engines);
     if (boosters.length > 0) found.boosters = boosters;
     try {

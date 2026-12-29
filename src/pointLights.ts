@@ -150,7 +150,8 @@ export function packPointLights(
   cones?: unknown,
   spotEntry?: unknown,
   riderEntry?: unknown,
-  planeEntry?: unknown
+  planeEntry?: unknown,
+  extraEntry?: unknown
 ): PackedPointLights {
   const curves = readProfiles(cones) ?? [];
   const spotted = [...spotLit(spotEntry), ...spotLit(riderEntry, RIDER_FLOATS)];
@@ -158,7 +159,8 @@ export function packPointLights(
   const own = (
     spotted.length > 0 ? lit.toSorted((a, b) => brightest(b) - brightest(a)) : lit
   ).slice(0, MAX_POINT_LIGHTS);
-  const shown = [...own, ...planeLit(planeEntry).slice(0, MAX_POINT_LIGHTS - own.length)];
+  const added = [...planeLit(planeEntry), ...pointLit(extraEntry, null, 0)];
+  const shown = [...own, ...added.slice(0, MAX_POINT_LIGHTS - own.length)];
   return packedLights(shown, curves);
 }
 

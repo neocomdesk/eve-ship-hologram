@@ -7,6 +7,7 @@ import {
   type EffectSet,
 } from './effects.ts';
 import { readAreaLooks, type AreaLooks } from './areaLooks.ts';
+import { readBanners, type Banners } from './banners.ts';
 import { readBoosters, type Boosters } from './boosters.ts';
 import { particleFiles, readFlames, readFog, type FogDraw, type Particles } from './fog.ts';
 import {
@@ -101,6 +102,7 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     skin.noise?.dust,
     skin.noise?.heat,
     ...skin.planes.flatMap((set) => set.maps),
+    ...(skin.banners?.maps ?? []),
     ...skin.glows.flatMap((set) => set.maps),
     ...skinEffects(skin).flatMap(texturesOf),
     ...particleFiles({ draws: skin.fog, masks: [] }),
@@ -188,6 +190,7 @@ export interface Skin {
     surface: ImageBitmap | null;
     repeats: number[];
   } | null;
+  banners?: Banners<ImageBitmap> | null;
   planes: PlaneSet<ImageBitmap>[];
   planeTints: number[][];
   glows: GlowSet<ImageBitmap>[];
@@ -295,6 +298,8 @@ interface SkinIndex {
   siege?: Record<string, string>;
   decals?: Record<string, { file: string; items: SkinDecal[] }>;
   decalSurfaces?: Record<string, { file: string; repeats: number[] }>;
+  bannerLook?: unknown;
+  banners?: Record<string, Record<string, unknown>>;
   planes?: Record<string, PlaneSet<string>[]>;
   planeTints?: Record<string, number[][]>;
   glows?: Record<string, GlowSet<string>[]>;
@@ -662,6 +667,8 @@ export async function loadSkin(
     const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
     return { sets, files, settled };
   });
+  const bannerEntry = readBanners(skins?.bannerLook, skins?.banners?.[hull ?? '']?.[faction ?? '']);
+  const wantedBanners = (bannerEntry?.maps ?? []).map((file) => orNull(image(file, 'planes')));
   const wantedPattern = (paint?.pattern ?? []).map((layer) => orNull(image(layer.mask, 'planes')));
   const areaLooks = readAreaLooks(skins?.areaLooks?.[hull ?? '']);
   const heated = areaLooks?.looks.some((look) => look.heat !== null) ?? false;
@@ -686,6 +693,7 @@ export async function loadSkin(
     settledPattern,
     settledNoise,
     settledFinishes,
+    settledBanners,
   ] = await Promise.all([
     Promise.allSettled(wanted),
     Promise.allSettled(wantedNormals),
@@ -700,6 +708,7 @@ export async function loadSkin(
     Promise.allSettled(wantedPattern),
     Promise.allSettled(wantedNoise),
     Promise.allSettled(wantedFinishes),
+    Promise.allSettled(wantedBanners),
   ]);
   const effectLoad =
     settledEffectSets.status === 'fulfilled'
@@ -727,6 +736,7 @@ export async function loadSkin(
     ...settledBoosters,
     ...settledPattern,
     ...settledNoise,
+    ...settledBanners,
   ];
   const failed = [...all, settledEffectSets, settledSpotlightSets, settledLook].find(
     (result) => result.status === 'rejected'
@@ -905,6 +915,12 @@ export async function loadSkin(
       ? { ...boosterEntry, sprite, shape, gradient }
       : null;
   if (!boosters) for (const map of [sprite, shape, gradient]) map?.close();
+  const bannerMaps = settledBanners.flatMap((result) => bitmap(result) ?? []);
+  const banners =
+    bannerEntry && bannerMaps.length === bannerEntry.maps.length
+      ? { ...bannerEntry, maps: bannerMaps }
+      : null;
+  if (!banners) for (const map of bannerMaps) map.close();
   return {
     sets,
     surfaces,
@@ -927,6 +943,7 @@ export async function loadSkin(
     engines: skins?.engines?.[hull ?? ''] ?? [],
     boosters,
     spotlights,
+    banners,
     decals:
       atlas && decalEntry
         ? {

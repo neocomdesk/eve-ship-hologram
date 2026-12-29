@@ -117,12 +117,13 @@ function packedLights(shown, curves) {
     });
     return { count: shown.length, block, spots, hues, aims, profiles, spreads, riders };
 }
-export function packPointLights(entry, cones, spotEntry, riderEntry, planeEntry) {
+export function packPointLights(entry, cones, spotEntry, riderEntry, planeEntry, extraEntry) {
     const curves = readProfiles(cones) ?? [];
     const spotted = [...spotLit(spotEntry), ...spotLit(riderEntry, RIDER_FLOATS)];
     const lit = [...pointLit(entry, cones, curves.length), ...spotted];
     const own = (spotted.length > 0 ? lit.toSorted((a, b) => brightest(b) - brightest(a)) : lit).slice(0, MAX_POINT_LIGHTS);
-    const shown = [...own, ...planeLit(planeEntry).slice(0, MAX_POINT_LIGHTS - own.length)];
+    const added = [...planeLit(planeEntry), ...pointLit(extraEntry, null, 0)];
+    const shown = [...own, ...added.slice(0, MAX_POINT_LIGHTS - own.length)];
     return packedLights(shown, curves);
 }
 const AIM_PROFILE = 3;

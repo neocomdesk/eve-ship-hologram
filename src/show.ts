@@ -1,5 +1,6 @@
 import type { ShipSet } from './ships.ts';
 import { Camera } from './camera.ts';
+import type { Logos } from './banners.ts';
 import { addControls } from './controls.ts';
 import { loadFiles } from './load.ts';
 import { slowFrames } from './fog.ts';
@@ -46,6 +47,7 @@ export interface ShownShip {
   setWarp: (warp: boolean, animate: boolean) => void;
   setSiege: (siege: boolean, animate: boolean) => void;
   setExpanded: (expanded: boolean) => void;
+  setEmblems: (logos: Logos) => void;
   setHighSlots: (slots: HighSlots) => void;
   setSubsystems: (subsystems: ReadonlyArray<number>) => void;
   setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
@@ -424,6 +426,20 @@ export async function showShip(
           (blob) => (blob ? resolve(blob) : reject(new Error('The canvas could not be saved'))),
           'image/png'
         );
+      });
+    },
+    setEmblems(logos) {
+      const close = () => {
+        for (const logo of logos) logo?.close();
+      };
+      if (signal.aborted) {
+        close();
+        return;
+      }
+      withScene((full) => {
+        full.setEmblems(logos);
+        close();
+        wake();
       });
     },
     setHighSlots(slots) {

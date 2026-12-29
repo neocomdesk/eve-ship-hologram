@@ -327,6 +327,21 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The canvas could not be saved'))), 'image/png');
             });
         },
+        setEmblems(logos) {
+            const close = () => {
+                for (const logo of logos)
+                    logo?.close();
+            };
+            if (signal.aborted) {
+                close();
+                return;
+            }
+            withScene((full) => {
+                full.setEmblems(logos);
+                close();
+                wake();
+            });
+        },
         setHighSlots(slots) {
             if (signal.aborted)
                 return;
