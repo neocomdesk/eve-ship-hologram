@@ -136,13 +136,13 @@ export function createEmitterLayer(gl, waits = false) {
         draw(select, time, fill, lite = false) {
             if (!set || !program || set.emitters.length === 0)
                 return;
+            if (waits && shown === null)
+                return;
             const share = lite ? LITE_SHARE : 1;
             addingLight(gl, true);
             gl.bindVertexArray(array);
             select(program);
             gl.uniform1i(uniform('maxSteps'), lite ? LITE_STEPS : STEPS);
-            if (waits && shown === null)
-                return;
             if (time > 0)
                 shown ??= time;
             const since = time - (shown ?? time);
