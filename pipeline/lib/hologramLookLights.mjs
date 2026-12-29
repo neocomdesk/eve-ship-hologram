@@ -1,4 +1,5 @@
 import { pickGlows } from './hologramGlows.mjs';
+import { pickHaze } from './hologramHaze.mjs';
 import { drawnSets, pickPlanes, planeTints } from './hologramPlanes.mjs';
 import {
   lightBones,
@@ -20,6 +21,7 @@ export function otherLampBones(sets) {
 function pickShown(hull, groups) {
   const { lamps, lampParts, spots, planes, decals, centre, size, seenFrom, sof6, states, parts } =
     hull;
+  const haze = pickHaze(hull.haze ?? [], centre, size, sof6, states, parts, groups);
   const rides = lightBones(lamps, groups).map((bone) => lampParts[bone] ?? 0);
   const tones = lightTones(lamps, sof6, groups);
   const { sets, tints } = pickPlanes(planes, centre, size, sof6, states, parts, groups);
@@ -33,6 +35,7 @@ function pickShown(hull, groups) {
     cones: sof6 && !groups.includes('primary') ? [] : pickCones(spots, centre, size),
     planes: { sets, tints },
     glows: { sets: glows.sets, tints: glows.tints },
+    haze: { items: haze.items, tints: haze.tints },
   };
 }
 
@@ -43,7 +46,10 @@ export function pickLookLights(hull, groups) {
   );
   if (changed.length === 0) return null;
   const { dropped } = pickGlows(hull.decals, hull.centre, hull.size, groups);
-  return { ...Object.fromEntries(changed), ...(dropped > 0 ? { glowsDropped: dropped } : {}) };
+  return {
+    ...Object.fromEntries(changed),
+    ...(dropped > 0 ? { glowsDropped: dropped } : {}),
+  };
 }
 
 export function lookLightsProblems({ planes, glows, glowsDropped = 0 }, files) {
@@ -55,7 +61,8 @@ export function lookLightsProblems({ planes, glows, glowsDropped = 0 }, files) {
     : lacking;
 }
 
-export function lookLightsEntry({ lamps, cones, planes, glows }, files, colors, factionPlanes) {
+export function lookLightsEntry(picked, files, colors, factionPlanes) {
+  const { lamps, cones, planes, glows, haze } = picked;
   const painted = ({ sets, tints }, groups) => ({
     sets: drawnSets(sets, files),
     tints: planeTints(tints, colors, groups),
@@ -65,5 +72,13 @@ export function lookLightsEntry({ lamps, cones, planes, glows }, files, colors, 
     ...(cones ? { cones } : {}),
     ...(planes ? { planes: painted(planes, factionPlanes) } : {}),
     ...(glows ? { glows: painted(glows, {}) } : {}),
+    ...(haze
+      ? {
+          haze: {
+            items: haze.items,
+            tints: planeTints(haze.tints, colors, {}),
+          },
+        }
+      : {}),
   };
 }

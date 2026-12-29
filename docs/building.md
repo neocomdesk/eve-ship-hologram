@@ -239,6 +239,9 @@ it; none stops the build.
   `planeTints.<hull>__<faction>` entry with one colour per tint; the files it names are in `planes/`. In the viewer
   the hangar openings glow in the faction's forcefield colour and the texture drifts. A hull whose only plane
   sets are SKIN or event ones (the Orca) has neither entry, which is right.
+- A hull with haze sets (an Aeon, a Dominix) has a `haze` entry, sixteen numbers an item (place, turn and size in hull
+  units, falloff, source size, source brightness, engine influence, tint, moving part), and each of its factions a
+  `hazeTints.<hull>__<faction>` entry. In the viewer soft glows sit in the hangar openings and by the engines.
 - `effectSets` names a file for about 126 hulls, among them the Apotheosis, Gnosis, Praxis and Sunesis (`soctf1_t1`,
   `soctbc1_t1`, `soctb1_t1`, `soctde1_t1`); the files the layers name are in
   `effects/`. In the viewer a pale blue sheet fills the ship's ring, its texture drifting, and thin arcs join the
@@ -437,7 +440,7 @@ coordinates), `parts` (per `<hull>__<faction>` of the wearer, the hull's sets wi
 `resPathInsert` applied, present only when they differ from the type's own), `normals` and `surfaces` for those sets,
 `pattern.hullMaterials` (per hull, a layer's own material where it differs from the layer's), and `looks` (per
 `<hull>__<faction>` of a wearer whose faction the SKIN replaces: what the SKIN faction changes, each key as the index
-keys it for that pair — `decals`, `decalSurfaces`, `planeTints`, `glowTints`, `effectSets`, `riderSets`, `spotlights`,
+keys it for that pair — `decals`, `decalSurfaces`, `planeTints`, `hazeTints`, `glowTints`, `effectSets`, `riderSets`, `spotlights`,
 `pointLights`, `pointCones`, `spotLights`, `smartLights`, `lookLights` — `null` where the SKIN faction has none; a key left out is
 the type's own; `{}` changes nothing). Their decal atlases, effect and spotlight files are in `decals/` and
 `effects/`. `lookLights` names `effects/look-<hull>.<hash>.json`, which replaces the hull's own lights where the wearer's

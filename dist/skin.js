@@ -255,6 +255,10 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         moves: skins?.moves?.[hull ?? ''] ?? null,
         planes: painted(skins?.planes?.[hull ?? ''], worn('planeTints', skins?.planeTints?.[own])),
         glows: painted(skins?.glows?.[hull ?? ''], worn('glowTints', skins?.glowTints?.[own])),
+        haze: {
+            items: skins?.haze?.[hull ?? ''] ?? [],
+            tints: worn('hazeTints', skins?.hazeTints?.[own]) ?? [],
+        },
     };
     const lookFile = effectFile(worn('lookLights', skins?.lookLights?.[own]));
     const wantedLook = lookFile.then(async (file) => {
@@ -613,6 +617,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
             : null,
         planes,
         planeTints: lookLoad.lit.planes.tints,
+        haze: lookLoad.lit.haze.items,
+        hazeTints: lookLoad.lit.haze.tints,
         glows,
         glowTints: lookLoad.lit.glows.tints,
         effects,

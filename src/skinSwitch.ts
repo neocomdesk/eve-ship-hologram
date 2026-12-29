@@ -45,6 +45,8 @@ export function layerLook(skin: {
   spotlights: unknown;
   planes: unknown;
   planeTints: unknown;
+  haze?: unknown;
+  hazeTints?: unknown;
   glows: unknown;
   glowTints: unknown;
   effects: unknown;
@@ -60,6 +62,8 @@ export function layerLook(skin: {
       skin.spotlights,
       skin.planes,
       skin.planeTints,
+      skin.haze,
+      skin.hazeTints,
       skin.glows,
       skin.glowTints,
       skin.effects,

@@ -101,6 +101,7 @@ import { opaqueEntries, opaqueModels } from './lib/hologramOpaques.mjs';
 import { readOpaqueModels } from './opaques.mjs';
 import { readTurretModels } from './turrets.mjs';
 import { planPaints, writePaints } from './paints.mjs';
+import { hazeEntries } from './lib/hologramHaze.mjs';
 import { lookLightsEntry, lookLightsProblems, pickLookLights } from './lib/hologramLookLights.mjs';
 import { recordName, wornLooks } from './lib/hologramPaints.mjs';
 
@@ -184,6 +185,7 @@ let heldBones = 0;
 const factionLogos = {};
 const decalPicks = {};
 const planePicks = {};
+const hazePicks = {};
 const factionColors = {};
 const factionPlanes = {};
 const effectPicks = {};
@@ -237,6 +239,7 @@ const gathered = {
   lights,
   lightTones: hullLightTones,
   planes: planePicks,
+  haze: hazePicks,
   decals: hullDecals,
   glows: glowPicks,
   lookLights: hullLookLights,
@@ -1079,6 +1082,12 @@ const {
 } = planeEntries(planePicks, planeFiles, lookPairs, factionColors, factionPlanes);
 problems.push(...planeProblems);
 const {
+  haze,
+  tints: hazeColors,
+  problems: hazeProblems,
+} = hazeEntries(hazePicks, lookPairs, factionColors);
+problems.push(...hazeProblems);
+const {
   planes: glows,
   tints: glowTints,
   problems: glowProblems,
@@ -1344,6 +1353,7 @@ const byKey = {
   decals: decalEntries,
   decalSurfaces,
   planeTints: planeColors,
+  hazeTints: hazeColors,
   glowTints,
   effectSets,
   riderSets,
@@ -1440,6 +1450,8 @@ await writeFile(
     ...(bannerLook ? { bannerLook, banners } : {}),
     planes,
     planeTints: planeColors,
+    haze,
+    hazeTints: hazeColors,
     glows,
     glowTints,
     effectSets,

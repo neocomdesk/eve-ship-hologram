@@ -13,6 +13,7 @@ import { MAX_DECALS, packDecalBoxes } from './decals.ts';
 import { MAX_ENGINES } from './engines.ts';
 import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
 import { PLAIN_LOOK, type AreaLook } from './areaLooks.ts';
+import { createHazeLayer } from './hazeLayer.ts';
 import { createBoosterLayer } from './boosterLayer.ts';
 import { createDistortionLayer } from './distortionLayer.ts';
 import { distortionShaders, warpedShaders } from './distortionShaders.ts';
@@ -228,6 +229,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   const { light, textures, drawLight } = ghost;
   const planes = createPlaneLayer(gl);
   const banners = createBannerLayer(gl);
+  const haze = createHazeLayer(gl);
   const effects = createEffectLayer(gl, () => textures.nebula);
   const distortion = createDistortionLayer(gl);
   const fog = createFogLayer(gl);
@@ -305,6 +307,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     ...spotlights.programs,
     ...planes.programs,
     ...banners.programs,
+    ...haze.programs,
     ...effects.programs,
     ...distortion.programs,
   ]) {
@@ -345,6 +348,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     glows.program,
     ...planes.programs,
     ...banners.programs,
+    ...haze.programs,
     ...effects.programs,
     ...distortion.programs,
   ].map(posedBy);
@@ -736,6 +740,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
     planes.draw(select, scroll, shown, !live.animating);
     banners.draw(select, scroll, shown);
+    haze.draw(select, shown, warping.engines(time));
     effects.draw(select, scroll, shown, warped, false, sieged);
     const left = shedding.left(time);
     const fogFill = fill * fill * left.fog;
@@ -979,6 +984,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       lights.follow(follows);
       planes.set(skin.planes, skin.planeTints);
       banners.set(skin.banners ?? null);
+      haze.set(skin.haze, skin.hazeTints);
       glows.set(skin.glows, skin.glowTints);
       effects.set(skinEffects(skin));
       distortion.set(
