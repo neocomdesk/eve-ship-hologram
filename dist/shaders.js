@@ -50,7 +50,7 @@ vec3 placedBy(vec3 position, int index) {
   return turnedBy(position, index) + boneShifts[index];
 }
 `;
-const ridden = `
+export const ridden = `
 uniform vec3 centre;
 uniform float size;
 ${spinOf(MAX_BONES)}

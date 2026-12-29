@@ -1,4 +1,5 @@
 import { layerMaps, layersOf, readEffectDraws, } from "./effects.js";
+import { readBanners } from "./banners.js";
 import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
 import { emitterFiles, readEmitters, withEmitterMaps } from "./emitters.js";
@@ -23,6 +24,7 @@ export function skinBitmaps(skin) {
         skin.decals?.surface,
         skin.occlusion?.map,
         ...skin.planes.flatMap((set) => set.maps),
+        ...(skin.banners?.maps ?? []),
         ...skin.glows.flatMap((set) => set.maps),
         ...skinEffects(skin).flatMap((set) => layersOf(set).flatMap(layerMaps)),
         ...particleFiles({ draws: skin.fog, masks: [] }),
@@ -275,8 +277,10 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
         return { sets, files, settled };
     });
+    const bannerEntry = readBanners(skins?.bannerLook, skins?.banners?.[hull ?? '']?.[faction ?? '']);
+    const wantedBanners = (bannerEntry?.maps ?? []).map((file) => orNull(image(file, 'planes')));
     const wantedPattern = (paint?.pattern ?? []).map((layer) => orNull(image(layer.mask, 'planes')));
-    const [settled, settledNormals, settledSurfaces, [settledAtlas, settledDecalSurface], [settledLook], [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets], settledPattern,] = await Promise.all([
+    const [settled, settledNormals, settledSurfaces, [settledAtlas, settledDecalSurface], [settledLook], [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets], settledPattern, settledBanners,] = await Promise.all([
         Promise.allSettled(wanted),
         Promise.allSettled(wantedNormals),
         Promise.allSettled(wantedSurfaces),
@@ -288,6 +292,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         Promise.allSettled(wantedBoosters),
         Promise.allSettled([wantedSpotlights]),
         Promise.allSettled(wantedPattern),
+        Promise.allSettled(wantedBanners),
     ]);
     const effectLoad = settledEffectSets.status === 'fulfilled'
         ? settledEffectSets.value
@@ -311,6 +316,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         ...settledFog,
         ...settledBoosters,
         ...settledPattern,
+        ...settledBanners,
     ];
     const failed = [...all, settledEffectSets, settledSpotlightSets, settledLook].find((result) => result.status === 'rejected');
     if (failed) {
@@ -430,6 +436,13 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     if (!boosters)
         for (const map of [sprite, shape, gradient])
             map?.close();
+    const bannerMaps = settledBanners.flatMap((result) => bitmap(result) ?? []);
+    const banners = bannerEntry && bannerMaps.length === bannerEntry.maps.length
+        ? { ...bannerEntry, maps: bannerMaps }
+        : null;
+    if (!banners)
+        for (const map of bannerMaps)
+            map.close();
     return {
         sets,
         surfaces,
@@ -440,6 +453,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         engines: skins?.engines?.[hull ?? ''] ?? [],
         boosters,
         spotlights,
+        banners,
         decals: atlas && decalEntry
             ? {
                 atlas,

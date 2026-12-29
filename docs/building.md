@@ -105,6 +105,9 @@ new parts are numbered after the released ones. `unit`, `vertices` and `lights`,
 follows which part, as a `moves` entry does, and `mounts`, when there, replaces the hull's turret mounts in the new
 numbering. A released viewer does not read the key. See `decisions/20261229-140000-siege-is-a-pose-of-its-own.md`.
 
+`banners.<hull>.<faction>` in `skins.json` holds the hull's alliance and corporation logo banners and their lights,
+and `bannerLook` the banner shader's textures (under `planes/`) and parameters. A released viewer reads neither.
+
 ## When to rebuild
 
 When CCP adds a ship, retextures one, or changes the backdrop: a few times a year. Nothing in this repository

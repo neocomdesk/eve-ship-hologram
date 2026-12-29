@@ -1,3 +1,4 @@
+import { loadLogos } from "./banners.js";
 import { loadFaces } from "./load.js";
 import { showShip } from "./show.js";
 import { fetchShipIndex, folders, readHologram } from "./ships.js";
@@ -26,7 +27,7 @@ export function createHologram(urls) {
         hasSiege: (typeId) => hasClips(skins, typeId, 'siege').catch(() => false),
         skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
         async show(canvas, typeId, options = {}) {
-            const { signal = new AbortController().signal, animate = true, particles = true, skin, background = 'default', ...rest } = options;
+            const { signal = new AbortController().signal, animate = true, particles = true, skin, background = 'default', emblems, ...rest } = options;
             const release = skins.hold();
             let set;
             let shown;
@@ -69,6 +70,21 @@ export function createHologram(urls) {
                 }, () => undefined);
             };
             void wear(skin);
+            let logos = new AbortController();
+            signal.addEventListener('abort', () => logos.abort(), { once: true });
+            const emblazon = async (next) => {
+                logos.abort();
+                const request = (logos = new AbortController());
+                const loaded = await loadLogos(next ?? {}, request.signal);
+                if (request.signal.aborted) {
+                    for (const logo of loaded)
+                        logo?.close();
+                    return;
+                }
+                shown.setEmblems(loaded);
+            };
+            if (emblems)
+                void emblazon(emblems);
             let backing = new AbortController();
             signal.addEventListener('abort', () => backing.abort(), { once: true });
             const back = async (next, fade) => {
@@ -96,6 +112,7 @@ export function createHologram(urls) {
                 setHighSlots: (slots) => shown.setHighSlots(slots),
                 setSubsystems: (ids) => shown.setSubsystems(ids),
                 setSkin: (materialSetId) => (signal.aborted ? Promise.resolve() : wear(materialSetId)),
+                setEmblems: (next) => (signal.aborted ? Promise.resolve() : emblazon(next)),
                 setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
                 setPadding: (padding) => shown.setPadding(padding),
                 capture: () => shown.capture(),

@@ -1,3 +1,4 @@
+import { loadLogos, type Emblems } from './banners.ts';
 import { loadFaces } from './load.ts';
 import { showShip, type ShownShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
@@ -6,6 +7,7 @@ import { hasClips, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } 
 import { turretLoader } from './turretLoad.ts';
 
 export type { HologramUrls } from './ships.ts';
+export type { Emblems } from './banners.ts';
 export type { SkinChoice } from './paints.ts';
 export { STANCE_KINDS, type StanceKind } from './stances.ts';
 
@@ -30,6 +32,7 @@ export interface ShowOptions {
   background?: Background;
   padding?: number;
   skinTransition?: SkinTransition;
+  emblems?: Emblems | null;
 }
 
 export interface ShipView {
@@ -40,6 +43,7 @@ export interface ShipView {
   setHighSlots(slots: ReadonlyArray<number | null>): void;
   setSubsystems(subsystems: ReadonlyArray<number>): void;
   setSkin(materialSetId: number | null): Promise<void>;
+  setEmblems(emblems: Emblems | null): Promise<void>;
   setBackground(background: Background): Promise<void>;
   setPadding(padding: number): void;
   capture(): Promise<Blob>;
@@ -85,6 +89,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         particles = true,
         skin,
         background = 'default',
+        emblems,
         ...rest
       } = options;
       const release = skins.hold();
@@ -130,6 +135,19 @@ export function createHologram(urls: HologramUrls): Hologram {
           );
       };
       void wear(skin);
+      let logos = new AbortController();
+      signal.addEventListener('abort', () => logos.abort(), { once: true });
+      const emblazon = async (next: Emblems | null) => {
+        logos.abort();
+        const request = (logos = new AbortController());
+        const loaded = await loadLogos(next ?? {}, request.signal);
+        if (request.signal.aborted) {
+          for (const logo of loaded) logo?.close();
+          return;
+        }
+        shown.setEmblems(loaded);
+      };
+      if (emblems) void emblazon(emblems);
       let backing = new AbortController();
       signal.addEventListener('abort', () => backing.abort(), { once: true });
       const back = async (next: Background, fade: boolean) => {
@@ -155,6 +173,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         setHighSlots: (slots) => shown.setHighSlots(slots),
         setSubsystems: (ids) => shown.setSubsystems(ids),
         setSkin: (materialSetId) => (signal.aborted ? Promise.resolve() : wear(materialSetId)),
+        setEmblems: (next) => (signal.aborted ? Promise.resolve() : emblazon(next)),
         setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
         setPadding: (padding) => shown.setPadding(padding),
         capture: () => shown.capture(),

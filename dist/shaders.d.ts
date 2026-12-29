@@ -1,6 +1,7 @@
 export declare const PLANE_COVER: number;
 export declare const common = "#version 300 es\nprecision highp float;\n\nuniform vec3 eye;\nuniform mat3 view;\nuniform vec2 screenShape;\n\nconst float FOCAL = 1.762;\nconst float SHOULDER = 4.5;\nconst float SHOULDER_STRAIGHT = 0.2;\n\nvec3 shoulder(vec3 light) {\n  vec3 curved = pow(1.0 - exp(-pow(light, vec3(SHOULDER))), vec3(1.0 / SHOULDER));\n  return mix(curved, light, lessThan(light, vec3(SHOULDER_STRAIGHT)));\n}\n\nvec3 unshoulder(vec3 colour) {\n  vec3 curved = pow(-log(1.0 - pow(min(colour, vec3(0.999)), vec3(SHOULDER))), vec3(1.0 / SHOULDER));\n  return mix(curved, colour, lessThan(colour, vec3(SHOULDER_STRAIGHT)));\n}\n\nvec4 picking(int i) {\n  return vec4(equal(ivec4(i), ivec4(0, 1, 2, 3)));\n}\n\nvec4 project(vec3 point) {\n  vec3 seen = view * (point - eye);\n  return vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);\n}\n";
 type Shaders = readonly [vertex: string, fragment: string];
+export declare const ridden: string;
 export declare const nebulaShaders: Shaders;
 export declare const hullShaders: Shaders;
 export declare const shadowShaders: Shaders;

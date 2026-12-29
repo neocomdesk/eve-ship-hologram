@@ -22,6 +22,9 @@ import { createLightLayer } from './lightLayer.ts';
 import { createSpotlightLayer } from './spotlightLayer.ts';
 import { lightHues, MAX_LIGHTS } from './lights.ts';
 import type { Files } from './load.ts';
+import { createBannerLayer } from './bannerLayer.ts';
+import { bannerShaders } from './bannerShaders.ts';
+import type { Logos } from './banners.ts';
 import { createPlaneLayer } from './planeLayer.ts';
 import { createTurretLayer } from './turretLayer.ts';
 import type { PlacedTurrets } from './turretLoad.ts';
@@ -161,6 +164,8 @@ interface PaintLook {
   pointCount: number;
   pointBuffer: WebGLBuffer | null;
   points: PackedPointLights;
+  packed: (banners: number[]) => PackedPointLights;
+  bannerLights: number[][];
 }
 export const SCENE_SHADERS = [
   skinShaders,
@@ -170,6 +175,7 @@ export const SCENE_SHADERS = [
   toneShaders,
   copyShaders,
   planeShaders,
+  bannerShaders,
   effectShaders,
   flareShaders,
   glassShaders,
@@ -194,6 +200,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   };
   const { light, textures, drawLight } = ghost;
   const planes = createPlaneLayer(gl);
+  const banners = createBannerLayer(gl);
   const effects = createEffectLayer(gl, () => textures.nebula);
   const fog = createFogLayer(gl);
   const warpFog = createFogLayer(gl);
@@ -251,6 +258,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     programs.engine,
     ...spotlights.programs,
     ...planes.programs,
+    ...banners.programs,
     ...effects.programs,
   ]) {
     gl.useProgram(followed.program);
@@ -289,6 +297,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     programs.shadow,
     glows.program,
     ...planes.programs,
+    ...banners.programs,
     ...effects.programs,
   ].map(posedBy);
   const riderPrograms = [
@@ -414,12 +423,11 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       skin.decals && skin.decals.items.length <= MAX_DECALS && skin.decals.atlas.height <= tallest
         ? skin.decals
         : null;
-    const points = packPointLights(
-      skin.pointLights,
-      skin.pointCones,
-      skin.spotLights,
-      skin.riderLamps
-    );
+    const { pointLights, pointCones, spotLights, riderLamps } = skin;
+    const packed = (extra: number[]) =>
+      packPointLights(pointLights, pointCones, spotLights, riderLamps, extra);
+    const bannerLights = skin.banners?.lights ?? [];
+    const points = packed(banners.lights(bannerLights));
     const pattern = createPatterns(gl, programs.skin, openEverywhere);
     pattern.set(skin.pattern);
     return {
@@ -437,7 +445,15 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       pointCount: points.count,
       pointBuffer: uniformBuffer(points.block),
       points,
+      packed,
+      bannerLights,
     };
+  };
+  const relight = (worn: PaintLook) => {
+    worn.points = worn.packed(banners.lights(worn.bannerLights));
+    worn.pointCount = worn.points.count;
+    gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, worn.points.block);
   };
   const dropLook = (worn: PaintLook | null) => {
     if (worn === null) return;
@@ -591,6 +607,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     effects.draw(select, scroll, shown, warped, true);
     glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
     planes.draw(select, scroll, shown, !live.animating);
+    banners.draw(select, scroll, shown);
     effects.draw(select, scroll, shown, warped);
     const left = shedding.left(time);
     const fogFill = fill * fill * left.fog;
@@ -796,6 +813,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       lookRiders();
       lights.follow(follows);
       planes.set(skin.planes, skin.planeTints);
+      banners.set(skin.banners ?? null);
       glows.set(skin.glows, skin.glowTints);
       effects.set(skinEffects(skin));
       fog.set({ draws: skin.fog, masks: [] });
@@ -832,6 +850,11 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       turrets.set(placed);
       turrets.pose(time, null);
       if (colors !== null) renderShadow();
+    },
+    setEmblems(logos: Logos) {
+      banners.wear(logos);
+      for (const worn of [look, before]) if (worn !== null) relight(worn);
+      if (spins !== null) placeLamps(spins);
     },
     setOpaques(placed: PlacedTurrets[]) {
       opaques.set(placed);

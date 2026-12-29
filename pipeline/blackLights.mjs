@@ -84,6 +84,9 @@ const members = {
   blinkPhaseShift: 1,
   isCircle: 'bool',
   falloff: 1,
+  angleX: 1,
+  angleY: 1,
+  maintainAspectRatio: 'bool',
 };
 
 const PARAMETER = 'EveSOFDataParameter';
@@ -117,6 +120,17 @@ const spotLightMembers = {
   lightProfilePath: 'wstring',
 };
 
+const BANNER_LIGHT = 'EveSOFDataHullBannerLight';
+const bannerLightMembers = {
+  radiusMultiplier: 'float',
+  brightness: 'float',
+  innerRadiusMultiplier: 'float',
+  noiseAmplitude: 'float',
+  noiseFrequency: 'float',
+  noiseOctaves: 'uint',
+  saturation: 'float',
+};
+
 const classes = new Set([
   'EveSOFDataHull',
   'EveSOFDataHullArea',
@@ -141,6 +155,9 @@ const classes = new Set([
   'EveSOFDataTransform',
   'EveSOFDataHullBooster',
   'EveSOFDataHullBoosterItem',
+  'EveSOFDataHullBannerSet',
+  'EveSOFDataHullBannerSetItem',
+  'EveSOFDataHullBanner',
 ]);
 
 export function parseHull(bytes) {
@@ -149,6 +166,7 @@ export function parseHull(bytes) {
       if (name === PARAMETER) return parameterMembers;
       if (name === SPRITE_LIGHT) return spriteLightMembers;
       if (name === SPOT_LIGHT) return spotLightMembers;
+      if (name === BANNER_LIGHT) return bannerLightMembers;
       return classes.has(name) ? members : undefined;
     },
   }).object();
@@ -248,4 +266,26 @@ export function readDecalSets(hull) {
 
 export function readPlaneSets(hull) {
   return (hull?.planeSets ?? []).map((set) => ({ ...set, items: set.items ?? [] }));
+}
+
+const attached = ({ lightOverride, ...banner }) => ({
+  ...banner,
+  light: lightOverride && {
+    outerScaleMultiplier: lightOverride.radiusMultiplier,
+    intensity: lightOverride.brightness,
+    noiseAmplitude: lightOverride.noiseAmplitude,
+    saturation: lightOverride.saturation,
+  },
+});
+
+export function readBannerSets(hull) {
+  if (hull?.sof6 !== true)
+    return (hull?.banners ?? []).filter(Boolean).map((banner) => ({
+      visibilityGroup: banner.visibilityGroup,
+      items: [attached(banner)],
+    }));
+  return (hull.bannerSets ?? []).filter(Boolean).map((set) => ({
+    visibilityGroup: set.visibilityGroup,
+    items: (set.banners ?? []).filter(Boolean),
+  }));
 }

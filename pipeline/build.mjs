@@ -92,6 +92,7 @@ import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
 import { subsystemEntry, subsystemHulls } from './lib/hologramSubsystems.mjs';
 import { parseHull } from './blackLights.mjs';
+import { BANNER_SHADER_FILE, bannerShader, pickBanners } from './lib/hologramBanners.mjs';
 import { opaqueEntries, opaqueModels } from './lib/hologramOpaques.mjs';
 import { readOpaqueModels } from './opaques.mjs';
 import { readTurretModels } from './turrets.mjs';
@@ -169,6 +170,7 @@ const hullStanceRows = {};
 const hullWarpRows = {};
 const hullSiege = {};
 const hullSiegeRows = {};
+const bannerPicks = {};
 const hullTurrets = {};
 const hullBlocked = {};
 let loopedHulls = 0;
@@ -242,6 +244,7 @@ const gathered = {
   warpRows: hullWarpRows,
   siegeRows: hullSiegeRows,
   turrets: hullTurrets,
+  banners: bannerPicks,
   boneStates: hullBones,
   boneParts: hullBoneParts,
   occlusion: hullOcclusion,
@@ -540,6 +543,20 @@ for (const [hullName, faction] of lookPairs) {
   const picked = hull && groups ? pickLookLights(hull, groups) : null;
   if (picked) lookLightPicks[`${hullName}__${faction}`] = picked;
 }
+const banners = {};
+for (const [hullName, faction] of Object.values(types)) {
+  const pick = bannerPicks[hullName];
+  const worn =
+    pick && pickBanners(pick, factionGroups[faction] ?? [], hullBoneParts[hullName]);
+  if (worn) (banners[hullName] ??= {})[faction] = worn;
+}
+let bannerLook = null;
+try {
+  if (Object.keys(banners).length > 0)
+    bannerLook = bannerShader(await open(BANNER_SHADER_FILE));
+} catch (error) {
+  problems.push(`${error.message}, so no logo banner is drawn`);
+}
 const planeManifest = await textureManifest('plane', [
   ...new Set([
     ...planeTextures([
@@ -548,6 +565,7 @@ const planeManifest = await textureManifest('plane', [
       ...Object.values(lookLightPicks).flatMap(({ planes, glows }) => [planes, glows]),
     ]),
     ...paintPlan.masks,
+    ...(bannerLook?.maps ?? []),
   ]),
 ]);
 const normalMapManifest = await textureManifest('normal', [
@@ -937,6 +955,10 @@ for (const { name } of decalManifest) {
     };
 }
 const planeFiles = await textureFiles('plane', planeManifest);
+if (bannerLook) {
+  const maps = bannerLook.maps.map((resPath) => planeFiles.get(resPath));
+  bannerLook = maps.includes(undefined) ? null : { ...bannerLook, maps };
+}
 const {
   planes,
   tints: planeColors,
@@ -1199,6 +1221,7 @@ await writeFile(
     siege: hullSiege,
     decals: decalEntries,
     decalSurfaces,
+    ...(bannerLook ? { bannerLook, banners } : {}),
     planes,
     planeTints: planeColors,
     glows,

@@ -109,7 +109,8 @@ export function packPointLights(
   entry: unknown,
   cones?: unknown,
   spotEntry?: unknown,
-  riderEntry?: unknown
+  riderEntry?: unknown,
+  extraEntry?: unknown
 ): PackedPointLights {
   const lights = MAX_POINT_LIGHTS * 4;
   const block = new Float32Array(lights * 4 + MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
@@ -122,9 +123,8 @@ export function packPointLights(
   curves.forEach((curve, i) => profiles.set(curve, i * PROFILE_SAMPLES));
   const spotted = [...spotLit(spotEntry), ...spotLit(riderEntry, RIDER_FLOATS)];
   const lit = [...pointLit(entry, cones, curves.length), ...spotted];
-  const shown = (
-    spotted.length > 0 ? lit.toSorted((a, b) => brightest(b) - brightest(a)) : lit
-  ).slice(0, MAX_POINT_LIGHTS);
+  const ranked = spotted.length > 0 ? lit.toSorted((a, b) => brightest(b) - brightest(a)) : lit;
+  const shown = [...ranked, ...pointLit(extraEntry, null, 0)].slice(0, MAX_POINT_LIGHTS);
   const riders: RiderLamp[] = [];
   shown.forEach(({ spot, hue, aim, spread, part }, i) => {
     spots.set(spot, i * 4);
