@@ -93,7 +93,7 @@ describe('restActions', () => {
 describe('the ship at rest', () => {
   it('is fully switched on, whatever a child file declares', () => {
     const [action] = restActions({
-      variables: [{ name: 'ActivationStrength' }],
+      variables: [{ name: 'ActivationStrength', defaultValue: 0 }],
       stateMachines: [{ states: [{ name: 'on', actions: [{ class: 'A' }] }] }],
     });
     expect(action.variables.ActivationStrength).toBe(1);

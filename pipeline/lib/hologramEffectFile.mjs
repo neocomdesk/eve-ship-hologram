@@ -260,11 +260,11 @@ export const EFFECT_CLASSES = {
   },
   Tr2DirectInstanceData: { aabbMin: 3, aabbMax: 3, count: 'uint' },
   EveChildMesh: {
-    reflectionMode: 'uint',
     ...CHILD,
     mesh: 'object',
     sortValueOffset: 'float',
     sortValueScale: 'float',
+    reflectionMode: 'uint',
   },
   EveChildQuad: { ...CHILD, effect: 'object', color: 4, brightness: 'float' },
   EveChildInheritProperties: {},

@@ -57,6 +57,10 @@ const STRINGS = [
   'Tr2GpuUniqueEmitter',
   'sizes',
   'textureIndex',
+  'fxAttributes',
+  'EveCameraFxAttributes',
+  'EveChildMesh',
+  'reflectionMode',
 ];
 const at = (text) => STRINGS.indexOf(text);
 
@@ -164,6 +168,23 @@ describe('parseEffectFile', () => {
       'the member EveChildContainer.colour'
     );
     expect(() => parseEffectFile(Buffer.alloc(32))).toThrow('not a .black file');
+  });
+});
+
+describe('a container with effect attributes', () => {
+  it('is read whole by the effect build', () => {
+    const root = parseEffectFile(
+      file(
+        tree(
+          text('fxAttributes'),
+          list(object(9, 'EveCameraFxAttributes')),
+          text('objects'),
+          list(object(10, 'EveChildMesh', text('reflectionMode'), u32(1)))
+        )
+      )
+    );
+    expect(root.fxAttributes).toEqual([{ class: 'EveCameraFxAttributes' }]);
+    expect(root.objects).toEqual([{ class: 'EveChildMesh', reflectionMode: 1 }]);
   });
 });
 

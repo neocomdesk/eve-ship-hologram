@@ -283,6 +283,9 @@ export function playedRange(set, plays) {
 
 const CAMERA = 'EveCameraFxAttributes';
 
+const bindingsOf = (set) =>
+  (set.bindings ?? []).filter(({ sourceObject }) => sourceObject?.class !== CAMERA);
+
 function boundValue({ sourceObject, sourceAttribute }, time, colors) {
   if (sourceObject.class !== INHERITS) return curveValue(sourceObject, time);
   return colors[sourceAttribute];
@@ -314,19 +317,16 @@ export function restEffect(root, played = [], colors = {}) {
     if (!range) continue;
     const { from, to } = range;
     if (range.looped) loops.push({ set, range });
-    const sources = new Set((set.bindings ?? []).map((binding) => binding.sourceObject));
+    const sources = new Set(bindingsOf(set).map((binding) => binding.sourceObject));
     for (const curve of sources) {
-      if (!curve || [INHERITS, MIXER, CAMERA].includes(curve.class)) continue;
+      if (!curve || curve.class === INHERITS || curve.class === MIXER) continue;
       if (curve.class === 'TriPerlinCurve' || moves(curve, from, to)) flickers += 1;
     }
     steps.push({ set, time: from });
   }
   const bound = steps.flatMap(({ set, time }) =>
-    (set.bindings ?? [])
-      .filter(
-        ({ sourceObject, destinationObject }) =>
-          sourceObject && sourceObject.class !== CAMERA && destinationObject
-      )
+    bindingsOf(set)
+      .filter((binding) => binding.sourceObject && binding.destinationObject)
       .map((binding) => ({ set, binding, time }))
   );
   const lacking = new Set();
