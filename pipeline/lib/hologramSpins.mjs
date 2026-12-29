@@ -271,6 +271,12 @@ export const WARP_CLIPS = [
   { key: 'warp>rest', names: ['Warp2Normal'] },
 ];
 
+export const SIEGE_CLIPS = [
+  { key: 'rest>warp', names: ['Normal2Siege', 'StartSiege'] },
+  { key: 'warp', names: ['SiegeLoop'] },
+  { key: 'warp>rest', names: ['Siege2Normal', 'EndSiege'] },
+];
+
 export function controllerLoops(bytes) {
   const strings = new Set(stringTables(bytes).strings);
   const plays = strings.has(PLAY_ACTION);
@@ -280,6 +286,7 @@ export function controllerLoops(bytes) {
     stance:
       plays && strings.has(STANCE_MASK) && STANCE_CLIPS.every(({ name }) => strings.has(name)),
     warp: plays && WARP_CLIPS.every(({ names }) => names.some((name) => strings.has(name))),
+    siege: plays && SIEGE_CLIPS.every(({ names }) => names.some((name) => strings.has(name))),
   };
 }
 
@@ -604,7 +611,7 @@ export function listedParts(parts, bound, values, follows, row, limits, settle =
   );
   const problem = [
     missing > 0 && `${missing} shown vertices are not in its mesh`,
-    unclear > 0 && `${unclear} vertices sit on two bones`,
+    unclear > 0 && !parts.takesEitherBone && `${unclear} vertices sit on two bones`,
     ...(entry ? limits(entry) : []),
   ].find(Boolean);
   return { entry, numbers, problem: problem || null, shared };

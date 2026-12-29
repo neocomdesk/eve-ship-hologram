@@ -73,6 +73,12 @@ export function turretLoader(source, typeId, signal) {
     };
     const hullMounts = async () => {
         const { skins, hull } = await hullOf();
+        const siege = hull === undefined ? undefined : skins?.siege?.[hull];
+        const sieged = typeof siege === 'string'
+            ? await json(`${source.base}siege/${siege}.json`, signal).catch(() => null)
+            : null;
+        if (sieged?.mounts)
+            return sieged.mounts;
         const file = hull === undefined ? undefined : skins?.turrets?.[hull];
         return typeof file === 'string'
             ? json(`${source.base}turrets/${file}.json`, signal)

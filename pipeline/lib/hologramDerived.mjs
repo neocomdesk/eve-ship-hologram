@@ -1,6 +1,6 @@
 import { multiply } from './hologramEffects.mjs';
 import { keyedTrack, moveRow, rigidOf, slerp } from './hologramMoves.mjs';
-import { add, rotate, scale, subtract, unit } from './hologramSpins.mjs';
+import { add, rotate, scale, STANCE_CLIPS, subtract, unit, WARP_CLIPS } from './hologramSpins.mjs';
 import { onShipFrame } from './hologramPointLights.mjs';
 
 export const MOST_PARTS = 64;
@@ -12,6 +12,7 @@ const SQUARE = 1e-3;
 const ROWS = [0, 1, 2];
 const AXES = [0, 1, 2];
 const CARRY_GROUP = 5;
+const CLIP_KEYS = new Set([...STANCE_CLIPS, ...WARP_CLIPS].map(({ key }) => key));
 
 const linearOf = (frame) => ROWS.map((row) => frame.slice(row * 4, row * 4 + 3));
 
@@ -126,9 +127,34 @@ function carriedBy(carries, part, frame) {
   return null;
 }
 
-const clipKeys = (entry) => Object.keys(entry).filter((key) => key !== 'bones' && key !== 'riders');
+const clipKeys = (entry) => Object.keys(entry).filter((key) => CLIP_KEYS.has(key));
 
-export function derivedParts({ moves, stances = null, warp = null }) {
+const shifted = (siege, past, by) => {
+  const move = (part) => (part > past ? part + by : part);
+  const runs = (values) => values.map((value, i) => (i % 2 === 0 ? move(value) : value));
+  return {
+    ...siege,
+    bones: siege.bones.map(move),
+    riders: siege.riders.map(move),
+    ...Object.fromEntries(
+      ['vertices', 'lights', 'cones', 'engines']
+        .filter((key) => siege[key])
+        .map((key) => [key, runs(siege[key])]),
+    ),
+    ...(siege.mounts
+      ? {
+          mounts: Object.fromEntries(
+            Object.entries(siege.mounts).map(([prefix, rows]) => [
+              prefix,
+              rows.map(([group, part, ...rest]) => [group, move(part), ...rest]),
+            ]),
+          ),
+        }
+      : {}),
+  };
+};
+
+export function derivedParts({ moves, stances = null, warp = null, siege = null }) {
   const step = moves.unit;
   const size = step * SHIFT_STEPS;
   const made = new Map();
@@ -142,6 +168,13 @@ export function derivedParts({ moves, stances = null, warp = null }) {
     }
     return rows;
   };
+  const siegeClips = siege && Object.fromEntries(WARP_CLIPS.map(({ key }) => [key, siege[key]]));
+  const sieged = () => {
+    if (!siege) return null;
+    const grown = shifted(siege, moves.bones.length, list.length);
+    if (moves.bones.length + list.length + siege.from.length > MOST_PARTS) return null;
+    return joined(grown, ({ siege: rows }) => rows, 'siegeRides');
+  };
   const derive = (part, frame) => {
     if (!Number.isInteger(part) || part < 1 || part > moves.bones.length) return 0;
     if (onShipFrame(frame)) return 0;
@@ -154,12 +187,15 @@ export function derivedParts({ moves, stances = null, warp = null }) {
     const idle = derivedRow(moves.bones[part - 1], step, frame, back, size);
     const inStance = stances?.bones.indexOf(part) ?? -1;
     const inWarp = warp?.bones.indexOf(part) ?? -1;
+    const inSiege = siege?.bones.indexOf(part) ?? -1;
     const stance = inStance >= 0 ? rowsOf(stances, inStance, back, frame) : null;
     const warped = inWarp >= 0 ? rowsOf(warp, inWarp, back, frame) : null;
     if (idle === null || (inStance >= 0 && stance === null) || (inWarp >= 0 && warped === null))
       return 0;
     const number = moves.bones.length + list.length + 1;
     list.push({
+      siege: inSiege >= 0 ? rowsOf(siegeClips, inSiege, back, frame) : null,
+      siegeRides: siege?.riders.includes(part) ?? false,
       part,
       idle,
       stance,
@@ -170,7 +206,7 @@ export function derivedParts({ moves, stances = null, warp = null }) {
     made.set(key, number);
     return number;
   };
-  const joined = (entry, pick) => {
+  const joined = (entry, pick, rides = 'rides') => {
     const held = list.map((item, i) => ({
       item,
       number: moves.bones.length + i + 1,
@@ -184,7 +220,7 @@ export function derivedParts({ moves, stances = null, warp = null }) {
         ? {
             riders: [
               ...entry.riders,
-              ...used.filter(({ item }) => item.rides).map((u) => u.number),
+              ...used.filter(({ item }) => item[rides]).map((u) => u.number),
             ],
           }
         : {}),
@@ -197,7 +233,7 @@ export function derivedParts({ moves, stances = null, warp = null }) {
     };
   };
   const finish = () => {
-    if (list.length === 0) return { moves, stances, warp };
+    if (list.length === 0) return { moves, stances, warp, siege: sieged() };
     const carries = list.flatMap(({ carry }, i) =>
       carry ? [moves.bones.length + i + 1, ...carry] : [],
     );
@@ -209,6 +245,7 @@ export function derivedParts({ moves, stances = null, warp = null }) {
       },
       stances: joined(stances, ({ stance }) => stance),
       warp: joined(warp, ({ warp: warped }) => warped),
+      siege: sieged(),
     };
   };
   return { derive, finish, count: () => list.length };

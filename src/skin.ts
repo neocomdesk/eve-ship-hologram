@@ -183,6 +183,7 @@ interface SkinIndex {
   moves?: Record<string, MoveEntry>;
   stances?: Record<string, string>;
   warps?: Record<string, string>;
+  siege?: Record<string, string>;
   decals?: Record<string, { file: string; items: SkinDecal[] }>;
   decalSurfaces?: Record<string, { file: string; repeats: number[] }>;
   planes?: Record<string, PlaneSet<string>[]>;
@@ -255,7 +256,7 @@ export async function loadIdlePose(source: SkinSource, typeId: number): Promise<
   };
 }
 
-type ClipFolder = 'stances' | 'warps';
+type ClipFolder = 'stances' | 'warps' | 'siege';
 
 async function clipFile(source: SkinSource, typeId: number, folder: ClipFolder) {
   const skins = await source.index();

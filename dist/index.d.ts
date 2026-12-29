@@ -10,6 +10,7 @@ export interface ShowOptions {
     signal?: AbortSignal;
     stance?: string;
     warp?: boolean;
+    siege?: boolean;
     animate?: boolean;
     compact?: boolean;
     glide?: boolean;
@@ -26,6 +27,7 @@ export interface ShowOptions {
 export interface ShipView {
     setStance(stance: string, animate?: boolean): void;
     setWarp(warp: boolean, animate?: boolean): void;
+    setSiege(siege: boolean, animate?: boolean): void;
     setExpanded(expanded: boolean): void;
     setHighSlots(slots: ReadonlyArray<number | null>): void;
     setSubsystems(subsystems: ReadonlyArray<number>): void;
@@ -38,6 +40,7 @@ export interface Hologram {
     hasShip(typeId: number): Promise<boolean>;
     hasWarp(typeId: number): Promise<boolean>;
     hasWarpClip(typeId: number): Promise<boolean>;
+    hasSiege(typeId: number): Promise<boolean>;
     skinsFor(typeId: number): Promise<SkinChoice[]>;
     show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }

@@ -17,6 +17,7 @@ export interface ShowOptions {
   signal?: AbortSignal;
   stance?: string;
   warp?: boolean;
+  siege?: boolean;
   animate?: boolean;
   compact?: boolean;
   glide?: boolean;
@@ -34,6 +35,7 @@ export interface ShowOptions {
 export interface ShipView {
   setStance(stance: string, animate?: boolean): void;
   setWarp(warp: boolean, animate?: boolean): void;
+  setSiege(siege: boolean, animate?: boolean): void;
   setExpanded(expanded: boolean): void;
   setHighSlots(slots: ReadonlyArray<number | null>): void;
   setSubsystems(subsystems: ReadonlyArray<number>): void;
@@ -47,6 +49,7 @@ export interface Hologram {
   hasShip(typeId: number): Promise<boolean>;
   hasWarp(typeId: number): Promise<boolean>;
   hasWarpClip(typeId: number): Promise<boolean>;
+  hasSiege(typeId: number): Promise<boolean>;
   skinsFor(typeId: number): Promise<SkinChoice[]>;
   show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }
@@ -73,6 +76,7 @@ export function createHologram(urls: HologramUrls): Hologram {
       return (await loadShips()).ship(typeId) !== undefined;
     },
     hasWarpClip: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
+    hasSiege: (typeId) => hasClips(skins, typeId, 'siege').catch(() => false),
     skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
     async show(canvas, typeId, options = {}) {
       const {
@@ -91,6 +95,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         pose: loadIdlePose(skins, typeId).catch(() => null),
         stances: loadClips(skins, typeId, signal).catch(() => null),
         warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
+        sieges: loadClips(skins, typeId, signal, 'siege').catch(() => null),
         turrets: turretLoader(skins, typeId, signal),
       });
       let wearing = new AbortController();
@@ -138,6 +143,7 @@ export function createHologram(urls: HologramUrls): Hologram {
       return {
         setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
         setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
+        setSiege: (siege, animateIt = animate) => shown.setSiege(siege, animateIt),
         setExpanded: (expanded) => shown.setExpanded(expanded),
         setHighSlots: (slots) => shown.setHighSlots(slots),
         setSubsystems: (ids) => shown.setSubsystems(ids),
