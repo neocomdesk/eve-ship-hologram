@@ -44,19 +44,39 @@ flat in vec3 eyeAt;
 flat in vec3 hue;
 flat in vec3 shape;
 uniform float fill;
+uniform highp sampler2D sceneDepth;
 out vec4 colour;
+
+const vec2 TAPS[8] = vec2[8](
+  vec2(0.75, 0.0), vec2(-0.95787, 0.877488), vec2(0.146617, -1.67063), vec2(1.207334, 1.574752),
+  vec2(-2.215605, -0.391909), vec2(2.098815, -1.335095), vec2(-0.70201, 2.611452), vec2(-1.338816, -2.577804));
+
+float surfaceDepth() {
+  ivec2 last = textureSize(sceneDepth, 0) - 1;
+  float sum = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float stored = texelFetch(sceneDepth, clamp(ivec2(gl_FragCoord.xy + TAPS[i]), ivec2(0), last), 0).r;
+    sum += 0.05 / max(1.0 - stored, 1e-7);
+  }
+  return 0.125 * sum;
+}
 
 void main() {
   vec3 ray = normalize(at - eyeAt);
   float along = dot(eyeAt, ray);
   float half2 = along * along - dot(eyeAt, eyeAt) + 0.25;
   if (half2 < 0.0) discard;
-  float falloff = shape.x;
+  float falloff = max(shape.x, 0.01);
   float sourceSize = shape.y;
+  float chord = 2.0 * sqrt(half2);
+  vec3 entry = eyeAt - ray * (along + sqrt(half2));
+  vec3 surface = eyeAt + (at - eyeAt) * (surfaceDepth() * gl_FragCoord.w);
+  if (dot(surface - entry, ray) < 0.0) discard;
+  float open = length(surface - entry);
   float closest = length(eyeAt - ray * along);
   float source = pow(clamp((closest - sourceSize * 0.5) / (-sourceSize * 0.5), 0.0, 1.0), falloff * (1.0 / 3.0));
-  float chord = 2.0 * sqrt(half2);
-  float amount = min(shape.z * source + pow(chord, falloff), 1.0);
+  float seen = clamp((min(chord, open) - 0.5 * (1.0 - sourceSize) * chord) / (sourceSize * chord), 0.0, 1.0);
+  float amount = min(shape.z * source * seen + min(pow(chord, falloff), open), 1.0);
   vec3 light = clamp(amount * hue, 0.0, 1.0);
   colour = vec4(light * fill, ${PLANE_COVER});
 }`,
