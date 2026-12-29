@@ -19,6 +19,7 @@ export interface EffectLayer<Texture> {
   count: number;
   facing: number;
   solid?: number;
+  alpha?: number;
   twoSided: number;
   clamp: number;
   maps: Texture[];
@@ -35,11 +36,17 @@ export interface EffectLayer<Texture> {
 export interface EffectDraws<Texture> {
   meshes: { vertices: number[]; indices: number[] }[];
   layers: EffectLayer<Texture>[];
+  alphaLayers?: EffectLayer<Texture>[];
   flares: number[][];
   halos?: number[][];
   turned?: number[][];
   warp?: number;
 }
+
+export const layersOf = <Texture>({ layers, alphaLayers = [] }: EffectDraws<Texture>) => [
+  ...layers,
+  ...alphaLayers,
+];
 
 export const warpWeight = (kind: number, warp: number) =>
   kind === 1 ? 1 - warp : kind === 2 ? warp : 1;
@@ -85,12 +92,23 @@ function isLayer(value: unknown): value is EffectLayer<string> {
   );
 }
 
+const isBlended = (value: unknown): value is EffectLayer<string> =>
+  isLayer(value) && typeof value.alpha === 'number';
+
 export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
   if (typeof entry !== 'object' || entry === null) return null;
-  const { meshes, layers, flares, halos = [], turned = [] } = entry as Record<string, unknown>;
+  const {
+    meshes,
+    layers,
+    alphaLayers = [],
+    flares,
+    halos = [],
+    turned = [],
+  } = entry as Record<string, unknown>;
   if (!listOf(meshes, isMesh) || !listOf(layers, isLayer)) return null;
+  if (!listOf(alphaLayers, isBlended)) return null;
   if (![flares, halos, turned].every((rows) => listOf(rows, numbers))) return null;
-  return { meshes, layers, flares, halos, turned } as EffectDraws<string>;
+  return { meshes, layers, alphaLayers, flares, halos, turned } as EffectDraws<string>;
 }
 
 export interface PackedLayer<Texture> {
@@ -98,6 +116,7 @@ export interface PackedLayer<Texture> {
   count: number;
   facing: number;
   solid: boolean;
+  alpha: number;
   twoSided: boolean;
   mirrored: boolean;
   clamp: boolean;
@@ -149,7 +168,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
       indexAt += mesh.indices.length;
       return first;
     });
-    for (const layer of set.layers) {
+    for (const layer of layersOf(set)) {
       const start = firsts[layer.mesh];
       const [first, last = first, mask] =
         layer.maps.length === 2 ? [layer.maps[0], undefined, layer.maps[1]] : layer.maps;
@@ -159,6 +178,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         count: layer.count,
         facing: layer.facing,
         solid: layer.solid === 1,
+        alpha: layer.alpha ?? 0,
         twoSided: layer.twoSided === 1,
         mirrored: volume(layer.frame) < 0,
         clamp: layer.clamp === 1,
@@ -195,7 +215,11 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
   return {
     vertices,
     indices,
-    layers: [...layers.filter(({ solid }) => solid), ...layers.filter(({ solid }) => !solid)],
+    layers: [
+      ...layers.filter(({ solid }) => solid),
+      ...layers.filter(({ alpha }) => alpha > 0),
+      ...layers.filter(({ solid, alpha }) => !solid && alpha === 0),
+    ],
     flares: Float32Array.from(
       flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))
     ),

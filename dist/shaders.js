@@ -1014,19 +1014,24 @@ uniform float single;
 uniform float perVertex;
 uniform float cover;
 uniform float fill;
+uniform float alpha;
+uniform float darken;
 ${edgeLight}
 out vec4 colour;
 
 void main() {
   float lit = perVertex > 0.5 ? edge : edgeLight(normalize(eye - point), normalize(outward));
-  vec3 second = mix(texture(layer2, layerAt.zw).rgb, vec3(1.0), single);
-  vec3 light = texture(layer1, layerAt.xy).rgb * second * texture(mask, maskAt).rgb;
+  vec4 second = mix(texture(layer2, layerAt.zw), vec4(1.0), single);
+  vec4 map = texture(layer1, layerAt.xy) * second * texture(mask, maskAt);
+  float kept = alpha > 0.0 ? clamp(map.a * alpha, 0.0, 1.0) : 1.0;
   float fade = 1.0;
   if (span > 0.0) {
     float stored = texelFetch(sceneDepth, ivec2(gl_FragCoord.xy), 0).r;
     fade = clamp((0.05 / max(1.0 - stored, 1e-7) - ahead) / span, 0.0, 1.0);
   }
-  colour = vec4(light * tint * lit * fill * fade, cover);
+  colour = darken > 0.0
+    ? vec4(0.0, 0.0, 0.0, kept * fill * fade)
+    : vec4(map.rgb * tint * lit * kept * fill * fade, cover);
 }`,
 ];
 export const flareShaders = [

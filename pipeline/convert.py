@@ -191,8 +191,12 @@ def decal_grid(cells):
 
 
 def plane(entry, out):
-    layer = colour(entry["file"], sizeof(entry["file"]))
-    saved(Image.fromarray(layer, "RGB"), out, lossless=True, quality=80, method=4)
+    size = sizeof(entry["file"])
+    layer = colour(entry["file"], size)
+    if entry.get("alpha"):
+        _, bgra = decode(Path(entry["file"]).read_bytes())
+        layer = np.dstack([layer, resized(bgra[:, :, 3], size)])
+    saved(Image.fromarray(layer, "RGBA" if entry.get("alpha") else "RGB"), out, lossless=True, quality=80, method=4, exact=True)
 
 
 def fog_texture(entry, out):

@@ -25,6 +25,8 @@ const MASK_UNIT = 2;
 const DEPTH_UNIT = 3;
 const LAYER_UNIFORMS = [
   'fill',
+  'alpha',
+  'darken',
   'frame',
   'origin',
   'facing',
@@ -110,14 +112,16 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
       flareCount = packed.flareCount;
       flareRuns = packed.flareRuns;
     },
-    draw(select: (program: Program) => void, time: number, fill: number, warp = 0) {
-      if (layers.length === 0 && flareCount === 0) return;
+    draw(select: (program: Program) => void, time: number, fill: number, warp = 0, under = false) {
+      const chosen = layers.filter(({ solid, alpha }) => (solid || alpha > 0) === under);
+      const flaring = under ? 0 : flareCount;
+      if (chosen.length === 0 && flaring === 0) return;
       addingLight(gl, true);
-      if (layers.length > 0) {
+      if (chosen.length > 0) {
         select(mesh);
         gl.bindVertexArray(meshArray);
         let depth: WebGLTexture | null = null;
-        for (const layer of layers) {
+        for (const layer of chosen) {
           const weight = warpWeight(layer.warp, warp);
           if (weight <= 0) continue;
           if (layer.solid) gl.disable(gl.BLEND);
@@ -150,7 +154,19 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
           gl.uniform1f(at.single, layer.single);
           gl.uniform1f(at.perVertex, layer.twoSided ? 1 : 0);
           gl.uniform1i(at.part, layer.part);
-          gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
+          gl.uniform1f(at.alpha, layer.alpha);
+          const triangles = () =>
+            gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
+          if (layer.alpha > 0) {
+            gl.colorMask(true, true, true, false);
+            gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+            gl.uniform1f(at.darken, 1);
+            triangles();
+            gl.colorMask(true, true, true, true);
+            gl.blendFunc(gl.ONE, gl.ONE);
+          }
+          gl.uniform1f(at.darken, 0);
+          triangles();
         }
         gl.enable(gl.BLEND);
         gl.depthMask(false);
@@ -160,7 +176,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext) {
         gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
         gl.bindTexture(gl.TEXTURE_2D, null);
       }
-      if (flareCount > 0) {
+      if (flaring > 0) {
         select(flare);
         gl.bindVertexArray(flareArray);
         let first = 0;

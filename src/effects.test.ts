@@ -159,6 +159,28 @@ describe('packEffects', () => {
   });
 });
 
+describe('transparent layers', () => {
+  const entry = {
+    meshes: set().meshes,
+    layers: [layer(), layer({ solid: 1 })],
+    alphaLayers: [layer({ alpha: 0.5, color: [0, 0, 0] })],
+    flares: [],
+  };
+
+  it('are read from their own key and drawn over the solid meshes, under the added light', () => {
+    const packed = packEffects([readEffectDraws(entry)!]);
+    expect(packed.layers.map(({ solid, alpha }) => [solid, alpha])).toEqual([
+      [true, 0],
+      [false, 0.5],
+      [false, 0],
+    ]);
+  });
+
+  it('refuses a set whose transparent layer carries no alpha', () => {
+    expect(readEffectDraws({ ...entry, alphaLayers: [layer()] })).toBeNull();
+  });
+});
+
 describe('layerOffsets', () => {
   const packed = (over: Partial<EffectLayer<string>>) =>
     packEffects([set({ layers: [layer(over)] })]).layers[0]!;

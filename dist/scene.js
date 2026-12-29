@@ -509,6 +509,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         const scroll = live.animating ? time : 0;
         const warped = warping.body(time);
         const shown = fill * fill * dip;
+        effects.draw(select, scroll, shown, warped, true);
         glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
         planes.draw(select, scroll, shown, !live.animating);
         effects.draw(select, scroll, shown, warped);

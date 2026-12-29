@@ -11,6 +11,7 @@ import {
   effectEntry,
   effectMeshes,
   effectTextures,
+  entryVertices,
   parseFactionGroups,
   pickEffects,
   playsAt,
@@ -891,6 +892,55 @@ describe('effectDraws', () => {
     expect(layers).toHaveLength(1);
     expect(skipped).toEqual([]);
   });
+  describe('transparent areas', () => {
+    const shaded = (path, parameters, over = {}) => ({
+      effect: {
+        effectFilePath: `${FX}${path}`,
+        parameters,
+        resources: [{ name: 'DiffuseMap', resourcePath: 'res:/d.dds' }],
+        ...over,
+      },
+    });
+    const node = (...areas) => ({
+      class: 'EveChildMesh',
+      mesh: { geometryResPath: 'res:/geo.gr2', transparentAreas: areas },
+    });
+    const smoke = (alpha) => {
+      const area = { effect: uber() };
+      area.effect.constParameters = [{ name: 'DiffuseColor', value: [0, 0, 0, alpha] }];
+      area.effect.parameters = [{ name: 'FresnelFactors', value: [1, 0, 0, 0] }];
+      return area;
+    };
+
+    it('keeps the alpha, even of a layer that gives no light, and asks for maps with theirs', () => {
+      const { layers, skipped } = effectDraws(node(smoke(0.5)));
+      expect(skipped).toEqual([]);
+      expect(layers.map(({ alpha, color }) => [alpha, color])).toEqual([[0.5, [0, 0, 0]]]);
+      expect(layers[0].maps.every((map) => map.endsWith('#alpha'))).toBe(true);
+    });
+
+    it('drops a layer whose alpha hides it', () => {
+      expect(effectDraws(node(smoke(0), smoke(-0.1))).layers).toEqual([]);
+    });
+
+    it('takes texturecolor’s alpha times its brightness, and draws both faces', () => {
+      const { layers } = effectDraws(
+        node(
+          shaded('texturecolor.fx', [
+            { name: 'DiffuseColor', value: [1, 1, 1, 0.5] },
+            { class: 'Tr2FloatParameter', name: 'Brightness', value: 0.5 },
+          ])
+        )
+      );
+      expect(layers[0]).toMatchObject({ alpha: 0.25, twoSided: true });
+    });
+
+    it('names a shader it does not draw', () => {
+      expect(effectDraws(node(shaded('ubershader4layer.fx', []))).skipped).toEqual([
+        `the shader ${FX}ubershader4layer.fx`,
+      ]);
+    });
+  });
 });
 
 const layer = (over = {}) => ({
@@ -974,6 +1024,29 @@ describe('effectEntry', () => {
       ],
       flares: [[1, 0, 0, 0.5, 1.5, 0.1, 0.2, 0.3]],
     });
+  });
+});
+
+describe('effectEntry with transparent layers', () => {
+  it('does not count their own meshes against the cap, so nothing added is displaced', () => {
+    const meshes = [{ vertices: Array(8).fill(0) }, { vertices: Array(16).fill(0) }];
+    expect(entryVertices({ meshes, layers: [{ mesh: 0 }], alphaLayers: [{ mesh: 1 }] })).toBe(1);
+    expect(entryVertices({ meshes, layers: [{ mesh: 1 }], alphaLayers: [{ mesh: 1 }] })).toBe(3);
+  });
+
+  it('writes them under their own key, which a released viewer does not read', () => {
+    const draws = {
+      layers: [layer(), layer({ alpha: 0.5, maps: ['res:/a.dds#alpha', 'res:/m.dds#alpha'] })],
+      flares: [],
+    };
+    const files = new Map([...FILES, ['res:/a.dds#alpha', 'a.33'], ['res:/m.dds#alpha', 'm.44']]);
+    const { entry } = effectEntry(draws, GEOMETRY, files, [0, 0, 0], 1);
+    expect(entry.layers.map((drawn) => [drawn.maps, drawn.alpha])).toEqual([
+      [['a.11', 'm.22'], undefined],
+    ]);
+    expect(entry.alphaLayers.map((drawn) => [drawn.maps, drawn.alpha])).toEqual([
+      [['a.33', 'm.44'], 0.5],
+    ]);
   });
 });
 
@@ -1122,6 +1195,22 @@ describe('pickEffects', () => {
     });
     expect(Object.keys(picked)).toEqual(['frigate__base', 'frigate__navy']);
     expect(picked.frigate__navy.sets[0].draws.tint).toBe(2);
+  });
+
+  it('leaves a transparent layer on a moving part out of the riders, which are only added', async () => {
+    const reader = {
+      async draws() {
+        return drawn({ layers: [layer({ part: 3 }), layer({ part: 3, alpha: 1 })] });
+      },
+    };
+    const { picked, riders } = await pickEffects({
+      reader,
+      picks: { frigate: pick(items('fx', 'lit.red')) },
+      types: [['frigate', 'base']],
+      factionGroups: { base: ['fx'] },
+    });
+    expect(picked.frigate__base.sets[0].draws.layers.map((kept) => kept.alpha)).toEqual([1]);
+    expect(riders.frigate__base.layers.map((ridden) => ridden.alpha)).toEqual([undefined]);
   });
 
   it('keeps the solid meshes a faction shows, with their group, in their own list', async () => {
@@ -1444,7 +1533,9 @@ describe('what drives an effect', () => {
 
 describe('playsAt', () => {
   const play = { class: 'Tr2ActionPlayCurveSet', curveSetName: 'a' };
-  const controller = (...actions) => ({ stateMachines: [{ states: [state('start', [], actions)] }] });
+  const controller = (...actions) => ({
+    stateMachines: [{ states: [state('start', [], actions)] }],
+  });
 
   it('finds the curve sets played at rest beside actions it does not read', () => {
     expect(playsAt(controller({ class: 'Tr2ActionAnimateValue', unread: true }, play))).toEqual([

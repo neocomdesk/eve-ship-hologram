@@ -325,6 +325,10 @@ A layer may carry a `pulse`, `{ length, rows }`: a loop of `length` seconds and,
 against its size at rest (x, y, z) and its three edge factors. The client reads a straight line between rows. The
 Outrider's arm-tip jets have one. A client from before the key draws the layer still. See
 `decisions/20261223-101000-a-mesh-pulses-on-its-looped-curve.md`.
+A file's entry may also carry `alphaLayers`, shaped like `layers` with an `alpha`: the areas the game blends by their
+alpha. Their texture names end in `-alpha` and hold colour and alpha, lossless. The viewer blends them over the hull
+and under the added light. A client from before the key draws without them. See
+`decisions/20261229-090000-transparent-effect-areas-are-blended.md`.
 
 Recess shading is a fifth: `occlusion/<hull>.<hash>.webp`, one per hull (5 to 25 KB), lossless grey, 256 wide,
 one pixel a vertex in the hull's own vertex order (row by row, padded with white). A pixel is how much of the
