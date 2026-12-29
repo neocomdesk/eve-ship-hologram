@@ -1,7 +1,7 @@
 import { applyPulse, EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffects, warpWeight, } from "./effects.js";
 import { addingLight, createDepthCopy, createProgram, createTextureMemo, } from "./gl.js";
 import { loopAt } from "./motion.js";
-import { createTraffic } from "./traffic.js";
+import { createTraffic } from "./trafficLayer.js";
 import { hazeShaders, motionShaders, twoColorShaders } from "./motionShaders.js";
 import { effectShaders, flareShaders, glassShaders, PLANE_COVER } from "./shaders.js";
 const FLOAT_BYTES = 4;

@@ -18,7 +18,7 @@ import {
   type Program,
 } from './gl.ts';
 import { loopAt, type PackedMotion } from './motion.ts';
-import { createTraffic } from './traffic.ts';
+import { createTraffic } from './trafficLayer.ts';
 import { hazeShaders, motionShaders, twoColorShaders } from './motionShaders.ts';
 import { effectShaders, flareShaders, glassShaders, PLANE_COVER } from './shaders.ts';
 
