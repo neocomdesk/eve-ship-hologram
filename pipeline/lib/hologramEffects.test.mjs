@@ -90,6 +90,36 @@ describe('restActions', () => {
   });
 });
 
+describe('the ship at rest', () => {
+  it('is fully switched on, whatever a child file declares', () => {
+    const [action] = restActions({
+      variables: [{ name: 'ActivationStrength', defaultValue: 0 }],
+      stateMachines: [{ states: [{ name: 'on', actions: [{ class: 'A' }] }] }],
+    });
+    expect(action.variables.ActivationStrength).toBe(1);
+  });
+
+  it('leaves a value the camera distance drives as the file holds it', () => {
+    const area = { class: 'Tr2MeshArea' };
+    restEffect({
+      class: 'EveChildContainer',
+      curveSets: [
+        {
+          bindings: [
+            {
+              sourceObject: { class: 'EveCameraFxAttributes' },
+              sourceAttribute: 'distanceToCamera',
+              destinationObject: area,
+              destinationAttribute: 'display',
+            },
+          ],
+        },
+      ],
+    });
+    expect(area).toEqual({ class: 'Tr2MeshArea' });
+  });
+});
+
 describe('scalarAt', () => {
   it('holds the ends, steps, runs straight and eases between keys', () => {
     const curve = scalar('c', [1, 2, 0], [2, 4, 1], [4, 8, 2], [6, 0]);

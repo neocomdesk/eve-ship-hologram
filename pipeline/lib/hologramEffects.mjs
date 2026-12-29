@@ -83,9 +83,14 @@ function standing(value, variables) {
   }
 }
 
+const SHIP_AT_REST = { ActivationStrength: 1 };
+
 export function restActions(controller) {
   const variables = Object.fromEntries(
-    (controller.variables ?? []).map((variable) => [variable.name, variable.defaultValue ?? 0])
+    (controller.variables ?? []).map(({ name, defaultValue }) => [
+      name,
+      SHIP_AT_REST[name] ?? defaultValue ?? 0,
+    ])
   );
   return (controller.stateMachines ?? []).flatMap((machine) => {
     let state = machine.startState ?? machine.states?.[0];
@@ -276,6 +281,11 @@ export function playedRange(set, plays) {
   return range && [range.from, range.to];
 }
 
+const CAMERA = 'EveCameraFxAttributes';
+
+const bindingsOf = (set) =>
+  (set.bindings ?? []).filter(({ sourceObject }) => sourceObject?.class !== CAMERA);
+
 function boundValue({ sourceObject, sourceAttribute }, time, colors) {
   if (sourceObject.class !== INHERITS) return curveValue(sourceObject, time);
   return colors[sourceAttribute];
@@ -307,7 +317,7 @@ export function restEffect(root, played = [], colors = {}) {
     if (!range) continue;
     const { from, to } = range;
     if (range.looped) loops.push({ set, range });
-    const sources = new Set((set.bindings ?? []).map((binding) => binding.sourceObject));
+    const sources = new Set(bindingsOf(set).map((binding) => binding.sourceObject));
     for (const curve of sources) {
       if (!curve || curve.class === INHERITS || curve.class === MIXER) continue;
       if (curve.class === 'TriPerlinCurve' || moves(curve, from, to)) flickers += 1;
@@ -315,7 +325,7 @@ export function restEffect(root, played = [], colors = {}) {
     steps.push({ set, time: from });
   }
   const bound = steps.flatMap(({ set, time }) =>
-    (set.bindings ?? [])
+    bindingsOf(set)
       .filter((binding) => binding.sourceObject && binding.destinationObject)
       .map((binding) => ({ set, binding, time }))
   );
