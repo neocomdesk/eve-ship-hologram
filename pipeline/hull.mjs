@@ -17,7 +17,8 @@ import {
 import { hullFrame, readEngines } from './boosters.mjs';
 import { createGr2Reader } from './gr2.mjs';
 import { openClient } from './client.mjs';
-import { readAreas, readMesh } from './mesh.mjs';
+import { hullAreasOf, readAreas, readMesh, skinnedDecalAreas } from './mesh.mjs';
+import { areaLook, lookIndexes } from './lib/hologramLooks.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
 import { unpackOodle1 } from './vendor/oodle1.mjs';
 import { packHull } from './lib/hologramHull.mjs';
@@ -84,18 +85,18 @@ function shownHull(packed) {
   return unpackHull(zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength));
 }
 
-function hullAreaRuns(hull, file, show) {
-  const areas = [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])];
-  if (areas.every((area) => (area.areaType ?? 0) === 0)) return null;
-  const marked = areas.toReversed().flatMap((area) => {
+function markedRuns(hull, areas, values, file, show) {
+  if (values.every((value) => value === 0)) return null;
+  const marked = areas.toReversed().flatMap((area, i) => {
     const part = readMesh(file(), {
       ...hull,
       opaqueAreas: [area],
+      decalAreas: [],
       transparentAreas: [],
     });
     return [...part.parts.values()].flat().map((triangle) => ({
       corners: triangle.map((vertex) => part.vertices[vertex].position),
-      type: area.areaType ?? 0,
+      type: values[areas.length - 1 - i],
     }));
   });
   const shown = show();
@@ -105,6 +106,20 @@ function hullAreaRuns(hull, file, show) {
     found,
     shown.parts.map((part) => part.triangles)
   );
+}
+
+function hullAreaRuns(hull, file, show) {
+  const areas = hullAreasOf(hull);
+  const types = areas.map((area) => area.areaType ?? 0);
+  return markedRuns(hull, areas, types, file, show);
+}
+
+function hullLooks(hull, file, show) {
+  const areas = hullAreasOf(hull);
+  const decals = new Set(skinnedDecalAreas(hull));
+  const { places, looks } = lookIndexes(areas.map((area) => areaLook(area, decals.has(area))));
+  const runs = markedRuns(hull, areas, places, file, show);
+  return runs && { runs, looks };
 }
 
 async function readHull(hullName) {
@@ -171,6 +186,12 @@ async function readHull(hullName) {
       problems.push(
         `${hullName}: areas of type ${blocked.mixed.join(', ')} block different SKIN materials, so that type blocks none`
       );
+    try {
+      const looks = hullLooks(hull, file, shown);
+      if (looks) found.looks = looks;
+    } catch (error) {
+      problems.push(`${hullName}: its area shaders could not be read (${error.message})`);
+    }
     try {
       const runs = hullAreaRuns(hull, file, shown);
       if (runs) found.areas = runs;

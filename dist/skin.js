@@ -1,4 +1,5 @@
-import { texturesOf, readEffectDraws, } from "./effects.js";
+import { layerMaps, layersOf, readEffectDraws, } from "./effects.js";
+import { readAreaLooks } from "./areaLooks.js";
 import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
 import { emitterFiles, readEmitters, withEmitterMaps } from "./emitters.js";
@@ -22,9 +23,11 @@ export function skinBitmaps(skin) {
         skin.decals?.atlas,
         skin.decals?.surface,
         skin.occlusion?.map,
+        skin.noise?.dust,
+        skin.noise?.heat,
         ...skin.planes.flatMap((set) => set.maps),
         ...skin.glows.flatMap((set) => set.maps),
-        ...skinEffects(skin).flatMap(texturesOf),
+        ...skinEffects(skin).flatMap((set) => layersOf(set).flatMap(layerMaps)),
         ...particleFiles({ draws: skin.fog, masks: [] }),
         ...particleFiles({ draws: skin.warpFog ?? [], masks: [] }),
         ...particleFiles(skin.flames),
@@ -264,7 +267,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
             ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
         ];
         const files = [
-            ...new Set([...sets, ...(warp ?? []), ...(smartLights ? [smartLights] : [])].flatMap((set) => texturesOf(set))),
+            ...new Set([...sets, ...(warp ?? []), ...(smartLights ? [smartLights] : [])].flatMap((set) => layersOf(set).flatMap(layerMaps))),
         ];
         const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
         return { sets, warp, files, settled };
@@ -276,7 +279,10 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         return { sets, files, settled };
     });
     const wantedPattern = (paint?.pattern ?? []).map((layer) => orNull(image(layer.mask, 'planes')));
-    const [settled, settledNormals, settledSurfaces, [settledAtlas, settledDecalSurface], [settledLook], [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets], settledPattern,] = await Promise.all([
+    const areaLooks = readAreaLooks(skins?.areaLooks?.[hull ?? '']);
+    const heated = areaLooks?.looks.some((look) => look.heat !== null) ?? false;
+    const wantedNoise = [skins?.noise?.dust, heated ? skins?.noise?.heat : undefined].map((file) => file === undefined ? Promise.resolve(null) : orNull(image(file, 'planes')));
+    const [settled, settledNormals, settledSurfaces, [settledAtlas, settledDecalSurface], [settledLook], [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets], settledPattern, settledNoise,] = await Promise.all([
         Promise.allSettled(wanted),
         Promise.allSettled(wantedNormals),
         Promise.allSettled(wantedSurfaces),
@@ -288,6 +294,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         Promise.allSettled(wantedBoosters),
         Promise.allSettled([wantedSpotlights]),
         Promise.allSettled(wantedPattern),
+        Promise.allSettled(wantedNoise),
     ]);
     const effectLoad = settledEffectSets.status === 'fulfilled'
         ? settledEffectSets.value
@@ -311,6 +318,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         ...settledFog,
         ...settledBoosters,
         ...settledPattern,
+        ...settledNoise,
     ];
     const failed = [...all, settledEffectSets, settledSpotlightSets, settledLook].find((result) => result.status === 'rejected');
     if (failed) {
@@ -347,12 +355,11 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         const maps = files.flatMap((file) => effectMaps.get(file) ?? []);
         return maps.length === files.length ? maps : null;
     };
-    const withMaps = (layers) => layers.flatMap(({ second, glass, motion, ...layer }) => {
+    const withMaps = (layers) => layers.flatMap(({ second, glass, ...layer }) => {
         const maps = found(layer.maps);
         const more = second && found(second.maps);
         const shine = glass && found(glass.maps);
-        const flow = motion && found(motion.maps);
-        if (!maps || more === null || shine === null || flow === null)
+        if (!maps || more === null || shine === null)
             return [];
         return [
             {
@@ -360,7 +367,6 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
                 maps,
                 ...(second ? { second: { ...second, maps: more } } : {}),
                 ...(glass ? { glass: { ...glass, maps: shine } } : {}),
-                ...(motion ? { motion: { ...motion, maps: flow } } : {}),
             },
         ];
     });
@@ -369,17 +375,11 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         layers: withMaps(set.layers),
         alphaLayers: withMaps(set.alphaLayers ?? []),
         moreLayers: withMaps(set.moreLayers ?? []),
-        shadedLayers: withMaps(set.shadedLayers ?? []),
-        insideLayers: withMaps(set.insideLayers ?? []),
-        traffic: (set.traffic ?? []).flatMap((flight) => {
-            const map = found([flight.map]);
-            return map ? [{ ...flight, map: map[0] }] : [];
-        }),
     });
     const effects = effectLoad.sets.map(drawn);
     const warpLights = effectLoad.warp?.map(drawn) ?? null;
     const smart = smartLights ? drawn(smartLights) : null;
-    const lit = new Set([...effects, ...(warpLights ?? []), ...(smart ? [smart] : [])].flatMap((set) => texturesOf(set)));
+    const lit = new Set([...effects, ...(warpLights ?? []), ...(smart ? [smart] : [])].flatMap((set) => layersOf(set).flatMap(layerMaps)));
     const spotlightMaps = new Map(spotlightLoad.files.map((file, i) => [file, bitmap(spotlightLoad.settled[i])]));
     const spotlights = spotlightLoad.sets.flatMap((set) => {
         const cone = spotlightMaps.get(set.cone);
@@ -431,6 +431,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     for (const map of fogMaps.values())
         if (map && !foggy.has(map))
             map.close();
+    const [dustNoise, heatNoise] = settledNoise.map(bitmap);
     const [sprite, shape, gradient] = settledBoosters.map(bitmap);
     const boosters = boosterEntry && sprite && shape && gradient
         ? { ...boosterEntry, sprite, shape, gradient }
@@ -444,6 +445,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         normals,
         colors,
         areaRuns: skins?.areas?.[hull ?? ''] ?? null,
+        areaLooks,
+        noise: { dust: dustNoise ?? null, heat: heatNoise ?? null },
         ...lookLoad.lit,
         engines: skins?.engines?.[hull ?? ''] ?? [],
         boosters,

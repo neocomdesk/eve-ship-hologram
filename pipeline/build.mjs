@@ -162,6 +162,7 @@ const hullSpotlights = {};
 const factionSpots = {};
 const hullDecals = {};
 const hullAreas = {};
+const hullAreaLooks = {};
 const hullOcclusion = {};
 const hullSpins = {};
 const hullMoves = {};
@@ -235,6 +236,7 @@ const gathered = {
   lookLights: hullLookLights,
   parts: hullParts,
   areas: hullAreas,
+  looks: hullAreaLooks,
   effects: effectPicks,
   smart: smartPicks,
   pointLights: lightPicks,
@@ -341,6 +343,7 @@ async function factionPaint(faction, bytes, hullNames, notes = problems) {
     ...(spotlight ? { spotlight } : {}),
     ...(turretUsage ? { turretUsage } : {}),
     lightColors: lightColorsOf(colors),
+    ...(colors.Booster && colors.Reactor ? { heat: [colors.Booster, colors.Reactor] } : {}),
     glow: colors[area.glow] ?? [0, 0, 0],
     materials: await Promise.all(area.materials.map(readSurface)),
   };
@@ -536,6 +539,10 @@ async function textureFiles(kind, listed, folder = `${kind}s`) {
   return files;
 }
 
+const NOISE_MAPS = {
+  dust: `res:/dx9/model/shared/dirtdetailnoise.dds${ALPHA_MAP}`,
+  heat: `${GLOW_NOISE}${ALPHA_MAP}`,
+};
 const lookLightPicks = {};
 for (const [hullName, faction] of lookPairs) {
   const [hull, groups] = [hullLookLights[hullName], factionGroups[faction]];
@@ -550,6 +557,7 @@ const planeManifest = await textureManifest('plane', [
       ...Object.values(lookLightPicks).flatMap(({ planes, glows }) => [planes, glows]),
     ]),
     ...paintPlan.masks,
+    ...Object.values(NOISE_MAPS),
   ]),
 ]);
 const normalMapManifest = await textureManifest('normal', [
@@ -1028,6 +1036,11 @@ for (const { name } of decalManifest) {
     };
 }
 const planeFiles = await textureFiles('plane', planeManifest);
+const noise = Object.fromEntries(
+  Object.entries(NOISE_MAPS).flatMap(([name, path]) =>
+    planeFiles.has(path) ? [[name, planeFiles.get(path)]] : []
+  )
+);
 const {
   planes,
   tints: planeColors,
@@ -1371,6 +1384,8 @@ await writeFile(
     normals,
     surfaces: surfaceFiles,
     areas: hullAreas,
+    areaLooks: hullAreaLooks,
+    ...(Object.keys(noise).length > 0 ? { noise } : {}),
     spins: hullSpins,
     moves: hullMoves,
     stances: hullStances,
