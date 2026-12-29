@@ -1094,6 +1094,7 @@ uniform vec3 slotDiffuse[4];
 uniform vec3 slotFresnel[4];
 uniform float slotGloss[4];
 uniform vec3 glowColor;
+uniform float added;
 uniform float fill;
 out vec4 colour;
 
@@ -1122,7 +1123,8 @@ void main() {
   light += surroundings(reflect(-toEye, normal), roughness) * mirrored(fresnel, roughness * roughness, facing);
   light += diffuse * painted * (1.0 - 0.75 * facing);
   light += pow(texture(glowMap, at).r, 2.4) * glowColor;
-  colour = vec4(mix(light / (1.01 - painted), light, shares.x), (1.0 - painted) * fill);
+  vec3 shaded = mix(light / (1.01 - painted), light, shares.x);
+  colour = vec4(shaded * (added > 0.0 ? fill : 1.0), (1.0 - painted) * fill);
 }`,
 ];
 export const flareShaders = [

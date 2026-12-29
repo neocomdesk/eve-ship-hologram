@@ -1,7 +1,7 @@
 import { applyPulse, EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffects, warpWeight, } from "./effects.js";
 import { addingLight, createDepthCopy, createProgram, createTextureMemo, } from "./gl.js";
 import { loopAt } from "./motion.js";
-import { motionShaders, twoColorShaders } from "./motionShaders.js";
+import { hazeShaders, motionShaders, twoColorShaders } from "./motionShaders.js";
 import { effectShaders, flareShaders, glassShaders, PLANE_COVER } from "./shaders.js";
 const FLOAT_BYTES = 4;
 const VERTEX_BYTES = EFFECT_VERTEX_FLOATS * FLOAT_BYTES;
@@ -39,6 +39,7 @@ const PLACING_UNIFORMS = [
 const GLASS_UNIFORMS = [
     ...PLACING_UNIFORMS,
     'fill',
+    'added',
     'slotDiffuse',
     'slotFresnel',
     'slotGloss',
@@ -59,6 +60,15 @@ const MOTION_UNIFORMS = [
     'ramped',
 ];
 const TWO_COLOR_UNIFORMS = [...PLACING_UNIFORMS, 'inner', 'outer', 'fill', 'cover'];
+const HAZE_UNIFORMS = [
+    ...PLACING_UNIFORMS,
+    'inner',
+    'outer',
+    'haze',
+    'fill',
+    'cover',
+    'darken',
+];
 const LAYER_UNIFORMS = [
     ...PLACING_UNIFORMS,
     'fill',
@@ -84,8 +94,10 @@ export function createEffectLayer(gl, sky) {
     const glass = createProgram(gl, glassShaders);
     const motion = createProgram(gl, motionShaders);
     const twoColor = createProgram(gl, twoColorShaders);
+    const hazed = createProgram(gl, hazeShaders);
     const located = (program, names) => Object.fromEntries(names.map((name) => [name, program.uniform(name)]));
     const onTwoColor = located(twoColor, TWO_COLOR_UNIFORMS);
+    const onHaze = located(hazed, HAZE_UNIFORMS);
     gl.useProgram(glass.program);
     for (const [name, unit] of GLASS_SAMPLERS)
         gl.uniform1i(glass.uniform(name), unit);
@@ -155,13 +167,15 @@ export function createEffectLayer(gl, sky) {
         gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
         gl.bindTexture(gl.TEXTURE_CUBE_MAP, sky());
         gl.uniform1f(onGlass.fill, fill);
+        gl.uniform1f(onGlass.added, layer.blended ? 0 : 1);
         gl.uniform3fv(onGlass.slotDiffuse, shine.diffuse);
         gl.uniform3fv(onGlass.slotFresnel, shine.fresnel);
         gl.uniform1fv(onGlass.slotGloss, shine.gloss);
         gl.uniform3fv(onGlass.glowColor, shine.glow);
         gl.enable(gl.BLEND);
         gl.depthMask(false);
-        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
+        if (layer.blended)
+            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
         gl.enable(gl.CULL_FACE);
         for (const side of [gl.FRONT, gl.BACK]) {
             gl.cullFace(side);
@@ -221,6 +235,30 @@ export function createEffectLayer(gl, sky) {
         gl.disable(gl.CULL_FACE);
         gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
     };
+    const drawHaze = (layer, haze, time, fill) => {
+        place(onHaze, layer, time);
+        gl.uniform4fv(onHaze.inner, haze.subarray(0, 4));
+        gl.uniform4fv(onHaze.outer, haze.subarray(4, 8));
+        gl.uniform4fv(onHaze.haze, haze.subarray(8));
+        gl.uniform1f(onHaze.fill, fill);
+        gl.uniform1f(onHaze.cover, PLANE_COVER);
+        gl.enable(gl.BLEND);
+        gl.depthMask(false);
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(gl.FRONT);
+        const triangles = () => gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
+        if (layer.blended) {
+            gl.colorMask(true, true, true, false);
+            gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+            gl.uniform1f(onHaze.darken, 1);
+            triangles();
+            gl.colorMask(true, true, true, true);
+            gl.blendFunc(gl.ONE, gl.ONE);
+        }
+        gl.uniform1f(onHaze.darken, layer.blended ? 0 : -1);
+        triangles();
+        gl.cullFace(gl.BACK);
+    };
     const drawSecond = (half, time) => {
         half.maps.forEach((map, unit) => {
             gl.activeTexture(gl.TEXTURE0 + SECOND_UNIT + unit);
@@ -233,7 +271,7 @@ export function createEffectLayer(gl, sky) {
         gl.uniform2fv(at.offsets2, layerOffsets({ ...half, clamp: false }, time));
     };
     return {
-        programs: [mesh, flare, glass, motion, twoColor],
+        programs: [mesh, flare, glass, motion, twoColor, hazed],
         set(sets) {
             textures.clear();
             const packed = packEffects(sets);
@@ -284,6 +322,12 @@ export function createEffectLayer(gl, sky) {
                     if (layer.twoColor) {
                         select(twoColor);
                         drawTwoColor(layer, layer.twoColor, time, fill * weight);
+                        select(mesh);
+                        continue;
+                    }
+                    if (layer.haze) {
+                        select(hazed);
+                        drawHaze(layer, layer.haze, time, fill * weight);
                         select(mesh);
                         continue;
                     }

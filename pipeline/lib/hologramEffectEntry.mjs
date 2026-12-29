@@ -222,6 +222,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           ...(layer.motion ? { motion: writtenMotion(layer.motion, files) } : {}),
           ...(layer.twoColor ? { twoColor: layer.twoColor.map(round5) } : {}),
           ...(layer.axis ? { axis: layer.axis.map(round4) } : {}),
+          ...(layer.haze ? { haze: [...layer.haze.map(round5), round5(size)] } : {}),
       })),
       ...flaresByProfile(draws.flares, draws.halos ?? [], draws.turned ?? [], centre, size),
     },

@@ -67,6 +67,7 @@ function isLayer(value) {
         (layer.glass === undefined || isGlass(layer.glass)) &&
         (layer.motion === undefined || isMotion(layer.motion)) &&
         (layer.twoColor === undefined || (numbers(layer.twoColor) && layer.twoColor.length === 8)) &&
+        (layer.haze === undefined || (numbers(layer.haze) && layer.haze.length === 12)) &&
         (layer.axis === undefined || (numbers(layer.axis) && layer.axis.length === 3)) &&
         (layer.part === undefined || typeof layer.part === 'number') &&
         (layer.soft === undefined || numbers(layer.soft)) &&
@@ -176,6 +177,7 @@ export function packEffects(given) {
                 motion: packedMotion(layer.motion),
                 twoColor: layer.twoColor ? Float32Array.from(layer.twoColor) : null,
                 axis: Float32Array.from(layer.axis ?? [0, 0, 0]),
+                haze: layer.haze ? Float32Array.from(layer.haze) : null,
                 pulse: layer.pulse ?? null,
                 soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
                 frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),

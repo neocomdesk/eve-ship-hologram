@@ -980,6 +980,30 @@ describe('effectDraws', () => {
       expect(layers[0].axis).toEqual(axis);
     });
   });
+  describe('childhazespherical', () => {
+    const haze = (data) =>
+      meshNode([
+        {
+          effect: {
+            effectFilePath: `${FX}environment/childhazespherical.fx`,
+            options: [{ name: 'COLOR_COUNT', value: 'ONE' }],
+            constParameters: [
+              { name: 'HazeColor', value: [1, 0.5, 0, 1] },
+              { name: 'HazeData', value: data },
+            ],
+          },
+        },
+      ]);
+
+    it('takes its one colour for both', () => {
+      const [layer] = effectDraws(haze([3, 0.5, 0, 2])).layers;
+      expect(layer.haze).toEqual([1, 0.5, 0, 1, 1, 0.5, 0, 1, 3, 0.5, 2]);
+    });
+
+    it('draws nothing at no strength', () => {
+      expect(effectDraws(haze([3, 0, 0, 2])).layers).toEqual([]);
+    });
+  });
   describe('transparent areas', () => {
     const shaded = (path, parameters, over = {}) => ({
       effect: {
@@ -2105,10 +2129,11 @@ describe('quadglassv5', () => {
     expect(drawn.glass.diffuse.slice(3, 6)).toEqual([0.5, 0.25, 0]);
   });
 
-  it('is left out of an additive area', () => {
-    expect(effectDraws(meshWith('additiveAreas', effect)).skipped).toEqual([
-      'the shader res:/graphics/effect/managed/space/spaceobject/v5/quad/quadglassv5.fx',
-    ]);
+  it('adds its light in an additive area', () => {
+    const { layers, skipped } = effectDraws(meshWith('additiveAreas', effect));
+    expect(skipped).toEqual([]);
+    expect(layers[0]).toMatchObject({ shaded: true });
+    expect(layers[0].alpha).toBeUndefined();
   });
 });
 

@@ -29,6 +29,36 @@ void main() {
 }`,
 ];
 
+export const hazeShaders: Shaders = [
+  effectShaders[0],
+  `${common}
+in vec3 point;
+uniform mat3 frame;
+uniform vec3 origin;
+uniform vec4 inner;
+uniform vec4 outer;
+uniform vec4 haze;
+uniform float fill;
+uniform float cover;
+uniform float darken;
+out vec4 colour;
+
+void main() {
+  mat3 toBox = inverse(frame) * haze.w;
+  vec3 from = toBox * (eye - origin);
+  vec3 along = normalize(toBox * (point - origin) - from);
+  float middle = dot(from, along);
+  float inside = middle * middle - dot(from, from) + 0.25;
+  if (inside < 0.0) discard;
+  float thick = min(pow(2.0 * sqrt(inside), haze.x), 1.0);
+  vec4 shade = clamp(thick * mix(inner, outer, pow(1.0 - thick, haze.z)), 0.0, 1.0) * haze.y;
+  float kept = darken < 0.0 ? 1.0 : clamp(shade.a, 0.0, 1.0);
+  colour = darken > 0.0
+    ? vec4(0.0, 0.0, 0.0, kept * fill)
+    : vec4(shade.rgb * kept * fill, cover);
+}`,
+];
+
 export const motionShaders: Shaders = [
   effectShaders[0],
   `${common}

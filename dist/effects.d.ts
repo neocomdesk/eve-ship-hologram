@@ -30,6 +30,7 @@ export interface EffectLayer<Texture> {
     motion?: EffectMotion<Texture>;
     twoColor?: number[];
     axis?: number[];
+    haze?: number[];
 }
 export interface EffectGlass<Texture> {
     maps: Texture[];
@@ -101,6 +102,7 @@ export interface PackedLayer<Texture> {
     motion: PackedMotion<Texture> | null;
     twoColor: Float32Array | null;
     axis: Float32Array;
+    haze: Float32Array | null;
 }
 export interface PackedGlass<Texture> {
     maps: [roughness: Texture, glow: Texture];

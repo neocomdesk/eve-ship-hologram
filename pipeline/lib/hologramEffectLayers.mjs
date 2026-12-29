@@ -27,6 +27,7 @@ const WHITE = 'res:/texture/global/white.dds';
 export const MOTION = `${SHADERS}motionvectorramp.fx`;
 
 const TWO_COLOR = `${SHADERS}twocolorflare.fx`;
+const HAZE = `${SHADERS}environment/childhazespherical.fx`;
 
 const EVEN_LIGHT = [0, 1, 0];
 
@@ -366,8 +367,11 @@ const GLASS_DEFAULTS = {
   ),
 };
 
-function glassLayer(area, effect) {
-  if (Object.fromEntries(effect.options ?? []).SPACE_OBJECT_TRANSPARENCY !== 'SOT_TRANSPARENT')
+function glassLayer(area, effect, added) {
+  if (
+    !added &&
+    Object.fromEntries(effect.options ?? []).SPACE_OBJECT_TRANSPARENCY !== 'SOT_TRANSPARENT'
+  )
     throw new Error(`the shader ${GLASS} outside a transparent area`);
   const values = valuesOf(effect, GLASS_DEFAULTS);
   const slotted = (name, size) =>
@@ -379,7 +383,7 @@ function glassLayer(area, effect) {
     clamp: false,
     maps: namedMaps(effect, ['NormalMap', 'MaterialMap', 'PaintMaskMap']),
     color: [1, 1, 1],
-    alpha: 1,
+    ...(added ? { shaded: true } : { alpha: 1 }),
     fresnel: EVEN_LIGHT,
     transforms: [
       UBER_DEFAULTS.TextureTransform1,
@@ -496,10 +500,58 @@ function twoColorLayer(area, effect) {
   };
 }
 
+const HAZE_DEFAULTS = {
+  HazeColor: [1, 1, 1, 1],
+  EdgeColor: [1, 1, 1, 1],
+  HazeData: [5, 1, 0.5, 0.333],
+};
+
+function hazeLayer(area, effect, blended) {
+  const values = valuesOf(effect, HAZE_DEFAULTS);
+  const one = (effect.options ?? []).some(
+    (option) => option.name === 'COLOR_COUNT' && option.value === 'ONE'
+  );
+  const [falloff, strength, , edge] = values.HazeData;
+  if (!(strength > 0)) return [];
+  return [
+    {
+      ...spanOf(area),
+      twoSided: false,
+      perVertex: false,
+      clamp: false,
+      maps: asAlpha([WHITE, WHITE, WHITE]),
+      color: [1, 1, 1],
+      fresnel: EVEN_LIGHT,
+      transforms: [
+        UBER_DEFAULTS.TextureTransform1,
+        UBER_DEFAULTS.TextureTransform2,
+        UBER_DEFAULTS.MaskTransform,
+      ],
+      scrolls: [
+        UBER_DEFAULTS.TextureScroll1,
+        UBER_DEFAULTS.TextureScroll2,
+        UBER_DEFAULTS.MaskScroll,
+      ],
+      haze: [
+        ...values.HazeColor,
+        ...(one ? values.HazeColor : values.EdgeColor),
+        Math.max(falloff, 0.01),
+        strength,
+        Math.max(edge, 0.01),
+      ],
+      ...(blended ? { alpha: 1 } : {}),
+      later: true,
+      shaded: true,
+    },
+  ];
+}
+
 function addedLayers(area) {
   const path = area.effect?.effectFilePath;
   if (path === MOTION) return [motionLayer(area, area.effect, false)];
   if (path === TWO_COLOR) return [twoColorLayer(area, area.effect)];
+  if (path === HAZE) return hazeLayer(area, area.effect, false);
+  if (path === GLASS) return [glassLayer(area, area.effect, true)];
   if (path === FX) return [fxLayer(area, area.effect, true)];
   if (path === FOUR_LAYERS) return halves(area).map((half) => half.layer);
   return [addedLayer(area)];
@@ -515,6 +567,7 @@ function addedLayer(area) {
 function blendedLayer(area) {
   const path = area.effect?.effectFilePath;
   if (path === MOTION) return [motionLayer(area, area.effect, true)];
+  if (path === HAZE) return hazeLayer(area, area.effect, true);
   if (path === FX) return [fxLayer(area, area.effect, false)];
   if (path === FOUR_LAYERS) return [blendedHalves(area)];
   if (path === GLASS) return [glassLayer(area, area.effect)];

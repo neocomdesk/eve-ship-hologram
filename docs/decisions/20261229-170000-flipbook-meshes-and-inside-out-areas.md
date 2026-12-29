@@ -15,3 +15,7 @@ _Recorded 2026-12-29. Read from the compiled `motionvectorramp.sm_hi` on CCP's C
 - **A mesh under `EveChildModifierBillboard2D` or `EveChildModifierHalo` alone** takes the screen's axes and its
   node's size (`Billboard2D`, `EveChildModifierHalo.cpp`); a halo's size is also scaled by the square of the cosine
   between its Z axis and the eye. `twocolorflare.fx` is drawn from its compiled shader.
+- **`childhazespherical.fx` is a ray through a ball** of radius 0.5 in the mesh's own space, from the compiled shader;
+  only the far faces are drawn, and no strength (`HazeData.y`) draws nothing. Fog is not applied.
+- **`quadglassv5.fx` in an additive area** is the transparent area's pixel shader (the two permutations compile to the
+  same code) added rather than blended.
