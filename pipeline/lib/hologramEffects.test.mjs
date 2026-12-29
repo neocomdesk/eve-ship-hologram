@@ -986,7 +986,7 @@ describe('effectDraws', () => {
         {
           effect: {
             effectFilePath: `${FX}environment/childhazespherical.fx`,
-            options: [{ name: 'COLOR_COUNT', value: 'ONE' }],
+            options: [['COLOR_COUNT', 'ONE']],
             constParameters: [
               { name: 'HazeColor', value: [1, 0.5, 0, 1] },
               { name: 'HazeData', value: data },

@@ -508,9 +508,7 @@ const HAZE_DEFAULTS = {
 
 function hazeLayer(area, effect, blended) {
   const values = valuesOf(effect, HAZE_DEFAULTS);
-  const one = (effect.options ?? []).some(
-    (option) => option.name === 'COLOR_COUNT' && option.value === 'ONE'
-  );
+  const one = Object.fromEntries(effect.options ?? []).COLOR_COUNT === 'ONE';
   const [falloff, strength, , edge] = values.HazeData;
   if (!(strength > 0)) return [];
   return [
