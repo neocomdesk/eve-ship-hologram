@@ -35,6 +35,7 @@ export interface EffectDraws<Texture> {
   meshes: { vertices: number[]; indices: number[] }[];
   layers: EffectLayer<Texture>[];
   flares: number[][];
+  halos?: number[][];
   warp?: number;
 }
 
@@ -83,9 +84,10 @@ function isLayer(value: unknown): value is EffectLayer<string> {
 
 export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
   if (typeof entry !== 'object' || entry === null) return null;
-  const { meshes, layers, flares } = entry as Record<string, unknown>;
-  if (!listOf(meshes, isMesh) || !listOf(layers, isLayer) || !listOf(flares, numbers)) return null;
-  return { meshes, layers, flares };
+  const { meshes, layers, flares, halos = [] } = entry as Record<string, unknown>;
+  if (!listOf(meshes, isMesh) || !listOf(layers, isLayer)) return null;
+  if (!listOf(flares, numbers) || !listOf(halos, numbers)) return null;
+  return { meshes, layers, flares, halos };
 }
 
 export interface PackedLayer<Texture> {
@@ -179,7 +181,8 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
       });
     }
   }
-  const flares = sets.flatMap((set) => set.flares);
+  const flaresOf = (set: EffectDraws<Texture>) => [...set.flares, ...(set.halos ?? [])];
+  const flares = sets.flatMap(flaresOf);
   return {
     vertices,
     indices,
@@ -189,7 +192,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
     ),
     flareCount: flares.length,
     flareRuns: [0, 1, 2].map((kind) =>
-      sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => set.flares.length))
+      sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))
     ),
   };
 }

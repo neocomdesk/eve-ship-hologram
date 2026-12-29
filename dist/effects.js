@@ -35,10 +35,12 @@ function isLayer(value) {
 export function readEffectDraws(entry) {
     if (typeof entry !== 'object' || entry === null)
         return null;
-    const { meshes, layers, flares } = entry;
-    if (!listOf(meshes, isMesh) || !listOf(layers, isLayer) || !listOf(flares, numbers))
+    const { meshes, layers, flares, halos = [] } = entry;
+    if (!listOf(meshes, isMesh) || !listOf(layers, isLayer))
         return null;
-    return { meshes, layers, flares };
+    if (!listOf(flares, numbers) || !listOf(halos, numbers))
+        return null;
+    return { meshes, layers, flares, halos };
 }
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]) {
     return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
@@ -93,14 +95,15 @@ export function packEffects(given) {
             });
         }
     }
-    const flares = sets.flatMap((set) => set.flares);
+    const flaresOf = (set) => [...set.flares, ...(set.halos ?? [])];
+    const flares = sets.flatMap(flaresOf);
     return {
         vertices,
         indices,
         layers: [...layers.filter(({ solid }) => solid), ...layers.filter(({ solid }) => !solid)],
         flares: Float32Array.from(flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))),
         flareCount: flares.length,
-        flareRuns: [0, 1, 2].map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => set.flares.length))),
+        flareRuns: [0, 1, 2].map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))),
     };
 }
 export function applyPulse({ pulse, frame, frameNow, fresnel, }, time) {

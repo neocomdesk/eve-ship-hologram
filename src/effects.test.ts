@@ -213,3 +213,20 @@ describe('applyPulse', () => {
     expect(drawn([[0, 1]])).toBeNull();
   });
 });
+
+describe('halo flares', () => {
+  const entry = { meshes: [], layers: [], flares: [[1]], halos: [[2]] };
+
+  it('are read beside the flares, and packed after them in the same warp run', () => {
+    const read = readEffectDraws(entry)!;
+    expect(read.halos).toEqual([[2]]);
+    const packed = packEffects([read]);
+    expect(packed.flareCount).toBe(2);
+    expect(packed.flares[FLARE_FLOATS]).toBe(2);
+    expect(packed.flareRuns).toEqual([2, 0, 0]);
+  });
+
+  it('are refused when they are not rows of numbers', () => {
+    expect(readEffectDraws({ ...entry, halos: ['x'] })).toBeNull();
+  });
+});

@@ -1035,13 +1035,16 @@ void main() {
   int part = int(ride.x);
   vec3 spot = riding(place.xyz, part);
   vec3 facing = part > 0 ? turnedBy(aim.xyz, part) : aim.xyz;
+  float front = max(0.0, dot(normalize(eye - spot), facing));
+  bool halo = ride.y > 0.5;
+  float kept = halo ? front * front : 1.0;
+  if (halo) spot += vec3(turn.xy, -turn.z) * kept * view;
   vec3 seen = view * (spot - eye);
   float ahead = asin(clamp(seen.z / length(seen), 0.0, 1.0)) * QUARTER_TURNS;
-  float front = max(0.0, dot(normalize(eye - spot), facing));
   float away = aim.w > 0.0 ? 1.0 - front : front;
   hue = mix(glow.yzw, turn.xyz, away * turn.w) * (1.0 - abs(aim.w) * away) * ahead * ahead;
   soft = int(place.w < 0.0);
-  seen.xy += (at - 0.5) * vec2(abs(place.w), glow.x);
+  seen.xy += (at - 0.5) * vec2(abs(place.w), glow.x) * kept;
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }`,
     `${common}
