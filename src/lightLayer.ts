@@ -33,14 +33,20 @@ export function createLightLayer(gl: WebGL2RenderingContext, program: Program) {
       for (let i = 0; i < count(); i++) packed[i * LIGHT_VALUES + FOLLOWS] = slots[i] ?? 0;
       upload();
     },
-    draw(select: (program: Program) => void, time: number, fill: number, warp: number) {
+    draw(
+      select: (program: Program) => void,
+      time: number,
+      fill: number,
+      warp: number,
+      most = Infinity
+    ) {
       if (count() === 0) return;
       select(program);
       gl.uniform1f(program.uniform('time'), time);
       gl.uniform1f(program.uniform('fill'), fill);
       gl.uniform1f(program.uniform('warp'), warp);
       gl.bindVertexArray(vertexArray);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count());
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(count(), most));
       gl.bindVertexArray(null);
     },
   };

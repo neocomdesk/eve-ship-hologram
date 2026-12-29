@@ -15,7 +15,7 @@ import { createEmitterLayer } from "./emitterLayer.js";
 import { createGlowLayer } from "./glowLayer.js";
 import { createLightLayer } from "./lightLayer.js";
 import { createSpotlightLayer } from "./spotlightLayer.js";
-import { lightHues, MAX_LIGHTS } from "./lights.js";
+import { lightHues, LITE_LIGHTS, MAX_LIGHTS } from "./lights.js";
 import { createBannerLayer } from "./bannerLayer.js";
 import { bannerShaders } from "./bannerShaders.js";
 import { createPlaneLayer } from "./planeLayer.js";
@@ -591,7 +591,8 @@ export function createScene(gl, { hull, whole }, ghost) {
             gl.uniform1f(programs.engine.uniform('mode'), 2);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cones.length);
         }
-        lights.draw(select, time, fill * fill * dip, warping.body(time));
+        const most = lite ? LITE_LIGHTS : MAX_LIGHTS;
+        lights.draw(select, time, fill * fill * dip, warping.body(time), most);
         gl.depthMask(true);
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.disable(gl.BLEND);

@@ -345,13 +345,11 @@ void main() {
   vec3 toEye = normalize(eye - source);
   float facing = dot(toEye, normalize(axis));
   vec2 extent = quad == 0 ? sprite.xx * min(max(0.15, facing), 1.0) : sprite.yz * clamp(facing, 0.0, 1.0);
-  vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));
-  vec3 up = cross(toEye, side);
-  vec2 offset = (corner - 0.5) * extent;
-  vec3 point = source + toEye * max(extent.x, extent.y) * 0.5 + side * offset.x + up * offset.y;
+  vec3 seen = view * (source - eye);
+  seen.xy += (corner - 0.5) * extent;
   at = vec2(corner.x, 1.0 - corner.y);
   hue = quad == 0 ? spriteHue.rgb : flareHue.rgb;
-  gl_Position = project(point);
+  gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }`,
   spotlightFragment,
 ];

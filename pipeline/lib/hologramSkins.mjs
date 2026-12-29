@@ -449,7 +449,7 @@ export function boosterEngines(items, centre, size) {
   return picked;
 }
 
-export const MAX_LIGHTS = 1024;
+export const MAX_LIGHTS = 8192;
 const MIN_LIGHT_SCALE = 0.4;
 
 const MAX_CONES = 8;

@@ -28,7 +28,7 @@ export function createLightLayer(gl, program) {
                 packed[i * LIGHT_VALUES + FOLLOWS] = slots[i] ?? 0;
             upload();
         },
-        draw(select, time, fill, warp) {
+        draw(select, time, fill, warp, most = Infinity) {
             if (count() === 0)
                 return;
             select(program);
@@ -36,7 +36,7 @@ export function createLightLayer(gl, program) {
             gl.uniform1f(program.uniform('fill'), fill);
             gl.uniform1f(program.uniform('warp'), warp);
             gl.bindVertexArray(vertexArray);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count());
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(count(), most));
             gl.bindVertexArray(null);
         },
     };

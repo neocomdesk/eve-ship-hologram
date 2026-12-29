@@ -1,4 +1,5 @@
-export const MAX_LIGHTS = 1024;
+export const MAX_LIGHTS = 8192;
+export const LITE_LIGHTS = 1024;
 export const LIGHT_VALUES = 12;
 const HUE = 8;
 const GUESSED = { 1: [1, 0.12, 0.08], 7: [1, 0.7, 0.35] };
