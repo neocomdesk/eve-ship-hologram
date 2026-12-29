@@ -1,3 +1,4 @@
+import { isTraffic } from "./traffic.js";
 import { sum } from "./math.js";
 import { isMotion, packedMotion } from "./motion.js";
 import { scrolled } from "./planes.js";
@@ -13,6 +14,10 @@ export const layersOf = ({ layers, alphaLayers = [], moreLayers = [], shadedLaye
     ...moreLayers,
     ...shadedLayers,
     ...insideLayers,
+];
+export const texturesOf = (set) => [
+    ...layersOf(set).flatMap(layerMaps),
+    ...(set.traffic ?? []).map((flight) => flight.map),
 ];
 export const layerMaps = ({ maps, second, glass, motion }) => [
     ...maps,
@@ -77,18 +82,20 @@ const isBlended = (value) => isLayer(value) && typeof value.alpha === 'number';
 export function readEffectDraws(entry) {
     if (typeof entry !== 'object' || entry === null)
         return null;
-    const { meshes, layers, alphaLayers = [], moreLayers = [], shadedLayers = [], insideLayers = [], flares, halos = [], turned = [], gleams = [], } = entry;
+    const { meshes, layers, alphaLayers = [], moreLayers = [], shadedLayers = [], insideLayers = [], traffic = [], flares, halos = [], turned = [], gleams = [], } = entry;
     if (!listOf(meshes, isMesh) || !listOf(layers, isLayer))
         return null;
     if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer))
         return null;
     if (!listOf(shadedLayers, isLayer) || !listOf(insideLayers, isLayer))
         return null;
+    if (!listOf(traffic, isTraffic))
+        return null;
     if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers)))
         return null;
     const rows = { flares, halos, turned, gleams };
     const later = { alphaLayers, moreLayers, shadedLayers, insideLayers };
-    const lists = { layers, ...later, ...rows };
+    const lists = { layers, ...later, traffic, ...rows };
     return { meshes, ...lists };
 }
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]) {
@@ -201,6 +208,7 @@ export function packEffects(given) {
         ],
         flares: Float32Array.from(flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))),
         flareCount: flares.length,
+        traffic: sets.flatMap((set) => (set.traffic ?? []).map((flight) => ({ ...flight, warp: set.warp ?? 0 }))),
         flareRuns: [0, 1, 2].map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))),
     };
 }

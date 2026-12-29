@@ -18,6 +18,7 @@ import {
   type Program,
 } from './gl.ts';
 import { loopAt, type PackedMotion } from './motion.ts';
+import { createTraffic } from './traffic.ts';
 import { hazeShaders, motionShaders, twoColorShaders } from './motionShaders.ts';
 import { effectShaders, flareShaders, glassShaders, PLANE_COVER } from './shaders.ts';
 
@@ -26,6 +27,7 @@ const VERTEX_BYTES = EFFECT_VERTEX_FLOATS * FLOAT_BYTES;
 const FLARE_BYTES = FLARE_FLOATS * FLOAT_BYTES;
 const INDEX_BYTES = 4;
 const MASK_UNIT = 2;
+const TRAFFIC_UNITS = [0, 1] as const;
 const DEPTH_UNIT = 3;
 const SECOND_UNIT = 5;
 const FLIPBOOK_UNIT = SECOND_UNIT;
@@ -114,6 +116,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
   const motion = createProgram(gl, motionShaders);
   const twoColor = createProgram(gl, twoColorShaders);
   const hazed = createProgram(gl, hazeShaders);
+  const traffic = createTraffic(gl, ...TRAFFIC_UNITS);
   const located = <Name extends string>(program: Program, names: readonly Name[]) =>
     Object.fromEntries(names.map((name) => [name, program.uniform(name)])) as Record<
       Name,
@@ -331,7 +334,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
     gl.uniform2fv(at.offsets2, layerOffsets({ ...half, clamp: false }, time));
   };
   return {
-    programs: [mesh, flare, glass, motion, twoColor, hazed],
+    programs: [mesh, flare, glass, motion, twoColor, hazed, traffic.program],
     set(sets: readonly EffectDraws<ImageBitmap>[]) {
       textures.clear();
       const packed = packEffects(sets);
@@ -365,12 +368,14 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
         },
       }));
       flareCount = packed.flareCount;
+      traffic.set(packed.traffic, (image) => textures.of(image));
       flareRuns = packed.flareRuns;
     },
     draw(select: (program: Program) => void, time: number, fill: number, warp = 0, under = false) {
       const chosen = layers.filter(({ solid, blended }) => (solid || blended) === under);
       const flaring = under ? 0 : flareCount;
-      if (chosen.length === 0 && flaring === 0) return;
+      const flying = under ? 0 : traffic.sets;
+      if (chosen.length === 0 && flaring === 0 && flying === 0) return;
       addingLight(gl, true);
       if (chosen.length > 0) {
         select(mesh);
@@ -450,6 +455,10 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
         gl.disable(gl.CULL_FACE);
         gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
         gl.bindTexture(gl.TEXTURE_2D, null);
+      }
+      if (flying > 0) {
+        select(traffic.program);
+        traffic.draw(time, (kind) => fill * warpWeight(kind, warp), PLANE_COVER);
       }
       if (flaring > 0) {
         select(flare);

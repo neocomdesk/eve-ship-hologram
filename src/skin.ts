@@ -1,6 +1,5 @@
 import {
-  layerMaps,
-  layersOf,
+  texturesOf,
   readEffectDraws,
   type EffectDraws,
   type EffectLayer,
@@ -92,7 +91,7 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     skin.occlusion?.map,
     ...skin.planes.flatMap((set) => set.maps),
     ...skin.glows.flatMap((set) => set.maps),
-    ...skinEffects(skin).flatMap((set) => layersOf(set).flatMap(layerMaps)),
+    ...skinEffects(skin).flatMap(texturesOf),
     ...particleFiles({ draws: skin.fog, masks: [] }),
     ...particleFiles({ draws: skin.warpFog ?? [], masks: [] }),
     ...particleFiles(skin.flames),
@@ -489,7 +488,7 @@ export async function loadSkin(
       const files = [
         ...new Set(
           [...sets, ...(warp ?? []), ...(smartLights ? [smartLights] : [])].flatMap((set) =>
-            layersOf(set).flatMap(layerMaps)
+            texturesOf(set)
           )
         ),
       ];
@@ -617,13 +616,17 @@ export async function loadSkin(
     moreLayers: withMaps(set.moreLayers ?? []),
     shadedLayers: withMaps(set.shadedLayers ?? []),
     insideLayers: withMaps(set.insideLayers ?? []),
+    traffic: (set.traffic ?? []).flatMap((flight) => {
+      const map = found([flight.map]);
+      return map ? [{ ...flight, map: map[0]! }] : [];
+    }),
   });
   const effects = effectLoad.sets.map(drawn);
   const warpLights = effectLoad.warp?.map(drawn) ?? null;
   const smart = smartLights ? drawn(smartLights) : null;
   const lit = new Set(
     [...effects, ...(warpLights ?? []), ...(smart ? [smart] : [])].flatMap((set) =>
-      layersOf(set).flatMap(layerMaps)
+      texturesOf(set)
     )
   );
   const spotlightMaps = new Map(

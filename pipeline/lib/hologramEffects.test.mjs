@@ -537,6 +537,7 @@ describe('effectDraws', () => {
       flares: [],
       halos: [],
       turned: [],
+      traffic: [],
       opaques: [],
       lights: 0,
       skipped: ['what sits on a moving part'],
@@ -580,6 +581,7 @@ describe('effectDraws', () => {
       flares: [],
       halos: [],
       turned: [],
+      traffic: [],
       opaques: [],
       lights: 0,
       skipped: ["what sits on a moving part, placed off the ship's frame"],
@@ -978,6 +980,40 @@ describe('effectDraws', () => {
       expect(layers[0]).toMatchObject({ facing, shaded: true, twoSided: true });
       expect(layers[0].twoColor).toEqual([1, 0.5, 0, 1, 1, 1, 1, 1]);
       expect(layers[0].axis).toEqual(axis);
+    });
+  });
+  describe('traffic', () => {
+    const traffic = (sizes) => ({
+      class: 'EveChildMesh',
+      mesh: {
+        instanceGeometryResPath: 'res:/t.gr2',
+        additiveAreas: [
+          {
+            effect: {
+              effectFilePath: `${FX.replace('specialfx/', 'spaceobject/fx/traffic/')}traffic.fx`,
+              resources: [
+                { name: 'PositionMap', resourcePath: 'res:/t.dds' },
+                { name: 'TexMap', resourcePath: 'res:/sharp.dds' },
+              ],
+              constParameters: [{ name: 'SpriteSizes', value: sizes }],
+            },
+          },
+        ],
+      },
+    });
+
+    it('keeps the flight apart from the meshes', () => {
+      const draws = effectDraws(traffic([1, 1, 1, 1]));
+      expect(draws.layers).toEqual([]);
+      expect(draws.traffic[0]).toMatchObject({
+        instances: 'res:/t.gr2',
+        positions: 'res:/t.dds',
+        map: 'res:/sharp.dds',
+      });
+    });
+
+    it('draws nothing for sprites of no size', () => {
+      expect(effectDraws(traffic([0, 0, 0, 0])).traffic).toEqual([]);
     });
   });
   describe('childhazespherical', () => {

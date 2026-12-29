@@ -1,3 +1,4 @@
+import { isTraffic, type TrafficDraw } from './traffic.ts';
 import { sum } from './math.ts';
 import { isMotion, packedMotion, type EffectMotion, type PackedMotion } from './motion.ts';
 import { scrolled } from './planes.ts';
@@ -66,6 +67,7 @@ export interface EffectDraws<Texture> {
   moreLayers?: EffectLayer<Texture>[];
   shadedLayers?: EffectLayer<Texture>[];
   insideLayers?: EffectLayer<Texture>[];
+  traffic?: TrafficDraw<Texture>[];
   flares: number[][];
   halos?: number[][];
   turned?: number[][];
@@ -85,6 +87,11 @@ export const layersOf = <Texture>({
   ...moreLayers,
   ...shadedLayers,
   ...insideLayers,
+];
+
+export const texturesOf = <Texture>(set: EffectDraws<Texture>): Texture[] => [
+  ...layersOf(set).flatMap(layerMaps),
+  ...(set.traffic ?? []).map((flight) => flight.map),
 ];
 
 export const layerMaps = <Texture>({ maps, second, glass, motion }: EffectLayer<Texture>) => [
@@ -185,6 +192,7 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
     moreLayers = [],
     shadedLayers = [],
     insideLayers = [],
+    traffic = [],
     flares,
     halos = [],
     turned = [],
@@ -193,10 +201,11 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
   if (!listOf(meshes, isMesh) || !listOf(layers, isLayer)) return null;
   if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer)) return null;
   if (!listOf(shadedLayers, isLayer) || !listOf(insideLayers, isLayer)) return null;
+  if (!listOf(traffic, isTraffic)) return null;
   if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers))) return null;
   const rows = { flares, halos, turned, gleams };
   const later = { alphaLayers, moreLayers, shadedLayers, insideLayers };
-  const lists = { layers, ...later, ...rows };
+  const lists = { layers, ...later, traffic, ...rows };
   return { meshes, ...lists } as EffectDraws<string>;
 }
 
@@ -305,6 +314,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
   flares: Float32Array;
   flareCount: number;
   flareRuns: number[];
+  traffic: (TrafficDraw<Texture> & { warp: number })[];
 } {
   const sets = [0, 1, 2].flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
   const meshes = sets.flatMap((set) => set.meshes);
@@ -382,6 +392,9 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
       flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))
     ),
     flareCount: flares.length,
+    traffic: sets.flatMap((set) =>
+      (set.traffic ?? []).map((flight) => ({ ...flight, warp: set.warp ?? 0 }))
+    ),
     flareRuns: [0, 1, 2].map((kind) =>
       sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))
     ),

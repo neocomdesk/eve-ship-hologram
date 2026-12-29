@@ -19,3 +19,6 @@ _Recorded 2026-12-29. Read from the compiled `motionvectorramp.sm_hi` on CCP's C
   only the far faces are drawn, and no strength (`HazeData.y`) draws nothing. Fog is not applied.
 - **`quadglassv5.fx` in an additive area** is the transparent area's pixel shader (the two permutations compile to the
   same code) added rather than blended.
+- **`traffic.fx` is flown from its compiled vertex shaders.** Each instance rides one of the curves in `PositionMap`
+  (three rows of one float each for x, y and z), a light and, when it is coming this way, its booster. Sprite size and
+  fade follow the shader's own distance laws, at the viewer's distance in metres. An effect file's `traffic` list.

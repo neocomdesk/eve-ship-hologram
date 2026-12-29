@@ -547,6 +547,7 @@ export function effectDraws(root, placement = {}, states, parts) {
   const flares = [];
   const halos = [];
   const turned = [];
+  const traffic = [];
   const opaques = [];
   const skipped = [];
   let lights = 0;
@@ -631,7 +632,11 @@ export function effectDraws(root, placement = {}, states, parts) {
         for (const opaque of meshOpaques(node.mesh ?? {}))
           opaques.push({ ...opaque, frame: world, ...riding });
       for (const layer of meshLayers(node, skipped, volume(frame) < 0)) {
-        if (volume(world) !== 0)
+        if (layer.traffic) {
+          if (part) skipped.push('traffic on a moving part');
+          else if (volume(world) !== 0)
+            traffic.push({ ...layer.traffic, frame: world, later: true });
+        } else if (volume(world) !== 0)
           layers.push({
             ...layer,
             ...faced,
@@ -681,7 +686,7 @@ export function effectDraws(root, placement = {}, states, parts) {
     for (const child of node.objects ?? []) walk(child, world, part, loose, fading, spare);
   };
   walk(placed, IDENTITY);
-  return { layers, flares, halos, turned, opaques, skipped: [...new Set(skipped)], lights };
+  return { layers, flares, halos, turned, traffic, opaques, skipped: [...new Set(skipped)], lights };
 }
 
 const FACTION_GROUPS = {
@@ -696,7 +701,7 @@ export function parseFactionGroups(bytes) {
 
 export const listed = (names) => `${names.length} hulls (${names.slice(0, 3).join(', ')})`;
 
-const DRAWN_LISTS = ['layers', 'flares', 'halos', 'turned'];
+const DRAWN_LISTS = ['layers', 'flares', 'halos', 'turned', 'traffic'];
 
 export async function pickEffects({
   reader,
@@ -745,8 +750,8 @@ export async function pickEffects({
                   group: set.visibilityGroup,
                 }))
               );
-            const riding = { layers: [], flares: [], halos: [], turned: [] };
-            const draws = { ...found, layers: [], flares: [], halos: [], turned: [] };
+            const riding = Object.fromEntries(DRAWN_LISTS.map((list) => [list, []]));
+            const draws = { ...found, ...Object.fromEntries(DRAWN_LISTS.map((list) => [list, []])) };
             for (const list of DRAWN_LISTS)
               for (const drawn of found[list] ?? []) {
                 const stays = drawn.alpha !== undefined || drawn.later || drawn.gentle;
@@ -756,10 +761,7 @@ export async function pickEffects({
               riders[key] ??= {
                 centre,
                 size,
-                layers: [],
-                flares: [],
-                halos: [],
-                turned: [],
+                ...Object.fromEntries(DRAWN_LISTS.map((list) => [list, []])),
               };
               for (const list of DRAWN_LISTS) riders[key][list].push(...riding[list]);
             }

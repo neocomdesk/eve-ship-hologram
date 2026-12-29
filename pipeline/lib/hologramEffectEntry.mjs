@@ -14,7 +14,14 @@ const layerMaps = (layer) => [
 ];
 
 export function effectTextures(draws) {
-  return [...new Set(draws.flatMap(({ layers }) => layers.flatMap(layerMaps)))];
+  return [
+    ...new Set(
+      draws.flatMap(({ layers, traffic = [] }) => [
+        ...layers.flatMap(layerMaps),
+        ...traffic.map(({ map }) => map),
+      ])
+    ),
+  ];
 }
 
 export function effectMeshes(draws) {
@@ -181,6 +188,24 @@ function placedVertices(vertices, size) {
   ]);
 }
 
+function writtenTraffic({ traffic = [] }, files, centre, size) {
+  const flights = traffic.filter(({ map }) => files.has(map));
+  if (flights.length === 0) return {};
+  return {
+    traffic: flights.map(({ frame, map, later, ...flight }) => ({
+      ...flight,
+      map: files.get(map),
+      frame: writtenFrame(frame, centre, size),
+      unit: round5(size),
+    })),
+  };
+}
+
+const writtenFrame = (frame, centre, size) => [
+  ...[0, 1, 2].flatMap((row) => rowOf(frame, row)).map(round5),
+  ...rowOf(frame, 3).map((value, axis) => round5((value - centre[axis]) / size)),
+];
+
 export function effectEntry(draws, meshes, files, centre, size) {
   const kept = draws.layers.filter(
     (layer) => meshes.has(layer.mesh) && layerMaps(layer).every((map) => files.has(map))
@@ -203,10 +228,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           twoSided: layer.twoSided ? 1 : 0,
           clamp: layer.clamp ? 1 : 0,
           maps: layer.maps.map((map) => files.get(map)),
-          frame: [
-            ...[0, 1, 2].flatMap((row) => rowOf(layer.frame, row)).map(round5),
-            ...rowOf(layer.frame, 3).map((value, axis) => round5((value - centre[axis]) / size)),
-          ],
+          frame: writtenFrame(layer.frame, centre, size),
           color: layer.color.map(round4),
           fresnel: layer.fresnel.map(round4),
           transforms: layer.transforms.flat().map(round4),
@@ -224,6 +246,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           ...(layer.axis ? { axis: layer.axis.map(round4) } : {}),
           ...(layer.haze ? { haze: [...layer.haze.map(round5), round5(size)] } : {}),
       })),
+      ...writtenTraffic(draws, files, centre, size),
       ...flaresByProfile(draws.flares, draws.halos ?? [], draws.turned ?? [], centre, size),
     },
   };
@@ -253,6 +276,7 @@ const ENTRY_LISTS = [
   'flares',
   'halos',
   'turned',
+  'traffic',
   'gleams',
 ];
 

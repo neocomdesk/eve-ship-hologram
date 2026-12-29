@@ -364,7 +364,7 @@ material and paint mask). `gleams` holds soft flares, 20 numbers each: a `turned
 before the keys draws without them. See `decisions/20261229-150000-more-effect-shaders-are-ported.md`.
 
 `shadedLayers` holds the layers with a shader or facing of their own, such as flipbook meshes, shaped like `layers` with `motion` (three more maps, the atlas, the ramp's
-range and the looping clocks), and `insideLayers` the areas drawn from their far side (`inside: 1`). A client from
+range and the looping clocks), and `insideLayers` the areas drawn from their far side (`inside: 1`), and `traffic` the small craft flying their curves. A client from
 before the keys draws without them. A layer there may carry `twoColor`, `axis`, `haze` or `glass`. See `decisions/20261229-170000-flipbook-meshes-and-inside-out-areas.md`.
 
 Recess shading is a fifth: `occlusion/<hull>.<hash>.webp`, one per hull (5 to 25 KB), lossless grey, 256 wide,

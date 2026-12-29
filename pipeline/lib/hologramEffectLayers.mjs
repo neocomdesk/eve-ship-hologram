@@ -28,6 +28,37 @@ export const MOTION = `${SHADERS}motionvectorramp.fx`;
 
 const TWO_COLOR = `${SHADERS}twocolorflare.fx`;
 const HAZE = `${SHADERS}environment/childhazespherical.fx`;
+const TRAFFIC = 'res:/graphics/effect/managed/space/spaceobject/fx/traffic/traffic.fx';
+
+const TRAFFIC_DEFAULTS = {
+  TextureProperties: [64, 3, 1, 1],
+  SpriteSizes: [1, 1, 4, 0.5],
+  SpriteProperties: [0.8, 0.02, 1000, 1],
+  GlowColor1: [1, 1, 1, 1],
+  GlowColor2: [1, 1, 1, 1],
+  BoosterColor: [1, 1, 1, 1],
+};
+
+function trafficOf(area) {
+  const { effect } = area;
+  const values = valuesOf(effect, TRAFFIC_DEFAULTS);
+  if (values.SpriteSizes.every((size) => !size)) return [];
+  const [positions, map] = namedMaps(effect, ['PositionMap', 'TexMap']);
+  return [
+    {
+      traffic: {
+        positions,
+        map,
+        glow1: values.GlowColor1,
+        glow2: values.GlowColor2,
+        booster: values.BoosterColor,
+        sizes: values.SpriteSizes,
+        path: values.TextureProperties,
+        sprite: values.SpriteProperties,
+      },
+    },
+  ];
+}
 
 const EVEN_LIGHT = [0, 1, 0];
 
@@ -549,6 +580,7 @@ function addedLayers(area) {
   if (path === MOTION) return [motionLayer(area, area.effect, false)];
   if (path === TWO_COLOR) return [twoColorLayer(area, area.effect)];
   if (path === HAZE) return hazeLayer(area, area.effect, false);
+  if (path === TRAFFIC) return trafficOf(area);
   if (path === GLASS) return [glassLayer(area, area.effect, true)];
   if (path === FX) return [fxLayer(area, area.effect, true)];
   if (path === FOUR_LAYERS) return halves(area).map((half) => half.layer);
@@ -597,6 +629,10 @@ export function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
         const inside = area.reversed && !mirrored ? { inside: true, later: true } : {};
         const layers = layerOf(area).map((layer) => ({ ...layer, ...inside }));
         return layers.flatMap((layer) => {
+          if (layer.traffic) {
+            const instances = mesh.instanceGeometryResPath;
+            return instances ? [{ traffic: { ...layer.traffic, instances } }] : [];
+          }
           const pulse = beats?.times ? layerPulse(beats, area, layer.fresnel) : null;
           const placed = { ...layer, mesh: mesh.geometryResPath, ...(pulse ? { pulse } : {}) };
           if (layer.motion) {
