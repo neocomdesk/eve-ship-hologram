@@ -28,6 +28,10 @@ describe('areaLook', () => {
     expect(areaLook({ shader: 'quad/quadheatv5.fx', areaType: 4 }).tone).toBe(2);
   });
 
+  it('cuts the painted pixels out of a sail area', () => {
+    expect(areaLook({ shader: 'quad/quadsailsv5.fx' })).toEqual({ cut: true });
+  });
+
   it('leaves a plain area alone', () => {
     expect(areaLook({ shader: 'quad/quadv5.fx' })).toBeNull();
     expect(areaLook({ shader: 'quad/quadheatdetailv5.fx' })).toBeNull();

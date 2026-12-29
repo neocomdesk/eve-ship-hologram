@@ -7,6 +7,8 @@ Each rule below is read from the disassembled v5 hull shaders and the engine sou
 - **A hull's `decalAreas` are drawn.** The game appends them to the opaque batch with `SOT_CLIP`: a pixel whose paint
   mask is 0.502 or more is discarded. `pipeline/mesh.mjs` packs those of the `quadv5`, `quadsailsv5` and `quadoilv5`
   shaders that no other area covers. Wreck decal areas stay out.
+- **`quadsailsv5` areas, not only decal ones, discard at the same paint mask.** Its `Main`, `Depth` and `Picking`
+  pixel shaders cut; its `Shadow` pass does not, so a sail's shadow stays whole.
 - **Window and light glow is `GlowMap^2.4` times the glow colour, with no time term.** This replaces the linear map and
   the pulse the viewer had made up.
 - **Hull and decals mix a clean and a dusty finish by the dirt map**, with `dirtdetailnoise` tiled 20 times. The dirt

@@ -1,4 +1,5 @@
 const HEAT_SHADER = /\/quadheatv5\.fx$/;
+const SAIL_SHADER = /\/quadsailsv5\.fx$/;
 const PRIMARY = 0;
 const REACTOR = 3;
 const HEAT_TONES = { [PRIMARY]: 0, [REACTOR]: 1 };
@@ -18,6 +19,7 @@ export function areaLook(area, decal) {
     const paint = parameter(area, 'GeneralData', [1])[0];
     return { cut: true, ...(paint === 1 ? {} : { paint: round(paint) }) };
   }
+  if (SAIL_SHADER.test(area.shader ?? '')) return { cut: true };
   if (!HEAT_SHADER.test(area.shader ?? '')) return null;
   return {
     heat: [1, 2, 3, 4].flatMap((slot) =>
