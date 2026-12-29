@@ -1,6 +1,7 @@
 import { multiply } from './hologramEffects.mjs';
 import { keyedTrack, moveRow, rigidOf, slerp } from './hologramMoves.mjs';
-import { add, rotate, scale, subtract, unit } from './hologramSpins.mjs';
+import { round4, round5 } from './hologramSkins.mjs';
+import { add, MAX_SPINS, rotate, round6, scale, subtract, unit } from './hologramSpins.mjs';
 import { onShipFrame } from './hologramPointLights.mjs';
 
 export const MOST_PARTS = 64;
@@ -114,16 +115,56 @@ function squarely(matrix) {
   );
 }
 
+const volumeOf = ([[a, b, c], [d, e, f], [g, h, i]]) =>
+  a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+
+const turnedBy = ([[a, b, c], [d, e, f], [g, h, i]], [x, y, z]) => [
+  x * a + y * d + z * g,
+  x * b + y * e + z * h,
+  x * c + y * f + z * i,
+];
+
 function carriedBy(carries, part, frame) {
   for (let at = 0; at + CARRY_GROUP <= carries.length; at += CARRY_GROUP) {
     if (carries[at] !== part) continue;
     const [x, y, z] = carries.slice(at + 1, at + 4);
-    const [[a, b, c], [d, e, f], [g, h, i]] = linearOf(frame);
-    const volume = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-    const axis = unit([x * a + y * d + z * g, x * b + y * e + z * h, x * c + y * f + z * i]);
-    return [...axis, (volume < 0 ? -1 : 1) * carries[at + 4]];
+    const axes = linearOf(frame);
+    const axis = unit(turnedBy(axes, [x, y, z]));
+    return [...axis, (volumeOf(axes) < 0 ? -1 : 1) * carries[at + 4]];
   }
   return null;
+}
+
+function evenly(frame) {
+  const lengths = linearOf(frame).map((row) => Math.hypot(...row));
+  return (
+    lengths[0] > 0 &&
+    lengths.every((length) => Math.abs(length - lengths[0]) <= SQUARE * lengths[0]) &&
+    squarely(frame)
+  );
+}
+
+export function derivedSpins(entry) {
+  const made = new Map();
+  let count = 0;
+  const derive = (part, frame) => {
+    const row = entry.bones[part - 1];
+    if (!row || onShipFrame(frame)) return 0;
+    const key = `${part}|${frameKey(frame)}`;
+    if (made.has(key)) return made.get(key);
+    made.set(key, 0);
+    if (entry.bones.length >= MAX_SPINS || !evenly(frame)) return 0;
+    const axes = linearOf(frame);
+    entry.bones.push([
+      ...placedBy(frame, row.slice(0, 3)).map(round4),
+      ...unit(turnedBy(axes, row.slice(3, 6))).map(round5),
+      round6((volumeOf(axes) < 0 ? -1 : 1) * row[6]),
+    ]);
+    count += 1;
+    made.set(key, entry.bones.length);
+    return entry.bones.length;
+  };
+  return { derive, count: () => count };
 }
 
 const clipKeys = (entry) => Object.keys(entry).filter((key) => key !== 'bones' && key !== 'riders');

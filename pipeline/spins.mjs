@@ -179,7 +179,9 @@ export function readSpins({
     states = undefined;
     flown = undefined;
   }
-  const turning = turningParts(parts);
+  const everyBinding = parts.bindings.map((_, i) => i);
+  const carrying = turningParts({ ...parts, planes: everyBinding });
+  const turning = carrying.entry ? carrying : turningParts(parts);
   const numbers = moves.entry ? moves.numbers : turning.entry ? turning.numbers : null;
   const ridden = (found) => withLampRides(found, bones.length, parts.lights, lights.length);
   return {
