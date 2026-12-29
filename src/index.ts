@@ -1,5 +1,5 @@
 import { loadFaces } from './load.ts';
-import { showShip } from './show.ts';
+import { showShip, type ShownShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
 import { paintSource, type SkinChoice } from './paints.ts';
 import { hasClips, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from './skin.ts';
@@ -87,17 +87,24 @@ export function createHologram(urls: HologramUrls): Hologram {
         background = 'default',
         ...rest
       } = options;
-      const set = await loadShips();
-      const shown = await showShip(canvas, set, typeId, {
-        ...rest,
-        transparent: background === 'transparent',
-        signal,
-        pose: loadIdlePose(skins, typeId).catch(() => null),
-        stances: loadClips(skins, typeId, signal).catch(() => null),
-        warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
-        sieges: loadClips(skins, typeId, signal, 'siege').catch(() => null),
-        turrets: turretLoader(skins, typeId, signal),
-      });
+      const release = skins.hold();
+      let set: ShipSet;
+      let shown: ShownShip;
+      try {
+        set = await loadShips();
+        shown = await showShip(canvas, set, typeId, {
+          ...rest,
+          transparent: background !== 'default',
+          signal,
+          pose: loadIdlePose(skins, typeId).catch(() => null),
+          stances: loadClips(skins, typeId, signal).catch(() => null),
+          warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
+          sieges: loadClips(skins, typeId, signal, 'siege').catch(() => null),
+          turrets: turretLoader(skins, typeId, signal),
+        });
+      } finally {
+        release();
+      }
       let wearing = new AbortController();
       signal.addEventListener('abort', () => wearing.abort(), { once: true });
       const wear = (materialSetId: number | null | undefined): Promise<void> => {
@@ -117,7 +124,7 @@ export function createHologram(urls: HologramUrls): Hologram {
                 for (const bitmap of skinBitmaps(loaded)) bitmap?.close();
                 return;
               }
-              shown.applySkin(loaded, animate);
+              return shown.applySkin(loaded, animate);
             },
             () => undefined
           );
@@ -139,7 +146,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         }
         shown.setBackground(faces, false, fade);
       };
-      if (background !== 'default' && background !== 'transparent') await back(background, false);
+      if (background !== 'default' && background !== 'transparent') void back(background, animate);
       return {
         setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
         setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),

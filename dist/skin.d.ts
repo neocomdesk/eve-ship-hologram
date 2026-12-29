@@ -163,6 +163,7 @@ interface SkinIndex {
 export interface SkinSource {
     base: string;
     index(): Promise<SkinIndex | null>;
+    hold(): () => void;
 }
 export declare function skinSource(base: string): SkinSource;
 export type IdlePose = Pick<Skin, 'spins' | 'moves' | 'lights' | 'engines' | 'cones'>;

@@ -1,28 +1,65 @@
 const MEAN_SIZE = 128;
 export const LIGHT_SAMPLES = 4;
-export function createProgram(gl, [vertex, fragment]) {
+const programs = new WeakMap();
+function programsOf(gl) {
+    let known = programs.get(gl);
+    if (!known)
+        programs.set(gl, (known = new Map()));
+    return known;
+}
+function startProgram(gl, [vertex, fragment]) {
     const program = gl.createProgram();
     const attach = (type, source) => {
         const shader = gl.createShader(type);
         gl.shaderSource(shader, source);
         gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-            throw new Error(`Cannot compile a WebGL shader: ${gl.getShaderInfoLog(shader)}`);
-        }
         gl.attachShader(program, shader);
+        return shader;
     };
-    attach(gl.VERTEX_SHADER, vertex);
-    attach(gl.FRAGMENT_SHADER, fragment);
+    const shaders = [attach(gl.VERTEX_SHADER, vertex), attach(gl.FRAGMENT_SHADER, fragment)];
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-        throw new Error(`Cannot link a WebGL program: ${gl.getProgramInfoLog(program)}`);
-    }
-    return { program, uniform: (name) => gl.getUniformLocation(program, name) };
+    return {
+        program,
+        finish() {
+            if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+                for (const shader of shaders)
+                    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+                        throw new Error(`Cannot compile a WebGL shader: ${gl.getShaderInfoLog(shader)}`);
+                throw new Error(`Cannot link a WebGL program: ${gl.getProgramInfoLog(program)}`);
+            }
+            return { program, uniform: (name) => gl.getUniformLocation(program, name) };
+        },
+    };
 }
-export function createTexture(gl, images) {
+export function createProgram(gl, shaders) {
+    const known = programsOf(gl);
+    let made = known.get(shaders);
+    if (!made)
+        known.set(shaders, (made = startProgram(gl, shaders).finish()));
+    return made;
+}
+export async function compileAhead(gl, list, signal) {
+    const known = programsOf(gl);
+    const parallel = gl.getExtension('KHR_parallel_shader_compile');
+    const started = list
+        .filter((shaders) => !known.has(shaders))
+        .map((shaders) => [shaders, startProgram(gl, shaders)]);
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+    for (const [shaders, { program, finish }] of started) {
+        do
+            await pause();
+        while (!signal.aborted &&
+            !gl.isContextLost() &&
+            parallel &&
+            !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR));
+        if (signal.aborted || gl.isContextLost())
+            return;
+        known.set(shaders, finish());
+    }
+}
+export function createTexture(gl, images, texture = gl.createTexture()) {
     const cube = images.length === 6;
     const target = cube ? gl.TEXTURE_CUBE_MAP : gl.TEXTURE_2D;
-    const texture = gl.createTexture();
     gl.bindTexture(target, texture);
     images.forEach((image, i) => {
         const face = cube ? gl.TEXTURE_CUBE_MAP_POSITIVE_X + i : target;

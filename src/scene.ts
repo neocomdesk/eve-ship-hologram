@@ -1,11 +1,9 @@
-import { screenShape } from './screenShape.ts';
-import { heightSpan } from './hull.ts';
+import type { Ghost } from './ghost.ts';
 import type { SkinTransition } from './skinSwitch.ts';
 import type { Eye } from './camera.ts';
 import { warpMix, warpSequence } from './warpMix.ts';
 import {
   createFlatTexture,
-  createLightBuffer,
   createPlainTexture,
   createProgram,
   createTexture,
@@ -36,7 +34,7 @@ import {
   type IdlePose,
   type Skin,
 } from './skin.ts';
-import { dropFloatingPieces, type ShownHull } from './floatingPieces.ts';
+import { dropFloatingPieces } from './floatingPieces.ts';
 import { unpackMoves, type MoveEntry, type Riders } from './moves.ts';
 import {
   copyBones,
@@ -96,17 +94,25 @@ function unpackLayer<K extends string>(
     : null;
 }
 import {
-  finishShaders,
-  gridShaders,
-  hullShaders,
   engineShaders,
   copyShaders,
   lightShaders,
-  nebulaShaders,
   shadowShaders,
   skinShaders,
   toneShaders,
+  planeShaders,
+  effectShaders,
+  flareShaders,
+  glassShaders,
+  fogShaders,
+  maskShaders,
+  glowShaders,
+  spotlightConeShaders,
+  spotlightGlowShaders,
+  boosterSpriteShaders,
+  boosterFlameShaders,
 } from './shaders.ts';
+import { emitterShaders } from './emitterShaders.ts';
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
 const FOG_FADE_SECONDS = 1.2;
@@ -128,12 +134,8 @@ const SHADOW_UP: [number, number, number] = [
 const PLAIN_SURFACE = [200, 0, 0, 0];
 const OPEN_EVERYWHERE = [255, 255, 255, 255];
 const PLAIN_DECAL_SURFACE = [128, 128, 102, 255];
-const BEHIND = 0.15;
 const CONE_LENGTH = 0.65;
 const CONE_WIDTH = 0.6;
-const GRID_CELL = 182;
-const GRID_DEPTH = 0.91;
-const BACKDROP_FADE_SECONDS = 0.35;
 
 interface PaintLook {
   sets: (WebGLTexture | null)[];
@@ -160,15 +162,29 @@ interface PaintLook {
   pointBuffer: WebGLBuffer | null;
   points: PackedPointLights;
 }
-export function createScene(
-  gl: WebGL2RenderingContext,
-  { hull, whole, normalMaps, nebula, grid }: Files
-) {
+export const SCENE_SHADERS = [
+  skinShaders,
+  shadowShaders,
+  engineShaders,
+  lightShaders,
+  toneShaders,
+  copyShaders,
+  planeShaders,
+  effectShaders,
+  flareShaders,
+  glassShaders,
+  fogShaders,
+  maskShaders,
+  glowShaders,
+  spotlightConeShaders,
+  spotlightGlowShaders,
+  boosterSpriteShaders,
+  boosterFlameShaders,
+  emitterShaders,
+] as const;
+
+export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, ghost: Ghost) {
   const programs = {
-    nebula: createProgram(gl, nebulaShaders),
-    hull: createProgram(gl, hullShaders),
-    grid: createProgram(gl, gridShaders),
-    finish: createProgram(gl, finishShaders),
     skin: createProgram(gl, skinShaders),
     shadow: createProgram(gl, shadowShaders),
     engine: createProgram(gl, engineShaders),
@@ -176,7 +192,7 @@ export function createScene(
     tone: createProgram(gl, toneShaders),
     copy: createProgram(gl, copyShaders),
   };
-  const light = createLightBuffer(gl);
+  const { light, textures, drawLight } = ghost;
   const planes = createPlaneLayer(gl);
   const effects = createEffectLayer(gl, () => textures.nebula);
   const fog = createFogLayer(gl);
@@ -207,35 +223,6 @@ export function createScene(
   const spotlights = createSpotlightLayer(gl);
   const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
   const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
-  interface Backdrop {
-    sky: WebGLTexture | null;
-    clear: boolean;
-  }
-  let backdrop: Backdrop = { sky: null, clear: false };
-  let backdropBefore: Backdrop | null = null;
-  let backdropFadeStart: number | null = null;
-  const dropSky = (old: Backdrop | null) => {
-    if (old?.sky) gl.deleteTexture(old.sky);
-  };
-  const textures = {
-    nebula: createTexture(gl, nebula),
-    normalMaps: normalMaps.map((image) => createTexture(gl, [image])),
-    grid: createTexture(gl, [grid]),
-  };
-  gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, hull.vertexData, gl.STATIC_DRAW);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, hull.indices, gl.STATIC_DRAW);
-  [3, 3, 2].forEach((size, i) => {
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, i * 12);
-  });
-  const lowest = (hull.origin[1]! - hull.centre[1]!) / hull.size;
-  const cell = GRID_CELL / hull.size;
-  gl.useProgram(programs.hull.program);
-  gl.uniform3fv(programs.hull.uniform('centre'), hull.centre);
-  gl.uniform1f(programs.hull.uniform('size'), hull.size);
   gl.useProgram(programs.skin.program);
   gl.uniform3fv(programs.skin.uniform('centre'), hull.centre);
   gl.uniform1f(programs.skin.uniform('size'), hull.size);
@@ -291,23 +278,13 @@ export function createScene(
   gl.drawBuffers([gl.NONE]);
   gl.readBuffer(gl.NONE);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  let pieces: ShownHull = hull;
-  let partTriangles = pieces.parts.map(({ triangles }) => triangles);
-  let triangleCount = partTriangles.reduce((sum, triangles) => sum + triangles, 0);
-  const showPieces = (next: ShownHull) => {
-    if (next.indices !== pieces.indices)
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, next.indices, gl.STATIC_DRAW);
-    pieces = next;
-    partTriangles = pieces.parts.map(({ triangles }) => triangles);
-    triangleCount = partTriangles.reduce((sum, triangles) => sum + triangles, 0);
-  };
   const posedBy = (spun: Program) => ({
     program: spun.program,
     turns: spun.uniform('boneTurns'),
     shifts: spun.uniform('boneShifts'),
   });
   const spinPrograms = [
-    programs.hull,
+    ghost.hull,
     programs.skin,
     programs.shadow,
     glows.program,
@@ -416,26 +393,10 @@ export function createScene(
     gl.depthMask(true);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(programs.shadow.program);
-    gl.drawElements(gl.TRIANGLES, triangleCount * 3, gl.UNSIGNED_INT, 0);
+    gl.drawElements(gl.TRIANGLES, ghost.triangleCount * 3, gl.UNSIGNED_INT, 0);
     turrets.shadow();
     opaques.shadow();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  };
-  gl.useProgram(programs.grid.program);
-  gl.uniform1f(programs.grid.uniform('height'), Math.min(-Math.max(GRID_DEPTH, cell / 2), lowest));
-  gl.uniform1f(programs.grid.uniform('cell'), cell);
-  gl.useProgram(programs.finish.program);
-  gl.uniform1i(programs.finish.uniform('mean'), 1);
-  gl.blendFunc(gl.ONE, gl.ONE);
-  gl.depthFunc(gl.LEQUAL);
-  const drawHull = (strength: number) => {
-    gl.uniform1f(programs.hull.uniform('strength'), strength);
-    let first = 0;
-    partTriangles.forEach((triangles, i) => {
-      gl.bindTexture(gl.TEXTURE_2D, textures.normalMaps[i]!);
-      gl.drawElements(gl.TRIANGLES, triangles * 3, gl.UNSIGNED_INT, first * 12);
-      first += triangles;
-    });
   };
   const plainSurface = createPlainTexture(gl, PLAIN_SURFACE);
   const openEverywhere = createPlainTexture(gl, OPEN_EVERYWHERE);
@@ -497,7 +458,7 @@ export function createScene(
   let before: PaintLook | null = null;
   let colors: Skin['colors'] | null = null;
   let layerColors: Skin['colors'] | null = null;
-  let draws = areaDraws(partTriangles, null);
+  let draws = areaDraws(ghost.partTriangles, null);
   let glowRuns: TriangleRun[] = [];
   let fill = 0;
   let sweep = 1;
@@ -507,14 +468,8 @@ export function createScene(
   let engines: number[][] = [];
   let cones: Cone[] = [];
   let space = 0;
-  const drawLight = ({ program }: Program) => {
-    gl.useProgram(program);
-    gl.bindTexture(gl.TEXTURE_2D, light.texture);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-  };
   let transition: SkinTransition = 'blocks';
-  const tall = heightSpan(hull);
+  const tall = ghost.heights;
   const around: [number, number] = [-hull.radius / hull.size, hull.radius / hull.size];
   const drawPaint = (select: (program: Program) => void, worn: PaintLook, old: boolean) => {
     const { colors: hullPaint, paints, pattern } = worn;
@@ -663,8 +618,7 @@ export function createScene(
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
   };
-  let padding = 0;
-  const draw = ({ position, view }: Eye, seconds = 0) => {
+  const draw = (eye: Eye, seconds = 0) => {
     glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
     time = seconds;
     const shifting = layersMoving(seconds);
@@ -676,73 +630,9 @@ export function createScene(
     if (colors !== null && (hullPosed || turretsShifting || turretsPending)) renderShadow();
     clipsPending = shifting;
     turretsPending = turretsShifting;
-    const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
-    const shape = screenShape(width, height, padding);
-    const select = ({ program, uniform }: Program) => {
-      gl.useProgram(program);
-      gl.uniform3fv(uniform('eye'), position);
-      gl.uniformMatrix3fv(uniform('view'), false, view);
-      gl.uniform2f(uniform('screenShape'), ...shape);
-    };
-    light.bind();
-    gl.enable(gl.BLEND);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthMask(false);
-    let backdropMix = 1;
-    if (backdropBefore !== null) {
-      backdropFadeStart ??= seconds;
-      const raw = Math.min(1, (seconds - backdropFadeStart) / BACKDROP_FADE_SECONDS);
-      backdropMix = raw * raw * (3 - 2 * raw);
-    }
-    const backdrops: [Backdrop, number][] =
-      backdropBefore === null
-        ? [[backdrop, 1]]
-        : [
-            [backdropBefore, 1 - backdropMix],
-            [backdrop, backdropMix],
-          ];
-    let backdropWeight = 0;
-    for (const [shown, weight] of backdrops) {
-      if (shown.clear || weight <= 0) continue;
-      backdropWeight += weight;
-      select(programs.nebula);
-      gl.uniform1f(programs.nebula.uniform('space'), space);
-      gl.uniform1f(programs.nebula.uniform('weight'), weight);
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, shown.sky ?? textures.nebula);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
-    }
-    gl.enable(gl.CULL_FACE);
-    if ((fill < 1 && before === null) || colors === null) {
-      select(programs.hull);
-      drawHull(BEHIND);
-      gl.depthMask(true);
-      drawHull(0);
-      drawHull(1 - BEHIND);
-    }
-    gl.depthMask(true);
-    gl.disable(gl.CULL_FACE);
-    if (backdropWeight > 0) {
-      select(programs.grid);
-      gl.uniform1f(programs.grid.uniform('space'), space);
-      gl.uniform1f(programs.grid.uniform('weight'), backdropWeight);
-      gl.bindTexture(gl.TEXTURE_2D, textures.grid);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
-    light.measure();
-    gl.disable(gl.BLEND);
-    gl.disable(gl.DEPTH_TEST);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, light.mean);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.useProgram(programs.finish.program);
-    gl.uniform1f(programs.finish.uniform('clear'), 1 - backdropWeight);
-    drawLight(programs.finish);
+    const select = ghost.select(eye);
+    ghost.ground(select, seconds, space, (fill < 1 && before === null) || colors === null);
     drawSkin(select);
-    if (backdropBefore !== null && backdropMix >= 1) {
-      dropSky(backdropBefore);
-      backdropBefore = null;
-    }
   };
   const requestClip = <K extends string>(
     layer: ClipLayer<K>,
@@ -807,7 +697,7 @@ export function createScene(
           }
         )
       : null;
-    showPieces(placings ? dropFloatingPieces(whole, placings) : hull);
+    ghost.showPieces(placings ? dropFloatingPieces(whole, placings) : hull);
     const reach =
       Math.max(hull.radius, placings ? posedReach(placings, 8, hull.centre) : 0) / hull.size;
     setReach(reach);
@@ -871,7 +761,7 @@ export function createScene(
     },
     shifting(seconds: number) {
       return (
-        backdropBefore !== null ||
+        ghost.shifting() ||
         clipsPending ||
         turretsPending ||
         layersMoving(seconds) ||
@@ -888,7 +778,7 @@ export function createScene(
       colors = skin.colors;
       const reach = setPose(skin);
       live = liveness(turns, spins);
-      draws = areaDraws(partTriangles, skin.areaRuns, pieces.source);
+      draws = areaDraws(ghost.partTriangles, skin.areaRuns, ghost.pieces.source);
       glowRuns = shownRuns(
         draws,
         look.sets.map((texture) => texture !== null)
@@ -930,9 +820,6 @@ export function createScene(
     setTransition(style: SkinTransition) {
       transition = style;
     },
-    setPadding(value: number) {
-      padding = value;
-    },
     setSweep(value: number, layers = 1) {
       sweep = value;
       dip = layers;
@@ -952,19 +839,6 @@ export function createScene(
     },
     setAlive(alive: boolean) {
       live = liveness(alive, spins);
-    },
-    setBackground(faces: ImageBitmap[] | null, clear: boolean, fade: boolean) {
-      const next: Backdrop = { sky: faces && createTexture(gl, faces), clear };
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
-      dropSky(backdropBefore);
-      if (fade) {
-        backdropBefore = backdrop;
-        backdropFadeStart = null;
-      } else {
-        dropSky(backdrop);
-        backdropBefore = null;
-      }
-      backdrop = next;
     },
     setFill(value: number) {
       fill = value;

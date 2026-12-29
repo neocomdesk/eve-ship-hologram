@@ -122,13 +122,33 @@ describe('createHologram', () => {
     expect(setBackground).toHaveBeenLastCalledWith(null, true, false);
   });
 
-  it('has the starting sky in place before show resolves, without a fade', async () => {
+  it('does not hold show for the starting sky, and fades it in when it has loaded', async () => {
     answer();
     await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
       background: 'amarr',
     });
-    expect(setBackground).toHaveBeenCalledTimes(1);
-    expect(setBackground).toHaveBeenLastCalledWith(null, false, false);
+    expect(showShip.mock.calls[0]?.[3]).toMatchObject({ transparent: true });
+    await vi.waitFor(() => expect(setBackground).toHaveBeenCalledTimes(1));
+    expect(setBackground).toHaveBeenLastCalledWith(null, false, true);
+  });
+
+  it('asks for skins.json only once the ship is on screen', async () => {
+    answer();
+    const asked = () => fetchMock.mock.calls.filter(([url]) => url === `${BASE}skins.json`);
+    let shown!: () => void;
+    showShip.mockReturnValue(
+      new Promise((resolve) => (shown = () => resolve({ partCount: 2, applySkin })))
+    );
+    const hologram = createHologram({ baseUrl: BASE });
+    const listing = hologram.skinsFor(587);
+    const showing = hologram.show({} as HTMLCanvasElement, 587);
+    await vi.waitFor(() => expect(showShip).toHaveBeenCalled());
+    expect(asked()).toHaveLength(0);
+    shown();
+    await showing;
+    await listing;
+    expect(asked()).toHaveLength(1);
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalled());
   });
 
   it('falls back to the nebula when a sky cannot be fetched, even from transparent', async () => {
@@ -143,7 +163,7 @@ describe('createHologram', () => {
   it('resolves setSkin once the skin is on, and also when it is superseded', async () => {
     answer();
     const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587);
-    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalled());
     const first = view.setSkin(null);
     const second = view.setSkin(null);
     await expect(Promise.all([first, second])).resolves.toBeDefined();
