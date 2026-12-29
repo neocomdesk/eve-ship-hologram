@@ -539,7 +539,9 @@ export function uberLayer(area, effect, drawn = DRAWN_OPTIONS) {
   };
 }
 
-const OTHER_AREAS = MESH_AREAS.filter((list) => list !== 'additiveAreas' && list !== 'opaqueAreas');
+const READ_AREAS = ['opaqueAreas', 'transparentAreas', 'additiveAreas'];
+const OTHER_AREAS = MESH_AREAS.filter((list) => !READ_AREAS.includes(list));
+export const ALPHA_MAP = '#alpha';
 const QUADS = [
   'res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx',
   'res:/graphics/effect/managed/space/spaceobject/v5/quad/unpacked_quadv5.fx',
@@ -581,6 +583,20 @@ function addedLayer(area) {
   return uberLayer(area, area.effect);
 }
 
+function blendedLayer(area) {
+  const path = area.effect?.effectFilePath;
+  if (path !== PLAIN && path !== UBER) throw new Error(`the shader ${path}`);
+  const layer = addedLayer(area);
+  const plain = path === PLAIN;
+  const values = valuesOf(area.effect, plain ? PLAIN_DEFAULTS : UBER_DEFAULTS);
+  return {
+    ...layer,
+    twoSided: plain,
+    alpha: values.DiffuseColor[3] * (plain ? values.Brightness[0] : 1),
+    maps: layer.maps.map((map) => `${map}${ALPHA_MAP}`),
+  };
+}
+
 function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
   if (hidden(mesh)) return [];
   if (beats?.fault) skipped.push(beats.fault);
@@ -593,7 +609,8 @@ function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
         const layer = layerOf(area);
         if (area.reversed && !mirrored) throw new Error('a mesh area drawn inside out');
         const pulse = beats?.times ? layerPulse(beats, area, layer.fresnel) : null;
-        if (layer.fresnel[1] === 0 && !(pulse && everLit(pulse))) return [];
+        const unlit = layer.fresnel[1] === 0 && !(pulse && everLit(pulse));
+        if (layer.alpha === undefined ? unlit : round4(layer.alpha) <= 0) return [];
         return [{ ...layer, mesh: mesh.geometryResPath, ...(pulse ? { pulse } : {}) }];
       } catch (error) {
         skipped.push(error.message);
@@ -605,6 +622,7 @@ function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
       (mesh.opaqueAreas ?? []).filter((area) => !isQuad(area)),
       solidLayer
     ),
+    ...drawn(mesh.transparentAreas ?? [], blendedLayer),
     ...drawn(mesh.additiveAreas ?? [], addedLayer),
   ];
 }
@@ -796,6 +814,14 @@ export function haloRows(halos, centre, size) {
   ]);
 }
 
+function layersByBlend(layers, written) {
+  const blended = layers.filter((layer) => layer.alpha !== undefined);
+  return {
+    layers: layers.filter((layer) => layer.alpha === undefined).map(written),
+    ...(blended.length > 0 ? { alphaLayers: blended.map(written) } : {}),
+  };
+}
+
 export function effectEntry(draws, meshes, files, centre, size) {
   const halos = haloRows(draws.halos ?? [], centre, size);
   const paths = effectMeshes([draws]).filter((path) => meshes.has(path));
@@ -817,7 +843,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           indices,
         };
       }),
-      layers: kept.map((layer) => {
+      ...layersByBlend(kept, (layer) => {
         const groups = meshes.get(layer.mesh).groups.slice(layer.first, layer.first + layer.count);
         return {
           mesh: used.indexOf(layer.mesh),
@@ -825,6 +851,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           count: groups.reduce((sum, [, triangles]) => sum + triangles, 0) * 3,
           facing: Number(layer.facing),
           ...(layer.solid ? { solid: 1 } : {}),
+          ...(layer.alpha === undefined ? {} : { alpha: round4(layer.alpha) }),
           twoSided: layer.twoSided ? 1 : 0,
           clamp: layer.clamp ? 1 : 0,
           maps: layer.maps.map((map) => files.get(map)),
@@ -856,10 +883,15 @@ export function parseFactionGroups(bytes) {
   return (set?.visibilityGroups ?? []).flatMap((group) => group?.str ?? []);
 }
 
-export const entryVertices = (entry) =>
-  entry.meshes.reduce((sum, mesh) => sum + mesh.vertices.length, 0) / VERTEX_NUMBERS;
+export function entryVertices({ meshes, layers, alphaLayers = [] }) {
+  const onlyBlended = new Set(alphaLayers.map((layer) => layer.mesh));
+  for (const { mesh } of layers) onlyBlended.delete(mesh);
+  const counted = meshes.filter((_, mesh) => !onlyBlended.has(mesh));
+  return counted.reduce((sum, mesh) => sum + mesh.vertices.length, 0) / VERTEX_NUMBERS;
+}
 
-const shown = (entry) => entry.layers.length + entry.flares.length + (entry.halos?.length ?? 0) > 0;
+const shown = (entry) =>
+  [entry.layers, entry.alphaLayers, entry.flares, entry.halos].some((list) => list?.length > 0);
 
 export function effectEntries(picked, meshes, files) {
   const effects = {};
@@ -959,7 +991,7 @@ export async function pickEffects({
             const draws = { ...found, layers: [], flares: [], halos: [] };
             for (const list of DRAWN_LISTS)
               for (const drawn of found[list] ?? [])
-                (drawn.part ? riding : draws)[list].push(drawn);
+                (drawn.part && drawn.alpha === undefined ? riding : draws)[list].push(drawn);
             if (DRAWN_LISTS.some((list) => riding[list].length > 0)) {
               riders[key] ??= { centre, size, layers: [], flares: [], halos: [] };
               for (const list of DRAWN_LISTS) riders[key][list].push(...riding[list]);

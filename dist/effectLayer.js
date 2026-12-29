@@ -8,6 +8,8 @@ const INDEX_BYTES = 4;
 const MASK_UNIT = 2;
 const LAYER_UNIFORMS = [
     'fill',
+    'alpha',
+    'darken',
     'frame',
     'origin',
     'facing',
@@ -79,14 +81,16 @@ export function createEffectLayer(gl) {
             flareCount = packed.flareCount;
             flareRuns = packed.flareRuns;
         },
-        draw(select, time, fill, warp = 0) {
-            if (layers.length === 0 && flareCount === 0)
+        draw(select, time, fill, warp = 0, under = false) {
+            const chosen = layers.filter(({ solid, alpha }) => (solid || alpha > 0) === under);
+            const flaring = under ? 0 : flareCount;
+            if (chosen.length === 0 && flaring === 0)
                 return;
             addingLight(gl, true);
-            if (layers.length > 0) {
+            if (chosen.length > 0) {
                 select(mesh);
                 gl.bindVertexArray(meshArray);
-                for (const layer of layers) {
+                for (const layer of chosen) {
                     const weight = warpWeight(layer.warp, warp);
                     if (weight <= 0)
                         continue;
@@ -118,7 +122,18 @@ export function createEffectLayer(gl) {
                     gl.uniform1f(at.single, layer.single);
                     gl.uniform1f(at.perVertex, layer.twoSided ? 1 : 0);
                     gl.uniform1i(at.part, layer.part);
-                    gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
+                    gl.uniform1f(at.alpha, layer.alpha);
+                    const triangles = () => gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
+                    if (layer.alpha > 0) {
+                        gl.colorMask(true, true, true, false);
+                        gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+                        gl.uniform1f(at.darken, 1);
+                        triangles();
+                        gl.colorMask(true, true, true, true);
+                        gl.blendFunc(gl.ONE, gl.ONE);
+                    }
+                    gl.uniform1f(at.darken, 0);
+                    triangles();
                 }
                 gl.enable(gl.BLEND);
                 gl.depthMask(false);
@@ -126,7 +141,7 @@ export function createEffectLayer(gl) {
                 gl.frontFace(gl.CCW);
                 gl.disable(gl.CULL_FACE);
             }
-            if (flareCount > 0) {
+            if (flaring > 0) {
                 select(flare);
                 gl.bindVertexArray(flareArray);
                 let first = 0;

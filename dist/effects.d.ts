@@ -10,6 +10,7 @@ export interface EffectLayer<Texture> {
     count: number;
     facing: number;
     solid?: number;
+    alpha?: number;
     twoSided: number;
     clamp: number;
     maps: Texture[];
@@ -27,10 +28,12 @@ export interface EffectDraws<Texture> {
         indices: number[];
     }[];
     layers: EffectLayer<Texture>[];
+    alphaLayers?: EffectLayer<Texture>[];
     flares: number[][];
     halos?: number[][];
     warp?: number;
 }
+export declare const layersOf: <Texture>({ layers, alphaLayers }: EffectDraws<Texture>) => EffectLayer<Texture>[];
 export declare const warpWeight: (kind: number, warp: number) => number;
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
     group: string;
@@ -41,6 +44,7 @@ export interface PackedLayer<Texture> {
     count: number;
     facing: number;
     solid: boolean;
+    alpha: number;
     twoSided: boolean;
     mirrored: boolean;
     clamp: boolean;

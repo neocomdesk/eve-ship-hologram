@@ -1,4 +1,4 @@
-import { readEffectDraws } from "./effects.js";
+import { layersOf, readEffectDraws, } from "./effects.js";
 import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
 import { readLookLights, wornLights } from "./lookLights.js";
@@ -23,7 +23,7 @@ export function skinBitmaps(skin) {
         skin.occlusion?.map,
         ...skin.planes.flatMap((set) => set.maps),
         ...skin.glows.flatMap((set) => set.maps),
-        ...skinEffects(skin).flatMap((set) => set.layers.flatMap((layer) => layer.maps)),
+        ...skinEffects(skin).flatMap((set) => layersOf(set).flatMap((layer) => layer.maps)),
         ...particleFiles({ draws: skin.fog, masks: [] }),
         ...particleFiles({ draws: skin.warpFog ?? [], masks: [] }),
         ...particleFiles(skin.flames),
@@ -237,7 +237,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
             ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
         ];
         const files = [
-            ...new Set([...sets, ...(warp ?? []), ...(smartLights ? [smartLights] : [])].flatMap((set) => set.layers.flatMap((layer) => layer.maps))),
+            ...new Set([...sets, ...(warp ?? []), ...(smartLights ? [smartLights] : [])].flatMap((set) => layersOf(set).flatMap((layer) => layer.maps))),
         ];
         const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
         return { sets, warp, files, settled };
@@ -316,17 +316,19 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         if (map && !shown.has(map))
             map.close();
     const effectMaps = new Map(effectLoad.files.map((file, i) => [file, bitmap(effectLoad.settled[i])]));
-    const drawn = (set) => set.layers.flatMap((layer) => {
+    const withMaps = (layers) => layers.flatMap((layer) => {
         const maps = layer.maps.flatMap((file) => effectMaps.get(file) ?? []);
         return maps.length === layer.maps.length ? [{ ...layer, maps }] : [];
     });
-    const effects = effectLoad.sets.map((set) => ({
+    const drawn = (set) => ({
         ...set,
-        layers: drawn(set),
-    }));
-    const warpLights = effectLoad.warp?.map((set) => ({ ...set, layers: drawn(set) })) ?? null;
-    const smart = smartLights ? { ...smartLights, layers: drawn(smartLights) } : null;
-    const lit = new Set([...effects, ...(warpLights ?? []), ...(smart ? [smart] : [])].flatMap((set) => set.layers.flatMap((layer) => layer.maps)));
+        layers: withMaps(set.layers),
+        alphaLayers: withMaps(set.alphaLayers ?? []),
+    });
+    const effects = effectLoad.sets.map(drawn);
+    const warpLights = effectLoad.warp?.map(drawn) ?? null;
+    const smart = smartLights ? drawn(smartLights) : null;
+    const lit = new Set([...effects, ...(warpLights ?? []), ...(smart ? [smart] : [])].flatMap((set) => layersOf(set).flatMap((layer) => layer.maps)));
     const spotlightMaps = new Map(spotlightLoad.files.map((file, i) => [file, bitmap(spotlightLoad.settled[i])]));
     const spotlights = spotlightLoad.sets.flatMap((set) => {
         const cone = spotlightMaps.get(set.cone);

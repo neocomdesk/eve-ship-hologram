@@ -85,6 +85,38 @@ describe('convert.py', () => {
   });
 });
 
+describe('effect textures', () => {
+  const bgra = (name, pixel, over) => {
+    const data = Buffer.alloc(128 + 4);
+    data.write('DDS ', 0);
+    data.writeUInt32LE(1, 12);
+    data.writeUInt32LE(1, 16);
+    [32, 0x41, 0, 32, 0xff0000, 0xff00, 0xff, 0xff000000].forEach((value, i) =>
+      data.writeUInt32LE(value >>> 0, 76 + i * 4)
+    );
+    data.set(pixel, 128);
+    writeFileSync(at(`${name}.dds`), data);
+    return { name, file: at(`${name}.dds`), ...over };
+  };
+
+  it('keeps the alpha a transparent layer blends by, and only when asked', () => {
+    const entries = [bgra('plain', [1, 2, 3, 0]), bgra('blended', [1, 2, 3, 40], { alpha: true })];
+    const pairs = ['sets', 'decals', 'planes', 'effects', 'occlusion'].flatMap((kind) => {
+      writeFileSync(at(`${kind}.json`), JSON.stringify(kind === 'effects' ? entries : []));
+      return [at(`${kind}.json`), at('out', kind)];
+    });
+    expect(uv([CONVERT, at('cache'), '1', ...pairs]).status).toBe(0);
+    const read = uv([
+      'python',
+      '-c',
+      'import sys; from PIL import Image; [print(Image.open(p).mode, *Image.open(p).getpixel((0, 0))) for p in sys.argv[1:]]',
+      at('out', 'effects', 'plain.webp'),
+      at('out', 'effects', 'blended.webp'),
+    ]);
+    expect(read.stdout.trim().split('\n')).toEqual(['RGB 3 2 1', 'RGBA 3 2 1 40']);
+  });
+});
+
 describe('decal_grid', () => {
   const size = (count) => {
     const code = [
