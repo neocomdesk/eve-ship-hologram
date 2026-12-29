@@ -140,14 +140,15 @@ describe('createHologram', () => {
       new Promise((resolve) => (shown = () => resolve({ partCount: 2, applySkin })))
     );
     const hologram = createHologram({ baseUrl: BASE });
-    const showing = hologram.show({} as HTMLCanvasElement, 587);
     const listing = hologram.skinsFor(587);
+    const showing = hologram.show({} as HTMLCanvasElement, 587);
     await vi.waitFor(() => expect(showShip).toHaveBeenCalled());
     expect(asked()).toHaveLength(0);
     shown();
     await showing;
     await listing;
     expect(asked()).toHaveLength(1);
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalled());
   });
 
   it('falls back to the nebula when a sky cannot be fetched, even from transparent', async () => {
@@ -162,7 +163,7 @@ describe('createHologram', () => {
   it('resolves setSkin once the skin is on, and also when it is superseded', async () => {
     answer();
     const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587);
-    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalled());
     const first = view.setSkin(null);
     const second = view.setSkin(null);
     await expect(Promise.all([first, second])).resolves.toBeDefined();

@@ -134,8 +134,8 @@ Returns a `Hologram` for one hosted build. Create it once and reuse it: it reads
 Draws the type's hull on the canvas and resolves once that bare hull is drawn, which is the signal to reveal
 the canvas. The backdrop, paint, lights and effects load after and fade in; the view's methods can be called at
 once, and what needs more than the hull is applied when it is ready. Do not wait for anything else before
-revealing: `skinsFor` and `hasWarpClip` read `skins.json`, which is large and is not asked for until the hull
-is drawn. If a shader the paint needs cannot be built, `onLost` is called. Rejects when the build has no hull for the type, the browser has no WebGL 2, or a hull
+revealing: `skinsFor` and `hasWarpClip` read `skins.json`, which is large. Call them after `show`, or in the
+same tick: `skins.json` is then not asked for until the hull is drawn. If a shader the paint needs cannot be built, `onLost` is called. Rejects when the build has no hull for the type, the browser has no WebGL 2, or a hull
 file cannot be loaded. Options:
 
 | Option     | Default   | What it does                                                                                     |

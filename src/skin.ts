@@ -241,7 +241,8 @@ export function skinSource(base: string): SkinSource {
   return {
     base,
     index() {
-      index ??= Promise.all(holds)
+      index ??= new Promise((resolve) => setTimeout(resolve, 0))
+        .then(() => Promise.all(holds))
         .then(() => readIndex(base))
         .catch((error: unknown) => {
           index = null;
