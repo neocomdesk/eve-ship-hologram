@@ -1487,3 +1487,11 @@ describe('hidden', () => {
     for (const display of [true, 1, 0.5, undefined]) expect(hidden({ display })).toBe(false);
   });
 });
+
+describe('a part of a colour', () => {
+  it('writes only the channel named, by either spelling', () => {
+    const target = { color: [1, 1, 1, 1] };
+    write(target, 'color.a', 0.5, 1, [0, 0, 0, 0]);
+    expect(target.color).toEqual([1, 1, 1, 0.5]);
+  });
+});

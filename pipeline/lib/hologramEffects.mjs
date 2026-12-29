@@ -240,16 +240,19 @@ function moves(curve, from, to) {
 
 const NUMBERS = ['float', 'uint', 'bool'];
 
-export function sourcePart(value, attribute = '') {
-  const [, part] = attribute.split('.');
-  if (!part || !Array.isArray(value)) return value;
-  const at = Math.max('xyzw'.indexOf(part), 'rgba'.indexOf(part));
-  return at < 0 ? value : value[at];
+const partIndex = (part) =>
+  part?.length === 1 ? Math.max('xyzw'.indexOf(part), 'rgba'.indexOf(part)) : -1;
+
+function sourcePart(value, attribute = '') {
+  const at = partIndex(attribute.split('.')[1]);
+  if (at < 0 || !Array.isArray(value)) return value;
+  if (at >= value.length) throw new Error(`a part ${attribute} its source does not have`);
+  return value[at];
 }
 
 export function write(target, path, value, scale, offset) {
   const [name, part] = path.split('.');
-  const axis = part && !Array.isArray(value) ? 'xyzw'.indexOf(part) : -1;
+  const axis = Array.isArray(value) ? -1 : partIndex(part);
   const before = target[name];
   const scalar = NUMBERS.includes(PARTICLE_CLASSES[target.class]?.[name]);
   const bare = scalar || target.class === LONE || target.class === VARIABLE;
@@ -312,8 +315,7 @@ const SHIP_FX_AT_REST = { activationStrength: 1, activeTurretCount: 0, killCount
 const bindingsOf = (set) =>
   (set.bindings ?? []).filter(({ sourceObject }) => sourceObject?.class !== CAMERA);
 
-function boundValue({ sourceObject, sourceAttribute }, time, colors) {
-  if (sourceObject.class === INHERITS) return colors[sourceAttribute];
+export function sourceAt({ sourceObject, sourceAttribute }, time) {
   if (sourceObject.class === VARIABLE && sourceAttribute === 'value') {
     const { name, value, defaultValue } = sourceObject;
     return SHIP_AT_REST[name] ?? value ?? defaultValue ?? 0;
@@ -324,6 +326,11 @@ function boundValue({ sourceObject, sourceAttribute }, time, colors) {
     throw new Error(`the ship's ${sourceAttribute}, which the ring does not know`);
   return SHIP_FX_AT_REST[sourceAttribute];
 }
+
+const boundValue = (binding, time, colors) =>
+  binding.sourceObject.class === INHERITS
+    ? colors[binding.sourceAttribute]
+    : sourceAt(binding, time);
 
 export function restEffect(root, played = [], colors = {}) {
   const nodes = everyNode(root);
