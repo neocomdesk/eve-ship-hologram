@@ -159,6 +159,12 @@ it; none stops the build.
 ...`): a name in `POINT_LIGHTS_OFF` or `GLOW_DECALS_OFF` is not a hull of the game's data, so it switches
   nothing off. A hull that is merely outside an `--only` build does not print it.
 - `glow decals left out on N hulls (<three of them>): <reason>`: the faintest decals past the limits below.
+- `effects drawn without what sits on a moving part on N hulls`: an effect on a bone that moves in the game
+  and that no part of the hull's `spins` or `moves` entry follows. A bone index past the mesh's bone list is
+  not one: the engine leaves such a node where the file puts it (`EveChildModifierAttachToBone`,
+  `Tr2PointLight` in `carbonengine/trinity`), and so does the build. With `, placed off the ship's frame` the
+  bone has a part but no part could be derived for the node's frame (it shears or stretches, or the hull has
+  as many parts as it may). Neither is expected today.
 - `effects drawn in part on N hulls (<three of them>): <reason>`: one of a drawn hull's child files was
   refused whole, for that reason. None today.
 - `smart lights drawn without <part> on N hulls (<three of them>)`: the hulls' smart light sets are drawn,

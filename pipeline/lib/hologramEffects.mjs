@@ -1,6 +1,6 @@
 import { PARTICLE_CLASSES, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
-import { localOf, ridden, rideOf } from './hologramPointLights.mjs';
+import { localOf, pastList, ridden, rideOf } from './hologramPointLights.mjs';
 import { markPulses } from './hologramPulses.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 import {
@@ -513,7 +513,7 @@ export function effectDraws(root, placement = {}, states, parts) {
     translation: placement.translation,
     useSRT: true,
   };
-  const walk = (node, parent, carried = 0, below = null, halo = null) => {
+  const walk = (node, parent, carried = 0, below = null, halo = null, freed = false) => {
     if (hidden(node)) return;
     if (node.unread) {
       skipped.push(`a ${node.class} it could not read`);
@@ -527,6 +527,7 @@ export function effectDraws(root, placement = {}, states, parts) {
       return;
     }
     const riding = part > 0 ? { part } : {};
+    const spare = freed || pastList(node, states);
     const modifiers = ridden(node, states).map((modifier) => modifier.class);
     const haloed = !halo && modifiers.join() === HALO;
     const fading = haloed ? haloOf(world) : halo;
@@ -577,6 +578,7 @@ export function effectDraws(root, placement = {}, states, parts) {
             facing: turn,
             frame,
             ...riding,
+            ...(spare ? { spare } : {}),
           });
       }
     } else if (node.class === 'EveChildQuad') {
@@ -601,7 +603,7 @@ export function effectDraws(root, placement = {}, states, parts) {
       if (node.class !== SMART_LIGHT_SET) skipped.push(`a ${node.class}`);
       return;
     }
-    for (const child of node.objects ?? []) walk(child, world, part, loose, fading);
+    for (const child of node.objects ?? []) walk(child, world, part, loose, fading, spare);
   };
   walk(placed, IDENTITY);
   return { layers, flares, halos, turned, opaques, skipped: [...new Set(skipped)], lights };
@@ -754,7 +756,17 @@ export function effectEntries(picked, meshes, files) {
       const { entry, lost } = effectEntry(draws, meshes, files, centre, size);
       if (lost > 0)
         problems.add(`${hull}: ${lost} effect layers lack a mesh or a texture, so are not drawn`);
-      const vertices = entryVertices(entry);
+      const vertices = entryVertices(
+        draws.layers.some(({ spare }) => spare)
+          ? effectEntry(
+              { ...draws, layers: draws.layers.filter(({ spare }) => !spare) },
+              meshes,
+              files,
+              centre,
+              size
+            ).entry
+          : entry
+      );
       if (carried + vertices <= EFFECT_VERTEX_CAP) {
         carried += vertices;
         if (shown(entry)) entries.push({ group, ...entry });

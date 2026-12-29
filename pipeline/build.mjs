@@ -69,7 +69,7 @@ import {
   parseFactionGroups,
 } from './lib/hologramEffects.mjs';
 import { pickPointLights, unflownProblems } from './lib/hologramPointLights.mjs';
-import { derivedParts } from './lib/hologramDerived.mjs';
+import { derivedParts, derivedSpins } from './lib/hologramDerived.mjs';
 import { gatherRiders, riderEntries } from './lib/hologramRiders.mjs';
 import {
   pickSmartLights,
@@ -249,9 +249,16 @@ for (const [i, hullName] of read.entries()) {
   problems.push(...hull.problems);
 }
 const derivers = {};
+const spinDerivers = [];
 let derivedCount = 0;
 for (const [hullName, parts] of Object.entries(hullBoneParts)) {
-  if (!hullMoves[hullName]) continue;
+  if (!hullMoves[hullName]) {
+    if (!hullSpins[hullName]) continue;
+    const spun = derivedSpins(hullSpins[hullName]);
+    spinDerivers.push(spun);
+    parts.derive = spun.derive;
+    continue;
+  }
   const deriver = derivedParts({
     moves: hullMoves[hullName],
     stances: hullStanceRows[hullName] ?? null,
@@ -621,6 +628,7 @@ for (const [hullName, deriver] of Object.entries(derivers)) {
   if (warp) hullWarps[hullName] = await savedClips('warps', hullName, warp);
   derivedCount += deriver.count();
 }
+for (const spun of spinDerivers) derivedCount += spun.count();
 if (glowsDropped.length > 0)
   problems.push(
     `glow decals left out on ${listed(glowsDropped)}: the faintest, past the ${MAX_GLOWS} decals and ${MAX_GLOW_PAIRS} pairs of textures a hull may carry`

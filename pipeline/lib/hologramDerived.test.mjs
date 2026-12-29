@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compose, IDENTITY, multiply } from './hologramEffects.mjs';
 import { moveRow } from './hologramMoves.mjs';
-import { derivedParts, frameInverse } from './hologramDerived.mjs';
+import { derivedParts, derivedSpins, frameInverse } from './hologramDerived.mjs';
 import { about, rotate } from './hologramSpins.mjs';
 import { unpackMoves } from '../../src/moves.ts';
 import { unpackClips } from '../../src/stances.ts';
@@ -215,5 +215,47 @@ describe('derivedParts', () => {
       engines: 0,
     });
     expect(clips).not.toBeNull();
+  });
+});
+
+describe('derivedSpins', () => {
+  const SPIN = [1, 2, 3, 0, 0, 1, 0.5];
+  const placedPoint = (point, frame) =>
+    [0, 1, 2].map(
+      (axis) =>
+        point[0] * frame[axis] +
+        point[1] * frame[4 + axis] +
+        point[2] * frame[8 + axis] +
+        frame[12 + axis],
+    );
+  const turnedAbout = (point, [x, y, z, ax, ay, az, rate]) => {
+    const pivot = [x, y, z];
+    const near = point.map((value, axis) => value - pivot[axis]);
+    return rotate(about([ax, ay, az], rate), near).map((value, axis) => value + pivot[axis]);
+  };
+
+  it('turns a node off the ship frame as its bone turns it in its own frame', () => {
+    for (const frame of [mirrored, compose([2, 2, 2], about([1, 0, 0], 0.7), [0, 4, -5])]) {
+      const entry = { bones: [SPIN] };
+      const deriver = derivedSpins(entry);
+      expect(deriver.derive(1, frame)).toBe(2);
+      expect(deriver.derive(1, frame)).toBe(2);
+      expect(deriver.count()).toBe(1);
+      const local = [0.3, -1, 2];
+      const expected = placedPoint(turnedAbout(local, SPIN), frame);
+      const found = turnedAbout(placedPoint(local, frame), entry.bones[1]);
+      found.forEach((value, axis) => expect(value).toBeCloseTo(expected[axis], 3));
+    }
+  });
+
+  it('gives no part for a frame that shears or stretches, a part it lacks, or past the most', () => {
+    const entry = { bones: [SPIN] };
+    const deriver = derivedSpins(entry);
+    expect(deriver.derive(1, compose([1, 2, 1], undefined, [0, 0, 1]))).toBe(0);
+    expect(deriver.derive(2, mirrored)).toBe(0);
+    expect(deriver.derive(1, IDENTITY)).toBe(0);
+    expect(entry.bones).toHaveLength(1);
+    const full = { bones: Array.from({ length: 16 }, () => SPIN) };
+    expect(derivedSpins(full).derive(1, mirrored)).toBe(0);
   });
 });

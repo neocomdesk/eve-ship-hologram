@@ -341,6 +341,13 @@ describe('lights on a moving part', () => {
     expect(skipped).toEqual(['a light on a moving part']);
   });
 
+  it('keeps a light still when its bone is past the mesh list, as the engine does', () => {
+    const root = container({ lights: [point({ boneIndex: 3 })] });
+    const { lights, skipped } = restLights(root, {}, [], colors, states, false, parts);
+    expect(lights.map((lit) => lit.part)).toEqual([undefined]);
+    expect(skipped).toEqual([]);
+  });
+
   it('tags a light under a node off the ship frame with the derived part for that frame', () => {
     const asked = [];
     const derivable = [...parts];
@@ -796,7 +803,11 @@ describe('unflownProblems', () => {
 describe('rides', () => {
   it('is only what sits on a bone that leaves its bind pose', () => {
     const states = ['still', 'moving', 'posed'];
-    expect([0, 1, 2, 7].map((bone) => rides(bone, states))).toEqual([false, true, true, true]);
+    expect([0, 1, 2].map((bone) => rides(bone, states))).toEqual([false, true, true]);
+  });
+
+  it('is nothing past the mesh list, which the engine leaves where it is', () => {
+    expect([3, 7].map((bone) => rides(bone, ['still', 'moving', 'posed']))).toEqual([false, false]);
   });
 
   it('is nothing on a hull no bone of which ever moves, or without a bone', () => {

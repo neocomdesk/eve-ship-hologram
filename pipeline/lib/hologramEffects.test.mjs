@@ -560,6 +560,15 @@ describe('effectDraws', () => {
     expect(effectDraws(held(0), {}, ['still', 'moving'], [0, 5]).layers[0].part).toBeUndefined();
   });
 
+  it('leaves in place what names a bone past the mesh list, as the engine does', () => {
+    const { layers, skipped } = effectDraws(held(2), {}, ['still', 'moving'], [0, 5]);
+    expect(layers).toHaveLength(1);
+    expect(layers[0].part).toBeUndefined();
+    expect(layers[0].spare).toBe(true);
+    expect(skipped).toEqual([]);
+    expect(effectDraws(held(1), {}, ['still', 'still']).layers[0].spare).toBeUndefined();
+  });
+
   it('leaves out what hangs on a moving part that has no move, or is placed off the ship', () => {
     expect(effectDraws(held(1), {}, ['still', 'moving'], [0, 0]).skipped).toEqual([
       'what sits on a moving part',
@@ -1113,6 +1122,37 @@ describe('effectEntries', () => {
       3000, 96,
     ]);
     expect(problems).toEqual([]);
+  });
+
+  it('counts no vertices for what a bone past the mesh list newly draws, so nothing is moved out', () => {
+    const vertex = GEOMETRY.get('res:/geo.gr2').vertices[0];
+    const sized = (path, count) => [
+      path,
+      {
+        vertices: Array.from({ length: count }, () => vertex),
+        indices: [0, 0, 0],
+        groups: [[0, 1]],
+      },
+    ];
+    const meshes = new Map([sized('res:/a.gr2', 4000), sized('res:/b.gr2', 200)]);
+    const set = (mesh, over) => ({
+      group: 'fx',
+      draws: { layers: [layer({ mesh, first: 0, count: 1, ...over })], flares: [] },
+    });
+    const { effects, more, carried } = effectEntries(
+      {
+        frigate__base: {
+          centre: [0, 0, 0],
+          size: 1,
+          sets: [set('res:/b.gr2', { spare: true }), set('res:/a.gr2')],
+        },
+      },
+      meshes,
+      FILES
+    );
+    expect(effects.frigate__base).toHaveLength(2);
+    expect(more).toEqual({});
+    expect(carried).toEqual({ frigate__base: 4000 });
   });
 
   it('puts a set past the cap in the more sets, up to the vertices they may carry', () => {
