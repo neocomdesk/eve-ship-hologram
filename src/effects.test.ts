@@ -275,3 +275,57 @@ describe('halo flares', () => {
     expect(readEffectDraws({ ...entry, halos: ['x'] })).toBeNull();
   });
 });
+
+describe('layers and flares under their own keys', () => {
+  const half = {
+    alpha: 0.5,
+    maps: ['c', 'd', 'n'],
+    color: [1, 0, 0],
+    fresnel: [0.3, -3, 0],
+    transforms: [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1],
+    scrolls: [0, 0.2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  };
+  const entry = set({
+    layers: [],
+    moreLayers: [layer({ alpha: 1, perVertex: 1, second: half })],
+    gleams: [Array.from({ length: FLARE_FLOATS }, (_, i) => i)],
+  });
+
+  it('reads them, and an entry without them still', () => {
+    expect(readEffectDraws(entry)?.moreLayers).toHaveLength(1);
+    expect(readEffectDraws(set())?.moreLayers).toEqual([]);
+    expect(readEffectDraws({ ...entry, moreLayers: [layer({ second: { ...half, maps: [] } })] }))
+      .toBeNull();
+  });
+
+  it('packs the second half, the per-vertex edge and the soft flares', () => {
+    const { layers, flareCount } = packEffects([entry]);
+    expect(flareCount).toBe(1);
+    expect(layers[0]).toMatchObject({ perVertex: true, twoSided: false });
+    expect([...layers[0]!.second!.rates]).toEqual([0, expect.closeTo(0.2), 0, 0, 0, 0]);
+    expect(packEffects([set({ layers: [layer({ twoSided: 1 })] })]).layers[0]).toMatchObject({
+      perVertex: true,
+      second: null,
+    });
+  });
+});
+
+describe('glass layers', () => {
+  const glass = {
+    maps: ['r', 'g'],
+    diffuse: Array<number>(12).fill(0.5),
+    fresnel: Array<number>(12).fill(1),
+    gloss: [0.4, 0.4, 0.4, 0.4],
+    glow: [1, 0, 0],
+  };
+
+  it('are read whole and packed with their two extra maps', () => {
+    const entry = set({ layers: [], moreLayers: [layer({ alpha: 1, glass })] });
+    const [packed] = packEffects([readEffectDraws(entry)!]).layers;
+    expect(packed!.glass!.maps).toEqual(['r', 'g']);
+    expect([...packed!.glass!.glow]).toEqual([1, 0, 0]);
+    expect(
+      readEffectDraws(set({ moreLayers: [layer({ glass: { ...glass, gloss: [] } })] }))
+    ).toBeNull();
+  });
+});

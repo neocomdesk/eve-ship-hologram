@@ -23,7 +23,5 @@ _Recorded 2026-12-29. Replaces "meshes in any list but `additiveAreas`" in
   set or is dropped from a moving part to make room.
 - **87 hulls draw them** (189 layers over their factions, 116 textures, 6 MB). Rendered before and after, the change
   is small: tinted strips, vents and windows. There is no game frame to compare with.
-- **Left out, with a build line each:** `quadglassv5.fx` (lit glass), `ubershader4layer.fx`,
-  `motionvectorramp.fx` on a mesh, `childhazespherical.fx`, `fxv5.fx`, `ubershadercube.fx`, and the `ubershader`
-  option the additive areas leave out too (`VARIATION=PHONG`). A transparent area with `UBER_DEPTH_ON` fades its
-  alpha as well as its colour.
+- **Left out, with a build line each:** `motionvectorramp.fx` on a mesh, `childhazespherical.fx` and
+  `ubershadercube.fx`. A transparent area with `UBER_DEPTH_ON` fades its alpha as well as its colour.

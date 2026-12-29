@@ -334,6 +334,13 @@ alpha. Their texture names end in `-alpha` and hold colour and alpha, lossless. 
 and under the added light. A client from before the key draws without them. See
 `decisions/20261229-090000-transparent-effect-areas-are-blended.md`.
 
+A file's entry may also carry `moreLayers`, shaped like `layers`, for shaders added later. Each may have `alpha`
+(blended), `perVertex` (the edge factor is taken at the vertices), `second` (the other half of a four-map layer:
+`alpha`, `maps`, `color`, `fresnel`, `transforms`, `scrolls`) or `glass` (two more maps, roughness and glow, and
+the four materials' `diffuse`, `fresnel` and `gloss` with the `glow` colour; the layer's own maps are then normal,
+material and paint mask). `gleams` holds soft flares, 20 numbers each: a `turned` row with a last 1. A client from
+before the keys draws without them. See `decisions/20261229-150000-more-effect-shaders-are-ported.md`.
+
 Recess shading is a fifth: `occlusion/<hull>.<hash>.webp`, one per hull (5 to 25 KB), lossless grey, 256 wide,
 one pixel a vertex in the hull's own vertex order (row by row, padded with white). A pixel is how much of the
 sky above that vertex the rest of the hull leaves open (white is all of it), measured with the hull's parts

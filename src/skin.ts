@@ -1,4 +1,5 @@
 import {
+  layerMaps,
   layersOf,
   readEffectDraws,
   type EffectDraws,
@@ -90,7 +91,7 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     skin.occlusion?.map,
     ...skin.planes.flatMap((set) => set.maps),
     ...skin.glows.flatMap((set) => set.maps),
-    ...skinEffects(skin).flatMap((set) => layersOf(set).flatMap((layer) => layer.maps)),
+    ...skinEffects(skin).flatMap((set) => layersOf(set).flatMap(layerMaps)),
     ...particleFiles({ draws: skin.fog, masks: [] }),
     ...particleFiles({ draws: skin.warpFog ?? [], masks: [] }),
     ...particleFiles(skin.flames),
@@ -452,7 +453,7 @@ export async function loadSkin(
       const files = [
         ...new Set(
           [...sets, ...(warp ?? []), ...(smartLights ? [smartLights] : [])].flatMap((set) =>
-            layersOf(set).flatMap((layer) => layer.maps)
+            layersOf(set).flatMap(layerMaps)
           )
         ),
       ];
@@ -552,22 +553,37 @@ export async function loadSkin(
   const effectMaps = new Map(
     effectLoad.files.map((file, i) => [file, bitmap(effectLoad.settled[i]!)])
   );
+  const found = (files: readonly string[]) => {
+    const maps = files.flatMap((file) => effectMaps.get(file) ?? []);
+    return maps.length === files.length ? maps : null;
+  };
   const withMaps = (layers: readonly EffectLayer<string>[]) =>
-    layers.flatMap((layer) => {
-      const maps = layer.maps.flatMap((file) => effectMaps.get(file) ?? []);
-      return maps.length === layer.maps.length ? [{ ...layer, maps }] : [];
+    layers.flatMap(({ second, glass, ...layer }) => {
+      const maps = found(layer.maps);
+      const more = second && found(second.maps);
+      const shine = glass && found(glass.maps);
+      if (!maps || more === null || shine === null) return [];
+      return [
+        {
+          ...layer,
+          maps,
+          ...(second ? { second: { ...second, maps: more! } } : {}),
+          ...(glass ? { glass: { ...glass, maps: shine! } } : {}),
+        },
+      ];
     });
   const drawn = <Set extends EffectDraws<string>>(set: Set) => ({
     ...set,
     layers: withMaps(set.layers),
     alphaLayers: withMaps(set.alphaLayers ?? []),
+    moreLayers: withMaps(set.moreLayers ?? []),
   });
   const effects = effectLoad.sets.map(drawn);
   const warpLights = effectLoad.warp?.map(drawn) ?? null;
   const smart = smartLights ? drawn(smartLights) : null;
   const lit = new Set(
     [...effects, ...(warpLights ?? []), ...(smart ? [smart] : [])].flatMap((set) =>
-      layersOf(set).flatMap((layer) => layer.maps)
+      layersOf(set).flatMap(layerMaps)
     )
   );
   const spotlightMaps = new Map(
