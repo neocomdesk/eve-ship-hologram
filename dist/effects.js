@@ -36,12 +36,12 @@ function isLayer(value) {
 export function readEffectDraws(entry) {
     if (typeof entry !== 'object' || entry === null)
         return null;
-    const { meshes, layers, flares, halos = [] } = entry;
+    const { meshes, layers, flares, halos = [], turned = [] } = entry;
     if (!listOf(meshes, isMesh) || !listOf(layers, isLayer))
         return null;
-    if (!listOf(flares, numbers) || !listOf(halos, numbers))
+    if (![flares, halos, turned].every((rows) => listOf(rows, numbers)))
         return null;
-    return { meshes, layers, flares, halos };
+    return { meshes, layers, flares, halos, turned };
 }
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]) {
     return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
@@ -97,7 +97,11 @@ export function packEffects(given) {
             });
         }
     }
-    const flaresOf = (set) => [...set.flares, ...(set.halos ?? [])];
+    const flaresOf = (set) => [
+        ...set.flares,
+        ...(set.halos ?? []),
+        ...(set.turned ?? []),
+    ];
     const flares = sets.flatMap(flaresOf);
     return {
         vertices,

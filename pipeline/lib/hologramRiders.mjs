@@ -1,11 +1,11 @@
-import { EFFECT_VERTEX_CAP, haloRows } from './hologramEffects.mjs';
+import { EFFECT_VERTEX_CAP, haloRows, turnedRows } from './hologramEffects.mjs';
 import { spotLightEntry } from './hologramPointLights.mjs';
 import { smartLightEntry } from './hologramSmartLights.mjs';
 
 const ROUND = { aim: [0, 0, 1], spread: [0, 0] };
 
 export function riderEntry(
-  { flares = [], layers = [], lamps = [], halos = [] },
+  { flares = [], layers = [], lamps = [], halos = [], turned = [] },
   meshes,
   files,
   centre,
@@ -29,6 +29,7 @@ export function riderEntry(
       ...drawn.entry,
       lamps: lit.entry,
       ...(halos.length > 0 ? { halos: haloRows(halos, centre, size) } : {}),
+      ...(turned.length > 0 ? { turned: turnedRows(turned, centre, size) } : {}),
     },
   };
 }
@@ -44,12 +45,14 @@ export function gatherRiders({ effects = {}, smart = {}, lamps = {}, frames }) {
       flares: [],
       lamps: [],
       halos: [],
+      turned: [],
     });
   };
   for (const [key, found] of Object.entries(effects)) {
     pick(key).layers.push(...found.layers);
     pick(key).flares.push(...found.flares);
     pick(key).halos.push(...(found.halos ?? []));
+    pick(key).turned.push(...(found.turned ?? []));
   }
   for (const [hull, factions] of Object.entries(smart))
     for (const [faction, found] of Object.entries(factions)) {
@@ -84,7 +87,7 @@ export function riderEntries(picked, meshes, files, carriedBy) {
       problems.push(
         `${hull}: ${dropped + crowded + dimmed} lights and effects on a moving part past the most a hull may carry`
       );
-    const drawn = [entry.layers, entry.flares, entry.lamps, entry.halos ?? []];
+    const drawn = [entry.layers, entry.flares, entry.lamps, entry.halos ?? [], entry.turned ?? []];
     if (drawn.some((list) => list.length > 0)) riders[key] = entry;
   }
   return { riders, problems };

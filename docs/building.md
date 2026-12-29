@@ -317,7 +317,10 @@ vertex, in the hull's own normalised space), its `layers` (a range of a mesh, a 
 colour, edge factors, texture transforms and scrolls, and two or three texture names) and its `flares` (place,
 size and light; a negative width is a soft glow card, which fades evenly to its edge). It may also carry `halos`,
 flares that face the view and fade as their node turns away: 18 numbers each, the 8 of a flare, the node's Z axis,
-a 0, the offset from the node along the view's right, up and back, a 0, the moving part and a 1.
+a 0, the offset from the node along the view's right, up and back, a 0, the moving part and a 1. It may carry
+`turned`, flares whose quad does not lie flat and upright to the view: 19 numbers each, the 8 of a flare with a
+width and height of 0, its width side along the view's right, up and back, a 0, its height side the same way, a 0,
+the moving part, a 0 and a 1.
 A layer may carry a `pulse`, `{ length, rows }`: a loop of `length` seconds and, a row, the moment, the layer's size
 against its size at rest (x, y, z) and its three edge factors. The client reads a straight line between rows. The
 Outrider's arm-tip jets have one. A client from before the key draws the layer still. See

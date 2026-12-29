@@ -222,6 +222,21 @@ describe('applyPulse', () => {
   });
 });
 
+describe('turned flares', () => {
+  const entry = { meshes: [], layers: [], flares: [[1]], turned: [[2]] };
+
+  it('are read beside the flares, and packed with them', () => {
+    const packed = packEffects([readEffectDraws(entry)!]);
+    expect(packed.flareCount).toBe(2);
+    expect(packed.flares[FLARE_FLOATS]).toBe(2);
+    expect(packed.flareRuns).toEqual([2, 0, 0]);
+  });
+
+  it('are refused when they are not rows of numbers', () => {
+    expect(readEffectDraws({ ...entry, turned: ['x'] })).toBeNull();
+  });
+});
+
 describe('halo flares', () => {
   const entry = { meshes: [], layers: [], flares: [[1]], halos: [[2]] };
 
