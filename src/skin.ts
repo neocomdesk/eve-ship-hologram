@@ -8,6 +8,7 @@ import {
 } from './effects.ts';
 import { readBoosters, type Boosters } from './boosters.ts';
 import { particleFiles, readFlames, readFog, type FogDraw, type Particles } from './fog.ts';
+import { emitterFiles, readEmitters, withEmitterMaps, type EmitterSet } from './emitters.ts';
 import type { GlowSet } from './glows.ts';
 import type { MoveEntry } from './moves.ts';
 import type { StanceEntry } from './stances.ts';
@@ -96,6 +97,8 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     ...particleFiles({ draws: skin.warpFog ?? [], masks: [] }),
     ...particleFiles(skin.flames),
     ...(skin.warpFlames ? particleFiles(skin.warpFlames) : []),
+    ...emitterFiles(skin.emitters),
+    ...(skin.warpEmitters ? emitterFiles(skin.warpEmitters) : []),
     skin.boosters?.sprite,
     skin.boosters?.shape,
     skin.boosters?.gradient,
@@ -159,6 +162,8 @@ export interface Skin {
   warpFog: FogDraw<ImageBitmap>[] | null;
   flames: Particles<ImageBitmap>;
   warpFlames: Particles<ImageBitmap> | null;
+  emitters: EmitterSet<ImageBitmap>;
+  warpEmitters: EmitterSet<ImageBitmap> | null;
   pointLights: unknown;
   pointCones: unknown;
   spotLights: unknown;
@@ -205,6 +210,8 @@ interface SkinIndex {
   fogInWarp?: Record<string, Record<string, unknown>>;
   flames?: Record<string, Record<string, unknown>>;
   flamesInWarp?: Record<string, Record<string, unknown>>;
+  emitters?: Record<string, Record<string, unknown>>;
+  emittersInWarp?: Record<string, Record<string, unknown>>;
   occlusion?: Record<string, { file?: unknown; vertices?: unknown }>;
   factions: Record<string, SkinColors>;
   turrets?: Record<string, string>;
@@ -420,6 +427,13 @@ export async function loadSkin(
     : { draws: [], masks: [] };
   const warpFlameEntry = particles ? skins?.flamesInWarp?.[hull ?? '']?.[faction ?? ''] : undefined;
   const warpFlameDraws = warpFlameEntry === undefined ? null : readFlames(warpFlameEntry);
+  const emitterSet = readEmitters(
+    particles ? skins?.emitters?.[hull ?? '']?.[faction ?? ''] : undefined
+  );
+  const warpEmitterEntry = particles
+    ? skins?.emittersInWarp?.[hull ?? '']?.[faction ?? '']
+    : undefined;
+  const warpEmitterSet = warpEmitterEntry === undefined ? null : readEmitters(warpEmitterEntry);
   const fogFiles = [
     ...new Set([
       ...particleFiles({
@@ -428,6 +442,8 @@ export async function loadSkin(
       }),
       ...particleFiles(flameDraws),
       ...(warpFlameDraws ? particleFiles(warpFlameDraws) : []),
+      ...emitterFiles(emitterSet),
+      ...(warpEmitterSet ? emitterFiles(warpEmitterSet) : []),
     ]),
   ];
   const wantedFog = fogFiles.map((file) => orNull(image(file, 'effects')));
@@ -624,7 +640,11 @@ export async function loadSkin(
   const warpFog = warpFogDraws && fogged({ draws: warpFogDraws, masks: [] }).draws;
   const flames = fogged(flameDraws);
   const warpFlames = warpFlameDraws && fogged(warpFlameDraws);
+  const emitters = withEmitterMaps(emitterSet, loaded);
+  const warpEmitters = warpEmitterSet && withEmitterMaps(warpEmitterSet, loaded);
   const foggy = new Set([
+    ...emitterFiles(emitters),
+    ...(warpEmitters ? emitterFiles(warpEmitters) : []),
     ...particleFiles({ draws: [...fog, ...(warpFog ?? [])], masks: [] }),
     ...particleFiles(flames),
     ...(warpFlames ? particleFiles(warpFlames) : []),
@@ -666,6 +686,8 @@ export async function loadSkin(
     warpFog,
     flames,
     warpFlames,
+    emitters,
+    warpEmitters,
     pointLights: worn('pointLights', skins?.pointLights?.[hull ?? '']?.[faction ?? '']),
     pointCones: worn('pointCones', skins?.pointCones?.[hull ?? '']?.[faction ?? '']),
     spotLights: worn('spotLights', skins?.spotLights?.[hull ?? '']?.[faction ?? '']),

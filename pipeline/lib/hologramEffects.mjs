@@ -39,6 +39,7 @@ const ON_ITS_AXIS = 1;
 const TO_EYE = 2;
 const TURNS = { [FACING]: ON_ITS_AXIS, [FACES_EYE]: TO_EYE };
 const INHERITS = 'EveChildInheritProperties';
+const PARTICLES = 'EveChildParticleSystem';
 export const SMART_LIGHT_SET = 'EveChildSmartLightSet';
 export const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const DEFAULTS = {
@@ -537,7 +538,7 @@ export function effectDraws(root, placement = {}, states, parts) {
   const walk = (node, parent, carried = 0, below = null, halo = null, freed = false) => {
     if (hidden(node)) return;
     if (node.unread) {
-      skipped.push(`a ${node.class} it could not read`);
+      if (node.class !== PARTICLES) skipped.push(`a ${node.class} it could not read`);
       return;
     }
     const local = localOf(node);

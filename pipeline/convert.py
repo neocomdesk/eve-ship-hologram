@@ -209,6 +209,17 @@ def fog_texture(entry, out):
         saved(image, out, quality=85, alpha_quality=90, method=6, exact=True)
 
 
+def volume(entry, out):
+    data = Path(entry["file"]).read_bytes()
+    height, width = header(data)
+    depth = struct.unpack_from("<I", data, 24)[0]
+    if struct.unpack_from("<I", data, 88)[0] != 24:
+        raise ValueError("a volume that is not 24 bit")
+    bgr = np.frombuffer(data, dtype=np.uint8, count=width * height * depth * 3, offset=128)
+    rgb = np.ascontiguousarray(bgr.reshape(height * depth, width, 3)[:, :, ::-1])
+    saved(Image.fromarray(rgb, "RGB"), out, lossless=True, quality=80, method=4)
+
+
 def occlusion(entry, out):
     rows = np.frombuffer(Path(entry["file"]).read_bytes(), dtype=np.uint8).reshape(entry["high"], entry["wide"])
     saved(Image.fromarray(np.dstack([rows] * 3), "RGB"), out, lossless=True, quality=80, method=4)
@@ -237,6 +248,7 @@ KINDS = (
     (hull_normal_map, "hull normal map"),
     (backdrop, None),
     (fog_texture, "fog texture"),
+    (volume, "volume texture"),
 )
 
 

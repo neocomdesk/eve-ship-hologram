@@ -8,6 +8,7 @@ import { areaDraws, shownRuns } from "./areaDraws.js";
 import { createBoosterLayer } from "./boosterLayer.js";
 import { createEffectLayer } from "./effectLayer.js";
 import { createFogLayer } from "./fogLayer.js";
+import { createEmitterLayer } from "./emitterLayer.js";
 import { createGlowLayer } from "./glowLayer.js";
 import { createLightLayer } from "./lightLayer.js";
 import { createSpotlightLayer } from "./spotlightLayer.js";
@@ -85,6 +86,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
     const warpFog = createFogLayer(gl);
     const flames = createFogLayer(gl, true);
     const warpFlames = createFogLayer(gl, true);
+    const emitters = createEmitterLayer(gl);
+    const warpEmitters = createEmitterLayer(gl);
+    let warpEmitted = false;
     let warpFogged = false;
     let warpFlamed = false;
     const boosters = createBoosterLayer(gl, hull);
@@ -95,6 +99,8 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
         warpFog.clear();
         flames.clear();
         warpFlames.clear();
+        emitters.clear();
+        warpEmitters.clear();
         foggy = false;
         fogEnds = null;
     };
@@ -530,6 +536,11 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             flames.draw(select, scroll, fogFill * flameMix.rest);
         if (flameMix.inWarp > 0)
             warpFlames.draw(select, scroll, fogFill * flameMix.inWarp);
+        const emitterMix = warpMix(warped, warpEmitted);
+        if (emitterMix.rest > 0)
+            emitters.draw(select, scroll, fogFill * emitterMix.rest);
+        if (emitterMix.inWarp > 0)
+            warpEmitters.draw(select, scroll, fogFill * emitterMix.inWarp);
         light.resolve();
         gl.disable(gl.DEPTH_TEST);
         drawLight(programs.tone);
@@ -782,6 +793,9 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
             flames.set(skin.flames);
             warpFlames.set(skin.warpFlames ?? { draws: [], masks: [] });
             warpFlamed = skin.warpFlames !== null;
+            emitters.set(skin.emitters);
+            warpEmitters.set(skin.warpEmitters ?? { ...skin.emitters, emitters: [] });
+            warpEmitted = skin.warpEmitters !== null;
             fogEnds = null;
             foggy = [
                 skin.flames,
@@ -789,6 +803,7 @@ export function createScene(gl, { hull, whole, normalMaps, nebula, grid }) {
                 { draws: skin.fog, masks: [] },
                 { draws: skin.warpFog ?? [], masks: [] },
             ].some((set) => set !== null && set.draws.length + set.masks.length > 0);
+            foggy ||= [skin.emitters, skin.warpEmitters].some((set) => !!set && set.emitters.length > 0);
         },
         setTransition(style) {
             transition = style;
