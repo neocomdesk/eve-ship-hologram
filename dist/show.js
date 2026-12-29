@@ -59,6 +59,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     scene.setBackground(null, transparent, false);
     scene.setPadding(padding);
     scene.setTransition(skinTransition);
+    scene.setLite(compact);
     const camera = new Camera(files.hull.radius / files.hull.size, glide);
     let frame;
     let last;
@@ -196,6 +197,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             if (signal.aborted)
                 return;
             expanded = on;
+            scene.setLite(lite());
             touchTilts?.(on);
             resize();
             liven();

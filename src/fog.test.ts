@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BURST_FLOATS,
   FOG_FLOATS,
@@ -9,6 +9,7 @@ import {
   readFlames,
   readFog,
   slowFrames,
+  particleShedding,
   type FogDraw,
 } from './fog.ts';
 
@@ -105,5 +106,33 @@ describe('slowFrames', () => {
     expect(slow(50)).toBe(true);
     expect([slow(20), slow(20), slow(20)]).toEqual([false, false, false]);
     expect(slow(5000)).toBe(false);
+  });
+});
+
+describe('particleShedding', () => {
+  it('fades the emitters out first, then the fog and flames on a later slow spell', () => {
+    const gone = { emitters: vi.fn(), fog: vi.fn() };
+    const shedding = particleShedding(2, gone);
+    shedding.reset(true, true);
+    shedding.shed(10);
+    expect(shedding.left(11)).toEqual({ emitters: 0.5, fog: 1 });
+    shedding.shed(11);
+    expect(shedding.left(12)).toEqual({ emitters: 0, fog: 1 });
+    shedding.shed(20);
+    expect(shedding.left(21)).toEqual({ emitters: 0, fog: 0.5 });
+    expect(shedding.left(30)).toEqual({ emitters: 0, fog: 0 });
+    expect(shedding.any).toBe(false);
+    shedding.left(31);
+    expect(gone.emitters).toHaveBeenCalledTimes(1);
+    expect(gone.fog).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes straight to the fog when there are no emitters', () => {
+    const shedding = particleShedding(2);
+    shedding.reset(false, true);
+    shedding.shed(0);
+    expect(shedding.left(1)).toEqual({ emitters: 0, fog: 0.5 });
+    shedding.reset(false, false);
+    expect(shedding.any).toBe(false);
   });
 });

@@ -75,6 +75,7 @@ out/
   decals/ planes/ effects/ occlusion/      more paint, all content-hashed
   stances/        <hull>.<hash>.json       the tactical-mode clips of the T3 destroyers
   warps/          <hull>.<hash>.json       the way into warp, the warp pose and the way out
+  siege/          <hull>.<hash>.json       the way into siege, the siege pose and the way out
   turrets/        <hull>.<hash>.json       the hull's turret mounts
                   <model>.<hash>.hull      a turret's mesh, as a hull file
                   <model>-pose.<hash>.json a turret's rest pose and the way it packs for warp
@@ -96,6 +97,13 @@ flow maps and flame layers from `effects/`, named `fog-…`. Its other particle 
 same files and the GPU turbulence noise as `volume-…`, its slices stacked down one picture. To
 see every particle system the game files carry, with its rest state, warp keying and settings:
 `node pipeline/surveyParticles.mjs --cache-dir <dir> [--only <hulls>] [--json <file>]`.
+
+`siege.<hull>` in `skins.json` names `siege/<hull>.<hash>.json`, the hull's siege, bastion, triage or industrial
+core pose. `bones`, `riders` and the three clips `rest>warp`, `warp` and `warp>rest` are shaped as a `warps` file's
+(`warp` is the pose held in siege). `from` lists, for each part siege splits, the released part it came from; the
+new parts are numbered after the released ones. `unit`, `vertices` and `lights`, `cones`, `engines` say what
+follows which part, as a `moves` entry does, and `mounts`, when there, replaces the hull's turret mounts in the new
+numbering. A released viewer does not read the key. See `decisions/20261229-140000-siege-is-a-pose-of-its-own.md`.
 
 ## When to rebuild
 
@@ -147,6 +155,12 @@ it; none stops the build.
   A new texture format fails in `convert.py`.
 - `<hull>__<faction>: the faction has no colours, so its planes are black`: fix the colour reader, as for
   `faction <name>: no colours` below.
+- `<hull>: its siege pose is left out (<reason>)`: the hull has no siege pose. The reason is that its turning
+  parts are kept as `spins`, that it would take more than the most moving parts, or a clip or bone the fit refused.
+  `<hull>: siege: ...` is a note on a hull that keeps its pose (a bone held at the idle pose).
+- `particles not drawn on N hulls (<three of them>): <reason>`: a particle system `pipeline/lib/hologramEmitters.mjs`
+  leaves out (the reasons are listed in `decisions/20261229-130000-particle-emitters-are-drawn-from-the-engines-source.md`).
+- `<hull>: a particle texture could not be converted, so it is not drawn`: as for an effect texture.
 - `effects not drawn on N hulls (<three of them>): <reason>`: expected, about twenty lines, and never one of
   the four SoCT hulls. The build draws a child effect only when it can read the whole file and settle it at
   rest; the reason names the class, member, shader or controller that stopped it. To draw one more kind, add

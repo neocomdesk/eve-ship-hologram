@@ -7,6 +7,7 @@ precision highp int;
 
 uniform float time;
 uniform int kind;
+uniform int maxSteps;
 uniform vec3 centre;
 uniform float size;
 uniform float seed;
@@ -109,7 +110,17 @@ void travel(inout vec3 position, inout vec3 velocity, float age, float weight) {
     }
     return;
   }
-  int steps = int(clamp(ceil(age / STEP), 1.0, float(MAX_STEPS)));
+  bool quadratic = kind == 0 && drag < 0.0;
+  if (!turbulent && !pulled && push == vec3(0.0) && gravity == 0.0 && quadratic) {
+    float speed_ = length(velocity);
+    if (speed_ > 0.0) {
+      float held = -drag * speed_ * age;
+      position += velocity / speed_ * log(1.0 + held) / -drag;
+      velocity /= 1.0 + held;
+    }
+    return;
+  }
+  int steps = int(clamp(ceil(age / STEP), 1.0, float(maxSteps)));
   float dt = age / float(steps);
   float born = time - age;
   for (int step = 0; step < MAX_STEPS; step++) {
@@ -122,7 +133,7 @@ void travel(inout vec3 position, inout vec3 velocity, float age, float weight) {
       float reach = length(toward);
       if (reach > 0.0) velocity += toward / reach * attractor.w / weight * dt;
     }
-    if (kind == 0 && drag < 0.0) velocity += velocity * length(velocity) * drag * dt;
+    if (quadratic) velocity /= 1.0 - length(velocity) * drag * dt;
     else velocity *= exp(-drag / weight * dt);
     position += velocity * dt;
   }

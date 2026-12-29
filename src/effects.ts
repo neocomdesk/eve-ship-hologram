@@ -180,6 +180,7 @@ export interface PackedLayer<Texture> {
   facing: number;
   solid: boolean;
   alpha: number;
+  blended: boolean;
   twoSided: boolean;
   mirrored: boolean;
   clamp: boolean;
@@ -304,6 +305,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         facing: layer.facing,
         solid: layer.solid === 1,
         alpha: layer.alpha ?? 0,
+        blended: (layer.alpha ?? 0) > 0 || (layer.second?.alpha ?? 0) > 0,
         twoSided: layer.twoSided === 1,
         mirrored: volume(layer.frame) < 0,
         clamp: layer.clamp === 1,
@@ -337,8 +339,8 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
     indices,
     layers: [
       ...layers.filter(({ solid }) => solid),
-      ...layers.filter(({ alpha }) => alpha > 0),
-      ...layers.filter(({ solid, alpha }) => !solid && alpha === 0),
+      ...layers.filter(({ blended }) => blended),
+      ...layers.filter(({ solid, blended }) => !solid && !blended),
     ],
     flares: Float32Array.from(
       flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))

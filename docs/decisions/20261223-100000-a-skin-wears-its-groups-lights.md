@@ -21,4 +21,3 @@ showed the plain hull's lights.
 - The searchlight pod under a Refined Resourcer Noctis is a soft ball. Its glare in the game is bloom, which
   `20261214-210000` rules out.
 - A spotlight of another group stays where it is bound; only the hull's own spotlights ride a moving part.
-- `flarequadsoft.fx` and the pod's particle system are not read.

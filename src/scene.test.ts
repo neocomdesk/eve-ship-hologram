@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Files } from './load.ts';
 import type { MoveEntry } from './moves.ts';
 import { createScene } from './scene.ts';
-import { STANCE_CLIPS } from './stances.ts';
+import { STANCE_CLIPS, StanceDirector, WARP_CLIPS } from './stances.ts';
 
 function fakeGl() {
   const calls = new Map<string, ReturnType<typeof vi.fn>>();
@@ -114,6 +114,63 @@ describe('createScene setPose', () => {
     const settled = called('uniform4fv').length;
     scene.draw({ position: [0, 0, 5], view: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, 13);
     expect(called('uniform4fv').length - settled).toBeLessThan(settled - posed);
+  });
+});
+
+describe('createScene siege and warp', () => {
+  const still = [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0];
+  const clips = Object.fromEntries([
+    ['bones', [1]],
+    ...WARP_CLIPS.map((clip) => [clip, [clip.includes('>') ? arm : still]]),
+  ]);
+  const siege = { ...clips, unit: 0.01, from: [], vertices: moves.vertices };
+
+  const posed = () => {
+    const scene = createScene(fakeGl().gl, files);
+    scene.setPose(idle);
+    scene.setWarps(clips);
+    scene.setSiegeEntry(siege);
+    return scene;
+  };
+  const asked = (run: () => void) => {
+    const spy = vi.spyOn(StanceDirector.prototype, 'request');
+    run();
+    const calls = spy.mock.calls.map(([kind, starts]) => [kind, starts]);
+    spy.mockRestore();
+    return calls;
+  };
+
+  it('keeps siege waiting for the way out of warp when asked for twice', () => {
+    const scene = posed();
+    scene.setWarp('warp', false, 0);
+    scene.setSiege(true, true, 10);
+    expect(asked(() => scene.setSiege(true, true, 11))).toEqual([['warp', 13.5]]);
+  });
+
+  it('waits for a way out of warp that is already under way', () => {
+    const scene = posed();
+    scene.setWarp('warp', false, 0);
+    scene.setWarp('rest', true, 10);
+    expect(asked(() => scene.setSiege(true, true, 11))).toEqual([['warp', 13.5]]);
+  });
+
+  it('waits to enter warp until siege, deploying or leaving, is at rest', () => {
+    const deploying = posed();
+    deploying.setSiege(true, true, 0);
+    expect(asked(() => deploying.setWarp('warp', true, 1)).at(-1)).toEqual(['warp', 5.5]);
+    const leaving = posed();
+    leaving.setSiege(true, false, 0);
+    leaving.setSiege(false, true, 10);
+    expect(asked(() => leaving.setWarp('warp', true, 11))).toEqual([['warp', 13.5]]);
+  });
+
+  it('leaves warp for siege once the hull is posed, when both were asked for before', () => {
+    const scene = createScene(fakeGl().gl, files);
+    scene.setWarp('warp', false, 0);
+    scene.setSiege(true, false, 0);
+    scene.setWarps(clips);
+    scene.setSiegeEntry(siege);
+    expect(asked(() => scene.setPose(idle)).at(-1)?.[0]).toBe('rest');
   });
 });
 

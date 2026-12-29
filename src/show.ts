@@ -149,6 +149,7 @@ export async function showShip(
   scene.setBackground(null, transparent, false);
   scene.setPadding(padding);
   scene.setTransition(skinTransition);
+  scene.setLite(compact);
   const camera = new Camera(files.hull.radius / files.hull.size, glide);
   let frame: number | undefined;
   let last: number | undefined;
@@ -291,6 +292,7 @@ export async function showShip(
     setExpanded(on) {
       if (signal.aborted) return;
       expanded = on;
+      scene.setLite(lite());
       touchTilts?.(on);
       resize();
       liven();

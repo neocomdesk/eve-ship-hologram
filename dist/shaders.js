@@ -1039,6 +1039,7 @@ uniform float perVertex;
 uniform float cover;
 uniform float fill;
 uniform float alpha;
+uniform float blended;
 uniform float darken;
 ${edgeLight}
 out vec4 colour;
@@ -1054,7 +1055,7 @@ void main() {
     shone += more.rgb * tint2 * edge2;
     covered = covered * lit + more.a * alpha2 * edge2;
   }
-  float kept = alpha > 0.0 ? clamp(covered, 0.0, 1.0) : 1.0;
+  float kept = blended > 0.5 ? clamp(covered, 0.0, 1.0) : 1.0;
   float fade = 1.0;
   if (span > 0.0) {
     float stored = texelFetch(sceneDepth, ivec2(gl_FragCoord.xy), 0).r;
@@ -1062,7 +1063,7 @@ void main() {
   }
   colour = darken > 0.0
     ? vec4(0.0, 0.0, 0.0, kept * fill * fade)
-    : vec4(shone * kept * fill * fade * (alpha > 0.0 ? fade : 1.0), cover);
+    : vec4(shone * kept * fill * fade * (blended > 0.5 ? fade : 1.0), cover);
 }`,
 ];
 export const glassShaders = [

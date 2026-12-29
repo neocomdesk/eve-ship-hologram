@@ -54,6 +54,7 @@ const LAYER_UNIFORMS = [
   ...PLACING_UNIFORMS,
   'fill',
   'alpha',
+  'blended',
   'darken',
   'cover',
   'tint',
@@ -151,6 +152,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
     fill: number
   ) => {
     place(onGlass, layer, time);
+    gl.bindSampler(MASK_UNIT, null);
     [...layer.maps.entries(), ...shine.maps.map((map, i) => [SECOND_UNIT + i, map] as const)].forEach(
       ([unit, map]) => {
         gl.activeTexture(gl.TEXTURE0 + unit);
@@ -219,7 +221,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
       flareRuns = packed.flareRuns;
     },
     draw(select: (program: Program) => void, time: number, fill: number, warp = 0, under = false) {
-      const chosen = layers.filter(({ solid, alpha }) => (solid || alpha > 0) === under);
+      const chosen = layers.filter(({ solid, blended }) => (solid || blended) === under);
       const flaring = under ? 0 : flareCount;
       if (chosen.length === 0 && flaring === 0) return;
       addingLight(gl, true);
@@ -262,9 +264,10 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
           gl.uniform1f(at.dual, layer.second ? 1 : 0);
           if (layer.second) drawSecond(layer.second, time);
           gl.uniform1f(at.alpha, layer.alpha);
+          gl.uniform1f(at.blended, layer.blended ? 1 : 0);
           const triangles = () =>
             gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
-          if (layer.alpha > 0) {
+          if (layer.blended) {
             gl.colorMask(true, true, true, false);
             gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
             gl.uniform1f(at.darken, 1);

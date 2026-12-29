@@ -68,6 +68,7 @@ export interface PackedLayer<Texture> {
     facing: number;
     solid: boolean;
     alpha: number;
+    blended: boolean;
     twoSided: boolean;
     mirrored: boolean;
     clamp: boolean;

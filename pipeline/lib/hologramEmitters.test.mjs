@@ -108,6 +108,17 @@ describe('emitterEntry', () => {
       attractor: [0, 0, 0, -3],
       maps: ['res:/a.dds'],
     });
+    const two = row(
+      { ...emitter, particleSystem: 'second' },
+      {
+        draws: sprite.draws,
+        systems: [{ name: 'first', maxParticleCount: 2, customs: [], forces: [] }, {
+          ...sprite.systems[0],
+          name: 'second',
+        }],
+      }
+    );
+    expect(emitterEntry([two]).emitters).toMatchObject([{ slots: 6, size: [5, 6, 9, 10] }]);
   });
 });
 

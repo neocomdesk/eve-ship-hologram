@@ -5,20 +5,35 @@ const NOISE_UNIT = 3;
 const UNIT_LAYERS = [1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0];
 const KINDS = { gpu: 0, sprite: 1, mask: 2 };
 const NO_PULL = [0, 0, 0, 0];
+const STEPS = 32;
+const LITE_STEPS = 8;
+const LITE_SHARE = 0.5;
 const shared = new WeakMap();
+function remembering({ program, uniform }) {
+    const known = new Map();
+    return {
+        program,
+        uniform(name) {
+            let at = known.get(name);
+            if (at === undefined)
+                known.set(name, (at = uniform(name)));
+            return at;
+        },
+    };
+}
 function programOf(gl) {
     const known = shared.get(gl);
     if (known)
         return known;
-    const made = createProgram(gl, emitterShaders);
+    const made = remembering(createProgram(gl, emitterShaders));
     gl.useProgram(made.program);
     ['map0', 'map1', 'map2', 'noise'].forEach((name, unit) => gl.uniform1i(made.uniform(name), unit));
     shared.set(gl, made);
     return made;
 }
 export function createEmitterLayer(gl) {
-    const program = programOf(gl);
-    const { uniform } = program;
+    let program = null;
+    let uniform = () => null;
     const array = gl.createVertexArray();
     const textures = createTextureMemo(gl);
     let volumes = new Map();
@@ -45,10 +60,11 @@ export function createEmitterLayer(gl) {
         flat = [];
         noises = [];
     };
-    const common = (emitter) => {
+    const common = (emitter, share) => {
         gl.uniform1i(uniform('kind'), KINDS[emitter.kind]);
-        gl.uniform1f(uniform('rate'), emitter.rate);
-        gl.uniform1f(uniform('slots'), emitter.slots);
+        const slots = Math.ceil(emitter.slots * share);
+        gl.uniform1f(uniform('rate'), (emitter.rate * slots) / emitter.slots);
+        gl.uniform1f(uniform('slots'), slots);
         gl.uniform2fv(uniform('life'), emitter.life);
         gl.uniform1fv(uniform('burst[0]'), emitter.burst ?? new Array(10).fill(0));
         gl.uniform3fv(uniform('at'), emitter.at);
@@ -94,6 +110,10 @@ export function createEmitterLayer(gl) {
         set(next) {
             clear();
             set = next;
+            if (next.emitters.length > 0 && program === null) {
+                program = programOf(gl);
+                ({ uniform } = program);
+            }
             for (const { kind, maps } of next.emitters) {
                 const planes = kind === 'gpu' ? maps.slice(0, 1) : maps;
                 flat.push(planes.map((image) => {
@@ -108,18 +128,21 @@ export function createEmitterLayer(gl) {
             }
         },
         clear,
-        draw(select, time, fill) {
-            if (!set || set.emitters.length === 0)
+        draw(select, time, fill, lite = false) {
+            if (!set || !program || set.emitters.length === 0)
                 return;
+            const share = lite ? LITE_SHARE : 1;
             addingLight(gl, true);
             gl.bindVertexArray(array);
             select(program);
+            gl.uniform1i(uniform('maxSteps'), lite ? LITE_STEPS : STEPS);
             gl.uniform1f(uniform('time'), time);
             gl.uniform1f(uniform('fill'), fill);
             gl.uniform3fv(uniform('centre'), set.centre);
             gl.uniform1f(uniform('size'), set.size);
             set.emitters.forEach((emitter, i) => {
-                common(emitter);
+                common(emitter, share);
+                const count = Math.ceil(emitter.slots * share);
                 gl.uniform1f(uniform('seed'), i + 1);
                 if (emitter.kind === 'gpu')
                     gpu(emitter);
@@ -134,11 +157,11 @@ export function createEmitterLayer(gl) {
                 if (emitter.kind === 'gpu' || emitter.factors[2] > 0) {
                     gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
                     gl.uniform1f(uniform('darken'), 1);
-                    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, emitter.slots);
+                    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
                     gl.blendFunc(gl.ONE, gl.ONE);
                 }
                 gl.uniform1f(uniform('darken'), 0);
-                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, emitter.slots);
+                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
             });
             gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
             gl.bindTexture(gl.TEXTURE_3D, null);

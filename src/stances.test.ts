@@ -139,6 +139,19 @@ describe('StanceDirector', () => {
     expect(director.frame(12.5)).toEqual({ clip: 'rest', seconds: 12.5 });
   });
 
+  it('says when it will hold the mode last asked for, whatever it is playing', () => {
+    const director = new StanceDirector<'rest' | 'warp'>('rest', ticks);
+    expect(director.settlesAt(5)).toBe(5);
+    director.request('warp', 12, true, 10);
+    expect(director.settlesAt(10)).toBe(14);
+    director.request('rest', 11, true);
+    director.request('warp', 20, true);
+    director.request('rest', 21, true);
+    expect(director.settlesAt(21)).toBe(24);
+    director.request('warp', 30, true);
+    expect(director.settlesAt(40)).toBe(40);
+  });
+
   it('snaps when not animated and holds the mode it is in', () => {
     const director = new StanceDirector('defense', ticks);
     director.request('propulsion', 10, false);

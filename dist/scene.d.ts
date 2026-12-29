@@ -7,7 +7,7 @@ import { type StanceEntry, type StanceKind, type WarpKind } from './stances.js';
 export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, normalMaps, nebula, grid }: Files): {
     draw: ({ position, view }: Eye, seconds?: number) => void;
     setPose: (idle: IdlePose) => number;
-    setSiegeEntry(entry: StanceEntry | null): number | null;
+    setSiegeEntry: (entry: StanceEntry | null) => number | null;
     setSiege(on: boolean, animate: boolean, seconds: number): void;
     setStances: (entry: StanceEntry | null) => number | null;
     setWarps: (entry: StanceEntry | null) => number | null;
@@ -25,6 +25,7 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, n
     setBackground(faces: ImageBitmap[] | null, clear: boolean, fade: boolean): void;
     setFill(value: number): void;
     readonly skinned: boolean;
+    setLite(on: boolean): void;
     readonly foggy: boolean;
     dropFog(): void;
 };

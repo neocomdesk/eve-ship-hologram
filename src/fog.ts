@@ -161,3 +161,40 @@ export function slowFrames(limitMs = 40, frames = 90) {
     return slow;
   };
 }
+
+export function particleShedding(
+  fadeSeconds: number,
+  gone: { emitters?: () => void; fog?: () => void } = {}
+) {
+  const groups = {
+    emitters: { held: false, ends: null as number | null },
+    fog: { held: false, ends: null as number | null },
+  };
+  const remaining = (name: keyof typeof groups, seconds: number) => {
+    const group = groups[name];
+    if (group.held && group.ends !== null && seconds >= group.ends) {
+      group.held = false;
+      gone[name]?.();
+    }
+    if (!group.held) return 0;
+    return group.ends === null ? 1 : Math.min(1, (group.ends - seconds) / fadeSeconds);
+  };
+  return {
+    reset(emitters: boolean, fog: boolean) {
+      groups.emitters = { held: emitters, ends: null };
+      groups.fog = { held: fog, ends: null };
+    },
+    shed(seconds: number) {
+      remaining('emitters', seconds);
+      const group = groups.emitters.held ? groups.emitters : groups.fog;
+      group.ends ??= seconds + fadeSeconds;
+    },
+    left: (seconds: number) => ({
+      emitters: remaining('emitters', seconds),
+      fog: remaining('fog', seconds),
+    }),
+    get any() {
+      return groups.emitters.held || groups.fog.held;
+    },
+  };
+}

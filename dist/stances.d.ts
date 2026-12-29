@@ -32,6 +32,7 @@ export declare class StanceDirector<K extends string = StanceKind> {
     constructor(kind: NoInfer<K>, length: (clip: string) => number);
     get kind(): K;
     request(kind: K, starts: number, animate: boolean, now?: number): void;
+    settlesAt(seconds: number): number;
     moving(seconds: number): boolean;
     private readonly shown;
     private shiftClip;

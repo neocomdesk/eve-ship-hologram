@@ -2,7 +2,7 @@ import { screenShape } from './screenShape.ts';
 import { heightSpan } from './hull.ts';
 import type { SkinTransition } from './skinSwitch.ts';
 import type { Eye } from './camera.ts';
-import { WARP_ENGINE_SECONDS, warpMix, warpSequence } from './warpMix.ts';
+import { warpMix, warpSequence } from './warpMix.ts';
 import {
   createFlatTexture,
   createLightBuffer,
@@ -16,6 +16,7 @@ import { MAX_ENGINES } from './engines.ts';
 import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
 import { createBoosterLayer } from './boosterLayer.ts';
 import { createEffectLayer } from './effectLayer.ts';
+import { particleShedding } from './fog.ts';
 import { createFogLayer } from './fogLayer.ts';
 import { createEmitterLayer } from './emitterLayer.ts';
 import { createGlowLayer } from './glowLayer.ts';
@@ -188,18 +189,19 @@ export function createScene(
   let warpFogged = false;
   let warpFlamed = false;
   const boosters = createBoosterLayer(gl, hull);
-  let foggy = false;
-  let fogEnds: number | null = null;
-  const clearFog = () => {
-    fog.clear();
-    warpFog.clear();
-    flames.clear();
-    warpFlames.clear();
-    emitters.clear();
-    warpEmitters.clear();
-    foggy = false;
-    fogEnds = null;
-  };
+  const shedding = particleShedding(FOG_FADE_SECONDS, {
+    emitters() {
+      emitters.clear();
+      warpEmitters.clear();
+    },
+    fog() {
+      fog.clear();
+      warpFog.clear();
+      flames.clear();
+      warpFlames.clear();
+    },
+  });
+  let lite = false;
   const glows = createGlowLayer(gl, hull);
   const lights = createLightLayer(gl, programs.light);
   const spotlights = createSpotlightLayer(gl);
@@ -358,6 +360,7 @@ export function createScene(
   let riderStart = { cones: 0, engines: 0 };
   let engineLooks: number[] = [];
   const warping = warpSequence();
+  let warpEnds = 0;
   let coneLooks: number[] = [];
   const lookRiders = () => {
     engineLooks = engines.flatMap((_, i) => [0, 0, follows[riderStart.engines + i] ?? 0, 0]);
@@ -634,9 +637,9 @@ export function createScene(
     glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
     planes.draw(select, scroll, shown, !live.animating);
     effects.draw(select, scroll, shown, warped);
-    const left = fogEnds === null ? 1 : Math.max(0, (fogEnds - time) / FOG_FADE_SECONDS);
-    if (fogEnds !== null && left === 0) clearFog();
-    const fogFill = fill * fill * left;
+    const left = shedding.left(time);
+    const fogFill = fill * fill * left.fog;
+    const emitterFill = fill * fill * left.emitters;
     const fogMix = warpMix(warped, warpFogged);
     if (fogMix.rest > 0) fog.draw(select, scroll, fogFill * fogMix.rest);
     if (fogMix.inWarp > 0) warpFog.draw(select, scroll, fogFill * fogMix.inWarp);
@@ -644,8 +647,8 @@ export function createScene(
     if (flameMix.rest > 0) flames.draw(select, scroll, fogFill * flameMix.rest);
     if (flameMix.inWarp > 0) warpFlames.draw(select, scroll, fogFill * flameMix.inWarp);
     const emitterMix = warpMix(warped, warpEmitted);
-    if (emitterMix.rest > 0) emitters.draw(select, scroll, fogFill * emitterMix.rest);
-    if (emitterMix.inWarp > 0) warpEmitters.draw(select, scroll, fogFill * emitterMix.inWarp);
+    if (emitterMix.rest > 0) emitters.draw(select, scroll, emitterFill * emitterMix.rest, lite);
+    if (emitterMix.inWarp > 0) warpEmitters.draw(select, scroll, emitterFill * emitterMix.inWarp, lite);
     light.resolve();
     gl.disable(gl.DEPTH_TEST);
     drawLight(programs.tone);
@@ -741,6 +744,29 @@ export function createScene(
       backdropBefore = null;
     }
   };
+  const requestClip = <K extends string>(
+    layer: ClipLayer<K>,
+    kind: K,
+    animate: boolean,
+    starts: number,
+    now = starts
+  ) => {
+    layer.kind = kind;
+    layer.director?.request(kind, starts, animate, now);
+    clipsPending = true;
+  };
+  const moveToWarp = (kind: WarpKind, animate: boolean, seconds: number, after = 0) => {
+    const shift = kind === 'warp' ? 'rest>warp' : 'warp>rest';
+    const length = warpLayer.clips?.lengths.get(shift);
+    const starts = warping.set(kind === 'warp', animate, length, seconds + after);
+    if (kind === 'rest') warpEnds = starts;
+    requestClip(warpLayer, kind, animate, starts, seconds);
+    turrets.setWarp(kind, animate, starts, seconds);
+    turretsPending = true;
+  };
+  const siegeLeavesWarp = () => siegeLayer.clips !== null && warpLayer.kind === 'warp';
+  const settlesAt = (layer: ClipLayer<WarpKind>, seconds: number, otherwise = seconds) =>
+    layer.director?.settlesAt(seconds) ?? Math.max(seconds, otherwise);
   const setPose = (idle: IdlePose) => {
     lastIdle = idle;
     const lit = Math.min(idle.lights.length, MAX_LIGHTS);
@@ -799,6 +825,7 @@ export function createScene(
       gl.vertexAttribPointer(3, 1, gl.UNSIGNED_BYTE, false, 1, 0);
       poseSpins(spins, null);
     }
+    if (siegeLayer.kind === 'warp' && siegeLeavesWarp()) moveToWarp('rest', false, time);
     posedFrom = {
       moves: idle.moves,
       spins: idle.spins,
@@ -818,43 +845,17 @@ export function createScene(
     if (colors !== null) renderShadow();
     return reach;
   };
-  const requestClip = <K extends string>(
-    layer: ClipLayer<K>,
-    kind: K,
-    animate: boolean,
-    starts: number,
-    now = starts
-  ) => {
-    layer.kind = kind;
-    layer.director?.request(kind, starts, animate, now);
-    clipsPending = true;
-  };
-  const shiftSeconds = (layer: ClipLayer<WarpKind>, shift: string) =>
-    layer.clips?.lengths.get(shift) ?? 0;
-  const moveToWarp = (kind: WarpKind, animate: boolean, seconds: number, after = 0) => {
-    const shift = kind === 'warp' ? 'rest>warp' : 'warp>rest';
-    const length = warpLayer.clips?.lengths.get(shift);
-    const starts = warping.set(kind === 'warp', animate, length, seconds + after);
-    requestClip(warpLayer, kind, animate, starts, seconds);
-    turrets.setWarp(kind, animate, starts, seconds);
-    turretsPending = true;
-  };
   return {
     draw,
     setPose,
-    setSiegeEntry(entry: StanceEntry | null) {
-      const reach = setClips(siegeLayer, entry);
-      if (siegeLayer.clips && siegeLayer.kind === 'warp' && warpLayer.kind === 'warp')
-        moveToWarp('rest', false, time);
-      return reach;
-    },
+    setSiegeEntry: (entry: StanceEntry | null) => setClips(siegeLayer, entry),
     setSiege(on: boolean, animate: boolean, seconds: number) {
-      let after = 0;
-      if (on && warpLayer.kind === 'warp' && siegeLayer.clips) {
-        moveToWarp('rest', animate, seconds);
-        if (animate) after = WARP_ENGINE_SECONDS + shiftSeconds(warpLayer, 'warp>rest');
+      let starts = seconds;
+      if (on && siegeLayer.clips) {
+        if (siegeLeavesWarp()) moveToWarp('rest', animate, seconds);
+        if (animate) starts = settlesAt(warpLayer, seconds, warpEnds);
       }
-      requestClip(siegeLayer, on ? 'warp' : 'rest', animate, seconds + after, seconds);
+      requestClip(siegeLayer, on ? 'warp' : 'rest', animate, starts, seconds);
     },
     setStances: (entry: StanceEntry | null) => setClips(stanceLayer, entry),
     setWarps: (entry: StanceEntry | null) => setClips(warpLayer, entry),
@@ -862,9 +863,9 @@ export function createScene(
       requestClip(stanceLayer, kind, animate, seconds),
     setWarp: (kind: WarpKind, animate: boolean, seconds: number) => {
       let after = 0;
-      if (kind === 'warp' && siegeLayer.kind === 'warp') {
-        requestClip(siegeLayer, 'rest', animate, seconds);
-        if (animate) after = shiftSeconds(siegeLayer, 'warp>rest');
+      if (kind === 'warp') {
+        if (siegeLayer.kind === 'warp') requestClip(siegeLayer, 'rest', animate, seconds);
+        if (animate) after = settlesAt(siegeLayer, seconds) - seconds;
       }
       moveToWarp(kind, animate, seconds, after);
     },
@@ -916,14 +917,15 @@ export function createScene(
       emitters.set(skin.emitters);
       warpEmitters.set(skin.warpEmitters ?? { ...skin.emitters, emitters: [] });
       warpEmitted = skin.warpEmitters !== null;
-      fogEnds = null;
-      foggy = [
-        skin.flames,
-        skin.warpFlames,
-        { draws: skin.fog, masks: [] },
-        { draws: skin.warpFog ?? [], masks: [] },
-      ].some((set) => set !== null && set.draws.length + set.masks.length > 0);
-      foggy ||= [skin.emitters, skin.warpEmitters].some((set) => !!set && set.emitters.length > 0);
+      shedding.reset(
+        [skin.emitters, skin.warpEmitters].some((set) => !!set && set.emitters.length > 0),
+        [
+          skin.flames,
+          skin.warpFlames,
+          { draws: skin.fog, masks: [] },
+          { draws: skin.warpFog ?? [], masks: [] },
+        ].some((set) => set !== null && set.draws.length + set.masks.length > 0)
+      );
     },
     setTransition(style: SkinTransition) {
       transition = style;
@@ -972,11 +974,14 @@ export function createScene(
     get skinned() {
       return colors !== null;
     },
+    setLite(on: boolean) {
+      lite = on;
+    },
     get foggy() {
-      return foggy;
+      return shedding.any;
     },
     dropFog() {
-      if (fogEnds === null) fogEnds = time + FOG_FADE_SECONDS;
+      shedding.shed(time);
     },
   };
 }

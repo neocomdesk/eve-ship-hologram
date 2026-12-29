@@ -163,9 +163,12 @@ function lookOf(draw) {
   };
 }
 
+const systemOf = (emitter, row) =>
+  row.systems.find(({ name }) => name && name === emitter.particleSystem) ?? row.systems[0];
+
 function spriteEmitter(emitter, row, look) {
   const generators = (emitter.generators ?? []).map(withDefaults);
-  const system = row.systems[0] ?? {};
+  const system = systemOf(emitter, row) ?? {};
   const uniform = (elementType, name) =>
     generators.find(
       (g) =>
@@ -282,7 +285,8 @@ export function emitterEntry(rows, inWarp = false, colors = {}) {
         return;
       }
       const slots = Math.max(1, Math.ceil(rate * made.lifeMax));
-      const capacity = made.emitter.kind === 'gpu' ? Infinity : row.systems[0]?.maxParticleCount;
+      const capacity =
+        made.emitter.kind === 'gpu' ? Infinity : systemOf(row.emitters[i], row)?.maxParticleCount;
       const kept = Math.min(slots, capacity || Infinity);
       if (held + kept > MAX_EMITTER_PARTICLES) {
         skipped.add(`particles past the ${MAX_EMITTER_PARTICLES} a hull may carry`);

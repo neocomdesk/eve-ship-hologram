@@ -310,6 +310,24 @@ describe('layers and flares under their own keys', () => {
   });
 });
 
+describe('a four map layer whose first half has no alpha', () => {
+  const half = {
+    alpha: 0.5,
+    maps: ['c', 'd', 'n'],
+    color: [1, 0, 0],
+    fresnel: [0.3, -3, 0],
+    transforms: [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1],
+    scrolls: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  };
+
+  it('is still blended by its second half, and drawn before the added light', () => {
+    const packed = packEffects([
+      set({ layers: [layer()], moreLayers: [layer({ alpha: 0, second: half })] }),
+    ]);
+    expect(packed.layers.map(({ blended }) => blended)).toEqual([true, false]);
+  });
+});
+
 describe('glass layers', () => {
   const glass = {
     maps: ['r', 'g'],
