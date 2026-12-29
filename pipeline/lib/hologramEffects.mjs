@@ -6,6 +6,7 @@ import { round4, round5 } from './hologramSkins.mjs';
 
 export const SHADERS = 'res:/graphics/effect/managed/space/specialfx/';
 const UBER = `${SHADERS}ubershader.fx`;
+export const INSTANCED = `${SHADERS}ubershaderinstanced.fx`;
 const TWO_SIDED = `${SHADERS}ubershadertwosided.fx`;
 export const FLARE = `${SHADERS}flarequad.fx`;
 const CARD = `${SHADERS}lensflares/flare.fx`;
@@ -18,6 +19,7 @@ const FACING = 'EveChildModifierCameraOrientedRotationConstrained';
 const FACES_EYE = 'EveChildModifierBillboard3D';
 const HALO = 'EveChildModifierHalo';
 const UNDER_HALO = `under the modifier ${HALO}`;
+const UPRIGHT_SLACK = 0.01;
 const ON_ITS_AXIS = 1;
 const TO_EYE = 2;
 const TURNS = { [FACING]: ON_ITS_AXIS, [FACES_EYE]: TO_EYE };
@@ -46,7 +48,7 @@ const UBER_DEFAULTS = {
 export const DRAWN_OPTIONS = {
   VARIATION: ['REGULAR'],
   COLOR_TYPE: ['DEFAULT'],
-  UBER_DEPTH: ['UBER_DEPTH_OFF'],
+  UBER_DEPTH: ['UBER_DEPTH_OFF', 'UBER_DEPTH_ON'],
   DIFFUSE_MAP_COUNT: ['ONE', 'TWO', 'THREE'],
   MASK_TEXTURE_SAMPLING: ['WRAP', 'CLAMP'],
   MASK_TRANSFORM: ['OFF', 'ON'],
@@ -504,10 +506,23 @@ function plainLayer(area, effect) {
   };
 }
 
-export function uberLayer(area, effect, drawn = DRAWN_OPTIONS) {
+const DEPTHS = {
+  [UBER]: { metres: 10, soft: (depth) => [depth, 0, 0, 0.5] },
+  [INSTANCED]: { metres: 1, soft: (depth) => [0, depth, depth, 0] },
+};
+
+function softOf(effect, options) {
+  const read = options.UBER_DEPTH === 'UBER_DEPTH_ON' && DEPTHS[effect.effectFilePath];
+  return read
+    ? { soft: read.soft(valuesOf(effect, { Depth: [read.metres, 0, 0, 0] }).Depth[0]) }
+    : {};
+}
+
+export function uberLayer(area, effect) {
   const options = Object.fromEntries(effect.options ?? []);
   for (const [option, value] of Object.entries(options)) {
-    if (!drawn[option]?.includes(value)) throw new Error(`the shader option ${option}=${value}`);
+    if (!DRAWN_OPTIONS[option]?.includes(value))
+      throw new Error(`the shader option ${option}=${value}`);
   }
   const values = valuesOf(effect, UBER_DEFAULTS);
   const maps = mapsOf(effect);
@@ -536,10 +551,13 @@ export function uberLayer(area, effect, drawn = DRAWN_OPTIONS) {
       single ? UBER_DEFAULTS.TextureScroll2 : values.TextureScroll2,
       moved ? values.MaskScroll : UBER_DEFAULTS.MaskScroll,
     ],
+    ...softOf(effect, options),
   };
 }
 
-const OTHER_AREAS = MESH_AREAS.filter((list) => list !== 'additiveAreas' && list !== 'opaqueAreas');
+const READ_AREAS = ['opaqueAreas', 'transparentAreas', 'additiveAreas'];
+const OTHER_AREAS = MESH_AREAS.filter((list) => !READ_AREAS.includes(list));
+export const ALPHA_MAP = '#alpha';
 const QUADS = [
   'res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx',
   'res:/graphics/effect/managed/space/spaceobject/v5/quad/unpacked_quadv5.fx',
@@ -581,6 +599,20 @@ function addedLayer(area) {
   return uberLayer(area, area.effect);
 }
 
+function blendedLayer(area) {
+  const path = area.effect?.effectFilePath;
+  if (path !== PLAIN && path !== UBER) throw new Error(`the shader ${path}`);
+  const layer = addedLayer(area);
+  const plain = path === PLAIN;
+  const values = valuesOf(area.effect, plain ? PLAIN_DEFAULTS : UBER_DEFAULTS);
+  return {
+    ...layer,
+    twoSided: plain,
+    alpha: values.DiffuseColor[3] * (plain ? values.Brightness[0] : 1),
+    maps: layer.maps.map((map) => `${map}${ALPHA_MAP}`),
+  };
+}
+
 function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
   if (hidden(mesh)) return [];
   if (beats?.fault) skipped.push(beats.fault);
@@ -593,7 +625,8 @@ function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
         const layer = layerOf(area);
         if (area.reversed && !mirrored) throw new Error('a mesh area drawn inside out');
         const pulse = beats?.times ? layerPulse(beats, area, layer.fresnel) : null;
-        if (layer.fresnel[1] === 0 && !(pulse && everLit(pulse))) return [];
+        const unlit = layer.fresnel[1] === 0 && !(pulse && everLit(pulse));
+        if (layer.alpha === undefined ? unlit : round4(layer.alpha) <= 0) return [];
         return [{ ...layer, mesh: mesh.geometryResPath, ...(pulse ? { pulse } : {}) }];
       } catch (error) {
         skipped.push(error.message);
@@ -605,6 +638,7 @@ function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
       (mesh.opaqueAreas ?? []).filter((area) => !isQuad(area)),
       solidLayer
     ),
+    ...drawn(mesh.transparentAreas ?? [], blendedLayer),
     ...drawn(mesh.additiveAreas ?? [], addedLayer),
   ];
 }
@@ -661,10 +695,20 @@ export function assertDriversRead(root) {
   }
 }
 
+function facesScreen(across, up) {
+  const [wide, tall] = [lengthOf(across), lengthOf(up)];
+  const none = (value, whole) => Math.abs(value) <= UPRIGHT_SLACK * whole;
+  if (!none(across[2], wide) || !none(up[2], tall)) return false;
+  if (none(across[1], wide) && none(up[0], tall)) return true;
+  const dot = across[0] * up[0] + across[1] * up[1];
+  return none(wide - tall, wide) && none(dot, wide * tall);
+}
+
 export function effectDraws(root, placement = {}, states, parts) {
   const layers = [];
   const flares = [];
   const halos = [];
+  const turned = [];
   const opaques = [];
   const skipped = [];
   let lights = 0;
@@ -747,17 +791,18 @@ export function effectDraws(root, placement = {}, states, parts) {
         return;
       }
       const brightness = node.brightness ?? 1;
-      const [across, up] = [rowOf(local, 0), rowOf(local, 1)];
-      if (across[1] || across[2] || up[0] || up[2]) {
-        skipped.push('a turned flare');
-        return;
-      }
+      const sides = [rowOf(local, 0), rowOf(local, 1)];
+      const [wide, tall] = sides.map(lengthOf);
       const reach = reachOf(halo ? below : parent);
-      if (brightness === 0 || across[0] * up[1] * reach === 0) return;
-      glow(halo ? loose : world, {
-        size: [across[0] * reach, up[1] * reach],
-        light: (node.color ?? DEFAULTS.color).slice(0, 3).map((value) => value * brightness),
-      });
+      if (brightness === 0 || wide * tall * reach === 0) return;
+      const light = (node.color ?? DEFAULTS.color).slice(0, 3).map((value) => value * brightness);
+      if (facesScreen(...sides))
+        glow(halo ? loose : world, { size: [wide * reach, tall * reach], light });
+      else if (halo) skipped.push('a turned flare');
+      else {
+        const axes = sides.map((side) => side.map((value) => value * reach));
+        turned.push({ at: rowOf(world, 3), axes, light, ...riding });
+      }
     } else if (node.class !== 'EveChildContainer') {
       if (node.class !== SMART_LIGHT_SET) skipped.push(`a ${node.class}`);
       return;
@@ -765,7 +810,7 @@ export function effectDraws(root, placement = {}, states, parts) {
     for (const child of node.objects ?? []) walk(child, world, part, loose, fading);
   };
   walk(placed, IDENTITY);
-  return { layers, flares, halos, opaques, skipped: [...new Set(skipped)], lights };
+  return { layers, flares, halos, turned, opaques, skipped: [...new Set(skipped)], lights };
 }
 
 export function effectTextures(draws) {
@@ -796,8 +841,34 @@ export function haloRows(halos, centre, size) {
   ]);
 }
 
+export function turnedRows(turned, centre, size) {
+  const scaled = (value) => round5(value / size);
+  return turned.map(({ at, axes: [across, up], light, part = 0 }) => [
+    ...at.map((value, axis) => scaled(value - centre[axis])),
+    0,
+    0,
+    ...light.map(round4),
+    ...across.map(scaled),
+    0,
+    ...up.map(scaled),
+    0,
+    part,
+    0,
+    1,
+  ]);
+}
+
+function layersByBlend(layers, written) {
+  const blended = layers.filter((layer) => layer.alpha !== undefined);
+  return {
+    layers: layers.filter((layer) => layer.alpha === undefined).map(written),
+    ...(blended.length > 0 ? { alphaLayers: blended.map(written) } : {}),
+  };
+}
+
 export function effectEntry(draws, meshes, files, centre, size) {
   const halos = haloRows(draws.halos ?? [], centre, size);
+  const turned = turnedRows(draws.turned ?? [], centre, size);
   const paths = effectMeshes([draws]).filter((path) => meshes.has(path));
   const kept = draws.layers.filter(
     (layer) => meshes.has(layer.mesh) && layer.maps.every((map) => files.has(map))
@@ -817,7 +888,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           indices,
         };
       }),
-      layers: kept.map((layer) => {
+      ...layersByBlend(kept, (layer) => {
         const groups = meshes.get(layer.mesh).groups.slice(layer.first, layer.first + layer.count);
         return {
           mesh: used.indexOf(layer.mesh),
@@ -825,6 +896,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           count: groups.reduce((sum, [, triangles]) => sum + triangles, 0) * 3,
           facing: Number(layer.facing),
           ...(layer.solid ? { solid: 1 } : {}),
+          ...(layer.alpha === undefined ? {} : { alpha: round4(layer.alpha) }),
           twoSided: layer.twoSided ? 1 : 0,
           clamp: layer.clamp ? 1 : 0,
           maps: layer.maps.map((map) => files.get(map)),
@@ -837,11 +909,15 @@ export function effectEntry(draws, meshes, files, centre, size) {
           transforms: layer.transforms.flat().map(round4),
           scrolls: layer.scrolls.flat().map(round4),
           ...(layer.part ? { part: layer.part } : {}),
+          ...(layer.soft
+            ? { soft: layer.soft.map((value) => Number((value / size).toPrecision(5))) }
+            : {}),
           ...(layer.pulse ? { pulse: layer.pulse } : {}),
         };
       }),
       flares: draws.flares.map((flare) => flareHead(flare, centre, size)),
       ...(halos.length > 0 ? { halos } : {}),
+      ...(turned.length > 0 ? { turned } : {}),
     },
   };
 }
@@ -856,10 +932,17 @@ export function parseFactionGroups(bytes) {
   return (set?.visibilityGroups ?? []).flatMap((group) => group?.str ?? []);
 }
 
-export const entryVertices = (entry) =>
-  entry.meshes.reduce((sum, mesh) => sum + mesh.vertices.length, 0) / VERTEX_NUMBERS;
+export function entryVertices({ meshes, layers, alphaLayers = [] }) {
+  const onlyBlended = new Set(alphaLayers.map((layer) => layer.mesh));
+  for (const { mesh } of layers) onlyBlended.delete(mesh);
+  const counted = meshes.filter((_, mesh) => !onlyBlended.has(mesh));
+  return counted.reduce((sum, mesh) => sum + mesh.vertices.length, 0) / VERTEX_NUMBERS;
+}
 
-const shown = (entry) => entry.layers.length + entry.flares.length + (entry.halos?.length ?? 0) > 0;
+const shown = (entry) =>
+  [entry.layers, entry.alphaLayers, entry.flares, entry.halos, entry.turned].some(
+    (list) => list?.length > 0
+  );
 
 export function effectEntries(picked, meshes, files) {
   const effects = {};
@@ -906,7 +989,7 @@ export function effectEntries(picked, meshes, files) {
 
 export const listed = (names) => `${names.length} hulls (${names.slice(0, 3).join(', ')})`;
 
-const DRAWN_LISTS = ['layers', 'flares', 'halos'];
+const DRAWN_LISTS = ['layers', 'flares', 'halos', 'turned'];
 
 export async function pickEffects({
   reader,
@@ -955,13 +1038,20 @@ export async function pickEffects({
                   group: set.visibilityGroup,
                 }))
               );
-            const riding = { layers: [], flares: [], halos: [] };
-            const draws = { ...found, layers: [], flares: [], halos: [] };
+            const riding = { layers: [], flares: [], halos: [], turned: [] };
+            const draws = { ...found, layers: [], flares: [], halos: [], turned: [] };
             for (const list of DRAWN_LISTS)
               for (const drawn of found[list] ?? [])
-                (drawn.part ? riding : draws)[list].push(drawn);
+                (drawn.part && drawn.alpha === undefined ? riding : draws)[list].push(drawn);
             if (DRAWN_LISTS.some((list) => riding[list].length > 0)) {
-              riders[key] ??= { centre, size, layers: [], flares: [], halos: [] };
+              riders[key] ??= {
+                centre,
+                size,
+                layers: [],
+                flares: [],
+                halos: [],
+                turned: [],
+              };
               for (const list of DRAWN_LISTS) riders[key][list].push(...riding[list]);
             }
             if (DRAWN_LISTS.every((list) => draws[list].length === 0)) continue;

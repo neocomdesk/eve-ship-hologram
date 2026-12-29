@@ -11,6 +11,7 @@ import {
   effectEntry,
   effectMeshes,
   effectTextures,
+  entryVertices,
   parseFactionGroups,
   pickEffects,
   playsAt,
@@ -533,6 +534,7 @@ describe('effectDraws', () => {
       layers: [],
       flares: [],
       halos: [],
+      turned: [],
       opaques: [],
       lights: 0,
       skipped: ['what sits on a moving part'],
@@ -566,6 +568,7 @@ describe('effectDraws', () => {
       layers: [],
       flares: [],
       halos: [],
+      turned: [],
       opaques: [],
       lights: 0,
       skipped: ["what sits on a moving part, placed off the ship's frame"],
@@ -705,6 +708,76 @@ describe('effectDraws', () => {
     expect(flares).toEqual([{ at: [1, 2, 0], size: [6, 8], light: [0.1, 0.3, 0.4] }]);
   });
 
+  const flareOf = (over) =>
+    effectDraws({
+      class: 'EveChildContainer',
+      objects: [
+        {
+          class: 'EveChildContainer',
+          scaling: [2, 2, 2],
+          translation: [1, 0, 0],
+          objects: [
+            { class: 'EveChildQuad', effect: { effectFilePath: `${FX}flarequad.fx` }, ...over },
+          ],
+        },
+      ],
+    });
+
+  it('draws a square quad turned in the screen, or mirrored, as an upright one', () => {
+    for (const rotation of [
+      [0, 0, HALF, HALF],
+      [0, 0, 1, 0],
+      [0, 0, Math.sin(0.3), Math.cos(0.3)],
+    ]) {
+      const { flares, turned, skipped } = flareOf({
+        scaling: [3, 3, 3],
+        rotation,
+      });
+      expect(skipped).toEqual([]);
+      expect(turned).toEqual([]);
+      expect(flares[0].size.map((side) => Math.round(side * 1e6) / 1e6)).toEqual([6, 6]);
+    }
+  });
+
+  it('keeps the two sides of a quad leant out of the screen, or stretched and turned', () => {
+    const leant = flareOf({ scaling: [3, 3, 3], rotation: [HALF, 0, 0, HALF] });
+    expect(leant.flares).toEqual([]);
+    const sides = ({ turned }) =>
+      turned[0].axes.map((side) => side.map((value) => Math.round(value * 1e6) / 1e6 + 0));
+    expect(sides(leant)).toEqual([
+      [6, 0, 0],
+      [0, 0, 6],
+    ]);
+    expect(leant.turned[0].at).toEqual([1, 0, 0]);
+    expect(sides(flareOf({ scaling: [3, 4, 1], rotation: [0, 0, HALF, HALF] }))).toEqual([
+      [0, 6, 0],
+      [-8, 0, 0],
+    ]);
+  });
+
+  it('writes a turned quad apart, as two sides in the eye space', () => {
+    const turned = [
+      {
+        at: [3, 2, 1],
+        axes: [
+          [2, 0, 0],
+          [0, 0, 4],
+        ],
+        light: [1, 0.5, 0],
+        part: 3,
+      },
+    ];
+    const { entry } = effectEntry(
+      { layers: [], flares: [], turned },
+      new Map(),
+      new Map(),
+      [1, 0, 1],
+      2
+    );
+    expect(entry.flares).toEqual([]);
+    expect(entry.turned).toEqual([[1, 1, 0, 0, 0, 1, 0.5, 0, 1, 0, 0, 0, 0, 0, 2, 0, 3, 0, 1]]);
+  });
+
   it('names what it cannot draw, once each', () => {
     const quad = (effectFilePath, over = {}) => ({
       class: 'EveChildQuad',
@@ -715,7 +788,7 @@ describe('effectDraws', () => {
       class: 'EveChildContainer',
       objects: [
         meshNode([{ effect: uber({ effectFilePath: 'res:/other.fx' }) }]),
-        meshNode([{ effect: uber({ options: [['UBER_DEPTH', 'UBER_DEPTH_ON']] }) }]),
+        meshNode([{ effect: uber({ options: [['VARIATION', 'PHONG']] }) }]),
         meshNode([{ effect: uber({ resources: [] }) }]),
         meshNode([{ effect: uber({ resources: [] }) }]),
         meshNode([], {
@@ -723,7 +796,6 @@ describe('effectDraws', () => {
         }),
         { ...meshNode([]), mesh: { opaqueAreas: [{}] } },
         quad('res:/quad.fx'),
-        quad(`${FX}flarequad.fx`, { rotation: [0, 0, HALF, HALF] }),
         {
           class: 'EveChildSmartLightSet',
           objects: [meshNode([{ effect: uber() }])],
@@ -734,12 +806,11 @@ describe('effectDraws', () => {
     expect([layers, flares]).toEqual([[], []]);
     expect(skipped).toEqual([
       'the shader res:/other.fx',
-      'the shader option UBER_DEPTH=UBER_DEPTH_ON',
+      'the shader option VARIATION=PHONG',
       'a layer that names no texture',
       'the modifier EveChildModifierHalo',
       "a mesh's opaqueAreas",
       'the shader res:/quad.fx',
-      'a turned flare',
       'a EveChildUnknown',
     ]);
   });
@@ -820,6 +891,55 @@ describe('effectDraws', () => {
     });
     expect(layers).toHaveLength(1);
     expect(skipped).toEqual([]);
+  });
+  describe('transparent areas', () => {
+    const shaded = (path, parameters, over = {}) => ({
+      effect: {
+        effectFilePath: `${FX}${path}`,
+        parameters,
+        resources: [{ name: 'DiffuseMap', resourcePath: 'res:/d.dds' }],
+        ...over,
+      },
+    });
+    const node = (...areas) => ({
+      class: 'EveChildMesh',
+      mesh: { geometryResPath: 'res:/geo.gr2', transparentAreas: areas },
+    });
+    const smoke = (alpha) => {
+      const area = { effect: uber() };
+      area.effect.constParameters = [{ name: 'DiffuseColor', value: [0, 0, 0, alpha] }];
+      area.effect.parameters = [{ name: 'FresnelFactors', value: [1, 0, 0, 0] }];
+      return area;
+    };
+
+    it('keeps the alpha, even of a layer that gives no light, and asks for maps with theirs', () => {
+      const { layers, skipped } = effectDraws(node(smoke(0.5)));
+      expect(skipped).toEqual([]);
+      expect(layers.map(({ alpha, color }) => [alpha, color])).toEqual([[0.5, [0, 0, 0]]]);
+      expect(layers[0].maps.every((map) => map.endsWith('#alpha'))).toBe(true);
+    });
+
+    it('drops a layer whose alpha hides it', () => {
+      expect(effectDraws(node(smoke(0), smoke(-0.1))).layers).toEqual([]);
+    });
+
+    it('takes texturecolor’s alpha times its brightness, and draws both faces', () => {
+      const { layers } = effectDraws(
+        node(
+          shaded('texturecolor.fx', [
+            { name: 'DiffuseColor', value: [1, 1, 1, 0.5] },
+            { class: 'Tr2FloatParameter', name: 'Brightness', value: 0.5 },
+          ])
+        )
+      );
+      expect(layers[0]).toMatchObject({ alpha: 0.25, twoSided: true });
+    });
+
+    it('names a shader it does not draw', () => {
+      expect(effectDraws(node(shaded('ubershader4layer.fx', []))).skipped).toEqual([
+        `the shader ${FX}ubershader4layer.fx`,
+      ]);
+    });
   });
 });
 
@@ -904,6 +1024,29 @@ describe('effectEntry', () => {
       ],
       flares: [[1, 0, 0, 0.5, 1.5, 0.1, 0.2, 0.3]],
     });
+  });
+});
+
+describe('effectEntry with transparent layers', () => {
+  it('does not count their own meshes against the cap, so nothing added is displaced', () => {
+    const meshes = [{ vertices: Array(8).fill(0) }, { vertices: Array(16).fill(0) }];
+    expect(entryVertices({ meshes, layers: [{ mesh: 0 }], alphaLayers: [{ mesh: 1 }] })).toBe(1);
+    expect(entryVertices({ meshes, layers: [{ mesh: 1 }], alphaLayers: [{ mesh: 1 }] })).toBe(3);
+  });
+
+  it('writes them under their own key, which a released viewer does not read', () => {
+    const draws = {
+      layers: [layer(), layer({ alpha: 0.5, maps: ['res:/a.dds#alpha', 'res:/m.dds#alpha'] })],
+      flares: [],
+    };
+    const files = new Map([...FILES, ['res:/a.dds#alpha', 'a.33'], ['res:/m.dds#alpha', 'm.44']]);
+    const { entry } = effectEntry(draws, GEOMETRY, files, [0, 0, 0], 1);
+    expect(entry.layers.map((drawn) => [drawn.maps, drawn.alpha])).toEqual([
+      [['a.11', 'm.22'], undefined],
+    ]);
+    expect(entry.alphaLayers.map((drawn) => [drawn.maps, drawn.alpha])).toEqual([
+      [['a.33', 'm.44'], 0.5],
+    ]);
   });
 });
 
@@ -1054,6 +1197,22 @@ describe('pickEffects', () => {
     expect(picked.frigate__navy.sets[0].draws.tint).toBe(2);
   });
 
+  it('leaves a transparent layer on a moving part out of the riders, which are only added', async () => {
+    const reader = {
+      async draws() {
+        return drawn({ layers: [layer({ part: 3 }), layer({ part: 3, alpha: 1 })] });
+      },
+    };
+    const { picked, riders } = await pickEffects({
+      reader,
+      picks: { frigate: pick(items('fx', 'lit.red')) },
+      types: [['frigate', 'base']],
+      factionGroups: { base: ['fx'] },
+    });
+    expect(picked.frigate__base.sets[0].draws.layers.map((kept) => kept.alpha)).toEqual([1]);
+    expect(riders.frigate__base.layers.map((ridden) => ridden.alpha)).toEqual([undefined]);
+  });
+
   it('keeps the solid meshes a faction shows, with their group, in their own list', async () => {
     const solid = {
       mesh: 'res:/solid.gr2',
@@ -1200,6 +1359,27 @@ describe('effects the Perseverance hangar and vents use', () => {
     const layer = uberLayer({ index: 0 }, three);
     expect(layer.maps).toEqual(uberLayer({ index: 0 }, uber()).maps);
     expect(layer.color).toEqual([0.1, 0.3, 0.35]);
+  });
+
+  it('fades a depth layer over half its own length, a beam over its depth along the view', () => {
+    const on = { options: [['UBER_DEPTH', 'UBER_DEPTH_ON']] };
+    const depth = { ...on, parameters: [{ name: 'Depth', value: [25, 0, 0, 0] }] };
+    expect(uberLayer({ index: 0 }, uber()).soft).toBeUndefined();
+    expect(uberLayer({ index: 0 }, uber(on)).soft).toEqual([10, 0, 0, 0.5]);
+    expect(uberLayer({ index: 0 }, uber(depth)).soft).toEqual([25, 0, 0, 0.5]);
+    const beam = uber({ ...on, effectFilePath: `${FX}ubershaderinstanced.fx` });
+    expect(uberLayer({ index: 0 }, beam).soft).toEqual([0, 1, 1, 0]);
+  });
+
+  it('writes the depth fade in hull sizes', () => {
+    const effect = uber({ options: [['UBER_DEPTH', 'UBER_DEPTH_ON']] });
+    const draws = only(meshNode([{ effect }]));
+    const geometry = new Map([['res:/geo.gr2', { vertices: [], indices: [], groups: [[0, 1]] }]]);
+    const files = new Map(
+      ['res:/a.dds', 'res:/b.dds', 'res:/m.dds'].map((map) => [map, map])
+    );
+    const { entry } = effectEntry(draws, geometry, files, [0, 0, 0], 4000);
+    expect(entry.layers[0].soft).toEqual([0.0025, 0, 0, 0.000125]);
   });
 
   it('draws a plain textured mesh as one even layer against a white mask', () => {
@@ -1353,7 +1533,9 @@ describe('what drives an effect', () => {
 
 describe('playsAt', () => {
   const play = { class: 'Tr2ActionPlayCurveSet', curveSetName: 'a' };
-  const controller = (...actions) => ({ stateMachines: [{ states: [state('start', [], actions)] }] });
+  const controller = (...actions) => ({
+    stateMachines: [{ states: [state('start', [], actions)] }],
+  });
 
   it('finds the curve sets played at rest beside actions it does not read', () => {
     expect(playsAt(controller({ class: 'Tr2ActionAnimateValue', unread: true }, play))).toEqual([
@@ -1504,6 +1686,15 @@ describe('the halo modifier', () => {
     transformModifiers: [{ class: 'EveChildModifierHalo' }],
     objects,
     ...over,
+  });
+
+  it('names a leant quad under it, which it cannot draw', () => {
+    const { halos, turned, skipped } = effectDraws({
+      class: 'EveChildContainer',
+      objects: [halo([quad({ rotation: [HALF, 0, 0, HALF] })])],
+    });
+    expect([halos, turned]).toEqual([[], []]);
+    expect(skipped).toEqual(['a turned flare']);
   });
 
   it('takes the size from the whole frame and fades round its third axis', () => {

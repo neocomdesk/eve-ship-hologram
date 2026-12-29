@@ -952,6 +952,7 @@ uniform float facing;
 uniform vec4 transforms[3];
 uniform vec2 offsets[3];
 uniform int part;
+uniform vec4 soft;
 ${ridden}
 ${edgeLight}
 out vec3 point;
@@ -959,6 +960,8 @@ out vec3 outward;
 out vec4 layerAt;
 out vec2 maskAt;
 out float edge;
+out float ahead;
+out float span;
 
 vec2 placed(int layer) {
   vec4 transform = transforms[layer];
@@ -990,6 +993,8 @@ void main() {
   edge = edgeLight(normalize(eye - point), outward);
   layerAt = vec4(placed(0), placed(1));
   maskAt = placed(2);
+  ahead = (view * (point + vec3(0.0, 0.0, soft.x) - eye)).z + soft.y;
+  span = soft.z + soft.w * length(axes[2]);
   gl_Position = project(point);
 }`,
     `${common}
@@ -998,6 +1003,9 @@ in vec3 outward;
 in vec4 layerAt;
 in vec2 maskAt;
 in float edge;
+in float ahead;
+in float span;
+uniform highp sampler2D sceneDepth;
 uniform sampler2D layer1;
 uniform sampler2D layer2;
 uniform sampler2D mask;
@@ -1006,14 +1014,24 @@ uniform float single;
 uniform float perVertex;
 uniform float cover;
 uniform float fill;
+uniform float alpha;
+uniform float darken;
 ${edgeLight}
 out vec4 colour;
 
 void main() {
   float lit = perVertex > 0.5 ? edge : edgeLight(normalize(eye - point), normalize(outward));
-  vec3 second = mix(texture(layer2, layerAt.zw).rgb, vec3(1.0), single);
-  vec3 light = texture(layer1, layerAt.xy).rgb * second * texture(mask, maskAt).rgb;
-  colour = vec4(light * tint * lit * fill, cover);
+  vec4 second = mix(texture(layer2, layerAt.zw), vec4(1.0), single);
+  vec4 map = texture(layer1, layerAt.xy) * second * texture(mask, maskAt);
+  float kept = alpha > 0.0 ? clamp(map.a * alpha, 0.0, 1.0) : 1.0;
+  float fade = 1.0;
+  if (span > 0.0) {
+    float stored = texelFetch(sceneDepth, ivec2(gl_FragCoord.xy), 0).r;
+    fade = clamp((0.05 / max(1.0 - stored, 1e-7) - ahead) / span, 0.0, 1.0);
+  }
+  colour = darken > 0.0
+    ? vec4(0.0, 0.0, 0.0, kept * fill * fade)
+    : vec4(map.rgb * tint * lit * kept * fill * fade * (alpha > 0.0 ? fade : 1.0), cover);
 }`,
 ];
 export const flareShaders = [
@@ -1044,7 +1062,10 @@ void main() {
   float away = aim.w > 0.0 ? 1.0 - front : front;
   hue = mix(glow.yzw, turn.xyz, away * turn.w) * (1.0 - abs(aim.w) * away) * ahead * ahead;
   soft = int(place.w < 0.0);
-  seen.xy += (at - 0.5) * vec2(abs(place.w), glow.x) * kept;
+  if (ride.z > 0.5) {
+    vec3 offset = (at.x - 0.5) * aim.xyz + (at.y - 0.5) * turn.xyz;
+    seen += vec3(offset.xy, -offset.z);
+  } else seen.xy += (at - 0.5) * vec2(abs(place.w), glow.x) * kept;
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }`,
     `${common}

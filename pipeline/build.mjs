@@ -60,6 +60,7 @@ import {
   planeTextures,
 } from './lib/hologramPlanes.mjs';
 import {
+  ALPHA_MAP,
   effectEntries,
   effectMeshes,
   effectTextures,
@@ -481,13 +482,16 @@ await writeFile(join(raw, 'decals.json'), JSON.stringify(decalManifest));
 async function textureManifest(kind, paths, prefix = '') {
   const listed = [];
   for (const resPath of paths) {
+    const alpha = resPath.endsWith(ALPHA_MAP);
+    const source = alpha ? resPath.slice(0, -ALPHA_MAP.length) : resPath;
     try {
       const file = join(raw, `${kind}_${listed.length}.dds`);
-      await writeFile(file, await open(resPath));
+      await writeFile(file, await open(source));
       listed.push({
-        name: `${prefix}${planeFileName(resPath)}`,
+        name: `${prefix}${planeFileName(source)}${alpha ? '-alpha' : ''}`,
         resPath,
         file,
+        ...(alpha ? { alpha } : {}),
       });
     } catch (error) {
       problems.push(`${kind} texture ${resPath}: ${error.message}`);

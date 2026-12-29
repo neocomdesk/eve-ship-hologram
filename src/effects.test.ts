@@ -36,6 +36,14 @@ const set = (over: Partial<EffectSet<string>> = {}): EffectSet<string> => ({
 });
 
 describe('packEffects', () => {
+  it('carries a depth fade, and none for a layer without one', () => {
+    const faded = set({ layers: [layer({ soft: [0.5, 0, 0, 0.25] }), layer()] });
+    expect(packEffects([faded]).layers.map(({ soft }) => [...soft])).toEqual([
+      [0.5, 0, 0, 0.25],
+      [0, 0, 0, 0],
+    ]);
+  });
+
   it('joins every mesh into one buffer, each layer pointing at its own triangles', () => {
     const second = set({
       meshes: [
@@ -151,6 +159,28 @@ describe('packEffects', () => {
   });
 });
 
+describe('transparent layers', () => {
+  const entry = {
+    meshes: set().meshes,
+    layers: [layer(), layer({ solid: 1 })],
+    alphaLayers: [layer({ alpha: 0.5, color: [0, 0, 0] })],
+    flares: [],
+  };
+
+  it('are read from their own key and drawn over the solid meshes, under the added light', () => {
+    const packed = packEffects([readEffectDraws(entry)!]);
+    expect(packed.layers.map(({ solid, alpha }) => [solid, alpha])).toEqual([
+      [true, 0],
+      [false, 0.5],
+      [false, 0],
+    ]);
+  });
+
+  it('refuses a set whose transparent layer carries no alpha', () => {
+    expect(readEffectDraws({ ...entry, alphaLayers: [layer()] })).toBeNull();
+  });
+});
+
 describe('layerOffsets', () => {
   const packed = (over: Partial<EffectLayer<string>>) =>
     packEffects([set({ layers: [layer(over)] })]).layers[0]!;
@@ -211,6 +241,21 @@ describe('applyPulse', () => {
       readEffectDraws({ ...set({ layers: [layer({ pulse: { length: 10, rows } })] }) });
     expect(drawn(pulse.rows)?.layers).toHaveLength(1);
     expect(drawn([[0, 1]])).toBeNull();
+  });
+});
+
+describe('turned flares', () => {
+  const entry = { meshes: [], layers: [], flares: [[1]], turned: [[2]] };
+
+  it('are read beside the flares, and packed with them', () => {
+    const packed = packEffects([readEffectDraws(entry)!]);
+    expect(packed.flareCount).toBe(2);
+    expect(packed.flares[FLARE_FLOATS]).toBe(2);
+    expect(packed.flareRuns).toEqual([2, 0, 0]);
+  });
+
+  it('are refused when they are not rows of numbers', () => {
+    expect(readEffectDraws({ ...entry, turned: ['x'] })).toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 import {
   compose,
-  DRAWN_OPTIONS,
+  INSTANCED,
   EFFECT_VERTEX_CAP,
   effectEntry,
   MORE_VERTEX_CAP,
@@ -13,7 +13,6 @@ import {
   listed,
   multiply,
   rowOf,
-  SHADERS,
   SMART_LIGHT_SET,
   uberLayer,
 } from './hologramEffects.mjs';
@@ -29,8 +28,6 @@ export const SMART_BEAM_MORE = 72;
 const CAPS = { flares: SMART_FLARE_CAP, beams: SMART_BEAM_CAP };
 const MORE_CAPS = { flares: SMART_FLARE_MORE, beams: SMART_BEAM_MORE };
 export const WIDEST_FLARE = 0.12;
-const BEAM_SHADER = `${SHADERS}ubershaderinstanced.fx`;
-const BEAM_OPTIONS = { ...DRAWN_OPTIONS, UBER_DEPTH: ['UBER_DEPTH_OFF', 'UBER_DEPTH_ON'] };
 const TURNS_TO_EYE = 2;
 const WHITE = [1, 1, 1, 1];
 const UNIT = [1, 1, 1];
@@ -250,14 +247,14 @@ function lampOf(group, color, place) {
 function beamOf(group, color, place) {
   const mesh = group.mesh;
   const [area, ...more] = mesh?.additiveAreas ?? [];
-  if (!area || more.length > 0 || area.effect?.effectFilePath !== BEAM_SHADER)
+  if (!area || more.length > 0 || area.effect?.effectFilePath !== INSTANCED)
     throw new Error('a light beam drawn by a shader that is not read');
   if (group.rotationConstraint !== TURNS_TO_EYE || group.shaderParamColorName !== 'DiffuseColor')
     throw new Error('a light beam that does not turn to the eye');
   const scale = (group.staticOffsetScale ?? UNIT).map((value, axis) => value * place.scale[axis]);
   const local = compose(scale, group.staticOffsetRotation, group.staticOffsetTranslation);
   return {
-    ...uberLayer(area, area.effect, BEAM_OPTIONS),
+    ...uberLayer(area, area.effect),
     mesh: mesh.geometryResPath,
     color,
     facing: true,

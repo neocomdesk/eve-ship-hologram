@@ -6,6 +6,10 @@ const FRAME_FLOATS = 9;
 const PULSE_FLOATS = 7;
 const MAPS = 3;
 const MASK = 2;
+export const layersOf = ({ layers, alphaLayers = [] }) => [
+    ...layers,
+    ...alphaLayers,
+];
 export const warpWeight = (kind, warp) => kind === 1 ? 1 - warp : kind === 2 ? warp : 1;
 const numbers = (value) => Array.isArray(value) && value.every((part) => typeof part === 'number');
 const listOf = (value, fits) => Array.isArray(value) && value.every(fits);
@@ -30,17 +34,21 @@ function isLayer(value) {
         LAYER_LISTS.every((name) => numbers(layer[name])) &&
         listOf(layer.maps, (map) => typeof map === 'string') &&
         (layer.part === undefined || typeof layer.part === 'number') &&
+        (layer.soft === undefined || numbers(layer.soft)) &&
         (layer.pulse === undefined || isPulse(layer.pulse)));
 }
+const isBlended = (value) => isLayer(value) && typeof value.alpha === 'number';
 export function readEffectDraws(entry) {
     if (typeof entry !== 'object' || entry === null)
         return null;
-    const { meshes, layers, flares, halos = [] } = entry;
+    const { meshes, layers, alphaLayers = [], flares, halos = [], turned = [], } = entry;
     if (!listOf(meshes, isMesh) || !listOf(layers, isLayer))
         return null;
-    if (!listOf(flares, numbers) || !listOf(halos, numbers))
+    if (!listOf(alphaLayers, isBlended))
         return null;
-    return { meshes, layers, flares, halos };
+    if (![flares, halos, turned].every((rows) => listOf(rows, numbers)))
+        return null;
+    return { meshes, layers, alphaLayers, flares, halos, turned };
 }
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]) {
     return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
@@ -65,7 +73,7 @@ export function packEffects(given) {
             indexAt += mesh.indices.length;
             return first;
         });
-        for (const layer of set.layers) {
+        for (const layer of layersOf(set)) {
             const start = firsts[layer.mesh];
             const [first, last = first, mask] = layer.maps.length === 2 ? [layer.maps[0], undefined, layer.maps[1]] : layer.maps;
             if (start === undefined || first === undefined || mask === undefined)
@@ -75,6 +83,7 @@ export function packEffects(given) {
                 count: layer.count,
                 facing: layer.facing,
                 solid: layer.solid === 1,
+                alpha: layer.alpha ?? 0,
                 twoSided: layer.twoSided === 1,
                 mirrored: volume(layer.frame) < 0,
                 clamp: layer.clamp === 1,
@@ -91,16 +100,25 @@ export function packEffects(given) {
                 rests: Float32Array.from({ length: MAPS * 2 }, (_, i) => layer.scrolls[(i >> 1) * 4 + 2 + (i & 1)] ?? 0),
                 offsets: new Float32Array(MAPS * 2),
                 pulse: layer.pulse ?? null,
+                soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
                 frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
             });
         }
     }
-    const flaresOf = (set) => [...set.flares, ...(set.halos ?? [])];
+    const flaresOf = (set) => [
+        ...set.flares,
+        ...(set.halos ?? []),
+        ...(set.turned ?? []),
+    ];
     const flares = sets.flatMap(flaresOf);
     return {
         vertices,
         indices,
-        layers: [...layers.filter(({ solid }) => solid), ...layers.filter(({ solid }) => !solid)],
+        layers: [
+            ...layers.filter(({ solid }) => solid),
+            ...layers.filter(({ alpha }) => alpha > 0),
+            ...layers.filter(({ solid, alpha }) => !solid && alpha === 0),
+        ],
         flares: Float32Array.from(flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))),
         flareCount: flares.length,
         flareRuns: [0, 1, 2].map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))),
