@@ -1,4 +1,31 @@
 import { common, edgeLight, effectShaders } from "./shaders.js";
+const encoding = `
+vec3 encoded(vec3 light) {
+  light = max(light, vec3(1e-35));
+  return mix(pow(light, vec3(1.0 / 2.4)) * 1.055 - 0.055, light * 12.92, lessThan(light, vec3(0.003131)));
+}`;
+export const twoColorShaders = [
+    effectShaders[0],
+    `${common}
+in vec3 point;
+in vec2 maskAt;
+uniform vec4 inner;
+uniform vec4 outer;
+uniform float fill;
+uniform float cover;
+out vec4 colour;
+
+${encoding}
+
+void main() {
+  vec3 seen = view * (point - eye);
+  float ahead = asin(clamp(seen.z / length(seen), 0.0, 1.0)) * 0.31831;
+  float reach = length(2.0 * (maskAt - 0.5));
+  float glare = (1.0 / (min(reach, 1.0) + 0.001) - 0.999001) * 1.001;
+  vec4 hue = mix(inner, outer, reach * 1.414214) * glare * glare * ahead * ahead;
+  colour = vec4(encoded(hue.rgb) * fill, cover);
+}`,
+];
 export const motionShaders = [
     effectShaders[0],
     `${common}
@@ -28,10 +55,7 @@ vec3 linear(vec3 stored) {
   return mix(pow((stored + 0.055) / 1.055, vec3(2.4)), stored / 12.92, lessThanEqual(stored, vec3(0.04045)));
 }
 
-vec3 encoded(vec3 light) {
-  light = max(light, vec3(1e-35));
-  return mix(pow(light, vec3(1.0 / 2.4)) * 1.055 - 0.055, light * 12.92, lessThan(light, vec3(0.003131)));
-}
+${encoding}
 
 vec2 cell(float frame, vec2 uv) {
   float row = min(atlas.y - 1.0, floor(frame / atlas.x));

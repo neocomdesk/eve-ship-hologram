@@ -37,6 +37,8 @@ export interface EffectLayer<Texture> {
   second?: EffectHalf<Texture>;
   glass?: EffectGlass<Texture>;
   motion?: EffectMotion<Texture>;
+  twoColor?: number[];
+  axis?: number[];
 }
 
 export interface EffectGlass<Texture> {
@@ -61,7 +63,7 @@ export interface EffectDraws<Texture> {
   layers: EffectLayer<Texture>[];
   alphaLayers?: EffectLayer<Texture>[];
   moreLayers?: EffectLayer<Texture>[];
-  motionLayers?: EffectLayer<Texture>[];
+  shadedLayers?: EffectLayer<Texture>[];
   insideLayers?: EffectLayer<Texture>[];
   flares: number[][];
   halos?: number[][];
@@ -74,13 +76,13 @@ export const layersOf = <Texture>({
   layers,
   alphaLayers = [],
   moreLayers = [],
-  motionLayers = [],
+  shadedLayers = [],
   insideLayers = [],
 }: EffectDraws<Texture>) => [
   ...layers,
   ...alphaLayers,
   ...moreLayers,
-  ...motionLayers,
+  ...shadedLayers,
   ...insideLayers,
 ];
 
@@ -161,6 +163,8 @@ function isLayer(value: unknown): value is EffectLayer<string> {
     (layer.second === undefined || isHalf(layer.second)) &&
     (layer.glass === undefined || isGlass(layer.glass)) &&
     (layer.motion === undefined || isMotion(layer.motion)) &&
+    (layer.twoColor === undefined || (numbers(layer.twoColor) && layer.twoColor.length === 8)) &&
+    (layer.axis === undefined || (numbers(layer.axis) && layer.axis.length === 3)) &&
     (layer.part === undefined || typeof layer.part === 'number') &&
     (layer.soft === undefined || numbers(layer.soft)) &&
     (layer.pulse === undefined || isPulse(layer.pulse))
@@ -177,7 +181,7 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
     layers,
     alphaLayers = [],
     moreLayers = [],
-    motionLayers = [],
+    shadedLayers = [],
     insideLayers = [],
     flares,
     halos = [],
@@ -186,10 +190,10 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
   } = entry as Record<string, unknown>;
   if (!listOf(meshes, isMesh) || !listOf(layers, isLayer)) return null;
   if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer)) return null;
-  if (!listOf(motionLayers, isLayer) || !listOf(insideLayers, isLayer)) return null;
+  if (!listOf(shadedLayers, isLayer) || !listOf(insideLayers, isLayer)) return null;
   if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers))) return null;
   const rows = { flares, halos, turned, gleams };
-  const later = { alphaLayers, moreLayers, motionLayers, insideLayers };
+  const later = { alphaLayers, moreLayers, shadedLayers, insideLayers };
   const lists = { layers, ...later, ...rows };
   return { meshes, ...lists } as EffectDraws<string>;
 }
@@ -224,6 +228,8 @@ export interface PackedLayer<Texture> {
   second: PackedHalf<Texture> | null;
   glass: PackedGlass<Texture> | null;
   motion: PackedMotion<Texture> | null;
+  twoColor: Float32Array | null;
+  axis: Float32Array;
 }
 
 export interface PackedGlass<Texture> {
@@ -345,6 +351,8 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         second: packedHalf(layer.second),
         glass: packedGlass(layer.glass),
         motion: packedMotion(layer.motion),
+        twoColor: layer.twoColor ? Float32Array.from(layer.twoColor) : null,
+        axis: Float32Array.from(layer.axis ?? [0, 0, 0]),
         pulse: layer.pulse ?? null,
         soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
         frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),

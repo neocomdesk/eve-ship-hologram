@@ -48,10 +48,13 @@ const BILLBOARD = 'EveChildModifierBillboard2D';
 const FACING = 'EveChildModifierCameraOrientedRotationConstrained';
 const FACES_EYE = 'EveChildModifierBillboard3D';
 const HALO = 'EveChildModifierHalo';
+const FACES_SCREEN = 'EveChildModifierBillboard2D';
 const UNDER_HALO = `under the modifier ${HALO}`;
 const UPRIGHT_SLACK = 0.01;
 const ON_ITS_AXIS = 1;
 const TO_EYE = 2;
+const TO_SCREEN = 3;
+const TO_SCREEN_FADING = 4;
 const TURNS = { [FACING]: ON_ITS_AXIS, [FACES_EYE]: TO_EYE };
 const INHERITS = 'EveChildInheritProperties';
 const PARTICLES = 'EveChildParticleSystem';
@@ -585,23 +588,38 @@ export function effectDraws(root, placement = {}, states, parts) {
         glow(world, { size, light, soft: true });
       return;
     }
+    const screen =
+      node.class === 'EveChildMesh' && !halo && modifiers.length === 1
+        ? { [FACES_SCREEN]: TO_SCREEN, [HALO]: TO_SCREEN_FADING }[modifiers[0]]
+        : undefined;
     const turnsAgain = modifiers.some((name) => TURNS[name] === TO_EYE);
     if (halo && (turnsAgain || !['EveChildQuad', 'EveChildContainer'].includes(node.class))) {
       skipped.push(`${node.class === 'EveChildMesh' ? 'a mesh' : `a ${node.class}`} ${UNDER_HALO}`);
       return;
     }
-    const unread =
-      modifiers.find(
-        (name) => !(name in TURNS) && !(haloed && node.class === 'EveChildContainer')
-      ) ?? (node.class === 'EveChildMesh' ? undefined : modifiers.find((name) => name === FACING));
+    const unread = screen
+      ? undefined
+      : (modifiers.find(
+          (name) => !(name in TURNS) && !(haloed && node.class === 'EveChildContainer')
+        ) ??
+        (node.class === 'EveChildMesh' ? undefined : modifiers.find((name) => name === FACING)));
     if (unread) {
       skipped.push(`the modifier ${unread}`);
       return;
     }
     const billboard = modifiers.some((name) => TURNS[name] === TO_EYE);
-    const loose = billboard || haloed ? sizeOnly(world) : below && multiply(local, below);
+    const loose =
+      billboard || haloed || screen ? sizeOnly(world) : below && multiply(local, below);
     const frame = loose ? [...loose.slice(0, 12), ...world.slice(12)] : world;
-    const turn = loose ? TO_EYE : Math.max(0, ...modifiers.map((name) => TURNS[name]));
+    const turn =
+      screen ?? (loose ? TO_EYE : Math.max(0, ...modifiers.map((name) => TURNS[name])));
+    const faced = screen
+      ? {
+          later: true,
+          shaded: true,
+          ...(screen === TO_SCREEN_FADING ? { axis: haloOf(world).axis } : {}),
+        }
+      : {};
     lights += (node.lights ?? []).length;
     if (node.class === 'EveChildMesh') {
       if (!hidden(node.mesh ?? {}) && volume(world) !== 0)
@@ -611,6 +629,7 @@ export function effectDraws(root, placement = {}, states, parts) {
         if (volume(world) !== 0)
           layers.push({
             ...layer,
+            ...faced,
             facing: turn,
             frame,
             ...riding,

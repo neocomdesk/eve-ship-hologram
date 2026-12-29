@@ -28,6 +28,8 @@ export interface EffectLayer<Texture> {
     second?: EffectHalf<Texture>;
     glass?: EffectGlass<Texture>;
     motion?: EffectMotion<Texture>;
+    twoColor?: number[];
+    axis?: number[];
 }
 export interface EffectGlass<Texture> {
     maps: Texture[];
@@ -52,7 +54,7 @@ export interface EffectDraws<Texture> {
     layers: EffectLayer<Texture>[];
     alphaLayers?: EffectLayer<Texture>[];
     moreLayers?: EffectLayer<Texture>[];
-    motionLayers?: EffectLayer<Texture>[];
+    shadedLayers?: EffectLayer<Texture>[];
     insideLayers?: EffectLayer<Texture>[];
     flares: number[][];
     halos?: number[][];
@@ -60,7 +62,7 @@ export interface EffectDraws<Texture> {
     gleams?: number[][];
     warp?: number;
 }
-export declare const layersOf: <Texture>({ layers, alphaLayers, moreLayers, motionLayers, insideLayers, }: EffectDraws<Texture>) => EffectLayer<Texture>[];
+export declare const layersOf: <Texture>({ layers, alphaLayers, moreLayers, shadedLayers, insideLayers, }: EffectDraws<Texture>) => EffectLayer<Texture>[];
 export declare const layerMaps: <Texture>({ maps, second, glass, motion }: EffectLayer<Texture>) => Texture[];
 export declare const warpWeight: (kind: number, warp: number) => number;
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
@@ -97,6 +99,8 @@ export interface PackedLayer<Texture> {
     second: PackedHalf<Texture> | null;
     glass: PackedGlass<Texture> | null;
     motion: PackedMotion<Texture> | null;
+    twoColor: Float32Array | null;
+    axis: Float32Array;
 }
 export interface PackedGlass<Texture> {
     maps: [roughness: Texture, glow: Texture];

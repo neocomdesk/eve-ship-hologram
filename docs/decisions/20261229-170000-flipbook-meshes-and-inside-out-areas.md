@@ -11,4 +11,7 @@ _Recorded 2026-12-29. Read from the compiled `motionvectorramp.sm_hi` on CCP's C
   and value). Curves on `Colors`, `AtlasInfo` and the texture transforms are held at rest.
 - **A reversed area in an unmirrored frame is drawn with the other face** (`Tr2MeshBase`: the reversed index buffer
   is taken when `reversed` differs from the frame's mirroring).
-- **New data only:** `motionLayers` and `insideLayers` in an effect file. A released viewer reads neither.
+- **New data only:** `shadedLayers` and `insideLayers` in an effect file. A released viewer reads neither.
+- **A mesh under `EveChildModifierBillboard2D` or `EveChildModifierHalo` alone** takes the screen's axes and its
+  node's size (`Billboard2D`, `EveChildModifierHalo.cpp`); a halo's size is also scaled by the square of the cosine
+  between its Z axis and the eye. `twocolorflare.fx` is drawn from its compiled shader.

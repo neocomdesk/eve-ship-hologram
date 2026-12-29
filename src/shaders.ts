@@ -978,6 +978,7 @@ uniform vec2 offsets2[3];
 uniform vec3 fresnel2;
 uniform int part;
 uniform vec4 soft;
+uniform vec3 axis;
 ${ridden}
 ${edgeLight}
 out vec3 point;
@@ -1002,7 +1003,18 @@ void main() {
     ? mat3(turnedBy(frame[0], part), turnedBy(frame[1], part), turnedBy(frame[2], part))
     : frame;
   vec3 middle = riding(origin, part);
-  if (facing > 1.5) {
+  if (facing > 2.5) {
+    axes = mat3(
+      vec3(view[0][0], view[1][0], view[2][0]),
+      vec3(view[0][1], view[1][1], view[2][1]),
+      -vec3(view[0][2], view[1][2], view[2][2])
+    ) * frame;
+    if (facing > 3.5) {
+      vec3 ahead = part > 0 ? turnedBy(axis, part) : axis;
+      float front = max(0.0, dot(normalize(eye - middle), ahead));
+      axes *= front * front;
+    }
+  } else if (facing > 1.5) {
     vec3 sight = normalize(eye - middle);
     vec3 side = normalize(cross(abs(sight.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), sight));
     axes = mat3(side, cross(sight, side), sight) * frame;

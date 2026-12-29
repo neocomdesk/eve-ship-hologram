@@ -802,7 +802,7 @@ describe('effectDraws', () => {
         meshNode([{ effect: uber({ resources: [] }) }]),
         meshNode([{ effect: uber({ resources: [] }) }]),
         meshNode([], {
-          transformModifiers: [{ class: 'EveChildModifierHalo' }],
+          transformModifiers: [{ class: 'EveChildModifierStretch' }],
         }),
         { ...meshNode([]), mesh: { opaqueAreas: [{}] } },
         quad('res:/quad.fx'),
@@ -818,7 +818,7 @@ describe('effectDraws', () => {
       'the shader res:/other.fx',
       'the shader option VARIATION=PHONG',
       'a layer that names no texture',
-      'the modifier EveChildModifierHalo',
+      'the modifier EveChildModifierStretch',
       "a mesh's opaqueAreas",
       'the shader res:/quad.fx',
       'a EveChildUnknown',
@@ -953,6 +953,30 @@ describe('effectDraws', () => {
       expect(layer.motion.clock.length).toBe(2);
       expect(layer.motion.clock.rows.at(0)).toEqual([0, 0]);
       expect(layer.motion.clock.rows.at(-1)).toEqual([2, 1]);
+    });
+  });
+  describe('a mesh that faces the screen', () => {
+    const faced = (modifier) => ({
+      ...meshNode([
+        {
+          effect: {
+            effectFilePath: `${FX}twocolorflare.fx`,
+            constParameters: [{ name: 'ColorInner', value: [1, 0.5, 0, 1] }],
+          },
+        },
+      ]),
+      transformModifiers: [{ class: modifier }],
+    });
+
+    it.each([
+      ['EveChildModifierBillboard2D', 3, undefined],
+      ['EveChildModifierHalo', 4, [0, 0, 1]],
+    ])('turns under %s', (modifier, facing, axis) => {
+      const { layers, skipped } = effectDraws(faced(modifier));
+      expect(skipped).toEqual([]);
+      expect(layers[0]).toMatchObject({ facing, shaded: true, twoSided: true });
+      expect(layers[0].twoColor).toEqual([1, 0.5, 0, 1, 1, 1, 1, 1]);
+      expect(layers[0].axis).toEqual(axis);
     });
   });
   describe('transparent areas', () => {

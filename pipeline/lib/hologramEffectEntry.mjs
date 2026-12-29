@@ -61,15 +61,15 @@ export function turnedRows(turned, centre, size) {
 function layersByBlend(layers, written) {
   const known = layers.filter((layer) => !layer.later);
   const blended = known.filter((layer) => layer.alpha !== undefined);
-  const later = layers.filter((layer) => layer.later && !layer.motion);
+  const later = layers.filter((layer) => layer.later && !layer.shaded);
   const more = later.filter((layer) => !layer.inside);
   const inside = later.filter((layer) => layer.inside);
-  const motion = layers.filter((layer) => layer.motion);
+  const shaded = layers.filter((layer) => layer.shaded);
   return {
     layers: known.filter((layer) => layer.alpha === undefined).map(written),
     ...(blended.length > 0 ? { alphaLayers: blended.map(written) } : {}),
     ...(more.length > 0 ? { moreLayers: more.map(written) } : {}),
-    ...(motion.length > 0 ? { motionLayers: motion.map(written) } : {}),
+    ...(shaded.length > 0 ? { shadedLayers: shaded.map(written) } : {}),
     ...(inside.length > 0 ? { insideLayers: inside.map(written) } : {}),
   };
 }
@@ -220,6 +220,8 @@ export function effectEntry(draws, meshes, files, centre, size) {
           ...(layer.second ? { second: writtenHalf(layer.second, files) } : {}),
           ...(layer.glass ? { glass: writtenGlass(layer.glass, files) } : {}),
           ...(layer.motion ? { motion: writtenMotion(layer.motion, files) } : {}),
+          ...(layer.twoColor ? { twoColor: layer.twoColor.map(round5) } : {}),
+          ...(layer.axis ? { axis: layer.axis.map(round4) } : {}),
       })),
       ...flaresByProfile(draws.flares, draws.halos ?? [], draws.turned ?? [], centre, size),
     },
@@ -231,10 +233,10 @@ export function entryVertices({
   layers,
   alphaLayers = [],
   moreLayers = [],
-  motionLayers = [],
+  shadedLayers = [],
   insideLayers = [],
 }) {
-  const later = [...alphaLayers, ...moreLayers, ...motionLayers, ...insideLayers];
+  const later = [...alphaLayers, ...moreLayers, ...shadedLayers, ...insideLayers];
   const onlyBlended = new Set(later.map((layer) => layer.mesh));
   for (const { mesh } of layers) onlyBlended.delete(mesh);
   const counted = meshes.filter((_, mesh) => !onlyBlended.has(mesh));
@@ -245,7 +247,7 @@ const ENTRY_LISTS = [
   'layers',
   'alphaLayers',
   'moreLayers',
-  'motionLayers',
+  'shadedLayers',
   'insideLayers',
   'flares',
   'halos',

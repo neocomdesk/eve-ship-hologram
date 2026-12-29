@@ -26,6 +26,8 @@ const WHITE = 'res:/texture/global/white.dds';
 
 export const MOTION = `${SHADERS}motionvectorramp.fx`;
 
+const TWO_COLOR = `${SHADERS}twocolorflare.fx`;
+
 const EVEN_LIGHT = [0, 1, 0];
 
 const THIRD_MAP_LEVEL = 0.5;
@@ -466,12 +468,38 @@ function motionLayer(area, effect, blended) {
       ...(flash ? { flash } : {}),
     },
     later: true,
+    shaded: true,
+  };
+}
+
+const TWO_COLOR_DEFAULTS = { ColorInner: [1, 1, 1, 1], ColorOutter: [1, 1, 1, 1] };
+
+function twoColorLayer(area, effect) {
+  const values = valuesOf(effect, TWO_COLOR_DEFAULTS);
+  return {
+    ...spanOf(area),
+    twoSided: true,
+    perVertex: false,
+    clamp: false,
+    maps: asAlpha([WHITE, WHITE, WHITE]),
+    color: [1, 1, 1],
+    fresnel: EVEN_LIGHT,
+    transforms: [
+      UBER_DEFAULTS.TextureTransform1,
+      UBER_DEFAULTS.TextureTransform2,
+      UBER_DEFAULTS.MaskTransform,
+    ],
+    scrolls: [UBER_DEFAULTS.TextureScroll1, UBER_DEFAULTS.TextureScroll2, UBER_DEFAULTS.MaskScroll],
+    twoColor: [...values.ColorInner, ...values.ColorOutter],
+    later: true,
+    shaded: true,
   };
 }
 
 function addedLayers(area) {
   const path = area.effect?.effectFilePath;
   if (path === MOTION) return [motionLayer(area, area.effect, false)];
+  if (path === TWO_COLOR) return [twoColorLayer(area, area.effect)];
   if (path === FX) return [fxLayer(area, area.effect, true)];
   if (path === FOUR_LAYERS) return halves(area).map((half) => half.layer);
   return [addedLayer(area)];

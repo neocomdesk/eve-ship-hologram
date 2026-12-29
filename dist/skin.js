@@ -369,7 +369,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         layers: withMaps(set.layers),
         alphaLayers: withMaps(set.alphaLayers ?? []),
         moreLayers: withMaps(set.moreLayers ?? []),
-        motionLayers: withMaps(set.motionLayers ?? []),
+        shadedLayers: withMaps(set.shadedLayers ?? []),
         insideLayers: withMaps(set.insideLayers ?? []),
     });
     const effects = effectLoad.sets.map(drawn);

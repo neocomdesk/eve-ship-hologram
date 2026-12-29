@@ -7,11 +7,11 @@ const FRAME_FLOATS = 9;
 const PULSE_FLOATS = 7;
 const MAPS = 3;
 const MASK = 2;
-export const layersOf = ({ layers, alphaLayers = [], moreLayers = [], motionLayers = [], insideLayers = [], }) => [
+export const layersOf = ({ layers, alphaLayers = [], moreLayers = [], shadedLayers = [], insideLayers = [], }) => [
     ...layers,
     ...alphaLayers,
     ...moreLayers,
-    ...motionLayers,
+    ...shadedLayers,
     ...insideLayers,
 ];
 export const layerMaps = ({ maps, second, glass, motion }) => [
@@ -66,6 +66,8 @@ function isLayer(value) {
         (layer.second === undefined || isHalf(layer.second)) &&
         (layer.glass === undefined || isGlass(layer.glass)) &&
         (layer.motion === undefined || isMotion(layer.motion)) &&
+        (layer.twoColor === undefined || (numbers(layer.twoColor) && layer.twoColor.length === 8)) &&
+        (layer.axis === undefined || (numbers(layer.axis) && layer.axis.length === 3)) &&
         (layer.part === undefined || typeof layer.part === 'number') &&
         (layer.soft === undefined || numbers(layer.soft)) &&
         (layer.pulse === undefined || isPulse(layer.pulse)));
@@ -74,17 +76,17 @@ const isBlended = (value) => isLayer(value) && typeof value.alpha === 'number';
 export function readEffectDraws(entry) {
     if (typeof entry !== 'object' || entry === null)
         return null;
-    const { meshes, layers, alphaLayers = [], moreLayers = [], motionLayers = [], insideLayers = [], flares, halos = [], turned = [], gleams = [], } = entry;
+    const { meshes, layers, alphaLayers = [], moreLayers = [], shadedLayers = [], insideLayers = [], flares, halos = [], turned = [], gleams = [], } = entry;
     if (!listOf(meshes, isMesh) || !listOf(layers, isLayer))
         return null;
     if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer))
         return null;
-    if (!listOf(motionLayers, isLayer) || !listOf(insideLayers, isLayer))
+    if (!listOf(shadedLayers, isLayer) || !listOf(insideLayers, isLayer))
         return null;
     if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers)))
         return null;
     const rows = { flares, halos, turned, gleams };
-    const later = { alphaLayers, moreLayers, motionLayers, insideLayers };
+    const later = { alphaLayers, moreLayers, shadedLayers, insideLayers };
     const lists = { layers, ...later, ...rows };
     return { meshes, ...lists };
 }
@@ -172,6 +174,8 @@ export function packEffects(given) {
                 second: packedHalf(layer.second),
                 glass: packedGlass(layer.glass),
                 motion: packedMotion(layer.motion),
+                twoColor: layer.twoColor ? Float32Array.from(layer.twoColor) : null,
+                axis: Float32Array.from(layer.axis ?? [0, 0, 0]),
                 pulse: layer.pulse ?? null,
                 soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
                 frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),

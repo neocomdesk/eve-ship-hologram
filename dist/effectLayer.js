@@ -1,7 +1,7 @@
 import { applyPulse, EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffects, warpWeight, } from "./effects.js";
 import { addingLight, createDepthCopy, createProgram, createTextureMemo, } from "./gl.js";
 import { loopAt } from "./motion.js";
-import { motionShaders } from "./motionShaders.js";
+import { motionShaders, twoColorShaders } from "./motionShaders.js";
 import { effectShaders, flareShaders, glassShaders, PLANE_COVER } from "./shaders.js";
 const FLOAT_BYTES = 4;
 const VERTEX_BYTES = EFFECT_VERTEX_FLOATS * FLOAT_BYTES;
@@ -34,6 +34,7 @@ const PLACING_UNIFORMS = [
     'part',
     'transforms',
     'offsets',
+    'axis',
 ];
 const GLASS_UNIFORMS = [
     ...PLACING_UNIFORMS,
@@ -57,6 +58,7 @@ const MOTION_UNIFORMS = [
     'interpolate',
     'ramped',
 ];
+const TWO_COLOR_UNIFORMS = [...PLACING_UNIFORMS, 'inner', 'outer', 'fill', 'cover'];
 const LAYER_UNIFORMS = [
     ...PLACING_UNIFORMS,
     'fill',
@@ -81,7 +83,9 @@ export function createEffectLayer(gl, sky) {
     const flare = createProgram(gl, flareShaders);
     const glass = createProgram(gl, glassShaders);
     const motion = createProgram(gl, motionShaders);
+    const twoColor = createProgram(gl, twoColorShaders);
     const located = (program, names) => Object.fromEntries(names.map((name) => [name, program.uniform(name)]));
+    const onTwoColor = located(twoColor, TWO_COLOR_UNIFORMS);
     gl.useProgram(glass.program);
     for (const [name, unit] of GLASS_SAMPLERS)
         gl.uniform1i(glass.uniform(name), unit);
@@ -136,6 +140,7 @@ export function createEffectLayer(gl, sky) {
         gl.uniformMatrix3fv(on.frame, false, layer.frameNow);
         gl.uniform3fv(on.origin, layer.origin);
         gl.uniform1f(on.facing, layer.facing);
+        gl.uniform3fv(on.axis, layer.axis);
         gl.uniform1i(on.part, layer.part);
         gl.uniform4fv(on.transforms, layer.transforms);
         gl.uniform2fv(on.offsets, layerOffsets(layer, time));
@@ -205,6 +210,17 @@ export function createEffectLayer(gl, sky) {
         gl.uniform1f(onMotion.darken, 0);
         triangles();
     };
+    const drawTwoColor = (layer, colors, time, fill) => {
+        place(onTwoColor, layer, time);
+        gl.uniform4fv(onTwoColor.inner, colors.subarray(0, 4));
+        gl.uniform4fv(onTwoColor.outer, colors.subarray(4));
+        gl.uniform1f(onTwoColor.fill, fill);
+        gl.uniform1f(onTwoColor.cover, PLANE_COVER);
+        gl.enable(gl.BLEND);
+        gl.depthMask(false);
+        gl.disable(gl.CULL_FACE);
+        gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
+    };
     const drawSecond = (half, time) => {
         half.maps.forEach((map, unit) => {
             gl.activeTexture(gl.TEXTURE0 + SECOND_UNIT + unit);
@@ -217,7 +233,7 @@ export function createEffectLayer(gl, sky) {
         gl.uniform2fv(at.offsets2, layerOffsets({ ...half, clamp: false }, time));
     };
     return {
-        programs: [mesh, flare, glass, motion],
+        programs: [mesh, flare, glass, motion, twoColor],
         set(sets) {
             textures.clear();
             const packed = packEffects(sets);
@@ -262,6 +278,12 @@ export function createEffectLayer(gl, sky) {
                     if (layer.motion) {
                         select(motion);
                         drawMotion(layer, layer.motion, time, fill * weight);
+                        select(mesh);
+                        continue;
+                    }
+                    if (layer.twoColor) {
+                        select(twoColor);
+                        drawTwoColor(layer, layer.twoColor, time, fill * weight);
                         select(mesh);
                         continue;
                     }

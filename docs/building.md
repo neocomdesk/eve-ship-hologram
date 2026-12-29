@@ -363,9 +363,9 @@ the four materials' `diffuse`, `fresnel` and `gloss` with the `glow` colour; the
 material and paint mask). `gleams` holds soft flares, 20 numbers each: a `turned` row with a last 1. A client from
 before the keys draws without them. See `decisions/20261229-150000-more-effect-shaders-are-ported.md`.
 
-`motionLayers` holds the flipbook meshes, shaped like `layers` with `motion` (three more maps, the atlas, the ramp's
+`shadedLayers` holds the layers with a shader or facing of their own, such as flipbook meshes, shaped like `layers` with `motion` (three more maps, the atlas, the ramp's
 range and the looping clocks), and `insideLayers` the areas drawn from their far side (`inside: 1`). A client from
-before the keys draws without them. See `decisions/20261229-170000-flipbook-meshes-and-inside-out-areas.md`.
+before the keys draws without them. A layer there may carry `twoColor` or `axis`. See `decisions/20261229-170000-flipbook-meshes-and-inside-out-areas.md`.
 
 Recess shading is a fifth: `occlusion/<hull>.<hash>.webp`, one per hull (5 to 25 KB), lossless grey, 256 wide,
 one pixel a vertex in the hull's own vertex order (row by row, padded with white). A pixel is how much of the
