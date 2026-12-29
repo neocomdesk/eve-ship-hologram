@@ -536,6 +536,7 @@ describe('effectDraws', () => {
       flares: [],
       halos: [],
       turned: [],
+      distortion: [],
       opaques: [],
       lights: 0,
       skipped: ['what sits on a moving part'],
@@ -579,6 +580,7 @@ describe('effectDraws', () => {
       flares: [],
       halos: [],
       turned: [],
+      distortion: [],
       opaques: [],
       lights: 0,
       skipped: ["what sits on a moving part, placed off the ship's frame"],
@@ -2051,5 +2053,75 @@ describe('a mesh a few millionths of the hull across', () => {
       1234
     );
     expect(entry.meshes[0].vertices[0]).toBeCloseTo(-2 / 1000 / 1234, 10);
+  });
+});
+
+describe('a distortion area', () => {
+  const haze = (over = {}) => ({
+    effect: {
+      effectFilePath: `${FX}ubershaderdistortion.fx`,
+      constParameters: [{ name: 'DistortionFactors', value: [8, 0, 1, 1.5] }],
+      parameters: [vector('FresnelFactors', [1, 0.5, 0, 0])],
+      resources: [
+        { name: 'NormalMap1', resourcePath: 'res:/n.dds' },
+        { name: 'MaskMap', resourcePath: 'res:/m.dds' },
+      ],
+      ...over,
+    },
+  });
+  const drawn = (area) => effectDraws(meshWith('distortionAreas', area.effect), {});
+
+  it('is drawn with the maps and factors its shader is given, apart from the layers', () => {
+    const { layers, distortion, skipped } = drawn(haze());
+    expect(layers).toEqual([]);
+    expect(skipped).toEqual([]);
+    expect(distortion).toHaveLength(1);
+    expect(distortion[0]).toMatchObject({
+      maps: ['res:/n.dds', 'res:/m.dds'],
+      factors: [8, 0, 1, 1.5],
+      fresnel: [1, 0.5, 0],
+      transforms: [
+        [0, 0, 1, 1],
+        [0, 0, 1, 1],
+      ],
+    });
+  });
+
+  it('is left out when it bends nothing, and named when another shader draws it', () => {
+    const none = haze({ constParameters: [{ name: 'DistortionFactors', value: [0, 0, 1, 1] }] });
+    expect(drawn(none).distortion).toEqual([]);
+    expect(drawn(haze({ effectFilePath: `${FX}fx3dv5.fx` })).skipped).toEqual([
+      `the shader ${FX}fx3dv5.fx in a distortion area`,
+    ]);
+  });
+
+  it('is written under its own key with a tangent frame on each vertex', () => {
+    const draws = drawn(haze());
+    const vertex = {
+      position: [2, 0, 0],
+      normal: [0, 0, -1],
+      tangent: [-1, 0, 0],
+      binormal: [0, 1, 0],
+      uv: [1, 0],
+    };
+    const meshes = new Map([
+      [draws.distortion[0].mesh, { vertices: [vertex], indices: [0, 0, 0], groups: [[0, 1]] }],
+    ]);
+    const files = new Map([
+      ['res:/n.dds', 'n.webp'],
+      ['res:/m.dds', 'm.webp'],
+    ]);
+    const { entry } = effectEntry(draws, meshes, files, [0, 0, 0], 2);
+    expect(entry.layers).toEqual([]);
+    expect(entry.meshes).toEqual([]);
+    expect(entry.distortion.meshes[0].vertices).toEqual([1, 0, 0, 0, 0, -1, -1, 0, 0, 0, 1, 0, 1, 0]);
+    expect(entry.distortion.layers[0]).toMatchObject({
+      mesh: 0,
+      first: 0,
+      count: 3,
+      maps: ['n.webp', 'm.webp'],
+      factors: [8, 0, 1, 1.5],
+    });
+    expect(entryVertices(entry)).toBe(0);
   });
 });

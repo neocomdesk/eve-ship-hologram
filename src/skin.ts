@@ -1,10 +1,10 @@
+import { readDistortion, type Distortion } from './distortion.ts';
 import {
-  layerMaps,
-  layersOf,
   readEffectDraws,
   type EffectDraws,
   type EffectLayer,
   type EffectSet,
+  setMaps,
 } from './effects.ts';
 import { readBoosters, type Boosters } from './boosters.ts';
 import { particleFiles, readFlames, readFog, type FogDraw, type Particles } from './fog.ts';
@@ -92,7 +92,7 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     skin.occlusion?.map,
     ...skin.planes.flatMap((set) => set.maps),
     ...skin.glows.flatMap((set) => set.maps),
-    ...skinEffects(skin).flatMap((set) => layersOf(set).flatMap(layerMaps)),
+    ...skinEffects(skin).flatMap(setMaps),
     ...particleFiles({ draws: skin.fog, masks: [] }),
     ...particleFiles({ draws: skin.warpFog ?? [], masks: [] }),
     ...particleFiles(skin.flames),
@@ -489,7 +489,7 @@ export async function loadSkin(
       const files = [
         ...new Set(
           [...sets, ...(warp ?? []), ...(smartLights ? [smartLights] : [])].flatMap((set) =>
-            layersOf(set).flatMap(layerMaps)
+            setMaps({ ...set, distortion: readDistortion(set.distortion) ?? undefined })
           )
         ),
       ];
@@ -608,8 +608,18 @@ export async function loadSkin(
         },
       ];
     });
-  const drawn = <Set extends EffectDraws<string>>(set: Set) => ({
+  const bent = (entry: unknown): Distortion<ImageBitmap> | undefined => {
+    const read = readDistortion(entry);
+    if (!read) return undefined;
+    const layers = read.layers.flatMap((layer) => {
+      const maps = found(layer.maps);
+      return maps ? [{ ...layer, maps }] : [];
+    });
+    return { meshes: read.meshes, layers };
+  };
+  const drawn = <Set extends EffectDraws<string>>({ distortion, ...set }: Set) => ({
     ...set,
+    distortion: bent(distortion),
     layers: withMaps(set.layers),
     alphaLayers: withMaps(set.alphaLayers ?? []),
     moreLayers: withMaps(set.moreLayers ?? []),
@@ -618,9 +628,7 @@ export async function loadSkin(
   const warpLights = effectLoad.warp?.map(drawn) ?? null;
   const smart = smartLights ? drawn(smartLights) : null;
   const lit = new Set(
-    [...effects, ...(warpLights ?? []), ...(smart ? [smart] : [])].flatMap((set) =>
-      layersOf(set).flatMap(layerMaps)
-    )
+    [...effects, ...(warpLights ?? []), ...(smart ? [smart] : [])].flatMap(setMaps)
   );
   const spotlightMaps = new Map(
     spotlightLoad.files.map((file, i) => [file, bitmap(spotlightLoad.settled[i]!)])

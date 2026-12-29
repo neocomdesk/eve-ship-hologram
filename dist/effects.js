@@ -1,3 +1,4 @@
+import { readDistortion } from "./distortion.js";
 import { sum } from "./math.js";
 import { scrolled } from "./planes.js";
 export const EFFECT_VERTEX_FLOATS = 8;
@@ -11,6 +12,10 @@ export const layerMaps = ({ maps, second, glass }) => [
     ...maps,
     ...(second?.maps ?? []),
     ...(glass?.maps ?? []),
+];
+export const setMaps = (set) => [
+    ...layersOf(set).flatMap(layerMaps),
+    ...(set.distortion?.layers.flatMap(({ maps }) => maps) ?? []),
 ];
 export const warpWeight = (kind, warp) => kind === 1 ? 1 - warp : kind === 2 ? warp : 1;
 const numbers = (value) => Array.isArray(value) && value.every((part) => typeof part === 'number');
@@ -73,7 +78,8 @@ export function readEffectDraws(entry) {
     if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers)))
         return null;
     const lists = { layers, alphaLayers, moreLayers, flares, halos, turned, gleams };
-    return { meshes, ...lists };
+    const distortion = readDistortion(entry.distortion);
+    return { meshes, ...lists, ...(distortion ? { distortion } : {}) };
 }
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]) {
     return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);

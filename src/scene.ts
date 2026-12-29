@@ -13,6 +13,8 @@ import { MAX_DECALS, packDecalBoxes } from './decals.ts';
 import { MAX_ENGINES } from './engines.ts';
 import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
 import { createBoosterLayer } from './boosterLayer.ts';
+import { createDistortionLayer } from './distortionLayer.ts';
+import { distortionShaders, warpedShaders } from './distortionShaders.ts';
 import { createEffectLayer } from './effectLayer.ts';
 import { particleShedding } from './fog.ts';
 import { createFogLayer } from './fogLayer.ts';
@@ -173,6 +175,8 @@ export const SCENE_SHADERS = [
   effectShaders,
   flareShaders,
   glassShaders,
+  distortionShaders,
+  warpedShaders,
   fogShaders,
   maskShaders,
   glowShaders,
@@ -195,6 +199,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   const { light, textures, drawLight } = ghost;
   const planes = createPlaneLayer(gl);
   const effects = createEffectLayer(gl, () => textures.nebula);
+  const distortion = createDistortionLayer(gl);
   const fog = createFogLayer(gl);
   const warpFog = createFogLayer(gl);
   const flames = createFogLayer(gl, true);
@@ -252,6 +257,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     ...spotlights.programs,
     ...planes.programs,
     ...effects.programs,
+    ...distortion.programs,
   ]) {
     gl.useProgram(followed.program);
     gl.uniform3fv(followed.uniform('centre'), hull.centre);
@@ -290,6 +296,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     glows.program,
     ...planes.programs,
     ...effects.programs,
+    ...distortion.programs,
   ].map(posedBy);
   const riderPrograms = [
     programs.light,
@@ -604,6 +611,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     const emitterMix = warpMix(warped, warpEmitted);
     if (emitterMix.rest > 0) emitters.draw(select, scroll, emitterFill * emitterMix.rest, lite);
     if (emitterMix.inWarp > 0) warpEmitters.draw(select, scroll, emitterFill * emitterMix.inWarp, lite);
+    const bends = !lite && distortion.gather(select, scroll, shown);
     light.resolve();
     gl.disable(gl.DEPTH_TEST);
     drawLight(programs.tone);
@@ -617,6 +625,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     drawLight(programs.copy);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
+    if (bends) distortion.apply((gl.canvas as HTMLCanvasElement).clientWidth);
   };
   const draw = (eye: Eye, seconds = 0) => {
     glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
@@ -798,6 +807,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       planes.set(skin.planes, skin.planeTints);
       glows.set(skin.glows, skin.glowTints);
       effects.set(skinEffects(skin));
+      distortion.set(skinEffects(skin).flatMap((set) => set.distortion ?? []));
       fog.set({ draws: skin.fog, masks: [] });
       warpFog.set({ draws: skin.warpFog ?? [], masks: [] });
       warpFogged = skin.warpFog !== null;

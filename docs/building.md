@@ -91,6 +91,10 @@ Every file under a folder carries a hash of its content in its name, except `bac
 The spotlights (`spotlights` in `skins.json`) are `effects/spotlights-<hull>.<hash>.json`, one per hull and faction that
 draw differently, with their cone and glow textures beside them.
 
+Heat haze is `distortion` in an effect set: meshes of 14 numbers a vertex (position, normal, tangent, binormal, uv)
+and layers naming a normal map and a mask. A released viewer does not read the key. See
+`decisions/20261229-170000-heat-haze-is-the-games-distortion-pass.md`.
+
 The ship's fog (`fog` in `skins.json`) and flames (`flames`, `flamesInWarp`) take their flipbooks, colour ramps,
 flow maps and flame layers from `effects/`, named `fog-…`. Its other particle systems (`emitters`,
 `emittersInWarp`: GPU emitters and the one layer and two layer mask sprites) take their sprites from the

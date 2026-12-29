@@ -22,6 +22,8 @@ export const QUAD_MESH = '#quad';
 
 const GLASS = 'res:/graphics/effect/managed/space/spaceobject/v5/quad/quadglassv5.fx';
 
+const DISTORTION = `${SHADERS}ubershaderdistortion.fx`;
+
 const WHITE = 'res:/texture/global/white.dds';
 
 const EVEN_LIGHT = [0, 1, 0];
@@ -169,7 +171,9 @@ export function uberLayer(area, effect) {
 
 const READ_AREAS = ['opaqueAreas', 'transparentAreas', 'additiveAreas'];
 
-const OTHER_AREAS = MESH_AREAS.filter((list) => !READ_AREAS.includes(list));
+const OTHER_AREAS = MESH_AREAS.filter(
+  (list) => ![...READ_AREAS, 'distortionAreas'].includes(list)
+);
 
 export const ALPHA_MAP = '#alpha';
 
@@ -460,4 +464,46 @@ export function meshLayers({ mesh = {}, pulse: beats }, skipped, mirrored) {
     ...drawn(mesh.transparentAreas ?? [], blendedLayer),
     ...drawn(mesh.additiveAreas ?? [], addedLayers),
   ];
+}
+
+const DISTORTION_DEFAULTS = {
+  DistortionFactors: [1, 1, 10000, 1],
+  FresnelFactors: [1, 1, 0, 0],
+  TextureScroll1: [0, 0, 0, 0],
+  TextureScroll2: [0, 0, 0, 0],
+  TextureTransform1: [0, 0, 1, 1],
+  TextureTransform2: [0, 0, 1, 1],
+};
+
+function distortionLayer(area) {
+  const { effect } = area;
+  if (effect?.effectFilePath !== DISTORTION)
+    throw new Error(`the shader ${effect?.effectFilePath} in a distortion area`);
+  optionsOf(effect);
+  const values = valuesOf(effect, DISTORTION_DEFAULTS);
+  return {
+    ...spanOf(area),
+    maps: namedMaps(effect, ['NormalMap1', 'MaskMap']),
+    factors: values.DistortionFactors,
+    fresnel: values.FresnelFactors.slice(0, 3),
+    transforms: [values.TextureTransform1, values.TextureTransform2],
+    scrolls: [values.TextureScroll1, values.TextureScroll2],
+    later: true,
+  };
+}
+
+export function meshDistortion({ mesh = {} }, skipped, mirrored) {
+  if (hidden(mesh)) return [];
+  return (mesh.distortionAreas ?? []).flatMap((area) => {
+    if (hidden(area)) return [];
+    try {
+      const layer = distortionLayer(area);
+      if (area.reversed && !mirrored) throw new Error('a mesh area drawn inside out');
+      const still = layer.factors[0] === 0 || layer.fresnel[1] === 0;
+      return still ? [] : [{ ...layer, mesh: mesh.geometryResPath }];
+    } catch (error) {
+      skipped.push(error.message);
+      return [];
+    }
+  });
 }

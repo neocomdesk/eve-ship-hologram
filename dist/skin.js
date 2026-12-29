@@ -1,4 +1,5 @@
-import { layerMaps, layersOf, readEffectDraws, } from "./effects.js";
+import { readDistortion } from "./distortion.js";
+import { readEffectDraws, setMaps, } from "./effects.js";
 import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
 import { emitterFiles, readEmitters, withEmitterMaps } from "./emitters.js";
@@ -24,7 +25,7 @@ export function skinBitmaps(skin) {
         skin.occlusion?.map,
         ...skin.planes.flatMap((set) => set.maps),
         ...skin.glows.flatMap((set) => set.maps),
-        ...skinEffects(skin).flatMap((set) => layersOf(set).flatMap(layerMaps)),
+        ...skinEffects(skin).flatMap(setMaps),
         ...particleFiles({ draws: skin.fog, masks: [] }),
         ...particleFiles({ draws: skin.warpFog ?? [], masks: [] }),
         ...particleFiles(skin.flames),
@@ -264,7 +265,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
             ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
         ];
         const files = [
-            ...new Set([...sets, ...(warp ?? []), ...(smartLights ? [smartLights] : [])].flatMap((set) => layersOf(set).flatMap(layerMaps))),
+            ...new Set([...sets, ...(warp ?? []), ...(smartLights ? [smartLights] : [])].flatMap((set) => setMaps({ ...set, distortion: readDistortion(set.distortion) ?? undefined }))),
         ];
         const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
         return { sets, warp, files, settled };
@@ -362,8 +363,19 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
             },
         ];
     });
-    const drawn = (set) => ({
+    const bent = (entry) => {
+        const read = readDistortion(entry);
+        if (!read)
+            return undefined;
+        const layers = read.layers.flatMap((layer) => {
+            const maps = found(layer.maps);
+            return maps ? [{ ...layer, maps }] : [];
+        });
+        return { meshes: read.meshes, layers };
+    };
+    const drawn = ({ distortion, ...set }) => ({
         ...set,
+        distortion: bent(distortion),
         layers: withMaps(set.layers),
         alphaLayers: withMaps(set.alphaLayers ?? []),
         moreLayers: withMaps(set.moreLayers ?? []),
@@ -371,7 +383,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const effects = effectLoad.sets.map(drawn);
     const warpLights = effectLoad.warp?.map(drawn) ?? null;
     const smart = smartLights ? drawn(smartLights) : null;
-    const lit = new Set([...effects, ...(warpLights ?? []), ...(smart ? [smart] : [])].flatMap((set) => layersOf(set).flatMap(layerMaps)));
+    const lit = new Set([...effects, ...(warpLights ?? []), ...(smart ? [smart] : [])].flatMap(setMaps));
     const spotlightMaps = new Map(spotlightLoad.files.map((file, i) => [file, bitmap(spotlightLoad.settled[i])]));
     const spotlights = spotlightLoad.sets.flatMap((set) => {
         const cone = spotlightMaps.get(set.cone);
