@@ -7,6 +7,7 @@ interface Shared<Texture> {
   rate: number;
   slots: number;
   burst?: number[];
+  start?: number;
   life: number[];
   at: number[];
   radius: number | number[];
@@ -101,7 +102,7 @@ function isEmitter(value: unknown): value is Emitter<string> {
   const emitter = value as Record<string, unknown>;
   const kind = emitter.kind as string;
   if (!(kind in MAPS)) return false;
-  const { maps, burst, attractor, push } = emitter;
+  const { maps, burst, start, attractor, push } = emitter;
   return (
     Object.entries(lengths[kind]!).every(([name, length]) => numbers(emitter[name], length)) &&
     [...scalars[kind]!, 'stretch', 'drag'].every((name) => finite(emitter[name])) &&
@@ -115,6 +116,7 @@ function isEmitter(value: unknown): value is Emitter<string> {
     emitter.slots <= MAX_EMITTER_PARTICLES &&
     (burst === undefined ||
       (numbers(burst, EMITTER_BURST_FLOATS) && (burst as number[])[0]! > 0)) &&
+    (start === undefined || (finite(start) && start >= 0 && burst !== undefined)) &&
     (attractor === undefined || numbers(attractor, 4)) &&
     (push === undefined || numbers(push, 3)) &&
     Array.isArray(maps) &&
@@ -134,6 +136,23 @@ export function readEmitters(entry: unknown): EmitterSet<string> {
     size,
     emitters: valid ? emitters.filter(isEmitter) : [],
   };
+}
+
+export function withFired<Texture>(
+  rest: EmitterSet<Texture>,
+  fired: EmitterSet<Texture>
+): EmitterSet<Texture> {
+  if (fired.emitters.length === 0) return rest;
+  const { centre, size } = rest.emitters.length > 0 ? rest : fired;
+  return { centre, size, emitters: [...rest.emitters, ...fired.emitters] };
+}
+
+export function firedClock(emitter: Emitter<unknown>, since: number): number | null {
+  if (emitter.start === undefined) return since;
+  const [period, length] = emitter.burst!;
+  const local = since - emitter.start;
+  if (local <= 0 || local % period! > length! + Math.max(...emitter.life)) return null;
+  return local + period! - length!;
 }
 
 export const emitterFiles = <Texture>({ emitters }: EmitterSet<Texture>): Texture[] =>

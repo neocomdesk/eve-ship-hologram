@@ -91,9 +91,13 @@ Every file under a folder carries a hash of its content in its name, except `bac
 The spotlights (`spotlights` in `skins.json`) are `effects/spotlights-<hull>.<hash>.json`, one per hull and faction that
 draw differently, with their cone and glow textures beside them.
 
+Heat haze is `distortion` in an effect set: meshes of 14 numbers a vertex (position, normal, tangent, binormal, uv)
+and layers naming a normal map and a mask. A released viewer does not read the key. See
+`decisions/20261229-170000-heat-haze-is-the-games-distortion-pass.md`.
+
 The ship's fog (`fog` in `skins.json`) and flames (`flames`, `flamesInWarp`) take their flipbooks, colour ramps,
 flow maps and flame layers from `effects/`, named `fog-…`. Its other particle systems (`emitters`,
-`emittersInWarp`: GPU emitters and the one layer and two layer mask sprites) take their sprites from the
+`emittersInWarp`, `emittersFired`, the bursts an idle ship fires, and the siege and warp sets of `decisions/20261229-160000-siege-and-warp-play-what-the-game-fires.md`: GPU emitters and the one layer and two layer mask sprites) take their sprites from the
 same files and the GPU turbulence noise as `volume-…`, its slices stacked down one picture. To
 see every particle system the game files carry, with its rest state, warp keying and settings:
 `node pipeline/surveyParticles.mjs --cache-dir <dir> [--only <hulls>] [--json <file>]`.
@@ -104,6 +108,9 @@ core pose. `bones`, `riders` and the three clips `rest>warp`, `warp` and `warp>r
 new parts are numbered after the released ones. `unit`, `vertices` and `lights`, `cones`, `engines` say what
 follows which part, as a `moves` entry does, and `mounts`, when there, replaces the hull's turret mounts in the new
 numbering. A released viewer does not read the key. See `decisions/20261229-140000-siege-is-a-pose-of-its-own.md`.
+
+`banners.<hull>.<faction>` in `skins.json` holds the hull's alliance and corporation logo banners and their lights,
+and `bannerLook` the banner shader's textures (under `planes/`) and parameters. A released viewer reads neither.
 
 ## When to rebuild
 
@@ -141,7 +148,10 @@ it; none stops the build.
 - `<hull>: the skin lists N parts, the hull has M`: the skin's part list does not match the packed hull, so
   the viewer skips the skin and draws the bare hull. The build lists the parts the packer keeps (it drops
   a part with no triangles, such as the carriers' empty booster area); none today.
-- `<hull>: its areas could not be read` or `faction <name>: no area of type <n>`: that hull's glass, sails or
+- `<hull>: its area shaders could not be read`: that hull's decal areas are drawn whole and its heat areas
+  glow as plain hull. `skins.json` lists these under `areaLooks` (per hull: `runs`, look and triangle count pairs
+  over each mesh part, and `looks`), with the dust and heat noise textures under `noise`.
+- `<hull>: its areas could not be read`, `<hull>: its sails and plating detail could not be read (...)` or `faction <name>: no area of type <n>`: that hull's glass, sails or
   reactor take the hull's paint.
 - `<hull>: its turning parts stay still (...)`: a vertex sits on two bones, or the hull has more than 16
   turning bones (`MAX_SPINS`, in `pipeline/lib/hologramSpins.mjs` and `src/pose.ts`).
@@ -166,6 +176,9 @@ it; none stops the build.
   rest; the reason names the class, member, shader or controller that stopped it. To draw one more kind, add
   its class to `EFFECT_CLASSES` in `pipeline/lib/hologramEffectFile.mjs` and its drawing to `effectDraws` in
   `pipeline/lib/hologramEffects.mjs` (mesh layers: `hologramEffectLayers.mjs`), with tests and the shader's own maths; never a look made up for it.
+- `<hull>: a hull area is not drawn (<reason>)` or `<hull>: its additive areas could not be read (...)`: one of a hull's additive areas uses a shader or a parameter
+  `pipeline/lib/hologramHullEffects.mjs` does not draw. `a plane light ...` in the point light notes is a light on a
+  plane set item that could not be placed or coloured.
 - `effects drawn without <part> on N hulls (<three of them>)`: the hulls are drawn, less that part. Expected
   today for the four SoCT hulls: `their flicker, held at its middle value`. Any other part on one of them
   is a regression. `the light they cast on the hull` prints only for a hull named in
@@ -226,6 +239,9 @@ it; none stops the build.
   `planeTints.<hull>__<faction>` entry with one colour per tint; the files it names are in `planes/`. In the viewer
   the hangar openings glow in the faction's forcefield colour and the texture drifts. A hull whose only plane
   sets are SKIN or event ones (the Orca) has neither entry, which is right.
+- A hull with haze sets (an Aeon, a Dominix) has a `haze` entry, sixteen numbers an item (place, turn and size in hull
+  units, falloff, source size, source brightness, engine influence, tint, moving part), and each of its factions a
+  `hazeTints.<hull>__<faction>` entry. In the viewer soft glows sit in the hangar openings and by the engines.
 - `effectSets` names a file for about 126 hulls, among them the Apotheosis, Gnosis, Praxis and Sunesis (`soctf1_t1`,
   `soctbc1_t1`, `soctb1_t1`, `soctde1_t1`); the files the layers name are in
   `effects/`. In the viewer a pale blue sheet fills the ship's ring, its texture drifting, and thin arcs join the
@@ -363,6 +379,10 @@ the four materials' `diffuse`, `fresnel` and `gloss` with the `glow` colour; the
 material and paint mask). `gleams` holds soft flares, 20 numbers each: a `turned` row with a last 1. A client from
 before the keys draws without them. See `decisions/20261229-150000-more-effect-shaders-are-ported.md`.
 
+`shadedLayers` holds the layers with a shader or facing of their own, such as flipbook meshes, shaped like `layers` with `motion` (three more maps, the atlas, the ramp's
+range and the looping clocks), and `insideLayers` the areas drawn from their far side (`inside: 1`), and `traffic` the small craft flying their curves. A client from
+before the keys draws without them. A layer there may carry `twoColor`, `axis`, `haze` or `glass`. See `decisions/20261229-170000-flipbook-meshes-and-inside-out-areas.md`.
+
 Recess shading is a fifth: `occlusion/<hull>.<hash>.webp`, one per hull (5 to 25 KB), lossless grey, 256 wide,
 one pixel a vertex in the hull's own vertex order (row by row, padded with white). A pixel is how much of the
 sky above that vertex the rest of the hull leaves open (white is all of it), measured with the hull's parts
@@ -420,7 +440,7 @@ coordinates), `parts` (per `<hull>__<faction>` of the wearer, the hull's sets wi
 `resPathInsert` applied, present only when they differ from the type's own), `normals` and `surfaces` for those sets,
 `pattern.hullMaterials` (per hull, a layer's own material where it differs from the layer's), and `looks` (per
 `<hull>__<faction>` of a wearer whose faction the SKIN replaces: what the SKIN faction changes, each key as the index
-keys it for that pair — `decals`, `decalSurfaces`, `planeTints`, `glowTints`, `effectSets`, `riderSets`, `spotlights`,
+keys it for that pair — `decals`, `decalSurfaces`, `planeTints`, `hazeTints`, `glowTints`, `effectSets`, `riderSets`, `spotlights`,
 `pointLights`, `pointCones`, `spotLights`, `smartLights`, `lookLights` — `null` where the SKIN faction has none; a key left out is
 the type's own; `{}` changes nothing). Their decal atlases, effect and spotlight files are in `decals/` and
 `effects/`. `lookLights` names `effects/look-<hull>.<hash>.json`, which replaces the hull's own lights where the wearer's

@@ -327,6 +327,7 @@ function drivenEffect() {
                     },
                   },
                   { class: 'Tr2ActionPlaySound' },
+                  { class: 'Tr2ActionSetExternalControllerVariable', destinationOwner: 'Owner' },
                 ]
               ),
             ],
@@ -536,6 +537,8 @@ describe('effectDraws', () => {
       flares: [],
       halos: [],
       turned: [],
+      distortion: [],
+      traffic: [],
       opaques: [],
       lights: 0,
       skipped: ['what sits on a moving part'],
@@ -579,6 +582,8 @@ describe('effectDraws', () => {
       flares: [],
       halos: [],
       turned: [],
+      distortion: [],
+      traffic: [],
       opaques: [],
       lights: 0,
       skipped: ["what sits on a moving part, placed off the ship's frame"],
@@ -802,7 +807,7 @@ describe('effectDraws', () => {
         meshNode([{ effect: uber({ resources: [] }) }]),
         meshNode([{ effect: uber({ resources: [] }) }]),
         meshNode([], {
-          transformModifiers: [{ class: 'EveChildModifierHalo' }],
+          transformModifiers: [{ class: 'EveChildModifierStretch' }],
         }),
         { ...meshNode([]), mesh: { opaqueAreas: [{}] } },
         quad('res:/quad.fx'),
@@ -818,7 +823,7 @@ describe('effectDraws', () => {
       'the shader res:/other.fx',
       'the shader option VARIATION=PHONG',
       'a layer that names no texture',
-      'the modifier EveChildModifierHalo',
+      'the modifier EveChildModifierStretch',
       "a mesh's opaqueAreas",
       'the shader res:/quad.fx',
       'a EveChildUnknown',
@@ -876,15 +881,15 @@ describe('effectDraws', () => {
     expect(skipped).toEqual(["a mesh's opaqueAreas"]);
   });
 
-  it('leaves out a hidden mesh, and names an area drawn inside out', () => {
+  it('leaves out a hidden mesh, and marks an area drawn inside out', () => {
     const hidden = meshNode([{ effect: uber() }]);
     hidden.mesh.display = false;
     const { layers, skipped } = effectDraws({
       class: 'EveChildContainer',
       objects: [hidden, meshNode([{ effect: uber(), reversed: true }, { effect: uber() }])],
     });
-    expect(layers).toHaveLength(1);
-    expect(skipped).toEqual(['a mesh area drawn inside out']);
+    expect(layers.map(({ inside = false }) => inside)).toEqual([true, false]);
+    expect(skipped).toEqual([]);
   });
 
   it('draws an area turned inside out to undo a mirrored frame', () => {
@@ -900,7 +905,142 @@ describe('effectDraws', () => {
       ],
     });
     expect(layers).toHaveLength(1);
+    expect(layers[0].inside).toBeUndefined();
     expect(skipped).toEqual([]);
+  });
+  describe('motionvectorramp', () => {
+    const flip = (over = {}) => ({
+      effect: {
+        effectFilePath: `${FX}motionvectorramp.fx`,
+        parameters: [{ class: 'Tr2FloatParameter', name: 'CurrentTime', value: 0 }],
+        resources: [
+          { name: 'TextureMap', resourcePath: 'res:/book.dds' },
+          { name: 'ColorRampMap', resourcePath: 'res:/ramp.dds' },
+        ],
+        options: [['INTERPOLATION', 'INTERPOLATION_DISABLED']],
+        ...over,
+      },
+    });
+    const node = (area) => ({
+      class: 'EveChildMesh',
+      mesh: { geometryResPath: 'res:/m.gr2', additiveAreas: [area] },
+    });
+
+    it('draws a flipbook with white in place of the maps it does not use', () => {
+      const { layers, skipped } = effectDraws(node(flip()));
+      expect(skipped).toEqual([]);
+      expect(layers[0].maps).toEqual(Array(3).fill('res:/texture/global/white.dds#alpha'));
+      expect(layers[0].motion).toMatchObject({
+        maps: ['res:/book.dds#alpha', 'res:/ramp.dds#alpha', 'res:/texture/global/white.dds#alpha'],
+        atlas: [6, 6, 10, 1],
+        interpolate: 0,
+        ramp: 1,
+      });
+    });
+
+    it('refuses an option it does not draw', () => {
+      const options = [['TEXTURE_TRANSFORM', 'TRANSFORM_ENABLED']];
+      const { layers, skipped } = effectDraws(node(flip({ options })));
+      expect(layers).toEqual([]);
+      expect(skipped).toEqual(['the shader option TEXTURE_TRANSFORM=TRANSFORM_ENABLED']);
+    });
+
+    it('takes the clock from a curve that cycles', () => {
+      const area = flip();
+      const [clock] = area.effect.parameters;
+      const curve = { ...scalar('time', [0, 0], [2, 1]), extrapolationAfter: 1 };
+      const root = {
+        ...node(area),
+        curveSets: [{ bindings: [bind(curve, clock, 'value', { sourceAttribute: '' })] }],
+      };
+      restEffect(root);
+      const [layer] = effectDraws(root).layers;
+      expect(layer.motion.clock.length).toBe(2);
+      expect(layer.motion.clock.rows.at(0)).toEqual([0, 0]);
+      expect(layer.motion.clock.rows.at(-1)).toEqual([2, 1]);
+    });
+  });
+  describe('a mesh that faces the screen', () => {
+    const faced = (modifier) => ({
+      ...meshNode([
+        {
+          effect: {
+            effectFilePath: `${FX}twocolorflare.fx`,
+            constParameters: [{ name: 'ColorInner', value: [1, 0.5, 0, 1] }],
+          },
+        },
+      ]),
+      transformModifiers: [{ class: modifier }],
+    });
+
+    it.each([
+      ['EveChildModifierBillboard2D', 3, undefined],
+      ['EveChildModifierHalo', 4, [0, 0, 1]],
+    ])('turns under %s', (modifier, facing, axis) => {
+      const { layers, skipped } = effectDraws(faced(modifier));
+      expect(skipped).toEqual([]);
+      expect(layers[0]).toMatchObject({ facing, shaded: true, twoSided: true });
+      expect(layers[0].twoColor).toEqual([1, 0.5, 0, 1, 1, 1, 1, 1]);
+      expect(layers[0].axis).toEqual(axis);
+    });
+  });
+  describe('traffic', () => {
+    const traffic = (sizes) => ({
+      class: 'EveChildMesh',
+      mesh: {
+        instanceGeometryResPath: 'res:/t.gr2',
+        additiveAreas: [
+          {
+            effect: {
+              effectFilePath: `${FX.replace('specialfx/', 'spaceobject/fx/traffic/')}traffic.fx`,
+              resources: [
+                { name: 'PositionMap', resourcePath: 'res:/t.dds' },
+                { name: 'TexMap', resourcePath: 'res:/sharp.dds' },
+              ],
+              constParameters: [{ name: 'SpriteSizes', value: sizes }],
+            },
+          },
+        ],
+      },
+    });
+
+    it('keeps the flight apart from the meshes', () => {
+      const draws = effectDraws(traffic([1, 1, 1, 1]));
+      expect(draws.layers).toEqual([]);
+      expect(draws.traffic[0]).toMatchObject({
+        instances: 'res:/t.gr2',
+        positions: 'res:/t.dds',
+        map: 'res:/sharp.dds',
+      });
+    });
+
+    it('draws nothing for sprites of no size', () => {
+      expect(effectDraws(traffic([0, 0, 0, 0])).traffic).toEqual([]);
+    });
+  });
+  describe('childhazespherical', () => {
+    const haze = (data) =>
+      meshNode([
+        {
+          effect: {
+            effectFilePath: `${FX}environment/childhazespherical.fx`,
+            options: [['COLOR_COUNT', 'ONE']],
+            constParameters: [
+              { name: 'HazeColor', value: [1, 0.5, 0, 1] },
+              { name: 'HazeData', value: data },
+            ],
+          },
+        },
+      ]);
+
+    it('takes its one colour for both', () => {
+      const [layer] = effectDraws(haze([3, 0.5, 0, 2])).layers;
+      expect(layer.haze).toEqual([1, 0.5, 0, 1, 1, 0.5, 0, 1, 3, 0.5, 2]);
+    });
+
+    it('draws nothing at no strength', () => {
+      expect(effectDraws(haze([3, 0, 0, 2])).layers).toEqual([]);
+    });
   });
   describe('transparent areas', () => {
     const shaded = (path, parameters, over = {}) => ({
@@ -1611,7 +1751,6 @@ describe('black areas and billboards', () => {
   it.each([
     ['setting', plain({ parameters: [{ unread: true }] }), 'a shader setting it could not read'],
     ['missing texture', plain({ resources: [] }), 'a layer that names no texture'],
-    ['reversed side', { ...plain(), reversed: true }, 'a mesh area drawn inside out'],
   ])('skips only the black area with a bad %s', (_, area, why) => {
     const { layers, skipped } = effectDraws(ball(area));
     expect(layers.map(({ solid = false }) => solid)).toEqual([false]);
@@ -2028,10 +2167,11 @@ describe('quadglassv5', () => {
     expect(drawn.glass.diffuse.slice(3, 6)).toEqual([0.5, 0.25, 0]);
   });
 
-  it('is left out of an additive area', () => {
-    expect(effectDraws(meshWith('additiveAreas', effect)).skipped).toEqual([
-      'the shader res:/graphics/effect/managed/space/spaceobject/v5/quad/quadglassv5.fx',
-    ]);
+  it('adds its light in an additive area', () => {
+    const { layers, skipped } = effectDraws(meshWith('additiveAreas', effect));
+    expect(skipped).toEqual([]);
+    expect(layers[0]).toMatchObject({ shaded: true });
+    expect(layers[0].alpha).toBeUndefined();
   });
 });
 
@@ -2051,5 +2191,75 @@ describe('a mesh a few millionths of the hull across', () => {
       1234
     );
     expect(entry.meshes[0].vertices[0]).toBeCloseTo(-2 / 1000 / 1234, 10);
+  });
+});
+
+describe('a distortion area', () => {
+  const haze = (over = {}) => ({
+    effect: {
+      effectFilePath: `${FX}ubershaderdistortion.fx`,
+      constParameters: [{ name: 'DistortionFactors', value: [8, 0, 1, 1.5] }],
+      parameters: [vector('FresnelFactors', [1, 0.5, 0, 0])],
+      resources: [
+        { name: 'NormalMap1', resourcePath: 'res:/n.dds' },
+        { name: 'MaskMap', resourcePath: 'res:/m.dds' },
+      ],
+      ...over,
+    },
+  });
+  const drawn = (area) => effectDraws(meshWith('distortionAreas', area.effect), {});
+
+  it('is drawn with the maps and factors its shader is given, apart from the layers', () => {
+    const { layers, distortion, skipped } = drawn(haze());
+    expect(layers).toEqual([]);
+    expect(skipped).toEqual([]);
+    expect(distortion).toHaveLength(1);
+    expect(distortion[0]).toMatchObject({
+      maps: ['res:/n.dds', 'res:/m.dds'],
+      factors: [8, 0, 1, 1.5],
+      fresnel: [1, 0.5, 0],
+      transforms: [
+        [0, 0, 1, 1],
+        [0, 0, 1, 1],
+      ],
+    });
+  });
+
+  it('is left out when it bends nothing, and named when another shader draws it', () => {
+    const none = haze({ constParameters: [{ name: 'DistortionFactors', value: [0, 0, 1, 1] }] });
+    expect(drawn(none).distortion).toEqual([]);
+    expect(drawn(haze({ effectFilePath: `${FX}fx3dv5.fx` })).skipped).toEqual([
+      `the shader ${FX}fx3dv5.fx in a distortion area`,
+    ]);
+  });
+
+  it('is written under its own key with a tangent frame on each vertex', () => {
+    const draws = drawn(haze());
+    const vertex = {
+      position: [2, 0, 0],
+      normal: [0, 0, -1],
+      tangent: [-1, 0, 0],
+      binormal: [0, 1, 0],
+      uv: [1, 0],
+    };
+    const meshes = new Map([
+      [draws.distortion[0].mesh, { vertices: [vertex], indices: [0, 0, 0], groups: [[0, 1]] }],
+    ]);
+    const files = new Map([
+      ['res:/n.dds', 'n.webp'],
+      ['res:/m.dds', 'm.webp'],
+    ]);
+    const { entry } = effectEntry(draws, meshes, files, [0, 0, 0], 2);
+    expect(entry.layers).toEqual([]);
+    expect(entry.meshes).toEqual([]);
+    expect(entry.distortion.meshes[0].vertices).toEqual([1, 0, 0, 0, 0, -1, -1, 0, 0, 0, 1, 0, 1, 0]);
+    expect(entry.distortion.layers[0]).toMatchObject({
+      mesh: 0,
+      first: 0,
+      count: 3,
+      maps: ['n.webp', 'm.webp'],
+      factors: [8, 0, 1, 1.5],
+    });
+    expect(entryVertices(entry)).toBe(0);
   });
 });

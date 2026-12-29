@@ -2,6 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { areaDraws, fillRuns, shownRuns } from './areaDraws.ts';
 
 describe('fillRuns', () => {
+  it('splits a draw where the area finish changes', () => {
+    expect(areaDraws([4], null, undefined, null, [[0, 1, 1, 2, 0, 1]])).toEqual([
+      [
+        { type: 0, first: 0, count: 1 },
+        { type: 0, finish: 1, first: 1, count: 2 },
+        { type: 0, first: 3, count: 1 },
+      ],
+    ]);
+  });
+
   it('fills a stretch from value and count pairs', () => {
     const into = new Uint8Array(6);
     expect(fillRuns([4, 2, 0, 1, 9, 1], into, 1, 5)).toBe(true);
@@ -58,6 +68,15 @@ describe('areaDraws', () => {
         ]
       )
     ).toEqual([[{ type: 0, first: 0, count: 3 }]]);
+  });
+
+  it('splits a part where its triangles change look', () => {
+    expect(areaDraws([3], null, undefined, [[0, 1, 2, 2]])).toEqual([
+      [
+        { type: 0, first: 0, count: 1 },
+        { type: 0, look: 2, first: 1, count: 2 },
+      ],
+    ]);
   });
 
   it('follows the triangles that were kept when floating pieces were dropped', () => {

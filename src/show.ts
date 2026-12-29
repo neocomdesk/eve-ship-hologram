@@ -1,5 +1,6 @@
 import type { ShipSet } from './ships.ts';
 import { Camera } from './camera.ts';
+import type { Logos } from './banners.ts';
 import { addControls } from './controls.ts';
 import { loadFiles } from './load.ts';
 import { slowFrames } from './fog.ts';
@@ -41,11 +42,12 @@ export interface ShowOptions {
 }
 
 export interface ShownShip {
-  applySkin: (skin: Skin, animate: boolean) => Promise<void> | void;
+  applySkin: (skin: Skin, animate: boolean, quiet?: boolean) => Promise<void> | void;
   setStance: (kind: string, animate: boolean) => void;
   setWarp: (warp: boolean, animate: boolean) => void;
   setSiege: (siege: boolean, animate: boolean) => void;
   setExpanded: (expanded: boolean) => void;
+  setEmblems: (logos: Logos) => void;
   setHighSlots: (slots: HighSlots) => void;
   setSubsystems: (subsystems: ReadonlyArray<number>) => void;
   setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
@@ -340,9 +342,24 @@ export async function showShip(
     if (scene?.skinned) scene.setAlive(alive);
     wake();
   };
-  const wear = (full: ReturnType<typeof createScene>, skin: Skin, animate: boolean) => {
+  const wear = (
+    full: ReturnType<typeof createScene>,
+    skin: Skin,
+    animate: boolean,
+    quiet: boolean
+  ) => {
     if (signal.aborted) {
       closeSkin(skin);
+      return;
+    }
+    if (quiet) {
+      camera.refit(full.setSkin(skin, alive));
+      full.setOpaques(skin.opaques);
+      if (switching?.pending) {
+        closeSkin(switching.pending);
+        switching.pending = skin;
+      } else showLayers(skin);
+      wake();
       return;
     }
     animated = animate;
@@ -426,6 +443,20 @@ export async function showShip(
         );
       });
     },
+    setEmblems(logos) {
+      const close = () => {
+        for (const logo of logos) logo?.close();
+      };
+      if (signal.aborted) {
+        close();
+        return;
+      }
+      withScene((full) => {
+        full.setEmblems(logos);
+        close();
+        wake();
+      });
+    },
     setHighSlots(slots) {
       if (signal.aborted) return;
       fitSlots = slots;
@@ -450,13 +481,13 @@ export async function showShip(
         wake();
       });
     },
-    applySkin(skin, animate) {
+    applySkin(skin, animate, quiet = false) {
       if (scene) {
-        wear(scene, skin, animate);
+        wear(scene, skin, animate, quiet);
         return;
       }
       return built.then(() => {
-        if (scene) wear(scene, skin, animate);
+        if (scene) wear(scene, skin, animate, quiet);
         else closeSkin(skin);
       });
     },

@@ -38,7 +38,7 @@ function isEmitter(value) {
     const kind = emitter.kind;
     if (!(kind in MAPS))
         return false;
-    const { maps, burst, attractor, push } = emitter;
+    const { maps, burst, start, attractor, push } = emitter;
     return (Object.entries(lengths[kind]).every(([name, length]) => numbers(emitter[name], length)) &&
         [...scalars[kind], 'stretch', 'drag'].every((name) => finite(emitter[name])) &&
         numbers(emitter.at, 3) &&
@@ -51,6 +51,7 @@ function isEmitter(value) {
         emitter.slots <= MAX_EMITTER_PARTICLES &&
         (burst === undefined ||
             (numbers(burst, EMITTER_BURST_FLOATS) && burst[0] > 0)) &&
+        (start === undefined || (finite(start) && start >= 0 && burst !== undefined)) &&
         (attractor === undefined || numbers(attractor, 4)) &&
         (push === undefined || numbers(push, 3)) &&
         Array.isArray(maps) &&
@@ -68,6 +69,21 @@ export function readEmitters(entry) {
         size,
         emitters: valid ? emitters.filter(isEmitter) : [],
     };
+}
+export function withFired(rest, fired) {
+    if (fired.emitters.length === 0)
+        return rest;
+    const { centre, size } = rest.emitters.length > 0 ? rest : fired;
+    return { centre, size, emitters: [...rest.emitters, ...fired.emitters] };
+}
+export function firedClock(emitter, since) {
+    if (emitter.start === undefined)
+        return since;
+    const [period, length] = emitter.burst;
+    const local = since - emitter.start;
+    if (local <= 0 || local % period > length + Math.max(...emitter.life))
+        return null;
+    return local + period - length;
 }
 export const emitterFiles = ({ emitters }) => emitters.flatMap((emitter) => emitter.maps);
 export function withEmitterMaps(set, loaded) {

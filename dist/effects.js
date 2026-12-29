@@ -1,4 +1,7 @@
+import { readDistortion } from "./distortion.js";
+import { isTraffic } from "./traffic.js";
 import { sum } from "./math.js";
+import { isMotion, packedMotion } from "./motion.js";
 import { scrolled } from "./planes.js";
 export const EFFECT_VERTEX_FLOATS = 8;
 export const FLARE_FLOATS = 20;
@@ -6,13 +9,26 @@ const FRAME_FLOATS = 9;
 const PULSE_FLOATS = 7;
 const MAPS = 3;
 const MASK = 2;
-export const layersOf = ({ layers, alphaLayers = [], moreLayers = [], }) => [...layers, ...alphaLayers, ...moreLayers];
-export const layerMaps = ({ maps, second, glass }) => [
+export const layersOf = ({ layers, alphaLayers = [], moreLayers = [], shadedLayers = [], insideLayers = [], }) => [
+    ...layers,
+    ...alphaLayers,
+    ...moreLayers,
+    ...shadedLayers,
+    ...insideLayers,
+];
+export const texturesOf = (set) => [
+    ...layersOf(set).flatMap(layerMaps),
+    ...(set.traffic ?? []).map((flight) => flight.map),
+    ...(set.distortion?.layers.flatMap(({ maps }) => maps) ?? []),
+];
+export const layerMaps = ({ maps, second, glass, motion }) => [
     ...maps,
+    ...(motion?.maps ?? []),
     ...(second?.maps ?? []),
     ...(glass?.maps ?? []),
 ];
-export const warpWeight = (kind, warp) => kind === 1 ? 1 - warp : kind === 2 ? warp : 1;
+const KINDS = [0, 1, 2, 3, 4];
+export const warpWeight = (kind, warp, siege = 0) => [1, 1 - warp, warp, 1 - siege, siege][kind] ?? 1;
 const numbers = (value) => Array.isArray(value) && value.every((part) => typeof part === 'number');
 const listOf = (value, fits) => Array.isArray(value) && value.every(fits);
 const HALF_LISTS = ['color', 'fresnel', 'transforms', 'scrolls'];
@@ -54,9 +70,14 @@ function isLayer(value) {
     return (LAYER_NUMBERS.every((name) => typeof layer[name] === 'number') &&
         LAYER_LISTS.every((name) => numbers(layer[name])) &&
         names(layer.maps) &&
+        (layer.lifted === undefined || typeof layer.lifted === 'number') &&
         (layer.perVertex === undefined || typeof layer.perVertex === 'number') &&
         (layer.second === undefined || isHalf(layer.second)) &&
         (layer.glass === undefined || isGlass(layer.glass)) &&
+        (layer.motion === undefined || isMotion(layer.motion)) &&
+        (layer.twoColor === undefined || (numbers(layer.twoColor) && layer.twoColor.length === 8)) &&
+        (layer.haze === undefined || (numbers(layer.haze) && layer.haze.length === 12)) &&
+        (layer.axis === undefined || (numbers(layer.axis) && layer.axis.length === 3)) &&
         (layer.part === undefined || typeof layer.part === 'number') &&
         (layer.soft === undefined || numbers(layer.soft)) &&
         (layer.pulse === undefined || isPulse(layer.pulse)));
@@ -65,15 +86,22 @@ const isBlended = (value) => isLayer(value) && typeof value.alpha === 'number';
 export function readEffectDraws(entry) {
     if (typeof entry !== 'object' || entry === null)
         return null;
-    const { meshes, layers, alphaLayers = [], moreLayers = [], flares, halos = [], turned = [], gleams = [], } = entry;
+    const { meshes, layers, alphaLayers = [], moreLayers = [], shadedLayers = [], insideLayers = [], traffic = [], flares, halos = [], turned = [], gleams = [], } = entry;
     if (!listOf(meshes, isMesh) || !listOf(layers, isLayer))
         return null;
     if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer))
         return null;
+    if (!listOf(shadedLayers, isLayer) || !listOf(insideLayers, isLayer))
+        return null;
+    if (!listOf(traffic, isTraffic))
+        return null;
     if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers)))
         return null;
-    const lists = { layers, alphaLayers, moreLayers, flares, halos, turned, gleams };
-    return { meshes, ...lists };
+    const rows = { flares, halos, turned, gleams };
+    const later = { alphaLayers, moreLayers, shadedLayers, insideLayers };
+    const lists = { layers, ...later, traffic, ...rows };
+    const distortion = readDistortion(entry.distortion);
+    return { meshes, ...lists, ...(distortion ? { distortion } : {}) };
 }
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]) {
     return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
@@ -111,7 +139,7 @@ function packedGlass(glass) {
     };
 }
 export function packEffects(given) {
-    const sets = [0, 1, 2].flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
+    const sets = KINDS.flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
     const meshes = sets.flatMap((set) => set.meshes);
     const vertices = new Float32Array(sum(meshes.map((mesh) => mesh.vertices.length)));
     const indices = new Uint32Array(sum(meshes.map((mesh) => mesh.indices.length)));
@@ -144,6 +172,7 @@ export function packEffects(given) {
                 blended: (layer.alpha ?? 0) > 0 || (layer.second?.alpha ?? 0) > 0,
                 twoSided: layer.twoSided === 1,
                 mirrored: volume(layer.frame) < 0,
+                inside: layer.inside === 1,
                 clamp: layer.clamp === 1,
                 single: layer.maps.length === 2 ? 1 : 0,
                 part: layer.part ?? 0,
@@ -155,8 +184,13 @@ export function packEffects(given) {
                 fresnel: Float32Array.from(layer.fresnel),
                 ...moving(layer),
                 perVertex: (layer.perVertex ?? layer.twoSided) === 1,
+                lifted: layer.lifted === 1,
                 second: packedHalf(layer.second),
                 glass: packedGlass(layer.glass),
+                motion: packedMotion(layer.motion),
+                twoColor: layer.twoColor ? Float32Array.from(layer.twoColor) : null,
+                axis: Float32Array.from(layer.axis ?? [0, 0, 0]),
+                haze: layer.haze ? Float32Array.from(layer.haze) : null,
                 pulse: layer.pulse ?? null,
                 soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
                 frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
@@ -180,7 +214,8 @@ export function packEffects(given) {
         ],
         flares: Float32Array.from(flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))),
         flareCount: flares.length,
-        flareRuns: [0, 1, 2].map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))),
+        traffic: sets.flatMap((set) => (set.traffic ?? []).map((flight) => ({ ...flight, warp: set.warp ?? 0 }))),
+        flareRuns: KINDS.map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))),
     };
 }
 export function applyPulse({ pulse, frame, frameNow, fresnel, }, time) {

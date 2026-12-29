@@ -73,7 +73,7 @@ describe('packEffects', () => {
       set({ warp: 1, flares: [flare(2), flare(2)] }),
     ]);
     expect(layers.map((layer) => layer.warp)).toEqual([0, 1, 2]);
-    expect(flareRuns).toEqual([1, 2, 1]);
+    expect(flareRuns).toEqual([1, 2, 1, 0, 0]);
     expect([0, 1, 2, 3].map((i) => flares[i * FLARE_FLOATS])).toEqual([1, 2, 2, 3]);
   });
 
@@ -251,7 +251,7 @@ describe('turned flares', () => {
     const packed = packEffects([readEffectDraws(entry)!]);
     expect(packed.flareCount).toBe(2);
     expect(packed.flares[FLARE_FLOATS]).toBe(2);
-    expect(packed.flareRuns).toEqual([2, 0, 0]);
+    expect(packed.flareRuns).toEqual([2, 0, 0, 0, 0]);
   });
 
   it('are refused when they are not rows of numbers', () => {
@@ -268,7 +268,7 @@ describe('halo flares', () => {
     const packed = packEffects([read]);
     expect(packed.flareCount).toBe(2);
     expect(packed.flares[FLARE_FLOATS]).toBe(2);
-    expect(packed.flareRuns).toEqual([2, 0, 0]);
+    expect(packed.flareRuns).toEqual([2, 0, 0, 0, 0]);
   });
 
   it('are refused when they are not rows of numbers', () => {

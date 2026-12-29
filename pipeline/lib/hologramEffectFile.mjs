@@ -415,7 +415,9 @@ export const EFFECT_CLASSES = {
     stateMachines: 'list',
     variables: 'list',
     eventHandlers: 'list',
+    updateThrottle: 'bool',
   },
+  Tr2ControllerEventHandler: { name: 'string', actions: 'list' },
   Tr2StateMachine: { name: 'string', states: 'list', startState: 'object' },
   Tr2StateMachineState: {
     name: 'string',
@@ -459,6 +461,13 @@ export const EFFECT_CLASSES = {
     event: 'string',
     target: 'string',
     bypassPrefix: 'bool',
+  },
+  Tr2ActionSetExternalControllerVariable: {
+    destinationOwner: 'string',
+    variable: 'string',
+    value: 'float',
+    sourceVariable: 'string',
+    startControllers: 'bool',
   },
   Tr2ActionSetValue: {
     path: 'string',
@@ -515,6 +524,7 @@ export const PARTICLE_CLASSES = {
   ...EFFECT_CLASSES,
   EveChildInstanceContainer: { ...CHILD, source: 'object' },
   Tr2ActionSpawnParticles: { emitter: 'object' },
+  EveLocatorSets: { name: 'string', locators: 'locators' },
   EveChildParticleSystem: {
     ...CHILD,
     mesh: 'object',

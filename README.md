@@ -144,7 +144,7 @@ file cannot be loaded. Options:
 | `stance`   | none      | `'defense'`, `'propulsion'` or `'sharpshooter'`: the form of a T3 destroyer; other values do nothing |
 | `warp`     | `false`   | start in the warp pose, for a ship that has one (see `hasWarp`)                                  |
 | `animate`  | `true`    | fade the skin in and run the idle animation; pass `false` for reduced motion                      |
-| `compact`  | `false`   | small view: draws at 1.5x not 2x and at 30 frames a second until `setExpanded(true)`; still animates               |
+| `compact`  | `false`   | small view: draws at 1.5x not 2x and at 30 frames a second until `setExpanded(true)`; still animates. It loads no heat-haze (distortion) maps, and no siege look until `siege`, `setSiege(true)` or `setExpanded(true)` asks for it |
 | `glide`    | `true`    | the camera glides in from a wider angle as the ship appears                                       |
 | `controls` | the canvas | the element that takes drag, wheel and pinch input; `null` for none                              |
 | `onLost`   | none      | called when the browser loses the WebGL context (a phone under memory pressure): show a fallback |
@@ -152,6 +152,7 @@ file cannot be loaded. Options:
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
 | `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. A strategic cruiser draws its high slot modules on its subsystems' mounts, so without them it draws none (see `setSubsystems`) |
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
+| `emblems`  | none      | `{ allianceId, corporationId }` whose logos the hull's banners show, read from `images.evetech.net`; without an ID that logo is not drawn (see `setEmblems`) |
 | `skinTransition` | `'blocks'` | how `setSkin` replaces one paint with another: see [SKIN transitions](#skin-transitions) |
 
 ### SKIN transitions
@@ -191,6 +192,9 @@ reveal from the hologram always uses `'blocks'`.
   of another hull, is ignored; a subsystem left out also leaves out the offset it gives the ones after it.
   Other hulls ignore the call.
 
+- `setEmblems(emblems)`: show other logos on the hull's banners, or `null` for none. Each banner also lights the
+  hull around it in its logo's average colour. A logo that cannot be loaded is left out.
+
 - `setSkin(materialSetId)`: wear another of the type's CCP SKINs (see `skinsFor`), or `null` for its own paint.
   The new paint loads, then fades in as the first did (`animate: false`: at once). A call before the last one has
   loaded replaces it. A SKIN changes the hull's paint: its faction's colours and materials, the set's material
@@ -205,7 +209,7 @@ the same between builds, so keep that to remember a choice. SKINR player designs
 
 ### `hologram.hasSiege(typeId) → Promise<boolean>`
 
-Whether the build has a siege pose for the type's hull. False with a build that predates siege poses.
+Whether the build has a siege pose or a siege look for the type's hull. False with a build that predates both.
 
 ### `hologram.hasWarp(typeId) → Promise<boolean>`
 

@@ -2,7 +2,7 @@ import type { Eye } from './camera.js';
 import { type Program } from './gl.js';
 import type { ShownHull } from './floatingPieces.js';
 import type { Files } from './load.js';
-export declare const GHOST_SHADERS: readonly [readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string]];
+export declare const GHOST_SHADERS: readonly [import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, import("./shaders.ts").Shaders];
 export declare function createGhost(gl: WebGL2RenderingContext, { hull, normalMaps, grid }: Files, clear: boolean): {
     hull: Program;
     light: {

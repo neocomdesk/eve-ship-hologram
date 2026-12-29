@@ -1,3 +1,4 @@
+import { firedClock, } from "./emitters.js";
 import { emitterShaders } from "./emitterShaders.js";
 import { addingLight, createProgram, createTextureMemo } from "./gl.js";
 const NOISE_CELLS = 32;
@@ -31,7 +32,7 @@ function programOf(gl) {
     shared.set(gl, made);
     return made;
 }
-export function createEmitterLayer(gl) {
+export function createEmitterLayer(gl, waits = false) {
     let program = null;
     let uniform = () => null;
     const array = gl.createVertexArray();
@@ -51,6 +52,7 @@ export function createEmitterLayer(gl) {
     let set = null;
     let flat = [];
     let noises = [];
+    let shown = null;
     const clear = () => {
         textures.clear();
         for (const texture of volumes.values())
@@ -128,19 +130,30 @@ export function createEmitterLayer(gl) {
             }
         },
         clear,
+        restart(at) {
+            shown = at;
+        },
         draw(select, time, fill, lite = false) {
             if (!set || !program || set.emitters.length === 0)
+                return;
+            if (waits && shown === null)
                 return;
             const share = lite ? LITE_SHARE : 1;
             addingLight(gl, true);
             gl.bindVertexArray(array);
             select(program);
             gl.uniform1i(uniform('maxSteps'), lite ? LITE_STEPS : STEPS);
-            gl.uniform1f(uniform('time'), time);
+            if (time > 0)
+                shown ??= time;
+            const since = time - (shown ?? time);
             gl.uniform1f(uniform('fill'), fill);
             gl.uniform3fv(uniform('centre'), set.centre);
             gl.uniform1f(uniform('size'), set.size);
             set.emitters.forEach((emitter, i) => {
+                const clock = emitter.start === undefined ? time : firedClock(emitter, since);
+                if (clock === null)
+                    return;
+                gl.uniform1f(uniform('time'), clock);
                 common(emitter, share);
                 const count = Math.ceil(emitter.slots * share);
                 gl.uniform1f(uniform('seed'), i + 1);

@@ -198,7 +198,7 @@ describe('createHologram', () => {
     expect(options).toMatchObject({ signal, stance: 'defense', glide: false });
     await expect(options.pose).resolves.toMatchObject({ spins: null, lights: [] });
     await expect(options.stances).resolves.toBeNull();
-    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), true));
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), true, false));
     view.setStance('propulsion');
     expect(setStance).toHaveBeenLastCalledWith('propulsion', true);
     await expect(options.warps).resolves.toBeNull();
@@ -215,6 +215,24 @@ describe('createHologram', () => {
     expect(showShip.mock.calls[0]![3]).toMatchObject({ siege: true });
     view.setSiege(false, false);
     expect(setSiege).toHaveBeenLastCalledWith(false, false);
+  });
+
+  it('loads what a compact view left out, quietly, once it can show it', async () => {
+    answer({
+      ...SKINS,
+      pointLightsInSiege: { mf4_t1: { minmatarbase: [] } },
+    });
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
+      compact: true,
+    });
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
+    view.setSiege(true);
+    await vi.waitFor(() =>
+      expect(applySkin).toHaveBeenLastCalledWith(expect.any(Object), true, true)
+    );
+    view.setExpanded(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(applySkin).toHaveBeenCalledTimes(2);
   });
 
   it('offers warp for every ship it can draw, and names the warp pose separately', async () => {
@@ -235,7 +253,7 @@ describe('createHologram', () => {
     await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
       animate: false,
     });
-    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), false));
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), false, false));
 
     applySkin.mockClear();
     answer({ ...SKINS, types: {} });

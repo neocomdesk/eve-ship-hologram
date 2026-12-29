@@ -50,6 +50,21 @@ const set: EffectSet<ImageBitmap> = {
 };
 
 describe('createEffectLayer', () => {
+  it('lifts only the layers that ask for it, whatever way they are drawn', () => {
+    const { gl, calls } = fakeGl();
+    const effects = createEffectLayer(gl, () => ({}));
+    effects.set([{ ...set, layers: [{ ...layer, lifted: 1 }, { ...layer, glass }] }]);
+    calls.length = 0;
+    effects.draw(() => {}, 0, 1);
+    let lifted = false;
+    const drawn: boolean[] = [];
+    for (const [name, args] of calls) {
+      if (args[0] === gl.POLYGON_OFFSET_FILL) lifted = name === 'enable';
+      if (name === 'drawElements') drawn.push(lifted);
+    }
+    expect(drawn).toEqual([true, false, false]);
+  });
+
   it('draws glass without the clamp an earlier layer put on its paint map', () => {
     const { gl, calls } = fakeGl();
     const effects = createEffectLayer(gl, () => ({}));

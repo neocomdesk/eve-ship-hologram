@@ -6,6 +6,8 @@ import { GLOWS_PER_DRAW } from "./glows.js";
 import { MAX_LIGHT_PROFILES, MAX_POINT_LIGHTS, POINT_KNEE, POINT_PEAK, PROFILE_SAMPLES, } from "./pointLights.js";
 import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from "./pose.js";
 import { warpLightGlsl } from "./warpMix.js";
+export const BOOSTER_ALWAYS_ON = 0.5;
+export const BOOSTER_WARP = 2;
 export const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
 export const common = `#version 300 es
 precision highp float;
@@ -50,7 +52,7 @@ vec3 placedBy(vec3 position, int index) {
   return turnedBy(position, index) + boneShifts[index];
 }
 `;
-const ridden = `
+export const ridden = `
 uniform vec3 centre;
 uniform float size;
 ${spinOf(MAX_BONES)}
@@ -125,7 +127,7 @@ vec3 film(vec3 light) {
   return clamp(FROM_AP1 * max(toned, 0.0), 0.0, 1.0);
 }
 `;
-const fullScreen = `${common}
+export const fullScreen = `${common}
 out vec2 at;
 void main() {
   at = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0;
@@ -464,7 +466,7 @@ const float MIRROR_LODS = 6.0;
 const float BACKDROP_LODS = 1.585;
 const vec3 SUN_LIGHT = vec3(2.0) * 0.6667;
 
-vec3 detailedNormal(vec3 smoothed, vec2 at) {
+vec3 detailedNormal(vec3 smoothed, vec2 at, vec4 relief) {
   vec3 normal = normalize(smoothed);
   vec3 across = cross(dFdy(point), normal);
   vec3 down = cross(normal, dFdx(point));
@@ -473,7 +475,9 @@ vec3 detailedNormal(vec3 smoothed, vec2 at) {
   vec3 v = across * dx.y + down * dy.y;
   float size = inversesqrt(max(max(dot(u, u), dot(v, v)), 1e-20));
   vec2 tilt = texture(normalMap, at).xy * 2.0 - 1.0;
-  return normalize((u * tilt.x - v * tilt.y) * size + normal * sqrt(max(0.0, 1.0 - min(dot(tilt, tilt), 0.95))));
+  float rise = mix(sqrt(max(0.0, 1.0 - min(dot(tilt, tilt), 0.95))), 1.0 + relief.z, relief.w);
+  tilt += relief.xy;
+  return normalize((u * tilt.x - v * tilt.y) * size + normal * rise);
 }
 
 vec3 toLinear(vec3 value) {
@@ -573,6 +577,14 @@ uniform samplerCube nebula;
 uniform sampler2D normalMap;
 uniform sampler2D skin;
 uniform sampler2D surface;
+uniform sampler2D finishMap0;
+uniform sampler2D finishMap1;
+uniform sampler2D finishMap2;
+uniform int finishKind;
+uniform vec4 finishData[3];
+uniform vec4 detailSelector;
+uniform vec3 detailAlbedo;
+uniform vec3 detailFresnel;
 precision highp sampler2DShadow;
 uniform sampler2DShadow shadowMap;
 uniform vec3 shadowRight;
@@ -583,6 +595,12 @@ uniform vec3 slotFresnel[4];
 uniform vec3 slotDust[4];
 uniform float slotGloss[4];
 uniform vec3 glowColor;
+uniform sampler2D dustNoise;
+uniform sampler2D heatNoise;
+uniform vec3 heatData[4];
+uniform float heated;
+uniform float cutout;
+uniform float paintScale;
 uniform float warp;
 uniform sampler2D decals;
 uniform sampler2D decalSurfaces;
@@ -614,6 +632,10 @@ const int PROFILE_SAMPLES = ${PROFILE_SAMPLES};
 const float PAINT_GLOSS = 0.4;
 const vec3 PAINT_FRESNEL = vec3(0.039);
 const vec3 DUST_FRESNEL = vec3(0.019, 0.017, 0.014);
+const vec3 DECAL_DUST = vec3(0.0273, 0.0222, 0.0137);
+const float CUT_PAINT = 0.502;
+const float DUST_REPEATS = 20.0;
+const float HULL_GLOW_POWER = 2.4;
 const float AMBIENT_FLOOR = 0.12;
 const float AMBIENT_GAIN = 5.0;
 const float SHADOWED_SUN = 0.55;
@@ -677,10 +699,35 @@ vec3 pointLit(vec3 surface, vec3 normal) {
   return cappedLight(lit * surface * (POINT_GAIN / PI));
 }
 
+vec3 shaded(vec3 diffuse, vec3 fresnel, float gloss, float minified, vec3 normal, vec3 toEye, vec3 keyDirection, float key, vec3 ambient) {
+  float roughness = clamp(1.0 - gloss + minified * 0.06, 0.12, 1.0);
+  vec3 around = mirrored(fresnel, roughness, max(dot(normal, toEye), 0.0));
+  float towards = max(dot(keyDirection, normalize(keyDirection + toEye)), 0.0);
+  vec3 scattered = 1.0 - schlick(fresnel, towards);
+  vec3 light = diffuse * (scattered * SUN_LIGHT * key + (1.0 - around) * ambient);
+  light += sheen(fresnel, roughness, normal, toEye, keyDirection) * SUN_LIGHT * key;
+  return light + surroundings(reflect(-toEye, normal), roughness) * around;
+}
+
 float patternCover(sampler2D mask, vec2 at, vec2 border) {
   vec2 outside = min(vec2(lessThan(at, vec2(0.0))) + vec2(greaterThan(at, vec2(1.0))), 1.0);
   vec2 kept = 1.0 - outside * border;
   return texture(mask, at).r * kept.x * kept.y * patterned;
+}
+
+float woven(float material) {
+  if (finishKind != 1) return material;
+  float weight = clamp(1.031915 - abs(material * 3.191489), 0.0, 1.0);
+  vec2 tiled = at * finishData[0].x;
+  float c = cos(finishData[0].y);
+  float s = sin(finishData[0].y);
+  float thread = texture(finishMap0, vec2(c * tiled.x - s * tiled.y, s * tiled.x + c * tiled.y)).r;
+  return mix(material, thread, weight);
+}
+
+vec4 plating(sampler2D map, vec4 data) {
+  vec4 found = texture(map, at * data.x + data.zw);
+  return vec4(2.0 * (found.rgb + vec3(0.002, 0.002, 0.0)) - 1.0, found.a);
 }
 
 void main() {
@@ -693,16 +740,20 @@ void main() {
 
   vec4 paint = texture(skin, at);
   vec4 finish = texture(surface, at);
+  if (cutout > 0.5 && finish.g >= CUT_PAINT) discard;
   vec3 tone = toLinear(paint.rgb);
   vec3 diffuse = vec3(0.0);
   vec3 fresnel = vec3(0.0);
   vec3 dust = vec3(0.0);
   float gloss = 0.0;
+  vec3 heat = vec3(0.0);
   vec2 cover = vec2(
     patternCover(patternMask0, patternAt.xy, patternBorder.xy),
     patternCover(patternMask1, patternAt.zw, patternBorder.zw));
+  float material = woven(paint.a);
+  float detailed = 0.0;
   for (int i = 0; i < 4; i++) {
-    float share = clamp(1.0319 - 3.1915 * abs(paint.a - float(i) / 3.0), 0.0, 1.0);
+    float share = clamp(1.0319 - 3.1915 * abs(material - float(i) / 3.0), 0.0, 1.0);
     vec3 slotD = slotDiffuse[i];
     vec3 slotF = slotFresnel[i];
     float slotG = slotGloss[i];
@@ -717,19 +768,32 @@ void main() {
     fresnel += slotF * share;
     dust += slotDust[i] * share;
     gloss += slotG * share;
+    heat += heatData[i] * share;
+    if (finishKind == 2) detailed += detailSelector[i] * share;
   }
-  float painted = finish.g;
+  vec4 relief = vec4(0.0);
+  if (finishKind == 2) {
+    vec4 one = plating(finishMap0, finishData[0]);
+    vec4 two = plating(finishMap1, finishData[1]);
+    vec4 three = plating(finishMap2, finishData[2]);
+    float grooved = clamp(finishData[0].y * one.a + finishData[1].y * two.a + finishData[2].y * three.a, 0.0, 1.0) * detailed;
+    diffuse = mix(diffuse, detailAlbedo, grooved);
+    fresnel = mix(fresnel, detailFresnel, grooved);
+    relief = vec4((one.xyz + two.xyz + three.xyz) * detailed, 1.0);
+  }
+  float painted = finish.g * paintScale;
   gloss = mix(gloss * finish.r, PAINT_GLOSS, painted);
   fresnel = mix(fresnel * finish.r, PAINT_FRESNEL, painted);
   diffuse = mix(diffuse, vec3(1.0), painted) * tone;
 
-  float dirt = finish.b;
+  vec4 noise = texture(dustNoise, at * DUST_REPEATS) + 0.5;
+  float dirt = clamp(finish.b * noise.w, 0.0, 1.0);
   float clean = pow(1.0 - dirt, 3.0);
-  diffuse = diffuse * clean + tone * dust * dirt;
-  fresnel = fresnel * clean + DUST_FRESNEL * dirt;
-  gloss = mix(gloss, PAINT_GLOSS * finish.r, dirt);
+  vec3 dustyDiffuse = tone * dust * noise.x;
+  vec3 dustyFresnel = DUST_FRESNEL * noise.y;
+  float dustyGloss = PAINT_GLOSS * finish.r * noise.z;
 
-  vec3 normal = detailedNormal(smoothNormal, at);
+  vec3 normal = detailedNormal(smoothNormal, at, relief);
   vec3 faceNormal = normalize(restNormal);
   int decalHigh = min(decalCount, ${DECAL_COLUMN});
   float decalWide = float((decalCount + ${DECAL_COLUMN - 1}) / ${DECAL_COLUMN});
@@ -751,10 +815,13 @@ void main() {
     float row = (float(i % ${DECAL_COLUMN}) + place.y) / float(decalHigh);
     vec2 cell = vec2((column + place.x * 0.5) / decalWide, row);
     vec4 mark = texture(decals, cell);
-    diffuse = mix(diffuse, toLinear(mark.rgb), mark.a);
+    vec3 marked = toLinear(mark.rgb);
+    diffuse = mix(diffuse, marked, mark.a);
+    dustyDiffuse = mix(dustyDiffuse, marked * DECAL_DUST * noise.x, mark.a);
     fresnel = mix(fresnel, texture(decals, cell + vec2(0.5 / decalWide, 0.0)).rgb, mark.a);
     vec3 bend = texture(decalSurfaces, vec2((column + place.x) / decalWide, row)).rgb;
     gloss = mix(gloss, bend.b, mark.a);
+    dustyGloss = mix(dustyGloss, PAINT_GLOSS * bend.b * noise.z, mark.a);
     vec3 bent = turnedAbout(normal, normalize(decalRows[i * 3 + 1].xyz), 0.5 - bend.g);
     bent = turnedAbout(bent, normalize(decalRows[i * 3 + 2].xyz), 0.5 - bend.r);
     normal = normalize(mix(normal, bent, mark.a));
@@ -765,7 +832,6 @@ void main() {
   vec2 grid = vec2(textureSize(normalMap, 0));
   vec2 ddx = dFdx(at) * grid, ddy = dFdy(at) * grid;
   float minified = max(0.0, 0.5 * log2(max(max(dot(ddx, ddx), dot(ddy, ddy)), 1e-8)) + 1.0);
-  float roughness = clamp(1.0 - gloss + minified * 0.06, 0.12, 1.0);
 
   vec3 keyDirection = normalize(vec3(0.539, 0.539, 0.647));
   vec3 offset = point + normal * 0.004;
@@ -781,18 +847,19 @@ void main() {
   lit /= float((2 * SHADOW_TAPS + 1) * (2 * SHADOW_TAPS + 1));
   float spun = 1.0 - lampLit;
   float key = mix(max((dot(normal, keyDirection) + WRAP) / (1.0 + WRAP), 0.0) * mix(SHADOWED_SUN, 1.0, lit), SPUN_SUN, spun);
-  vec3 around = mirrored(fresnel, roughness, facing);
-  float towards = max(dot(keyDirection, normalize(keyDirection + toEye)), 0.0);
-  vec3 scattered = 1.0 - schlick(fresnel, towards);
   vec3 ambient = (surroundings(mix(normal, keyDirection, spun), 1.0) + AMBIENT_FLOOR) / PI * AMBIENT_GAIN;
-  vec3 light = diffuse * (scattered * SUN_LIGHT * key + (1.0 - around) * ambient);
-  light += sheen(fresnel, roughness, normal, toEye, keyDirection) * SUN_LIGHT * key;
-  light += surroundings(reflect(-toEye, normal), roughness) * around;
+  vec3 light = shaded(diffuse, fresnel, gloss, minified, normal, toEye, keyDirection, key, ambient) * clean;
+  if (dirt > 0.0) light += shaded(dustyDiffuse, dustyFresnel, dustyGloss, minified, normal, toEye, keyDirection, key, ambient) * dirt;
   light *= mix(open, max(open, SPUN_OPEN), spun);
-  if (pointCount > 0) light += lampLit * pointLit(diffuse + fresnel, normal);
+  if (pointCount > 0) light += lampLit * pointLit((diffuse + fresnel) * clean + (dustyDiffuse + dustyFresnel) * dirt, normal);
 
-  float pulse = 0.78 + 0.22 * sin(time * 3.0 + hash(floor(rest * 70.0)) * 6.28);
-  light += finish.a * pulse * mix(glowColor, ${warpLightGlsl} * max(glowColor.r, max(glowColor.g, glowColor.b)), warp);
+  float glowing = finish.a;
+  if (heated > 0.5) {
+    vec2 rising = texture(heatNoise, (at + heat.x * time) * heat.y).xy;
+    vec2 falling = texture(heatNoise, (at - heat.x * time) * heat.y).zw;
+    glowing = texture(surface, at + (rising * falling - 0.5) * heat.z).a;
+  }
+  light += pow(glowing, HULL_GLOW_POWER) * mix(glowColor, ${warpLightGlsl} * max(glowColor.r, max(glowColor.g, glowColor.b)), warp);
   float rim = pow(1.0 - facing, 3.0);
   float edge = smoothstep(0.035, 0.0, behind) * (1.0 - before);
   light += SCAN * edge * 1.1;
@@ -935,7 +1002,7 @@ void main() {
   colour = vec4(light * fill, 0.0);
 }`,
 ];
-const edgeLight = `
+export const edgeLight = `
 uniform vec3 fresnel;
 
 float edgeBy(vec3 toEye, vec3 normal, vec3 factors) {
@@ -947,6 +1014,35 @@ float edgeBy(vec3 toEye, vec3 normal, vec3 factors) {
 float edgeLight(vec3 toEye, vec3 normal) {
   return edgeBy(toEye, normal, fresnel);
 }
+`;
+export const layerPlacing = `
+  mat3 axes = part > 0
+    ? mat3(turnedBy(frame[0], part), turnedBy(frame[1], part), turnedBy(frame[2], part))
+    : frame;
+  vec3 middle = riding(origin, part);
+  mat3 spin = mat3(1.0);
+  if (facing > 2.5) {
+    axes = mat3(
+      vec3(view[0][0], view[1][0], view[2][0]),
+      vec3(view[0][1], view[1][1], view[2][1]),
+      -vec3(view[0][2], view[1][2], view[2][2])
+    ) * frame;
+    if (facing > 3.5) {
+      vec3 ahead = part > 0 ? turnedBy(axis, part) : axis;
+      float front = max(0.0, dot(normalize(eye - middle), ahead));
+      axes *= front * front;
+    }
+  } else if (facing > 1.5) {
+    vec3 sight = normalize(eye - middle);
+    vec3 side = normalize(cross(abs(sight.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), sight));
+    axes = mat3(side, cross(sight, side), sight) * frame;
+  } else if (facing > 0.5) {
+    vec3 toward = eye - middle;
+    vec2 seen = vec2(dot(normalize(axes[0]), toward), dot(normalize(axes[2]), toward));
+    float away = length(seen);
+    vec2 turn = away > 0.0 ? seen / away : vec2(0.0, 1.0);
+    spin = mat3(turn.y, 0.0, -turn.x, 0.0, 1.0, 0.0, turn.x, 0.0, turn.y);
+  }
 `;
 export const effectShaders = [
     `${common}
@@ -963,6 +1059,7 @@ uniform vec2 offsets2[3];
 uniform vec3 fresnel2;
 uniform int part;
 uniform vec4 soft;
+uniform vec3 axis;
 ${ridden}
 ${edgeLight}
 out vec3 point;
@@ -981,25 +1078,9 @@ vec2 placed(vec4 transform, vec2 offset) {
 }
 
 void main() {
-  vec3 local = position;
-  vec3 localNormal = normal;
-  mat3 axes = part > 0
-    ? mat3(turnedBy(frame[0], part), turnedBy(frame[1], part), turnedBy(frame[2], part))
-    : frame;
-  vec3 middle = riding(origin, part);
-  if (facing > 1.5) {
-    vec3 sight = normalize(eye - middle);
-    vec3 side = normalize(cross(abs(sight.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), sight));
-    axes = mat3(side, cross(sight, side), sight) * frame;
-  } else if (facing > 0.5) {
-    vec3 toEye = eye - middle;
-    vec2 seen = vec2(dot(normalize(axes[0]), toEye), dot(normalize(axes[2]), toEye));
-    float reach = length(seen);
-    vec2 turn = reach > 0.0 ? seen / reach : vec2(0.0, 1.0);
-    mat3 turned = mat3(turn.y, 0.0, -turn.x, 0.0, 1.0, 0.0, turn.x, 0.0, turn.y);
-    local = turned * position;
-    localNormal = turned * normal;
-  }
+${layerPlacing}
+  vec3 local = spin * position;
+  vec3 localNormal = spin * normal;
   point = axes * local + middle;
   outward = normalize(axes * localNormal);
   edge = edgeLight(normalize(eye - point), outward);
@@ -1082,6 +1163,7 @@ uniform vec3 slotDiffuse[4];
 uniform vec3 slotFresnel[4];
 uniform float slotGloss[4];
 uniform vec3 glowColor;
+uniform float added;
 uniform float fill;
 out vec4 colour;
 
@@ -1102,7 +1184,7 @@ void main() {
   float painted = texture(paintMap, at).r;
   vec3 toEye = normalize(eye - point);
   vec3 face = normalize(outward);
-  vec3 normal = detailedNormal(dot(face, toEye) < 0.0 ? -face : face, at);
+  vec3 normal = detailedNormal(dot(face, toEye) < 0.0 ? -face : face, at, vec4(0.0));
   float facing = max(dot(normal, toEye), 0.0);
   float roughness = clamp(1.0 - texture(roughnessMap, at).r * gloss, 0.12, 1.0);
   vec3 keyDirection = normalize(vec3(0.539, 0.539, 0.647));
@@ -1110,7 +1192,8 @@ void main() {
   light += surroundings(reflect(-toEye, normal), roughness) * mirrored(fresnel, roughness * roughness, facing);
   light += diffuse * painted * (1.0 - 0.75 * facing);
   light += pow(texture(glowMap, at).r, 2.4) * glowColor;
-  colour = vec4(mix(light / (1.01 - painted), light, shares.x), (1.0 - painted) * fill);
+  vec3 shaded = mix(light / (1.01 - painted), light, shares.x);
+  colour = vec4(shaded * (added > 0.0 ? fill : 1.0), (1.0 - painted) * fill);
 }`,
 ];
 export const flareShaders = [
@@ -1381,8 +1464,8 @@ void main() {
 }`,
 ];
 const boosterLight = `
-const float BOOSTER_ALWAYS_ON = 0.5;
-const float BOOSTER_WARP = 2.0;
+const float BOOSTER_ALWAYS_ON = ${BOOSTER_ALWAYS_ON.toFixed(1)};
+const float BOOSTER_WARP = ${BOOSTER_WARP.toFixed(1)};
 uniform vec3 centre;
 uniform float size;
 uniform float warp;

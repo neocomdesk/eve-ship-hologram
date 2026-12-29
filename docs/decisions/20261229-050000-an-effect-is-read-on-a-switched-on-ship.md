@@ -9,4 +9,4 @@ _Recorded 2026-12-29._
   file holds. The ring has no fixed camera distance, and the bindings seen switch distortion areas, which are not
   drawn.
 - **The effect build now opens containers with `fxAttributes`, and effect propagators,** which only the particle
-  reader opened before. A propagator itself is still not drawn.
+  reader opened before.

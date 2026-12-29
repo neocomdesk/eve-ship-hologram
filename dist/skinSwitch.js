@@ -26,6 +26,8 @@ export function layerLook(skin) {
         skin.spotlights,
         skin.planes,
         skin.planeTints,
+        skin.haze,
+        skin.hazeTints,
         skin.glows,
         skin.glowTints,
         skin.effects,

@@ -1,4 +1,6 @@
 import { type EffectDraws, type EffectSet } from './effects.js';
+import { type AreaLooks } from './areaLooks.js';
+import { type Banners } from './banners.js';
 import { type Boosters } from './boosters.js';
 import { type FogDraw, type Particles } from './fog.js';
 import { type EmitterSet } from './emitters.js';
@@ -26,6 +28,7 @@ export interface SkinColors extends AreaColors {
     spotlight?: Rgb[];
     turretUsage?: number[];
     lightColors?: Rgb[];
+    heat?: Rgb[];
 }
 export declare function turretMaterials({ materials, turretUsage }: SkinColors): AreaColors['materials'];
 export type Cone = [
@@ -57,6 +60,19 @@ export interface PlaneSet<Texture> {
     items: number[][];
 }
 export declare function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[];
+export interface Finish {
+    sail?: [tile: number, angle: number];
+    detail?: [tile: number, strength: number, z: number, w: number][];
+    selector?: number[];
+    albedo?: number[];
+    fresnel?: number[];
+}
+export interface Finishes<Map> {
+    sets: ((Finish & {
+        maps: Map[];
+    }) | null)[];
+    runs: number[][];
+}
 export declare function skinEffects(skin: Skin): readonly EffectDraws<ImageBitmap>[];
 export declare function recessShading(occlusion: Skin['occlusion'], vertices: number, tallest: number): ImageBitmap | null;
 export interface Skin {
@@ -65,6 +81,12 @@ export interface Skin {
     normals: (ImageBitmap | null)[];
     colors: SkinColors;
     areaRuns: number[][] | null;
+    areaLooks?: AreaLooks | null;
+    noise?: {
+        dust: ImageBitmap | null;
+        heat: ImageBitmap | null;
+    };
+    finishes: Finishes<ImageBitmap> | null;
     spins: SpinEntry | null;
     moves: MoveEntry | null;
     engines: number[][];
@@ -79,8 +101,11 @@ export interface Skin {
         surface: ImageBitmap | null;
         repeats: number[];
     } | null;
+    banners?: Banners<ImageBitmap> | null;
     planes: PlaneSet<ImageBitmap>[];
     planeTints: number[][];
+    haze: number[][];
+    hazeTints: number[][];
     glows: GlowSet<ImageBitmap>[];
     glowTints: number[][];
     effects: EffectSet<ImageBitmap>[];
@@ -92,9 +117,12 @@ export interface Skin {
     warpFlames: Particles<ImageBitmap> | null;
     emitters: EmitterSet<ImageBitmap>;
     warpEmitters: EmitterSet<ImageBitmap> | null;
+    siege: SiegeLook | null;
+    events: Record<ParticleEvent, EmitterSet<ImageBitmap>>;
     pointLights: unknown;
     pointCones: unknown;
     spotLights: unknown;
+    planeLights: unknown;
     riderLamps: unknown;
     occlusion: {
         map: ImageBitmap;
@@ -102,8 +130,42 @@ export interface Skin {
     } | null;
     pattern: PatternLayer<ImageBitmap>[];
     opaques: PlacedTurrets[];
+    omitted: SkinDetail;
 }
+export interface SkinDetail {
+    siege: boolean;
+    bends: boolean;
+}
+export declare const PARTICLE_EVENTS: {
+    readonly siege: "emittersOnSiege";
+    readonly siegeExit: "emittersOnSiegeExit";
+    readonly warpExit: "emittersOnWarpExit";
+};
+export type ParticleEvent = keyof typeof PARTICLE_EVENTS;
+export interface SiegeLook {
+    effects: EffectSet<ImageBitmap>[] | null;
+    fog: FogDraw<ImageBitmap>[] | null;
+    flames: Particles<ImageBitmap> | null;
+    emitters: EmitterSet<ImageBitmap> | null;
+    pointLights: unknown;
+    pointCones: unknown;
+    spotLights: unknown;
+    riderLamps: unknown;
+}
+export declare function hasSiegeLook(source: SkinSource, typeId: number): Promise<boolean>;
 interface SkinIndex {
+    effectsInSiege?: Record<string, string>;
+    pointLightsInSiege?: Record<string, Record<string, unknown>>;
+    pointConesInSiege?: Record<string, Record<string, unknown>>;
+    spotLightsInSiege?: Record<string, Record<string, unknown>>;
+    fogInSiege?: Record<string, Record<string, unknown>>;
+    flamesInSiege?: Record<string, Record<string, unknown>>;
+    emittersInSiege?: Record<string, Record<string, unknown>>;
+    emittersOnSiege?: Record<string, Record<string, unknown>>;
+    emittersOnSiegeExit?: Record<string, Record<string, unknown>>;
+    emittersShownInSiege?: Record<string, Record<string, unknown>>;
+    emittersShownInWarp?: Record<string, Record<string, unknown>>;
+    emittersOnWarpExit?: Record<string, Record<string, unknown>>;
     types: Record<string, [hull: string, faction: string]>;
     hulls: Record<string, (string | null)[]>;
     engines?: Record<string, number[][]>;
@@ -115,6 +177,12 @@ interface SkinIndex {
     normals?: Record<string, string>;
     surfaces?: Record<string, string>;
     areas?: Record<string, number[][]>;
+    areaLooks?: Record<string, unknown>;
+    noise?: {
+        dust?: string;
+        heat?: string;
+    };
+    finishes?: Record<string, Finishes<string>>;
     spins?: Record<string, SpinEntry>;
     moves?: Record<string, MoveEntry>;
     stances?: Record<string, string>;
@@ -128,11 +196,16 @@ interface SkinIndex {
         file: string;
         repeats: number[];
     }>;
+    bannerLook?: unknown;
+    banners?: Record<string, Record<string, unknown>>;
     planes?: Record<string, PlaneSet<string>[]>;
     planeTints?: Record<string, number[][]>;
+    haze?: Record<string, number[][]>;
+    hazeTints?: Record<string, number[][]>;
     glows?: Record<string, GlowSet<string>[]>;
     glowTints?: Record<string, number[][]>;
     effectSets?: Record<string, string>;
+    hullEffects?: Record<string, string>;
     riderSets?: Record<string, string>;
     moreEffects?: Record<string, string>;
     smartLightsInWarp?: Record<string, string>;
@@ -141,6 +214,7 @@ interface SkinIndex {
     pointLights?: Record<string, Record<string, unknown>>;
     pointCones?: Record<string, Record<string, unknown>>;
     spotLights?: Record<string, Record<string, unknown>>;
+    planeLights?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;
     fog?: Record<string, Record<string, unknown>>;
     fogInWarp?: Record<string, Record<string, unknown>>;
@@ -148,6 +222,7 @@ interface SkinIndex {
     flamesInWarp?: Record<string, Record<string, unknown>>;
     emitters?: Record<string, Record<string, unknown>>;
     emittersInWarp?: Record<string, Record<string, unknown>>;
+    emittersFired?: Record<string, Record<string, unknown>>;
     occlusion?: Record<string, {
         file?: unknown;
         vertices?: unknown;
@@ -172,5 +247,5 @@ type ClipFolder = 'stances' | 'warps' | 'siege';
 export declare const hasClips: (source: SkinSource, typeId: number, folder: ClipFolder) => Promise<boolean>;
 export declare function loadClips(source: SkinSource, typeId: number, signal: AbortSignal, folder?: ClipFolder): Promise<StanceEntry | null>;
 export declare const loadStances: (source: SkinSource, typeId: number, signal: AbortSignal) => Promise<StanceEntry | null>;
-export declare function loadSkin(source: SkinSource, typeId: number, partCount: number, signal: AbortSignal, particles?: boolean, paint?: Paint | null): Promise<Skin | null>;
+export declare function loadSkin(source: SkinSource, typeId: number, partCount: number, signal: AbortSignal, particles?: boolean, paint?: Paint | null, detail?: SkinDetail): Promise<Skin | null>;
 export {};

@@ -7,6 +7,8 @@ import {
   MAX_LIGHT_PROFILES,
   pickPointLights,
   pointLightEntry,
+  planeLightEntry,
+  planeLights,
   POINT_LIGHT_CAP,
   POINT_LIGHT_FLOOR,
   PROFILE_SAMPLES,
@@ -1060,5 +1062,34 @@ describe('spotLightEntry', () => {
     const { entry, dropped } = spotLightEntry([...many, spot(POINT_LIGHT_FLOOR / 2)], [0, 0, 0], 1);
     expect(entry).toHaveLength(POINT_LIGHT_CAP * 12);
     expect(dropped).toBe(3);
+  });
+});
+
+describe('plane lights', () => {
+  const set = {
+    average: [0.5, 1, 0],
+    items: [
+      {
+        colorType: 0,
+        intensity: [2],
+        scaling: [1, 3, 2],
+        position: [10, 0, 0],
+        lights: [{ translation: [0, 1, 0], outerScaleMultiplier: 2 }],
+      },
+    ],
+  };
+
+  it('tints a light by the average of the plane it sits on, sized by the item', () => {
+    const { lights } = planeLights([set], { Primary: [1, 0.5, 1, 1] }, ['primary'], [], []);
+    expect(lights).toHaveLength(1);
+    expect(lights[0]).toMatchObject({ at: [10, 1, 0], radius: 6 });
+    expect(planeLightEntry(lights, [0, 0, 0], 2)).toEqual([5, 0.5, 0, 3, 6, 6, 0, 0]);
+  });
+
+  it('leaves a hidden set dark and names a colour the faction lacks', () => {
+    expect(planeLights([set], {}, ['other'], [], []).lights).toEqual([]);
+    expect(planeLights([set], {}, ['primary'], [], []).skipped).toEqual([
+      'a plane light of the faction colour Primary, which the faction lacks',
+    ]);
   });
 });

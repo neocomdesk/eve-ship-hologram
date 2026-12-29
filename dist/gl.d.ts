@@ -3,7 +3,7 @@ export interface Program {
     program: WebGLProgram;
     uniform: (name: string) => WebGLUniformLocation | null;
 }
-type Shaders = readonly [vertex: string, fragment: string];
+export type Shaders = readonly [vertex: string, fragment: string];
 export declare function createProgram(gl: WebGL2RenderingContext, shaders: Shaders): Program;
 export declare function compileAhead(gl: WebGL2RenderingContext, list: readonly Shaders[], signal: AbortSignal): Promise<void>;
 export declare function createTexture(gl: WebGL2RenderingContext, images: ImageBitmap[], texture?: WebGLTexture): WebGLTexture;
@@ -26,4 +26,3 @@ export declare function createLightBuffer(gl: WebGL2RenderingContext): {
     bind(): void;
     measure(): void;
 };
-export {};

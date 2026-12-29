@@ -10,14 +10,28 @@ const layerMaps = (layer) => [
   ...layer.maps,
   ...(layer.second?.maps ?? []),
   ...(layer.glass?.maps ?? []),
+  ...(layer.motion?.maps ?? []),
 ];
 
 export function effectTextures(draws) {
-  return [...new Set(draws.flatMap(({ layers }) => layers.flatMap(layerMaps)))];
+  return [
+    ...new Set(
+      draws.flatMap(({ layers, distortion = [], traffic = [] }) => [
+        ...[...layers, ...distortion].flatMap(layerMaps),
+        ...traffic.map(({ map }) => map),
+      ])
+    ),
+  ];
 }
 
 export function effectMeshes(draws) {
-  return [...new Set(draws.flatMap(({ layers }) => layers.map((layer) => layer.mesh)))];
+  return [
+    ...new Set(
+      draws.flatMap(({ layers, distortion = [] }) =>
+        [...layers, ...distortion].map((layer) => layer.mesh)
+      )
+    ),
+  ];
 }
 
 const flareHead = ({ at, size: [width, height], light, soft }, centre, size) => [
@@ -60,11 +74,16 @@ export function turnedRows(turned, centre, size) {
 function layersByBlend(layers, written) {
   const known = layers.filter((layer) => !layer.later);
   const blended = known.filter((layer) => layer.alpha !== undefined);
-  const more = layers.filter((layer) => layer.later);
+  const later = layers.filter((layer) => layer.later && !layer.shaded);
+  const more = later.filter((layer) => !layer.inside);
+  const inside = later.filter((layer) => layer.inside);
+  const shaded = layers.filter((layer) => layer.shaded);
   return {
     layers: known.filter((layer) => layer.alpha === undefined).map(written),
     ...(blended.length > 0 ? { alphaLayers: blended.map(written) } : {}),
     ...(more.length > 0 ? { moreLayers: more.map(written) } : {}),
+    ...(shaded.length > 0 ? { shadedLayers: shaded.map(written) } : {}),
+    ...(inside.length > 0 ? { insideLayers: inside.map(written) } : {}),
   };
 }
 
@@ -112,6 +131,16 @@ const writtenGlass = ({ maps, diffuse, fresnel, gloss, glow }, files) => ({
   glow: glow.map(round4),
 });
 
+const writtenMotion = ({ maps, atlas, colors, time, clock, flash, ...flags }, files) => ({
+  maps: maps.map((map) => files.get(map)),
+  atlas: atlas.map(round4),
+  colors: colors.map(round4),
+  time: round5(time),
+  ...flags,
+  ...(clock ? { clock } : {}),
+  ...(flash ? { flash } : {}),
+});
+
 const triangleSpan = (groups, { first, count }) => {
   const taken = groups.slice(first, first + count);
   return {
@@ -151,28 +180,75 @@ function meshesTaken(layers, meshes) {
 
 const SPECK = 1e-3;
 
-function placedVertices(vertices, size) {
+function placedVertices(vertices, size, framed = false) {
   const speck = vertices.every(({ position }) =>
     position.every((value) => Math.abs(value / size) < SPECK)
   );
   const scaled = speck
     ? (value) => Number((value / size).toPrecision(5))
     : (value) => round5(value / size);
-  return vertices.flatMap(({ position, normal, uv }) => [
+  return vertices.flatMap(({ position, normal, tangent, binormal, uv }) => [
     ...position.map(scaled),
     ...normal.map(round4),
+    ...(framed ? [...tangent, ...binormal].map(round4) : []),
     ...uv.map(round5),
   ]);
 }
 
+const writtenFrame = (frame, centre, size) => [
+  ...[0, 1, 2].flatMap((row) => rowOf(frame, row)).map(round5),
+  ...rowOf(frame, 3).map((value, axis) => round5((value - centre[axis]) / size)),
+];
+
+function distortionEntry(layers, meshes, files, centre, size) {
+  const { used, taken, spans } = meshesTaken(layers, meshes);
+  return {
+    meshes: taken.map(({ vertices, indices }) => ({
+      vertices: placedVertices(vertices, size, true),
+      indices,
+    })),
+    layers: layers.map((layer) => ({
+      mesh: used.indexOf(layer.mesh),
+      ...spans.get(layer),
+      facing: Number(layer.facing),
+      maps: layer.maps.map((map) => files.get(map)),
+      frame: writtenFrame(layer.frame, centre, size),
+      factors: layer.factors.map(round4),
+      fresnel: layer.fresnel.map(round4),
+      transforms: layer.transforms.flat().map(round4),
+      scrolls: layer.scrolls.flat().map(round4),
+      ...(layer.axis ? { axis: layer.axis.map(round4) } : {}),
+      ...(layer.part ? { part: layer.part } : {}),
+    })),
+  };
+}
+
+function writtenTraffic({ traffic = [] }, files, centre, size) {
+  const flights = traffic.filter(({ map }) => files.has(map));
+  if (flights.length === 0) return {};
+  return {
+    traffic: flights.map(({ frame, map, later, ...flight }) => ({
+      ...flight,
+      map: files.get(map),
+      frame: writtenFrame(frame, centre, size),
+      unit: round5(size),
+    })),
+  };
+}
+
 export function effectEntry(draws, meshes, files, centre, size) {
-  const kept = draws.layers.filter(
-    (layer) => meshes.has(layer.mesh) && layerMaps(layer).every((map) => files.has(map))
-  );
+  const complete = (layer) =>
+    meshes.has(layer.mesh) && layerMaps(layer).every((map) => files.has(map));
+  const kept = draws.layers.filter(complete);
+  const warped = draws.distortion ?? [];
+  const bent = warped.filter(complete);
   const { used, taken, spans } = meshesTaken(kept, meshes);
   return {
-    lost: draws.layers.length - kept.length,
+    lost: draws.layers.length - kept.length + warped.length - bent.length,
     entry: {
+      ...(bent.length > 0
+        ? { distortion: distortionEntry(bent, meshes, files, centre, size) }
+        : {}),
       meshes: taken.map(({ vertices, indices }) => ({
         vertices: placedVertices(vertices, size),
         indices,
@@ -182,14 +258,13 @@ export function effectEntry(draws, meshes, files, centre, size) {
           ...spans.get(layer),
           facing: Number(layer.facing),
           ...(layer.solid ? { solid: 1 } : {}),
+          ...(layer.inside ? { inside: 1 } : {}),
+          ...(layer.lifted ? { lifted: 1 } : {}),
           ...(layer.alpha === undefined ? {} : { alpha: round4(layer.alpha) }),
           twoSided: layer.twoSided ? 1 : 0,
           clamp: layer.clamp ? 1 : 0,
           maps: layer.maps.map((map) => files.get(map)),
-          frame: [
-            ...[0, 1, 2].flatMap((row) => rowOf(layer.frame, row)).map(round5),
-            ...rowOf(layer.frame, 3).map((value, axis) => round5((value - centre[axis]) / size)),
-          ],
+          frame: writtenFrame(layer.frame, centre, size),
           color: layer.color.map(round4),
           fresnel: layer.fresnel.map(round4),
           transforms: layer.transforms.flat().map(round4),
@@ -202,14 +277,27 @@ export function effectEntry(draws, meshes, files, centre, size) {
           ...(layer.later ? { perVertex: layer.perVertex ?? layer.twoSided ? 1 : 0 } : {}),
           ...(layer.second ? { second: writtenHalf(layer.second, files) } : {}),
           ...(layer.glass ? { glass: writtenGlass(layer.glass, files) } : {}),
+          ...(layer.motion ? { motion: writtenMotion(layer.motion, files) } : {}),
+          ...(layer.twoColor ? { twoColor: layer.twoColor.map(round5) } : {}),
+          ...(layer.axis ? { axis: layer.axis.map(round4) } : {}),
+          ...(layer.haze ? { haze: [...layer.haze.map(round5), round5(size)] } : {}),
       })),
+      ...writtenTraffic(draws, files, centre, size),
       ...flaresByProfile(draws.flares, draws.halos ?? [], draws.turned ?? [], centre, size),
     },
   };
 }
 
-export function entryVertices({ meshes, layers, alphaLayers = [], moreLayers = [] }) {
-  const onlyBlended = new Set([...alphaLayers, ...moreLayers].map((layer) => layer.mesh));
+export function entryVertices({
+  meshes,
+  layers,
+  alphaLayers = [],
+  moreLayers = [],
+  shadedLayers = [],
+  insideLayers = [],
+}) {
+  const later = [...alphaLayers, ...moreLayers, ...shadedLayers, ...insideLayers];
+  const onlyBlended = new Set(later.map((layer) => layer.mesh));
   for (const { mesh } of layers) onlyBlended.delete(mesh);
   const counted = meshes.filter((_, mesh) => !onlyBlended.has(mesh));
   return counted.reduce((sum, mesh) => sum + mesh.vertices.length, 0) / VERTEX_NUMBERS;
@@ -219,13 +307,17 @@ const ENTRY_LISTS = [
   'layers',
   'alphaLayers',
   'moreLayers',
+  'shadedLayers',
+  'insideLayers',
   'flares',
   'halos',
   'turned',
+  'traffic',
   'gleams',
 ];
 
-const shown = (entry) => ENTRY_LISTS.some((list) => entry[list]?.length > 0);
+const shown = (entry) =>
+  ENTRY_LISTS.some((list) => entry[list]?.length > 0) || entry.distortion !== undefined;
 
 export function effectEntries(picked, meshes, files) {
   const effects = {};

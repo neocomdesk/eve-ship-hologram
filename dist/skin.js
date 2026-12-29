@@ -1,7 +1,10 @@
-import { layerMaps, layersOf, readEffectDraws, } from "./effects.js";
+import { readDistortion } from "./distortion.js";
+import { texturesOf, readEffectDraws, } from "./effects.js";
+import { readAreaLooks } from "./areaLooks.js";
+import { readBanners } from "./banners.js";
 import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
-import { emitterFiles, readEmitters, withEmitterMaps } from "./emitters.js";
+import { emitterFiles, readEmitters, withEmitterMaps, withFired, } from "./emitters.js";
 import { readLookLights, wornLights } from "./lookLights.js";
 import { readSpotlights } from "./spotlights.js";
 import { fixedColors, fixedEffect } from "./materialFixes.js";
@@ -22,32 +25,44 @@ export function skinBitmaps(skin) {
         skin.decals?.atlas,
         skin.decals?.surface,
         skin.occlusion?.map,
+        skin.noise?.dust,
+        skin.noise?.heat,
         ...skin.planes.flatMap((set) => set.maps),
+        ...(skin.banners?.maps ?? []),
         ...skin.glows.flatMap((set) => set.maps),
-        ...skinEffects(skin).flatMap((set) => layersOf(set).flatMap(layerMaps)),
+        ...skinEffects(skin).flatMap(texturesOf),
         ...particleFiles({ draws: skin.fog, masks: [] }),
         ...particleFiles({ draws: skin.warpFog ?? [], masks: [] }),
         ...particleFiles(skin.flames),
         ...(skin.warpFlames ? particleFiles(skin.warpFlames) : []),
         ...emitterFiles(skin.emitters),
         ...(skin.warpEmitters ? emitterFiles(skin.warpEmitters) : []),
+        ...(skin.siege?.emitters ? emitterFiles(skin.siege.emitters) : []),
+        ...Object.values(skin.events).flatMap(emitterFiles),
+        ...particleFiles({ draws: skin.siege?.fog ?? [], masks: [] }),
+        ...(skin.siege?.flames ? particleFiles(skin.siege.flames) : []),
         skin.boosters?.sprite,
         skin.boosters?.shape,
         skin.boosters?.gradient,
         ...skin.spotlights.flatMap((set) => [set.cone, set.glow]),
         ...skin.pattern.map((layer) => layer.mask),
+        ...(skin.finishes?.sets.flatMap((set) => set?.maps ?? []) ?? []),
         ...skin.opaques.flatMap((placed) => placed.turret.maps),
     ];
 }
 export function skinEffects(skin) {
     const smart = skin.smartLights ? [skin.smartLights] : [];
+    const sieged = skin.siege?.effects ?? null;
+    const inSiege = (sieged ?? []).map((set) => ({ ...set, warp: 4 }));
+    const unsieged = (set) => sieged === null || set.group === SMART_GROUP || set.group === HULL_GROUP ? set : { ...set, warp: 3 };
     if (skin.warpLights === null)
-        return [...skin.effects, ...smart];
+        return [...skin.effects.map(unsieged), ...smart, ...inSiege];
     const atRest = (set) => ({ ...set, warp: 1 });
     return [
-        ...skin.effects.map((set) => (set.group === SMART_GROUP ? atRest(set) : set)),
+        ...skin.effects.map((set) => (set.group === SMART_GROUP ? atRest(set) : unsieged(set))),
         ...smart.map(atRest),
         ...skin.warpLights.map((set) => ({ ...set, warp: 2 })),
+        ...inSiege,
     ];
 }
 export function recessShading(occlusion, vertices, tallest) {
@@ -57,6 +72,33 @@ export function recessShading(occlusion, vertices, tallest) {
     return map.height <= tallest && map.width * map.height >= vertices ? map : null;
 }
 const SMART_GROUP = 'smart';
+const HULL_GROUP = 'hull';
+export const PARTICLE_EVENTS = {
+    siege: 'emittersOnSiege',
+    siegeExit: 'emittersOnSiegeExit',
+    warpExit: 'emittersOnWarpExit',
+};
+const eachEvent = (of) => Object.fromEntries(Object.entries(PARTICLE_EVENTS).map(([event, key]) => [
+    event,
+    of(key, event),
+]));
+const SIEGE_KEYS = [
+    'effectsInSiege',
+    'pointLightsInSiege',
+    'spotLightsInSiege',
+    'fogInSiege',
+    'flamesInSiege',
+    'emittersInSiege',
+    'emittersOnSiege',
+    'emittersShownInSiege',
+];
+export async function hasSiegeLook(source, typeId) {
+    const skins = await source.index();
+    const [hull = '', faction = ''] = skins?.types[typeId] ?? [];
+    return SIEGE_KEYS.some((key) => key === 'effectsInSiege'
+        ? skins?.[key]?.[`${hull}__${faction}`] !== undefined
+        : skins?.[key]?.[hull]?.[faction] !== undefined);
+}
 async function readIndex(base) {
     const response = await fetch(`${base}skins.json`, { priority: 'low' });
     if (response.status === 404)
@@ -127,7 +169,7 @@ export async function loadClips(source, typeId, signal, folder = 'stances') {
     return (await response.json());
 }
 export const loadStances = (source, typeId, signal) => loadClips(source, typeId, signal);
-export async function loadSkin(source, typeId, partCount, signal, particles = true, paint = null) {
+export async function loadSkin(source, typeId, partCount, signal, particles = true, paint = null, detail = { siege: true, bends: true }) {
     const skins = await source.index();
     const [hull, faction] = skins?.types[typeId] ?? [];
     const own = `${hull}__${faction}`;
@@ -213,6 +255,10 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         moves: skins?.moves?.[hull ?? ''] ?? null,
         planes: painted(skins?.planes?.[hull ?? ''], worn('planeTints', skins?.planeTints?.[own])),
         glows: painted(skins?.glows?.[hull ?? ''], worn('glowTints', skins?.glowTints?.[own])),
+        haze: {
+            items: skins?.haze?.[hull ?? ''] ?? [],
+            tints: worn('hazeTints', skins?.hazeTints?.[own]) ?? [],
+        },
     };
     const lookFile = effectFile(worn('lookLights', skins?.lookLights?.[own]));
     const wantedLook = lookFile.then(async (file) => {
@@ -222,6 +268,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         return { lit, files, settled };
     });
     const smartLights = readEffectDraws(worn('smartLights', skins?.smartLights?.[hull ?? '']?.[faction ?? '']));
+    const sieging = particles && detail.siege;
+    const bendOf = (entry) => detail.bends ? (readDistortion(entry) ?? undefined) : undefined;
     const fogDraws = particles ? readFog(skins?.fog?.[hull ?? '']?.[faction ?? '']) : [];
     const warpFogEntry = particles ? skins?.fogInWarp?.[hull ?? '']?.[faction ?? ''] : undefined;
     const warpFogDraws = warpFogEntry === undefined ? null : readFog(warpFogEntry);
@@ -230,21 +278,44 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         : { draws: [], masks: [] };
     const warpFlameEntry = particles ? skins?.flamesInWarp?.[hull ?? '']?.[faction ?? ''] : undefined;
     const warpFlameDraws = warpFlameEntry === undefined ? null : readFlames(warpFlameEntry);
-    const emitterSet = readEmitters(particles ? skins?.emitters?.[hull ?? '']?.[faction ?? ''] : undefined);
+    const emitterSet = withFired(readEmitters(particles ? skins?.emitters?.[hull ?? '']?.[faction ?? ''] : undefined), readEmitters(particles ? skins?.emittersFired?.[hull ?? '']?.[faction ?? ''] : undefined));
     const warpEmitterEntry = particles
         ? skins?.emittersInWarp?.[hull ?? '']?.[faction ?? '']
         : undefined;
-    const warpEmitterSet = warpEmitterEntry === undefined ? null : readEmitters(warpEmitterEntry);
+    const shownIn = (key) => readEmitters(particles ? skins?.[key]?.[hull ?? '']?.[faction ?? ''] : undefined);
+    const warpShown = shownIn('emittersShownInWarp');
+    const warpEmitterSet = warpEmitterEntry === undefined && warpShown.emitters.length === 0
+        ? null
+        : withFired(readEmitters(warpEmitterEntry), warpShown);
+    const siegeFogEntry = sieging ? skins?.fogInSiege?.[hull ?? '']?.[faction ?? ''] : undefined;
+    const siegeFogDraws = siegeFogEntry === undefined ? null : readFog(siegeFogEntry);
+    const siegeFlameEntry = sieging
+        ? skins?.flamesInSiege?.[hull ?? '']?.[faction ?? '']
+        : undefined;
+    const siegeFlameDraws = siegeFlameEntry === undefined ? null : readFlames(siegeFlameEntry);
+    const siegeEmitterEntry = sieging
+        ? skins?.emittersInSiege?.[hull ?? '']?.[faction ?? '']
+        : undefined;
+    const siegeShown = detail.siege ? shownIn('emittersShownInSiege') : readEmitters(undefined);
+    const siegeEmitterSet = siegeEmitterEntry === undefined && siegeShown.emitters.length === 0
+        ? null
+        : withFired(siegeEmitterEntry === undefined ? emitterSet : readEmitters(siegeEmitterEntry), siegeShown);
+    const eventSets = eachEvent((key, event) => readEmitters((event === 'warpExit' ? particles : sieging)
+        ? (skins?.[key]?.[hull ?? '']?.[faction ?? ''])
+        : undefined));
     const fogFiles = [
         ...new Set([
             ...particleFiles({
-                draws: [...fogDraws, ...(warpFogDraws ?? [])],
+                draws: [...fogDraws, ...(warpFogDraws ?? []), ...(siegeFogDraws ?? [])],
                 masks: [],
             }),
             ...particleFiles(flameDraws),
             ...(warpFlameDraws ? particleFiles(warpFlameDraws) : []),
             ...emitterFiles(emitterSet),
             ...(warpEmitterSet ? emitterFiles(warpEmitterSet) : []),
+            ...(siegeFlameDraws ? particleFiles(siegeFlameDraws) : []),
+            ...(siegeEmitterSet ? emitterFiles(siegeEmitterSet) : []),
+            ...Object.values(eventSets).flatMap(emitterFiles),
         ]),
     ];
     const wantedFog = fogFiles.map((file) => orNull(image(file, 'effects')));
@@ -255,19 +326,34 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const hullSets = effectFile(worn('effectSets', skins?.effectSets?.[own]));
     const moreSets = effectFile(worn('moreEffects', skins?.moreEffects?.[own]));
     const warpSets = effectFile(worn('smartLightsInWarp', skins?.smartLightsInWarp?.[own]));
+    const siegeSets = effectFile(detail.siege ? worn('effectsInSiege', skins?.effectsInSiege?.[own]) : undefined);
+    const areaSets = effectFile(skins?.hullEffects?.[hull ?? '']);
     const ridersEntry = effectFile(worn('riderSets', skins?.riderSets?.[own]));
     const riders = ridersEntry.then(readEffectDraws);
-    const wantedEffects = Promise.all([hullSets, riders, moreSets, warpSets]).then(async ([loaded, ridden, more, warp]) => {
+    const wantedEffects = Promise.all([
+        hullSets,
+        riders,
+        moreSets,
+        warpSets,
+        siegeSets,
+        areaSets,
+    ]).then(async ([loaded, ridden, more, warp, siege, areas]) => {
         const sets = [
             ...(loaded ?? []),
             ...(more ?? []),
+            ...(areas ?? []),
             ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
         ];
         const files = [
-            ...new Set([...sets, ...(warp ?? []), ...(smartLights ? [smartLights] : [])].flatMap((set) => layersOf(set).flatMap(layerMaps))),
+            ...new Set([
+                ...sets,
+                ...(warp ?? []),
+                ...(siege ?? []),
+                ...(smartLights ? [smartLights] : []),
+            ].flatMap((set) => texturesOf({ ...set, distortion: bendOf(set.distortion) }))),
         ];
         const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
-        return { sets, warp, files, settled };
+        return { sets, warp, siege, files, settled };
     });
     const spotlightSets = effectFile(worn('spotlights', skins?.spotlights?.[own])).then(readSpotlights);
     const wantedSpotlights = spotlightSets.then(async (sets) => {
@@ -275,8 +361,16 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
         return { sets, files, settled };
     });
+    const bannerEntry = readBanners(skins?.bannerLook, skins?.banners?.[hull ?? '']?.[faction ?? '']);
+    const wantedBanners = (bannerEntry?.maps ?? []).map((file) => orNull(image(file, 'planes')));
     const wantedPattern = (paint?.pattern ?? []).map((layer) => orNull(image(layer.mask, 'planes')));
-    const [settled, settledNormals, settledSurfaces, [settledAtlas, settledDecalSurface], [settledLook], [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets], settledPattern,] = await Promise.all([
+    const areaLooks = readAreaLooks(skins?.areaLooks?.[hull ?? '']);
+    const heated = areaLooks?.looks.some((look) => look.heat !== null) ?? false;
+    const wantedNoise = [skins?.noise?.dust, heated ? skins?.noise?.heat : undefined].map((file) => file === undefined ? Promise.resolve(null) : orNull(image(file, 'planes')));
+    const finishEntry = skins?.finishes?.[hull ?? ''];
+    const finishFiles = [...new Set((finishEntry?.sets ?? []).flatMap((set) => set?.maps ?? []))];
+    const wantedFinishes = finishFiles.map((file) => orNull(image(file, 'planes')));
+    const [settled, settledNormals, settledSurfaces, [settledAtlas, settledDecalSurface], [settledLook], [settledEffectSets], [settledOcclusion], settledFog, settledBoosters, [settledSpotlightSets], settledPattern, settledNoise, settledFinishes, settledBanners,] = await Promise.all([
         Promise.allSettled(wanted),
         Promise.allSettled(wantedNormals),
         Promise.allSettled(wantedSurfaces),
@@ -288,10 +382,13 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         Promise.allSettled(wantedBoosters),
         Promise.allSettled([wantedSpotlights]),
         Promise.allSettled(wantedPattern),
+        Promise.allSettled(wantedNoise),
+        Promise.allSettled(wantedFinishes),
+        Promise.allSettled(wantedBanners),
     ]);
     const effectLoad = settledEffectSets.status === 'fulfilled'
         ? settledEffectSets.value
-        : { sets: [], warp: null, files: [], settled: [] };
+        : { sets: [], warp: null, siege: null, files: [], settled: [] };
     const spotlightLoad = settledSpotlightSets.status === 'fulfilled'
         ? settledSpotlightSets.value
         : { sets: [], files: [], settled: [] };
@@ -311,6 +408,9 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         ...settledFog,
         ...settledBoosters,
         ...settledPattern,
+        ...settledNoise,
+        ...settledBanners,
+        ...settledFinishes,
     ];
     const failed = [...all, settledEffectSets, settledSpotlightSets, settledLook].find((result) => result.status === 'rejected');
     if (failed) {
@@ -347,11 +447,12 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         const maps = files.flatMap((file) => effectMaps.get(file) ?? []);
         return maps.length === files.length ? maps : null;
     };
-    const withMaps = (layers) => layers.flatMap(({ second, glass, ...layer }) => {
+    const withMaps = (layers) => layers.flatMap(({ second, glass, motion, ...layer }) => {
         const maps = found(layer.maps);
         const more = second && found(second.maps);
         const shine = glass && found(glass.maps);
-        if (!maps || more === null || shine === null)
+        const flow = motion && found(motion.maps);
+        if (!maps || more === null || shine === null || flow === null)
             return [];
         return [
             {
@@ -359,19 +460,43 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
                 maps,
                 ...(second ? { second: { ...second, maps: more } } : {}),
                 ...(glass ? { glass: { ...glass, maps: shine } } : {}),
+                ...(motion ? { motion: { ...motion, maps: flow } } : {}),
             },
         ];
     });
-    const drawn = (set) => ({
+    const bent = (entry) => {
+        const read = bendOf(entry);
+        if (!read)
+            return undefined;
+        const layers = read.layers.flatMap((layer) => {
+            const maps = found(layer.maps);
+            return maps ? [{ ...layer, maps }] : [];
+        });
+        return { meshes: read.meshes, layers };
+    };
+    const drawn = ({ distortion, ...set }) => ({
         ...set,
+        distortion: bent(distortion),
         layers: withMaps(set.layers),
         alphaLayers: withMaps(set.alphaLayers ?? []),
         moreLayers: withMaps(set.moreLayers ?? []),
+        shadedLayers: withMaps(set.shadedLayers ?? []),
+        insideLayers: withMaps(set.insideLayers ?? []),
+        traffic: (set.traffic ?? []).flatMap((flight) => {
+            const map = found([flight.map]);
+            return map ? [{ ...flight, map: map[0] }] : [];
+        }),
     });
     const effects = effectLoad.sets.map(drawn);
     const warpLights = effectLoad.warp?.map(drawn) ?? null;
+    const siegeEffects = effectLoad.siege?.map(drawn) ?? null;
     const smart = smartLights ? drawn(smartLights) : null;
-    const lit = new Set([...effects, ...(warpLights ?? []), ...(smart ? [smart] : [])].flatMap((set) => layersOf(set).flatMap(layerMaps)));
+    const lit = new Set([
+        ...effects,
+        ...(warpLights ?? []),
+        ...(siegeEffects ?? []),
+        ...(smart ? [smart] : []),
+    ].flatMap(texturesOf));
     const spotlightMaps = new Map(spotlightLoad.files.map((file, i) => [file, bitmap(spotlightLoad.settled[i])]));
     const spotlights = spotlightLoad.sets.flatMap((set) => {
         const cone = spotlightMaps.get(set.cone);
@@ -413,16 +538,42 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const warpFlames = warpFlameDraws && fogged(warpFlameDraws);
     const emitters = withEmitterMaps(emitterSet, loaded);
     const warpEmitters = warpEmitterSet && withEmitterMaps(warpEmitterSet, loaded);
+    const siegeFog = siegeFogDraws && fogged({ draws: siegeFogDraws, masks: [] }).draws;
+    const siegeFlames = siegeFlameDraws && fogged(siegeFlameDraws);
+    const siegeEmitters = siegeEmitterSet && withEmitterMaps(siegeEmitterSet, loaded);
+    const events = eachEvent((_, event) => withEmitterMaps(eventSets[event], loaded));
+    const siegeWorn = (field, value) => detail.siege ? worn(field, value) : undefined;
+    const siegeLights = {
+        pointLights: siegeWorn('pointLightsInSiege', skins?.pointLightsInSiege?.[hull ?? '']?.[faction ?? '']),
+        pointCones: siegeWorn('pointConesInSiege', skins?.pointConesInSiege?.[hull ?? '']?.[faction ?? '']),
+        spotLights: siegeWorn('spotLightsInSiege', skins?.spotLightsInSiege?.[hull ?? '']?.[faction ?? '']),
+    };
+    const siege = {
+        effects: siegeEffects,
+        fog: siegeFog,
+        flames: siegeFlames,
+        emitters: siegeEmitters,
+        ...siegeLights,
+        riderLamps: effectLoad.siege?.find((set) => set.group === 'riders')
+            ?.lamps ?? null,
+    };
+    const sieged = [siege.effects, siege.fog, siege.flames, siege.emitters].some((part) => part !== null) ||
+        Object.values(siegeLights).some((part) => part !== undefined) ||
+        events.siege.emitters.length > 0;
     const foggy = new Set([
         ...emitterFiles(emitters),
         ...(warpEmitters ? emitterFiles(warpEmitters) : []),
-        ...particleFiles({ draws: [...fog, ...(warpFog ?? [])], masks: [] }),
+        ...(siegeEmitters ? emitterFiles(siegeEmitters) : []),
+        ...Object.values(events).flatMap(emitterFiles),
+        ...(siegeFlames ? particleFiles(siegeFlames) : []),
+        ...particleFiles({ draws: [...fog, ...(warpFog ?? []), ...(siegeFog ?? [])], masks: [] }),
         ...particleFiles(flames),
         ...(warpFlames ? particleFiles(warpFlames) : []),
     ]);
     for (const map of fogMaps.values())
         if (map && !foggy.has(map))
             map.close();
+    const [dustNoise, heatNoise] = settledNoise.map(bitmap);
     const [sprite, shape, gradient] = settledBoosters.map(bitmap);
     const boosters = boosterEntry && sprite && shape && gradient
         ? { ...boosterEntry, sprite, shape, gradient }
@@ -430,16 +581,50 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     if (!boosters)
         for (const map of [sprite, shape, gradient])
             map?.close();
+    const bannerMaps = settledBanners.flatMap((result) => bitmap(result) ?? []);
+    const banners = bannerEntry && bannerMaps.length === bannerEntry.maps.length
+        ? { ...bannerEntry, maps: bannerMaps }
+        : null;
+    if (!banners)
+        for (const map of bannerMaps)
+            map.close();
+    const finishMaps = new Map(finishFiles.map((file, i) => [file, bitmap(settledFinishes[i])]));
+    const finishSets = (finishEntry?.sets ?? []).map((set) => {
+        if (!set)
+            return null;
+        const maps = set.maps.flatMap((file) => finishMaps.get(file) ?? []);
+        return maps.length === set.maps.length ? { ...set, maps } : null;
+    });
+    const finished = new Set(finishSets.flatMap((set) => set?.maps ?? []));
+    for (const map of finishMaps.values())
+        if (map && !finished.has(map))
+            map.close();
+    const omitted = {
+        siege: !detail.siege &&
+            SIEGE_KEYS.some((key) => worn(key, key === 'effectsInSiege' ? skins?.[key]?.[own] : skins?.[key]?.[hull ?? '']?.[faction ?? '']) !== undefined),
+        bends: !detail.bends &&
+            [
+                ...effectLoad.sets,
+                ...(effectLoad.warp ?? []),
+                ...(effectLoad.siege ?? []),
+                ...(smartLights ? [smartLights] : []),
+            ].some((set) => readDistortion(set.distortion) !== null),
+    };
     return {
+        omitted,
         sets,
         surfaces,
         normals,
         colors,
         areaRuns: skins?.areas?.[hull ?? ''] ?? null,
+        areaLooks,
+        noise: { dust: dustNoise ?? null, heat: heatNoise ?? null },
+        finishes: finishEntry ? { sets: finishSets, runs: finishEntry.runs } : null,
         ...lookLoad.lit,
         engines: skins?.engines?.[hull ?? ''] ?? [],
         boosters,
         spotlights,
+        banners,
         decals: atlas && decalEntry
             ? {
                 atlas,
@@ -450,6 +635,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
             : null,
         planes,
         planeTints: lookLoad.lit.planes.tints,
+        haze: lookLoad.lit.haze.items,
+        hazeTints: lookLoad.lit.haze.tints,
         glows,
         glowTints: lookLoad.lit.glows.tints,
         effects,
@@ -461,9 +648,12 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         warpFlames,
         emitters,
         warpEmitters,
+        siege: sieged ? siege : null,
+        events,
         pointLights: worn('pointLights', skins?.pointLights?.[hull ?? '']?.[faction ?? '']),
         pointCones: worn('pointCones', skins?.pointCones?.[hull ?? '']?.[faction ?? '']),
         spotLights: worn('spotLights', skins?.spotLights?.[hull ?? '']?.[faction ?? '']),
+        planeLights: worn('planeLights', skins?.planeLights?.[hull ?? '']?.[faction ?? '']),
         riderLamps: (await ridersEntry)?.lamps ?? null,
         opaques: await wantedOpaques,
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,

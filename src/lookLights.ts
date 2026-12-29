@@ -11,7 +11,16 @@ export interface LookLights {
   cones?: Cone[];
   planes?: Painted<PlaneSet<string>>;
   glows?: Painted<GlowSet<string>>;
+  haze?: Haze;
 }
+
+interface Haze {
+  items: number[][];
+  tints: number[][];
+}
+
+const isHaze = (haze: Partial<Haze> | undefined) =>
+  haze === undefined || (Array.isArray(haze.items) && Array.isArray(haze.tints));
 
 const isPainted = (kind: Partial<Painted<{ maps: unknown }>> | undefined) =>
   kind === undefined ||
@@ -21,12 +30,13 @@ const isPainted = (kind: Partial<Painted<{ maps: unknown }>> | undefined) =>
 
 function isLookLights(file: unknown): file is LookLights {
   if (typeof file !== 'object' || file === null) return false;
-  const { lamps, cones, planes, glows } = file as LookLights;
+  const { lamps, cones, planes, glows, haze } = file as LookLights;
   return (
     (lamps === undefined || Array.isArray(lamps?.rows)) &&
     (cones === undefined || Array.isArray(cones)) &&
     isPainted(planes) &&
-    isPainted(glows)
+    isPainted(glows) &&
+    isHaze(haze)
   );
 }
 
@@ -59,10 +69,11 @@ export interface HullLights {
   moves: Skin['moves'];
   planes: Painted<PlaneSet<string>>;
   glows: Painted<GlowSet<string>>;
+  haze: Haze;
 }
 
 export function wornLights(own: HullLights, look: LookLights): HullLights {
-  const { lamps, cones, planes, glows } = look;
+  const { lamps, cones, planes, glows, haze } = look;
   return {
     lights: lamps?.rows ?? own.lights,
     lightTones: lamps ? (lamps.tones ?? null) : own.lightTones,
@@ -71,5 +82,6 @@ export function wornLights(own: HullLights, look: LookLights): HullLights {
     moves: withLookParts(own.moves, look),
     planes: planes ?? own.planes,
     glows: glows ?? own.glows,
+    haze: haze ?? own.haze,
   };
 }

@@ -1,6 +1,8 @@
+import { type Emblems } from './banners.js';
 import { type HologramUrls } from './ships.js';
 import { type SkinChoice } from './paints.js';
 export type { HologramUrls } from './ships.js';
+export type { Emblems } from './banners.js';
 export type { SkinChoice } from './paints.js';
 export { STANCE_KINDS, type StanceKind } from './stances.js';
 export type { SkinTransition } from './skinSwitch.js';
@@ -23,6 +25,7 @@ export interface ShowOptions {
     background?: Background;
     padding?: number;
     skinTransition?: SkinTransition;
+    emblems?: Emblems | null;
 }
 export interface ShipView {
     setStance(stance: string, animate?: boolean): void;
@@ -32,6 +35,7 @@ export interface ShipView {
     setHighSlots(slots: ReadonlyArray<number | null>): void;
     setSubsystems(subsystems: ReadonlyArray<number>): void;
     setSkin(materialSetId: number | null): Promise<void>;
+    setEmblems(emblems: Emblems | null): Promise<void>;
     setBackground(background: Background): Promise<void>;
     setPadding(padding: number): void;
     capture(): Promise<Blob>;

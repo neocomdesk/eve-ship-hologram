@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  blendPointLights,
   cappedLight,
   MAX_LIGHT_PROFILES,
   MAX_POINT_LIGHTS,
@@ -26,6 +27,17 @@ describe('packPointLights', () => {
     expect([...packed.hues.slice(0, 8)]).toEqual([1, 0.5, 0, 0, 4, 2, 0, 0]);
     expect([...packed.aims.slice(0, 8)]).toEqual([0, 0, 0, -1, 0, 0, 0, -1]);
     expect([...packed.spots.slice(8)].every((value) => value === 0)).toBe(true);
+  });
+
+  it('gives plane lights only the slots the other lights leave', () => {
+    const plane = [-9, 0.1, 0.2, 0.5, 100, 100, 100, 0];
+    const short = packPointLights(light(1), undefined, undefined, undefined, plane);
+    expect(short.count).toBe(2);
+    expect(short.spots[4]).toBe(-9);
+    const full = Array.from({ length: MAX_POINT_LIGHTS }, (_, i) => light(i)).flat();
+    const packed = packPointLights(full, undefined, undefined, undefined, plane);
+    expect(packed.count).toBe(MAX_POINT_LIGHTS);
+    expect([...packed.spots].filter((_, i) => i % 4 === 0)).not.toContain(-9);
   });
 
   it('keeps the first lights the loop has room for', () => {
@@ -161,7 +173,9 @@ describe('cappedLight', () => {
 
   it('lights only the still hull, not the parts that move, as nothing shadows a light', () => {
     expect(skinShaders[0]).toContain('lampLit = bone < 0.5 ? 1.0 : 0.0;');
-    expect(skinShaders[1]).toContain('light += lampLit * pointLit(diffuse + fresnel, normal);');
+    expect(skinShaders[1]).toContain(
+      'light += lampLit * pointLit((diffuse + fresnel) * clean + (dustyDiffuse + dustyFresnel) * dirt, normal);'
+    );
   });
 });
 
@@ -221,5 +235,23 @@ describe('placeRiderLamps', () => {
     placeRiderLamps(packed, stillPose(2), [1, 1, 1], 3);
     expect([...packed.spots.slice(0, 3)]).toEqual([1, 2, 3]);
     expect([...packed.aims.slice(0, 3)]).toEqual([0, 0, 1]);
+  });
+});
+
+describe('blendPointLights', () => {
+  const rest = packPointLights([0, 0, 0, 1, 0.4, 0, 0, 1, 0, 0, 1, 0, 0.2, 0]);
+  const siege = packPointLights([0, 0, 0, 1, 0.8, 0, 0, 2, 0, 0, 1, 0, 0, 0.6]);
+
+  it('mixes a lamp both lists hold and fades in and out those only one holds', () => {
+    const { count, hues } = blendPointLights(rest, siege, 0.5);
+    expect(count).toBe(3);
+    const shown = Array.from({ length: count }, (_, i) =>
+      [...hues.subarray(i * 4, i * 4 + 3)].map((value) => Number(value.toFixed(2)))
+    );
+    expect(shown).toEqual([
+      [0.6, 0, 0],
+      [0, 0, 0.3],
+      [0, 0.1, 0],
+    ]);
   });
 });

@@ -12,11 +12,18 @@ import {
   QUAD_MESH,
   quadMesh,
 } from './lib/hologramEffects.mjs';
-import { unpackNormal } from './mesh.mjs';
+import { unpackFrame, unpackNormal } from './mesh.mjs';
 import { profileSamples, restLights } from './lib/hologramPointLights.mjs';
 import { restSmartLights } from './lib/hologramSmartLights.mjs';
 
 const NO_SMART_LIGHTS = { flares: [], beams: [], lamps: [], skipped: [] };
+function tangentsOf(vertex) {
+  if (!vertex.get('Normal')) return unpackFrame(vertex.get('Tangent'));
+  return {
+    tangent: vertex.get('Tangent')?.slice(0, 3) ?? [1, 0, 0],
+    binormal: vertex.get('Binormal')?.slice(0, 3) ?? [0, 1, 0],
+  };
+}
 const black = (path) => path.replace(/\.red$/i, '.black');
 
 const referencesOf = (root) =>
@@ -28,20 +35,40 @@ const referencesOf = (root) =>
 export function createEffectReader(open, readGr2) {
   const known = new Map();
   const profiles = new Map();
-  const playedBy = async (path) => {
+  const playedBy = async (path, held) => {
     const bytes = await open(black(path));
     if (!bytes.includes(PLAYS)) return [];
-    return playsAt(parseEffectParts(bytes));
+    return playsAt(parseEffectParts(bytes), held);
   };
-  const playedAtRest = async (controllers) => {
-    for (const path of controllers) if (!known.has(path)) known.set(path, playedBy(path));
-    return (await Promise.all(controllers.map((path) => known.get(path)))).flat();
+  const flight = async ({ positions, instances, ...drawn }) => {
+    const data = await open(positions);
+    if (data.toString('latin1', 84, 88) !== 'r\0\0\0')
+      throw new Error('traffic positions that are not one float each');
+    const [rows, width] = [data.readUInt32LE(12), data.readUInt32LE(16)];
+    const track = Array.from({ length: rows * width }, (_, i) =>
+      Number(data.readFloatLE(128 + i * 4).toPrecision(5))
+    );
+    const [mesh] = readGr2(await open(instances)).get('Meshes');
+    const ships = mesh
+      .get('PrimaryVertexData')
+      .get('Vertices')
+      .flatMap((ship) => [...ship.get('Position'), ...ship.get('TextureCoordinates0')])
+      .map((value) => Number(value.toPrecision(5)));
+    return { ...drawn, track, width, rows, instances: ships };
+  };
+  const playedAtRest = async (controllers, held) => {
+    const keys = controllers.map((path) => {
+      const key = JSON.stringify([path, held]);
+      if (!known.has(key)) known.set(key, playedBy(path, held));
+      return key;
+    });
+    return (await Promise.all(keys.map((key) => known.get(key)))).flat();
   };
   return {
-    async lights(controllers, item, colors, states, parts) {
+    async lights(controllers, item, colors, states, parts, held) {
       const bytes = await open(black(item.redFilePath));
       const root = parseEffectParts(bytes);
-      const played = await playedAtRest([...controllers, ...referencesOf(root)]);
+      const played = await playedAtRest([...controllers, ...referencesOf(root)], held);
       const stored = restLights(
         parseEffectParts(bytes),
         item,
@@ -49,15 +76,16 @@ export function createEffectReader(open, readGr2) {
         colors,
         states,
         false,
-        parts
+        parts,
+        held
       );
       try {
         assertDriversRead(root);
-        restEffect(root, played, colors);
+        restEffect(root, played, colors, held);
       } catch {
         return stored;
       }
-      const settled = restLights(root, item, played, colors, states, true, parts);
+      const settled = restLights(root, item, played, colors, states, true, parts, held);
       return {
         lights: [
           ...stored.lights.filter((light) => !light.profile),
@@ -79,14 +107,24 @@ export function createEffectReader(open, readGr2) {
         warp: restSmartLights(root, item, locatorSets, colors, states, parts, true),
       };
     },
-    async draws(controllers, item, colors, states, parts) {
+    async draws(controllers, item, colors, states, parts, held) {
       const root = parseEffectParts(await open(black(item.redFilePath)));
-      const played = await playedAtRest([...controllers, ...referencesOf(root)]);
+      const played = await playedAtRest([...controllers, ...referencesOf(root)], held);
       assertDriversRead(root);
-      const { flickers, lacking } = restEffect(root, played, colors);
+      const { flickers, lacking } = restEffect(root, played, colors, held);
       const drawn = effectDraws(root, item, states, parts);
       const uncoloured = lacking.map((name) => `the faction colour ${name}, which a faction lacks`);
-      return { ...drawn, skipped: [...drawn.skipped, ...uncoloured], flickers };
+      const traffic = [];
+      const unread = [];
+      for (const one of drawn.traffic) {
+        try {
+          traffic.push(await flight(one));
+        } catch (error) {
+          unread.push(error.message);
+        }
+      }
+      const skipped = [...drawn.skipped, ...uncoloured, ...unread];
+      return { ...drawn, traffic, skipped, flickers };
     },
     async mesh(path) {
       if (path === QUAD_MESH) return quadMesh();
@@ -98,6 +136,7 @@ export function createEffectReader(open, readGr2) {
           .map((vertex) => ({
             position: vertex.get('Position'),
             normal: vertex.get('Normal')?.slice(0, 3) ?? unpackNormal(vertex.get('Tangent')),
+            ...tangentsOf(vertex),
             uv: vertex.get('TextureCoordinates0'),
           })),
         indices: indicesOf(mesh),

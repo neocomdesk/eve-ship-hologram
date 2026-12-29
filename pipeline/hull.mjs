@@ -5,6 +5,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { gunzipSync } from 'node:zlib';
 import {
   parseHull,
+  readBannerSets,
   readChildSets,
   readHazeSets,
   readLocatorSets,
@@ -14,10 +15,15 @@ import {
   readSpotlightSets,
   readSpriteSets,
 } from './blackLights.mjs';
-import { hullFrame, readEngines } from './boosters.mjs';
+import { detailedMesh, groupsOf, hullFrame, indicesOf, readEngines } from './boosters.mjs';
 import { createGr2Reader } from './gr2.mjs';
 import { openClient } from './client.mjs';
-import { readAreas, readMesh } from './mesh.mjs';
+import { hullAreasOf, readAreas, readMesh, skinnedDecalAreas, unpackNormal } from './mesh.mjs';
+import { areaLook, lookIndexes } from './lib/hologramLooks.mjs';
+import { hullEffects } from './lib/hologramHullEffects.mjs';
+import { finishesOf, GENERIC_FILE, shaderDefaults } from './lib/hologramFinishes.mjs';
+import { averageColor } from './lib/hologramAverageColor.mjs';
+import { lightsPlanes } from './lib/hologramPointLights.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
 import { unpackOodle1 } from './vendor/oodle1.mjs';
 import { packHull } from './lib/hologramHull.mjs';
@@ -35,6 +41,7 @@ import {
   areaRuns,
   partSets,
 } from './lib/hologramSkins.mjs';
+import { pickHaze } from './lib/hologramHaze.mjs';
 import { pickPlanes, planeBones } from './lib/hologramPlanes.mjs';
 import { pickGlows } from './lib/hologramGlows.mjs';
 import { otherLampBones } from './lib/hologramLookLights.mjs';
@@ -84,18 +91,18 @@ function shownHull(packed) {
   return unpackHull(zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength));
 }
 
-function hullAreaRuns(hull, file, show) {
-  const areas = [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])];
-  if (areas.every((area) => (area.areaType ?? 0) === 0)) return null;
-  const marked = areas.toReversed().flatMap((area) => {
+function markedRuns(hull, areas, values, file, show) {
+  if (values.every((value) => value === 0)) return null;
+  const marked = areas.toReversed().flatMap((area, i) => {
     const part = readMesh(file(), {
       ...hull,
       opaqueAreas: [area],
+      decalAreas: [],
       transparentAreas: [],
     });
     return [...part.parts.values()].flat().map((triangle) => ({
       corners: triangle.map((vertex) => part.vertices[vertex].position),
-      type: area.areaType ?? 0,
+      type: values[areas.length - 1 - i],
     }));
   });
   const shown = show();
@@ -105,6 +112,42 @@ function hullAreaRuns(hull, file, show) {
     found,
     shown.parts.map((part) => part.triangles)
   );
+}
+
+function hullAreaRuns(hull, file, show, idOf) {
+  const areas = hullAreasOf(hull);
+  return markedRuns(hull, areas, areas.map(idOf), file, show);
+}
+
+function hullLooks(hull, file, show) {
+  const areas = hullAreasOf(hull);
+  const decals = new Set(skinnedDecalAreas(hull));
+  const { places, looks } = lookIndexes(areas.map((area) => areaLook(area, decals.has(area))));
+  const runs = markedRuns(hull, areas, places, file, show);
+  return runs && { runs, looks };
+}
+
+const defaults = once(async () => shaderDefaults(await open(GENERIC_FILE)));
+
+async function planeLightSets(hull, problems, hullName) {
+  if (hull.sof6 !== true) return [];
+  const planes = [];
+  for (const set of readPlaneSets(hull).filter(lightsPlanes)) {
+    const maps = [set.layer1MapResPath, set.layer2MapResPath, set.maskMapResPath];
+    try {
+      const colors = await Promise.all(
+        maps.filter(Boolean).map(async (map) => averageColor(await open(map)))
+      );
+      planes.push({
+        visibilityGroup: set.visibilityGroup,
+        items: set.items.filter((item) => !item.unreadable),
+        average: [0, 1, 2].map((i) => colors.reduce((product, color) => product * color[i], 1)),
+      });
+    } catch (error) {
+      problems.push(`${hullName}: a plane set's lights are left out (${error.message})`);
+    }
+  }
+  return planes;
 }
 
 async function readHull(hullName) {
@@ -124,6 +167,8 @@ async function readHull(hullName) {
     };
     found.engines = readEngines(file, hull);
     const { centre, size } = hullFrame(hull);
+    const banners = readBannerSets(hull);
+    if (banners.length > 0) found.banners = { sets: banners, centre, size };
     const boosters = boosterRows(hull.booster?.items, centre, size, found.engines);
     if (boosters.length > 0) found.boosters = boosters;
     try {
@@ -172,10 +217,23 @@ async function readHull(hullName) {
         `${hullName}: areas of type ${blocked.mixed.join(', ')} block different SKIN materials, so that type blocks none`
       );
     try {
-      const runs = hullAreaRuns(hull, file, shown);
+      const looks = hullLooks(hull, file, shown);
+      if (looks) found.looks = looks;
+    } catch (error) {
+      problems.push(`${hullName}: its area shaders could not be read (${error.message})`);
+    }
+    try {
+      const runs = hullAreaRuns(hull, file, shown, (area) => area.areaType ?? 0);
       if (runs) found.areas = runs;
     } catch (error) {
       problems.push(`${hullName}: its areas could not be read (${error.message})`);
+    }
+    try {
+      const { sets, idOf } = finishesOf(hullAreasOf(hull), await defaults());
+      const runs = hullAreaRuns(hull, file, shown, idOf);
+      if (runs) found.finishes = { sets, runs };
+    } catch (error) {
+      problems.push(`${hullName}: its sails and plating detail could not be read (${error.message})`);
     }
     try {
       const sets = readChildSets(hull);
@@ -183,6 +241,8 @@ async function readHull(hullName) {
         found.effects = {
           sets,
           controllers: readControllers(hull),
+          locatorSets: readLocatorSets(hull),
+          radius: hull.boundingSphere?.[3] ?? 0,
           centre,
           size,
         };
@@ -199,6 +259,7 @@ async function readHull(hullName) {
     if (!pointLightsOff.includes(hullName)) {
       try {
         found.pointLights = {
+          planes: await planeLightSets(hull, problems, hullName),
           sets: readChildSets(hull),
           haze: readHazeSets(hullBytes),
           sprites: hull.sof6 === true ? readSpriteSets(hull) : [],
@@ -262,6 +323,33 @@ async function readHull(hullName) {
     } catch (error) {
       problems.push(`${hullName}: its turning parts could not be read (${error.message})`);
     }
+    try {
+      if ((hull.additiveAreas ?? []).length > 0) {
+        const detailed = detailedMesh(file().get('Meshes'));
+        const drawn = hullEffects({
+          areas: hull.additiveAreas,
+          groups: groupsOf(detailed),
+          indices: indicesOf(detailed),
+          vertices: detailed
+            .get('PrimaryVertexData')
+            .get('Vertices')
+            .map((vertex) => ({
+              position: vertex.get('Position'),
+              normal: vertex.get('Normal') ?? unpackNormal(vertex.get('Tangent')),
+              uv: vertex.get('TextureCoordinates0'),
+              binding: vertex.get('BoneIndices')?.[0],
+            })),
+          boneParts: found.boneParts,
+          radius: hull.boundingSphere[3],
+        });
+        for (const what of drawn.skipped)
+          problems.push(`${hullName}: a hull area is not drawn (${what})`);
+        if (drawn.layers.length > 0)
+          found.hullFx = { layers: drawn.layers, meshes: drawn.meshes, centre, size };
+      }
+    } catch (error) {
+      problems.push(`${hullName}: its additive areas could not be read (${error.message})`);
+    }
     let planeSets = [];
     try {
       planeSets = readPlaneSets(hull);
@@ -283,7 +371,29 @@ async function readHull(hullName) {
     } catch (error) {
       problems.push(`${hullName}: its plane sets could not be read (${error.message})`);
     }
+    let hazeSets = [];
+    try {
+      hazeSets = readHazeSets(hullBytes);
+      const picked = pickHaze(
+        hazeSets,
+        centre,
+        size,
+        hull.sof6 === true,
+        idleStates,
+        found.boneParts
+      );
+      if (picked.items.length > 0) found.haze = picked;
+      if (picked.unreadable > 0)
+        problems.push(`${hullName}: ${picked.unreadable} haze sets/items could not be read`);
+      if (picked.halfSpherical > 0)
+        problems.push(
+          `${hullName}: ${picked.halfSpherical} half spherical haze sets are not drawn`
+        );
+    } catch (error) {
+      problems.push(`${hullName}: its haze sets could not be read (${error.message})`);
+    }
     found.lookLights = {
+      haze: hazeSets,
       lamps,
       lampParts,
       planes: planeSets,

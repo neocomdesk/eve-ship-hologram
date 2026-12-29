@@ -4,7 +4,7 @@ export interface Program {
   program: WebGLProgram;
   uniform: (name: string) => WebGLUniformLocation | null;
 }
-type Shaders = readonly [vertex: string, fragment: string];
+export type Shaders = readonly [vertex: string, fragment: string];
 
 const programs = new WeakMap<WebGL2RenderingContext, Map<Shaders, Program>>();
 

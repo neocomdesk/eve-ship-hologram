@@ -1,0 +1,275 @@
+import { describe, expect, it } from 'vitest';
+import { playsFor, restActions } from './hologramEffects.mjs';
+import { eventEmitters, firedEmitters, firedEntry, ONCE, revealedEmitters } from './hologramPropagators.mjs';
+
+const keys = (...pairs) => ({
+  class: 'Tr2CurveScalar',
+  keys: pairs.map(([time, value]) => ({ time, value, interpolation: 1 })),
+});
+
+function ship({ hides = true } = {}) {
+  const emitter = {
+    class: 'Tr2GpuUniqueEmitter',
+    maxLifeTime: 2,
+    sizes: [1, 2, 3],
+    color1: [1, 1, 1, 1],
+  };
+  const propagator = {
+    class: 'EveChildEffectPropagator',
+    name: 'steam',
+    display: false,
+    propagationType: 1,
+    locatorSetName: 'steam',
+    replayAfterDelay: true,
+    stopToClearDelay: 500,
+    triggerSphereRadiusCurve: keys([0, 0], [5, 1]),
+    effect: {
+      class: 'EveChildInstanceContainer',
+      source: {
+        class: 'EveChildContainer',
+        objects: [{ class: 'EveChildParticleSystem', particleEmitters: [emitter] }],
+        curveSets: [
+          {
+            name: 'play_start',
+            bindings: [
+              {
+                sourceObject: keys([0, 8], [3, 8]),
+                sourceAttribute: 'currentValue',
+                destinationObject: emitter,
+                destinationAttribute: 'rate',
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+  const set = (attribute, value) => ({
+    class: 'Tr2ActionSetValue',
+    destination: propagator,
+    attribute,
+    value,
+  });
+  const states = [
+    { name: 'start', transitions: [{ name: 'on', condition: 'ShipSpeed()<=0' }] },
+    {
+      name: 'on',
+      actions: [set('display', '1'), set('trigger', '1')],
+      transitions: [{ name: 'wait', condition: 'StateTime()>8' }],
+    },
+    {
+      name: 'wait',
+      actions: hides ? [set('display', '0')] : [],
+      transitions: [{ name: 'on', condition: 'StateTime()>300' }],
+    },
+  ];
+  return {
+    class: 'EveChildContainer',
+    objects: [propagator],
+    controllers: [{ stateMachines: [{ startState: states[0], states }] }],
+  };
+}
+
+const locators = [30, 90].map((x) => ({ position: [x, 0, 0], rotation: [0, 0, 0, 1] }));
+const picks = { locatorSets: [{ name: 'steam', locators }], radius: 100 };
+
+describe('firedEmitters', () => {
+  it('fires each locator as the sphere reaches it, round the idle cycle of states', () => {
+    const fired = firedEmitters(ship(), picks);
+    expect(fired.map(({ frame }) => frame[12])).toEqual([30, 90]);
+    expect(fired.map(({ period }) => period)).toEqual([308, 308]);
+    expect(fired[0].fired).toBeCloseTo(1.5, 1);
+    expect(fired[1].fired).toBeCloseTo(4.5, 1);
+  });
+
+  it('cuts a burst off where its state hides it', () => {
+    const late = firedEmitters(ship(), { ...picks, radius: 1000 / 11 })[1];
+    expect(late.length).toBeCloseTo(3, 1);
+    const hidden = firedEmitters(ship(), picks)[1];
+    expect(hidden.fired + hidden.length).toBeLessThanOrEqual(8);
+  });
+
+  it('spreads over its own locators to twice the farthest, and clears them as its curve ends', () => {
+    const own = ship();
+    Object.assign(own.objects[0], { propagationType: undefined, localLocators: { locators } });
+    expect(firedEmitters(own, picks).map(({ frame }) => frame[12])).toEqual([30, 90]);
+    Object.assign(own.objects[0], { replayAfterDelay: false });
+    const [first] = firedEmitters(own, picks);
+    expect(first.fired + first.length).toBeLessThanOrEqual(5);
+  });
+
+  it('draws nothing from a propagator no idle state triggers', () => {
+    const quiet = ship();
+    quiet.controllers = [];
+    expect(firedEmitters(quiet, picks)).toEqual([]);
+  });
+});
+
+describe('firedEntry', () => {
+  it('writes each burst as an emitter gated by its own start', () => {
+    const [made] = firedEntry(firedEmitters(ship(), picks));
+    expect(made).toMatchObject({ kind: 'gpu', rate: 8, slots: 16 });
+    expect(made.start).toBeCloseTo(1.5, 1);
+    expect(made.burst).toHaveLength(10);
+    expect(made.burst[0]).toBe(308);
+  });
+});
+
+describe('eventEmitters', () => {
+  const sieged = (looped) => {
+    const hull = ship();
+    const [propagator] = hull.objects;
+    propagator.display = true;
+    hull.controllers = [];
+    hull.curveSets = [
+      {
+        name: 'ShipStandard',
+        playOnLoad: false,
+        ranges: [{ name: 'SiegeLoop', startTime: 10, endTime: 30, looped }],
+        curves: [],
+        bindings: [
+          {
+            sourceObject: keys([0, 0], [11, 1], [12, 0]),
+            sourceAttribute: 'currentValue',
+            destinationObject: propagator,
+            destinationAttribute: 'trigger',
+          },
+        ],
+      },
+    ];
+    return hull;
+  };
+  const controller = {
+    variables: [{ name: 'InSiegeMode', defaultValue: 0 }],
+    stateMachines: [
+      {
+        states: [
+          { name: 'normal', transitions: [{ name: 'siege', condition: 'InSiegeMode!=0' }] },
+          {
+            name: 'siege',
+            actions: [
+              {
+                class: 'Tr2ActionPlayCurveSet',
+                curveSetName: 'ShipStandard',
+                rangeName: 'SiegeLoop',
+              },
+            ],
+            transitions: [{ name: 'normal', condition: 'InSiegeMode==0' }],
+          },
+        ],
+      },
+    ],
+  };
+  const event = { ...picks, event: 'siege', controllers: [controller] };
+
+  it('fires as the trigger pulse of the range a siege state plays ends', () => {
+    const [first] = eventEmitters(sieged(false), event);
+    expect(first.fired).toBeGreaterThan(1.9);
+    expect(first.period).toBe(ONCE);
+  });
+
+  it('repeats with a looped range', () => {
+    expect(eventEmitters(sieged(true), event)[0].period).toBe(20);
+  });
+
+  it('runs no machine that does not answer the event', () => {
+    expect(eventEmitters(sieged(false), { ...event, event: 'warpExit' })).toEqual([]);
+  });
+});
+
+describe('revealedEmitters', () => {
+  const smoking = () => {
+    const hull = ship();
+    const [propagator] = hull.objects;
+    Object.assign(propagator, { display: true, stopToClearDelay: 0 });
+    hull.controllers = [
+      {
+        variables: [{ name: 'InSiegeMode', defaultValue: 0 }],
+        stateMachines: [
+          {
+            states: [
+              { name: 'normal', transitions: [{ name: 'siege', condition: 'InSiegeMode!=0' }] },
+              {
+                name: 'siege',
+                actions: [{ class: 'Tr2ActionPlayCurveSet', curveSetName: 'show' }],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const wrapper = { class: 'EveChildContainer', display: false, objects: [propagator] };
+    hull.objects = [wrapper];
+    hull.curveSets = [
+      {
+        name: 'show',
+        playOnLoad: false,
+        curves: [],
+        bindings: [
+          {
+            sourceObject: keys([0, 1], [1, 1]),
+            sourceAttribute: 'currentValue',
+            destinationObject: wrapper,
+            destinationAttribute: 'display',
+          },
+        ],
+      },
+      {
+        name: 'play_start',
+        curves: [keys([0, 1], [0.001, 0])],
+        bindings: [
+          {
+            sourceObject: keys([0, 1], [0.001, 0]),
+            sourceAttribute: 'currentValue',
+            destinationObject: propagator,
+            destinationAttribute: 'trigger',
+          },
+        ],
+      },
+    ];
+    return hull;
+  };
+  const played = [{ class: 'Tr2ActionPlayCurveSet', curveSetName: 'show' }];
+
+  it('replays a loaded propagator that only the held state shows', () => {
+    const options = { ...picks, rest: { played: [] } };
+    const shown = revealedEmitters(smoking, {
+      ...options,
+      state: { played, held: { InSiegeMode: 1 } },
+    });
+    expect(shown[0].period).toBeCloseTo(5, 1);
+    expect(revealedEmitters(smoking, { ...options, state: { played: [] } })).toEqual([]);
+  });
+});
+
+describe('restActions held', () => {
+  const play = (rangeName) => ({
+    class: 'Tr2ActionPlayCurveSet',
+    curveSetName: 'ShipStandard',
+    rangeName,
+  });
+  const controller = {
+    variables: [{ name: 'InSiegeMode', defaultValue: 0 }],
+    stateMachines: [
+      {
+        states: [
+          {
+            name: 'normal',
+            actions: [play('NormalLoop')],
+            transitions: [{ name: 'siege', condition: 'InSiegeMode!=0' }],
+          },
+          { name: 'siege', actions: [play('SiegeLoop')] },
+        ],
+      },
+    ],
+  };
+  const plays = restActions(controller, { InSiegeMode: 1 }).map(({ action }) => action);
+  const rangeFor = (...names) =>
+    playsFor({ name: 'ShipStandard', ranges: names.map((name) => ({ name })) }, plays)[0]
+      .rangeName;
+
+  it('plays the siege range a set has, and keeps the rest range of one without it', () => {
+    expect(rangeFor('NormalLoop', 'SiegeLoop')).toBe('SiegeLoop');
+    expect(rangeFor('NormalLoop')).toBe('NormalLoop');
+  });
+});

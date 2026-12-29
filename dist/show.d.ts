@@ -1,4 +1,5 @@
 import type { ShipSet } from './ships.js';
+import type { Logos } from './banners.js';
 import { type IdlePose, type Skin } from './skin.js';
 import { type SkinTransition } from './skinSwitch.js';
 import { type StanceEntry } from './stances.js';
@@ -25,11 +26,12 @@ export interface ShowOptions {
     turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
 }
 export interface ShownShip {
-    applySkin: (skin: Skin, animate: boolean) => Promise<void> | void;
+    applySkin: (skin: Skin, animate: boolean, quiet?: boolean) => Promise<void> | void;
     setStance: (kind: string, animate: boolean) => void;
     setWarp: (warp: boolean, animate: boolean) => void;
     setSiege: (siege: boolean, animate: boolean) => void;
     setExpanded: (expanded: boolean) => void;
+    setEmblems: (logos: Logos) => void;
     setHighSlots: (slots: HighSlots) => void;
     setSubsystems: (subsystems: ReadonlyArray<number>) => void;
     setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;

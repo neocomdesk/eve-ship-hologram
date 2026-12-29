@@ -183,11 +183,11 @@ function settled(light, bound, frame, colors, atRest) {
 const partsOf = (root) => everyNode(root, (node) => (node.objects ?? []).filter(Boolean));
 const holdsLights = (node) => partsOf(node).some((part) => (part.lights ?? []).length > 0);
 
-function restDrivers(nodes, played) {
+function restDrivers(nodes, played, held) {
   const actions = nodes
     .flatMap((node) => node.controllers ?? [])
     .filter(Boolean)
-    .flatMap((controller) => restActions(controller))
+    .flatMap((controller) => restActions(controller, held))
     .map(({ action }) => action);
   const plays = [
     ...played,
@@ -259,9 +259,10 @@ export function restLights(
   colors = {},
   states,
   atRest = false,
-  parts
+  parts,
+  held
 ) {
-  const drivers = restDrivers(partsOf(root), played);
+  const drivers = restDrivers(partsOf(root), played, held);
   const lights = [];
   const skipped = new Set();
   const placed = {
@@ -444,6 +445,73 @@ export function spotlightLights(sets, colors, groups, states, parts) {
   return { lights, skipped: [...skipped] };
 }
 
+const FADE_MEAN = 0.5;
+const VIDEO_USAGES = [2, 3];
+
+export const lightsPlanes = (set) =>
+  !set.unreadable && !VIDEO_USAGES.includes(set.usage ?? 0) && set.items.some(litItem);
+
+const litItem = (item) => (item.lights ?? []).length > 0;
+
+function planeSkipReason(item, light, name, colors, states, parts) {
+  if (light.unreadable) return 'a plane light it could not read';
+  if (item.boneIndex > 0 && itemPart(item.boneIndex, states, parts) === null)
+    return 'a plane light on a moving part';
+  if (!colors[name]) return `a plane light of the faction colour ${name}, which the faction lacks`;
+  return null;
+}
+
+export function planeLights(sets, colors, groups, states, parts) {
+  const lights = [];
+  const skipped = new Set();
+  for (const set of sets) {
+    if (!groups.includes(set.visibilityGroup ?? 'primary')) continue;
+    for (const item of set.items.filter(litItem)) {
+      const name = COLOR_TYPE_NAMES[item.colorType ?? 0];
+      for (const light of item.lights) {
+        const reason = planeSkipReason(item, light, name, colors, states, parts);
+        if (reason) {
+          skipped.add(reason);
+          continue;
+        }
+        const tinted = colors[name].slice(0, 3).map((value) => value * (item.intensity?.[0] ?? 1));
+        const own = saturated(saturated(tinted, item.saturation?.[0] ?? 1), light.saturation ?? 1);
+        const color = saturated(
+          own.map((value, i) => value * set.average[i]),
+          light.saturation ?? 1
+        );
+        const lit = shining({
+          color,
+          brightness: (light.intensity ?? 1) * (item.blinkMode ? FADE_MEAN : 1),
+          radius: (light.outerScaleMultiplier ?? OUTER_SCALE) * Math.max(...(item.scaling ?? [1])),
+          noiseAmplitude: light.noiseAmplitude ?? 0,
+        });
+        const at = placedIn(
+          light.translation ?? ORIGIN,
+          compose(undefined, item.rotation, item.position)
+        );
+        const part = item.boneIndex > 0 ? itemPart(item.boneIndex, states, parts) : 0;
+        if (lit.radius > 0 && brightnessOf(lit) > 0) lights.push(tagged({ at, ...lit }, part));
+      }
+    }
+  }
+  return { lights, skipped: [...skipped] };
+}
+
+export function planeLightEntry(lights, centre, size) {
+  const joined = joinLights(lights.map((light) => ({ ...light, profile: light.part })));
+  return joined
+    .filter((light) => brightnessOf(light) >= POINT_LIGHT_FLOOR)
+    .toSorted((a, b) => brightnessOf(b) - brightnessOf(a))
+    .slice(0, POINT_LIGHT_CAP)
+    .flatMap(({ at, radius, light, part = 0 }) => [
+      ...at.map((value, axis) => round5((value - centre[axis]) / size)),
+      round5(radius / size),
+      ...light.map(round4),
+      part,
+    ]);
+}
+
 export function spotLightEntry(lights, centre, size) {
   const ranked = lights
     .filter((light) => brightnessOf(light) >= POINT_LIGHT_FLOOR)
@@ -524,11 +592,13 @@ export async function pickPointLights({
   bones = {},
   parts = {},
   lamps = {},
+  held,
 }) {
   const riders = {};
   const pointLights = {};
   const pointCones = {};
   const spotLights = {};
+  const planeSetLights = {};
   const left = new Map();
   const note = (what, hull) => left.set(what, (left.get(what) ?? new Set()).add(hull));
   for (const [hull, pick] of Object.entries(picks)) {
@@ -572,7 +642,8 @@ export async function pickPointLights({
               item,
               colors,
               bones[hull],
-              parts[hull]
+              parts[hull],
+              held
             );
             found.push(...still(lights));
             for (const part of skipped) note(part, hull);
@@ -581,6 +652,16 @@ export async function pickPointLights({
           }
         }
       }
+      const planes = planeLights(
+        pick.planes ?? [],
+        colors,
+        groups,
+        bones[hull],
+        parts[hull]
+      );
+      for (const part of planes.skipped) note(part, hull);
+      const planed = planeLightEntry(planes.lights, pick.centre, pick.size);
+      if (planed.length > 0) (planeSetLights[hull] ??= {})[faction] = planed;
       const profiled = [];
       for (const light of found) {
         if (!light.profile) profiled.push(light);
@@ -610,6 +691,7 @@ export async function pickPointLights({
     pointLights,
     pointCones,
     spotLights,
+    planeLights: planeSetLights,
     problems: [...left].map(
       ([what, names]) => `point lights left out on ${listed([...names])}: ${what}`
     ),

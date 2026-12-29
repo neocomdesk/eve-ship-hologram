@@ -10,7 +10,7 @@ function gr2(groups, vertices) {
     Meshes: [
       struct({
         PrimaryTopology: struct({
-          Groups: groups.map(() => struct({ TriFirst: number(0), TriCount: number(1) })),
+          Groups: groups.map((_, g) => struct({ TriFirst: number(g), TriCount: number(1) })),
           Indices: [],
           Indices16: indices.map((index) => struct({ Int16: number(index) })),
         }),
@@ -54,5 +54,29 @@ describe('readMesh', () => {
     };
     const [x, y, z] = readMesh(file, hull).vertices[0].normal;
     expect(Math.hypot(x, y, z)).toBeCloseTo(1, 5);
+  });
+
+  it('builds a decal area only where no other area covers the group', () => {
+    const file = gr2(
+      [0, 1, 2],
+      Array.from({ length: 3 }, (_, i) => ({
+        Position: [i, 0, 0],
+        Normal: [0, 0, 1],
+        TextureCoordinates0: [0, 0],
+      }))
+    );
+    const textures = (name) => [{ name: 'NormalMap', resFilePath: name }];
+    const hull = {
+      boundingSphere: [0, 0, 0, 1],
+      opaqueAreas: [{ index: 0, textures: textures('res:/a_n.dds') }],
+      decalAreas: [
+        { index: 0, count: 2, shader: 'quad/quadv5.fx', textures: textures('res:/b_n.dds') },
+        { index: 2, shader: 'quad/quadwreckv5.fx', textures: textures('res:/c_n.dds') },
+      ],
+    };
+    const mesh = readMesh(file, hull);
+    expect(mesh.parts.get('res:/a_n.dds')).toEqual([[0, 1, 2]]);
+    expect(mesh.parts.get('res:/b_n.dds')).toEqual([[3, 4, 5]]);
+    expect(mesh.parts.size).toBe(2);
   });
 });
