@@ -149,7 +149,7 @@ it; none stops the build.
   the four SoCT hulls. The build draws a child effect only when it can read the whole file and settle it at
   rest; the reason names the class, member, shader or controller that stopped it. To draw one more kind, add
   its class to `EFFECT_CLASSES` in `pipeline/lib/hologramEffectFile.mjs` and its drawing to `effectDraws` in
-  `pipeline/lib/hologramEffects.mjs`, with tests and the shader's own maths; never a look made up for it.
+  `pipeline/lib/hologramEffects.mjs` (mesh layers: `hologramEffectLayers.mjs`), with tests and the shader's own maths; never a look made up for it.
 - `effects drawn without <part> on N hulls (<three of them>)`: the hulls are drawn, less that part. Expected
   today for the four SoCT hulls: `their flicker, held at its middle value`. Any other part on one of them
   is a regression. `the light they cast on the hull` prints only for a hull named in
