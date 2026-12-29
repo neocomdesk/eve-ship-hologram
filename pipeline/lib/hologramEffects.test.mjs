@@ -327,6 +327,7 @@ function drivenEffect() {
                     },
                   },
                   { class: 'Tr2ActionPlaySound' },
+                  { class: 'Tr2ActionSetExternalControllerVariable', destinationOwner: 'Owner' },
                 ]
               ),
             ],

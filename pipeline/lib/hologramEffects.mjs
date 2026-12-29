@@ -67,7 +67,12 @@ const DEFAULTS = {
   color: [1, 1, 1, 1],
   value: [0, 0, 0, 0],
 };
-const QUIET_ACTIONS = ['Tr2ActionPlaySound', 'Tr2ActionPlayMeshAnimation', 'Tr2ActionSetValue'];
+const QUIET_ACTIONS = [
+  'Tr2ActionPlaySound',
+  'Tr2ActionPlayMeshAnimation',
+  'Tr2ActionSetValue',
+  'Tr2ActionSetExternalControllerVariable',
+];
 const MAX_HOPS = 8;
 const SAMPLES = 16;
 const STEADY = 1e-3;
