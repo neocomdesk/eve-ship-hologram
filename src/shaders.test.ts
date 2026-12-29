@@ -38,6 +38,28 @@ describe('shoulder', () => {
   });
 });
 
+describe('the light buffer', () => {
+  it.each([
+    ['skinShaders', 'encoded(light)'],
+    ['glowShaders', 'encoded(hue'],
+    ['glassShaders', 'encoded(shaded)'],
+    ['fogShaders', 'encoded(light)'],
+  ] as const)('%s stores display values, as the game does', (name, written) => {
+    expect(shaders[name][1]).toContain(written);
+  });
+
+  it.each(['planeShaders', 'flareShaders', 'spotlightGlowShaders', 'lightShaders'] as const)(
+    '%s adds its light as it is',
+    (name) => {
+      expect(shaders[name][1]).not.toContain('encoded(');
+    }
+  );
+
+  it('is read back to light before the film curve', () => {
+    expect(shaders.toneShaders[1]).toContain('film(decoded(here.rgb))');
+  });
+});
+
 describe('maskShaders', () => {
   it("weights its light by the texture's own alpha, not by the tint's alpha", () => {
     expect(shaders.maskShaders[1]).toContain('shine(texel.rgb * tint.rgb * texel.a,');

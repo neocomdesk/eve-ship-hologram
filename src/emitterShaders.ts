@@ -1,4 +1,4 @@
-import { common, particleOut } from './shaders.ts';
+import { common, particleOut, storedLight } from './shaders.ts';
 
 export const emitterShaders = [
   `${common}
@@ -262,15 +262,13 @@ uniform sampler2D map0;
 uniform sampler2D map1;
 uniform sampler2D map2;
 ${particleOut}
-vec3 linear(vec3 stored) {
-  return mix(pow((stored + 0.055) / 1.055, vec3(2.4)), stored / 12.92, lessThanEqual(stored, vec3(0.04045)));
-}
+${storedLight}
 
 void main() {
   if (kind == 0) {
     vec2 tiles = vec2(textureSize(map0, 0));
     vec4 texel = texture(map0, vec2(at0.x * tiles.y / tiles.x, at0.y));
-    vec4 lit = vec4(linear(texel.rgb), texel.a) * tint;
+    vec4 lit = vec4(decoded(texel.rgb), texel.a) * tint;
     shine(max(lit.rgb, 0.0), lit.a);
     return;
   }

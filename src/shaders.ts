@@ -98,6 +98,15 @@ vec3 placed(vec3 position) {
   return placedBy(position, int(bone));
 }
 `;
+export const storedLight = `
+vec3 encoded(vec3 linear) {
+  linear = max(linear, vec3(1e-35));
+  return mix(pow(linear, vec3(1.0 / 2.4)) * 1.055 - 0.055, linear * 12.92, lessThan(linear, vec3(0.0031308)));
+}
+vec3 decoded(vec3 stored) {
+  return mix(pow((stored + 0.055) / 1.055, vec3(2.4)), stored / 12.92, lessThanEqual(stored, vec3(0.04045)));
+}
+`;
 const film = `
 const float DISPLAY_GAMMA = 2.2;
 const float FILM_SEEN_SATURATION = 0.96;
@@ -631,6 +640,7 @@ layout(std140) uniform PointLights {
   vec4 pointSpreads[${MAX_POINT_LIGHTS}];
 };
 out vec4 colour;
+${storedLight}
 
 const float NEAREST_LIGHT = 1000.0;
 const int PROFILE_SAMPLES = ${PROFILE_SAMPLES};
@@ -882,7 +892,7 @@ void main() {
   float edge = smoothstep(0.035, 0.0, behind) * (1.0 - before);
   light += SCAN * edge * 1.1;
   light += SCAN * rim * 0.5 * smoothstep(0.85, 1.0, fill) * smoothstep(1.0, 0.9, fill) * (1.0 - before);
-  colour = vec4(light, 1.0);
+  colour = vec4(encoded(light), 1.0);
 }`,
 ];
 
@@ -969,6 +979,7 @@ uniform vec3 hues[${GLOWS_PER_DRAW}];
 uniform float fill;
 uniform float warp;
 out vec4 colour;
+${storedLight}
 
 const float TURN = 6.2831853;
 const float FACING = 0.35;
@@ -1017,7 +1028,7 @@ void main() {
     vec2 slid = spun(slidPlace(at, look.zw, moved[i].xy) - 0.5, moved[i]) + 0.5;
     float level = textureGrad(glow, slid, spun(atX * still, moved[i]), spun(atY * still, moved[i])).r;
     vec3 hue = mix(hues[i], ${warpLightGlsl} * max(hues[i].r, max(hues[i].g, hues[i].b)), warp);
-    light += hue * (pow(level, GLOW_POWER) * cover);
+    light += encoded(hue * (pow(level, GLOW_POWER) * cover));
   }
   colour = vec4(light * fill, 0.0);
 }`,
@@ -1190,6 +1201,7 @@ uniform vec3 glowColor;
 uniform float added;
 uniform float fill;
 out vec4 colour;
+${storedLight}
 
 ${reflecting}
 void main() {
@@ -1217,7 +1229,7 @@ void main() {
   light += diffuse * painted * (1.0 - 0.75 * facing);
   light += pow(texture(glowMap, at).r, 2.4) * glowColor;
   vec3 shaded = mix(light / (1.01 - painted), light, shares.x);
-  colour = vec4(shaded * (added > 0.0 ? fill : 1.0), (1.0 - painted) * fill);
+  colour = vec4(encoded(shaded) * (added > 0.0 ? fill : 1.0), (1.0 - painted) * fill);
 }`,
 ];
 
@@ -1276,6 +1288,7 @@ void main() {
 export const toneShaders: Shaders = [
   fullScreen,
   `${common}
+${storedLight}
 ${film}
 uniform sampler2D light;
 out vec4 colour;
@@ -1285,22 +1298,10 @@ const float PLANE_COVER = ${PLANE_COVER};
 
 void main() {
   vec4 here = texelFetch(light, ivec2(gl_FragCoord.xy), 0);
-  if (here.a <= 0.0) discard;
   float hull = floor(here.a * SAMPLES + 0.25) / SAMPLES;
   float sheet = max(here.a - hull, 0.0) / PLANE_COVER;
-  float lit = hull + sheet;
-  vec3 toned = pow(film(here.rgb / lit), vec3(1.0 / DISPLAY_GAMMA));
-  colour = vec4(toned * lit, hull + sheet * max(toned.r, max(toned.g, toned.b)));
-}`,
-];
-
-export const copyShaders: Shaders = [
-  fullScreen,
-  `${common}
-uniform sampler2D light;
-out vec4 colour;
-void main() {
-  colour = texelFetch(light, ivec2(gl_FragCoord.xy), 0);
+  vec3 toned = pow(film(decoded(here.rgb)), vec3(1.0 / DISPLAY_GAMMA));
+  colour = vec4(toned, min(hull + sheet * max(toned.r, max(toned.g, toned.b)), 1.0));
 }`,
 ];
 
@@ -1428,10 +1429,7 @@ vec2 inCell(vec2 uv, vec2 cell) {
   return (cell + mix(vec2(CELL_EDGE), vec2(1.0 - CELL_EDGE), clamp(uv, 0.0, 1.0))) / atlas;
 }
 
-vec3 linear(vec3 stored) {
-  return mix(pow((stored + 0.055) / 1.055, vec3(2.4)), stored / 12.92, lessThanEqual(stored, vec3(0.04045)));
-}
-
+${storedLight}
 float remap(float value, float low, float high) {
   float span = high - low;
   return clamp((value - low) / (abs(span) < 1e-6 ? 1e-6 : span), 0.0, 1.0);
@@ -1451,13 +1449,13 @@ void main() {
     blend
   );
   if (heat.y <= 0.0) discard;
-  heat.x = linear(vec3(heat.x)).x;
+  heat.x = decoded(vec3(heat.x)).x;
   vec4 hue = texture(ramp, vec2(remap(heat.x, look.x, look.y), lived));
-  vec3 light = linear(hue.rgb) * brightness;
+  vec3 light = decoded(hue.rgb) * brightness;
   if (glowLook.z > 0.0)
     light += texture(glow, vec2(remap(heat.x, glowLook.x, glowLook.y), lived)).rgb * glowLook.z;
   float alpha = clamp(heat.y * hue.a * look.w, 0.0, 1.0);
-  shine(light * alpha, alpha);
+  shine(encoded(light) * alpha, alpha);
 }`,
 ];
 
@@ -1502,14 +1500,7 @@ float boosterIntensity() {
 vec3 riding(vec3 point, int follows) {
   return follows > 0 ? (placedBy(point * size + centre, follows) - centre) / size : point;
 }
-vec3 encoded(vec3 linear) {
-  linear = max(linear, vec3(1e-35));
-  return mix(pow(linear, vec3(1.0 / 2.4)) * 1.055 - 0.055, linear * 12.92, lessThan(linear, vec3(0.0031308)));
-}
-vec3 decoded(vec3 stored) {
-  return mix(pow((stored + 0.055) / 1.055, vec3(2.4)), stored / 12.92, lessThanEqual(stored, vec3(0.04045)));
-}
-`;
+${storedLight}`;
 
 export const boosterSpriteShaders: Shaders = [
   `${common}
