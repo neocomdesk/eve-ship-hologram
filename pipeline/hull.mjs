@@ -19,6 +19,7 @@ import { createGr2Reader } from './gr2.mjs';
 import { openClient } from './client.mjs';
 import { readAreas, readMesh, unpackNormal } from './mesh.mjs';
 import { hullEffects } from './lib/hologramHullEffects.mjs';
+import { sailsOf } from './lib/hologramSails.mjs';
 import { averageColor } from './lib/hologramAverageColor.mjs';
 import { lightsPlanes } from './lib/hologramPointLights.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
@@ -87,9 +88,11 @@ function shownHull(packed) {
   return unpackHull(zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength));
 }
 
-function hullAreaRuns(hull, file, show) {
-  const areas = [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])];
-  if (areas.every((area) => (area.areaType ?? 0) === 0)) return null;
+const shownAreas = (hull) => [...(hull.opaqueAreas ?? []), ...(hull.transparentAreas ?? [])];
+
+function hullAreaRuns(hull, file, show, idOf) {
+  const areas = shownAreas(hull);
+  if (areas.every((area) => idOf(area) === 0)) return null;
   const marked = areas.toReversed().flatMap((area) => {
     const part = readMesh(file(), {
       ...hull,
@@ -98,7 +101,7 @@ function hullAreaRuns(hull, file, show) {
     });
     return [...part.parts.values()].flat().map((triangle) => ({
       corners: triangle.map((vertex) => part.vertices[vertex].position),
-      type: area.areaType ?? 0,
+      type: idOf(area),
     }));
   });
   const shown = show();
@@ -196,10 +199,17 @@ async function readHull(hullName) {
         `${hullName}: areas of type ${blocked.mixed.join(', ')} block different SKIN materials, so that type blocks none`
       );
     try {
-      const runs = hullAreaRuns(hull, file, shown);
+      const runs = hullAreaRuns(hull, file, shown, (area) => area.areaType ?? 0);
       if (runs) found.areas = runs;
     } catch (error) {
       problems.push(`${hullName}: its areas could not be read (${error.message})`);
+    }
+    try {
+      const { sets, idOf } = sailsOf(shownAreas(hull));
+      const runs = hullAreaRuns(hull, file, shown, idOf);
+      if (runs) found.sails = { sets, runs };
+    } catch (error) {
+      problems.push(`${hullName}: its sails could not be read (${error.message})`);
     }
     try {
       const sets = readChildSets(hull);

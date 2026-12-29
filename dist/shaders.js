@@ -573,6 +573,8 @@ uniform samplerCube nebula;
 uniform sampler2D normalMap;
 uniform sampler2D skin;
 uniform sampler2D surface;
+uniform sampler2D sailMap;
+uniform vec3 sailWeave;
 precision highp sampler2DShadow;
 uniform sampler2DShadow shadowMap;
 uniform vec3 shadowRight;
@@ -683,6 +685,16 @@ float patternCover(sampler2D mask, vec2 at, vec2 border) {
   return texture(mask, at).r * kept.x * kept.y * patterned;
 }
 
+float woven(float material) {
+  if (sailWeave.z < 0.5) return material;
+  float weight = clamp(1.031915 - abs(material * 3.191489), 0.0, 1.0);
+  vec2 tiled = at * sailWeave.x;
+  float c = cos(sailWeave.y);
+  float s = sin(sailWeave.y);
+  float thread = texture(sailMap, vec2(c * tiled.x - s * tiled.y, s * tiled.x + c * tiled.y)).r;
+  return mix(material, thread, weight);
+}
+
 void main() {
   if (aboveBase < 0.0) discard;
   float height = clamp((rest.y - span.x) / (span.y - span.x), 0.0, 1.0);
@@ -701,8 +713,9 @@ void main() {
   vec2 cover = vec2(
     patternCover(patternMask0, patternAt.xy, patternBorder.xy),
     patternCover(patternMask1, patternAt.zw, patternBorder.zw));
+  float material = woven(paint.a);
   for (int i = 0; i < 4; i++) {
-    float share = clamp(1.0319 - 3.1915 * abs(paint.a - float(i) / 3.0), 0.0, 1.0);
+    float share = clamp(1.0319 - 3.1915 * abs(material - float(i) / 3.0), 0.0, 1.0);
     vec3 slotD = slotDiffuse[i];
     vec3 slotF = slotFresnel[i];
     float slotG = slotGloss[i];

@@ -141,7 +141,7 @@ it; none stops the build.
 - `<hull>: the skin lists N parts, the hull has M`: the skin's part list does not match the packed hull, so
   the viewer skips the skin and draws the bare hull. The build lists the parts the packer keeps (it drops
   a part with no triangles, such as the carriers' empty booster area); none today.
-- `<hull>: its areas could not be read` or `faction <name>: no area of type <n>`: that hull's glass, sails or
+- `<hull>: its areas could not be read`, `<hull>: its sails could not be read` or `faction <name>: no area of type <n>`: that hull's glass, sails or
   reactor take the hull's paint.
 - `<hull>: its turning parts stay still (...)`: a vertex sits on two bones, or the hull has more than 16
   turning bones (`MAX_SPINS`, in `pipeline/lib/hologramSpins.mjs` and `src/pose.ts`).

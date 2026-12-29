@@ -27,18 +27,21 @@ function typesOf(runs, parts) {
     }
     return types;
 }
-export function areaDraws(parts, runs, source) {
+export function areaDraws(parts, runs, source, sails = null) {
     const types = typesOf(runs, source?.parts ?? parts);
+    const weaves = typesOf(sails, source?.parts ?? parts);
     let triangle = 0;
     return parts.map((count) => {
         const draws = [];
         for (const end = triangle + count; triangle < end; triangle++) {
-            const type = types?.[source ? source.triangles[triangle] : triangle] ?? 0;
+            const at = source ? source.triangles[triangle] : triangle;
+            const type = types?.[at] ?? 0;
+            const sail = weaves?.[at] ?? 0;
             const last = draws.at(-1);
-            if (last?.type === type)
+            if (last?.type === type && (last.sail ?? 0) === sail)
                 last.count += 1;
             else
-                draws.push({ type, first: triangle, count: 1 });
+                draws.push({ type, first: triangle, count: 1, ...(sail ? { sail } : {}) });
         }
         return draws;
     });
