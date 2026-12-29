@@ -19,6 +19,7 @@ import {
   scalarAt,
 } from './hologramEffects.mjs';
 import { hidden } from './hologramEffects.mjs';
+import { gatherRiders, riderEntries } from './hologramRiders.mjs';
 
 const FX = 'res:/graphics/effect/managed/space/specialfx/';
 const scalar = (name, ...points) => ({
@@ -531,6 +532,7 @@ describe('effectDraws', () => {
     expect(effectDraws(held(undefined), {}, ['moving', 'still'])).toEqual({
       layers: [],
       flares: [],
+      halos: [],
       opaques: [],
       lights: 0,
       skipped: ['what sits on a moving part'],
@@ -563,6 +565,7 @@ describe('effectDraws', () => {
     expect(effectDraws(held(1), { translation: [0, 0, 4] }, ['still', 'moving'], [0, 5])).toEqual({
       layers: [],
       flares: [],
+      halos: [],
       opaques: [],
       lights: 0,
       skipped: ["what sits on a moving part, placed off the ship's frame"],
@@ -1485,6 +1488,128 @@ describe('hidden', () => {
   it('is a part switched off in its file or settled to nothing at rest', () => {
     for (const display of [false, 0, -1, Number.NaN]) expect(hidden({ display })).toBe(true);
     for (const display of [true, 1, 0.5, undefined]) expect(hidden({ display })).toBe(false);
+  });
+});
+
+describe('the halo modifier', () => {
+  const quad = (over = {}) => ({
+    class: 'EveChildQuad',
+    color: [0.2, 0.4, 0.6, 1],
+    brightness: 0.5,
+    effect: { effectFilePath: `${FX}flarequad.fx` },
+    ...over,
+  });
+  const halo = (objects, over = {}) => ({
+    class: 'EveChildContainer',
+    transformModifiers: [{ class: 'EveChildModifierHalo' }],
+    objects,
+    ...over,
+  });
+
+  it('takes the size from the whole frame and fades round its third axis', () => {
+    const { flares, halos, skipped } = effectDraws({
+      class: 'EveChildContainer',
+      objects: [
+        halo([quad({ scaling: [3, 4, 1], translation: [0, 0, 1] })], {
+          scaling: [2, 2, 5],
+          translation: [1, 2, 3],
+        }),
+      ],
+    });
+    expect(skipped).toEqual([]);
+    expect(flares).toEqual([]);
+    expect(halos).toEqual([
+      {
+        at: [1, 2, 3],
+        offset: [0, 0, 5],
+        axis: [0, 0, 1],
+        size: [9, 12],
+        light: [0.1, 0.2, 0.3],
+      },
+    ]);
+  });
+
+  it('keeps the halo through a container inside it', () => {
+    const { halos } = effectDraws({
+      class: 'EveChildContainer',
+      objects: [
+        halo([{ class: 'EveChildContainer', translation: [1, 0, 0], objects: [quad()] }], {
+          scaling: [2, 2, 2],
+        }),
+      ],
+    });
+    expect(halos).toEqual([expect.objectContaining({ at: [0, 0, 0], offset: [2, 0, 0] })]);
+  });
+
+  it('draws a lens flare card under it as a soft glow', () => {
+    const { halos, skipped } = effectDraws({
+      class: 'EveChildContainer',
+      objects: [
+        {
+          class: 'EveChildMesh',
+          transformModifiers: [{ class: 'EveChildModifierHalo' }],
+          scaling: [6, 8, 2],
+          mesh: {
+            additiveAreas: [{ effect: { effectFilePath: `${FX}lensflares/flare.fx` } }],
+          },
+        },
+      ],
+    });
+    expect(skipped).toEqual([]);
+    expect(halos).toEqual([
+      expect.objectContaining({ size: [6, 8], soft: true, offset: [0, 0, 0] }),
+    ]);
+  });
+
+  it('names a mesh it cannot draw inside one', () => {
+    const { skipped } = effectDraws({
+      class: 'EveChildContainer',
+      objects: [halo([{ class: 'EveChildMesh', mesh: {} }])],
+    });
+    expect(skipped).toEqual(['a mesh under the modifier EveChildModifierHalo']);
+  });
+
+  it('writes its flares apart from the ones every viewer reads', () => {
+    const draws = {
+      layers: [],
+      flares: [],
+      halos: [
+        {
+          at: [3, 2, 1],
+          offset: [0, 0, 4],
+          axis: [0, 1, 0],
+          size: [2, 6],
+          light: [0.1, 0.2, 0.3],
+          soft: true,
+          part: 2,
+        },
+      ],
+    };
+    const { entry } = effectEntry(draws, new Map(), new Map(), [1, 0, 1], 2);
+    expect(entry.flares).toEqual([]);
+    expect(entry.halos).toEqual([[1, 1, 0, -1, 3, 0.1, 0.2, 0.3, 0, 1, 0, 0, 0, 0, 2, 0, 2, 1]]);
+    const bare = effectEntry({ layers: [], flares: [] }, new Map(), new Map(), [0, 0, 0], 1);
+    expect(bare.entry).not.toHaveProperty('halos');
+  });
+});
+
+describe('halos on a moving part', () => {
+  it('go with the riders, under their own list', () => {
+    const halo = {
+      at: [1, 0, 0],
+      offset: [0, 0, 0],
+      axis: [0, 0, 1],
+      size: [1, 1],
+      light: [1, 1, 1],
+      part: 3,
+    };
+    const picked = gatherRiders({
+      effects: { a__b: { layers: [], flares: [], halos: [halo] } },
+      frames: { a: { centre: [0, 0, 0], size: 1 } },
+    });
+    const { riders } = riderEntries(picked, new Map(), new Map(), () => 0);
+    expect(riders.a__b.halos).toEqual([[1, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 3, 1]]);
+    expect(riders.a__b.flares).toEqual([]);
   });
 });
 

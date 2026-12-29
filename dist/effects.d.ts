@@ -28,6 +28,7 @@ export interface EffectDraws<Texture> {
     }[];
     layers: EffectLayer<Texture>[];
     flares: number[][];
+    halos?: number[][];
     warp?: number;
 }
 export declare const warpWeight: (kind: number, warp: number) => number;

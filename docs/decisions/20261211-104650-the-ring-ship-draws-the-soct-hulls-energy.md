@@ -44,7 +44,7 @@ _Recorded 2026-12-11 · issue #7294._
 - **Left out, each with a build line.** The point lights an effect casts on the hull (the ring's hull shader
   takes no such lights); meshes in any list but `additiveAreas`; any shader but the three above; the shader
   options `UBER_DEPTH_ON`, `VARIATION=PHONG`, `COLOR_TYPE=RAMP` and three diffuse maps; the transform modifiers
-  other than the camera-facing one (`EveChildModifierHalo`, `AttachToBone`, `SRT`); a flare turned in its own
+  other than the camera-facing one (`AttachToBone`, `SRT`); a flare turned in its own
   frame; a mesh area flagged `reversed` (no file uses it today, so the flip was never seen and is refused
   rather than guessed). A `Tr2Mesh` or area with `display` off is not drawn, as in the game. One line per
   reason with the count of hulls: `effects not drawn on N hulls` for a hull that draws nothing,
