@@ -6,6 +6,7 @@ import {
   multiply,
   restActions,
   rowOf,
+  sourcePart,
   write,
 } from "./hologramEffects.mjs";
 import { evaluate } from "./hologramExpression.mjs";
@@ -305,7 +306,10 @@ function settle(bindings, control) {
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     const changed = active.filter(({ binding, time }) => {
       try {
-        const value = curveValue(binding.sourceObject, time);
+        const value = sourcePart(
+          curveValue(binding.sourceObject, time),
+          binding.sourceAttribute,
+        );
         const {
           destinationObject,
           destinationAttribute = "",

@@ -1,4 +1,4 @@
-import { MESH_AREAS, parseFirst } from './hologramEffectFile.mjs';
+import { MESH_AREAS, PARTICLE_CLASSES, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
 import { localOf, ridden, rideOf } from './hologramPointLights.mjs';
 import { everLit, layerPulse, markPulses } from './hologramPulses.mjs';
@@ -63,8 +63,15 @@ export const EFFECT_VERTEX_CAP = 4096;
 export const MORE_VERTEX_CAP = 28672;
 const VERTEX_NUMBERS = 8;
 export const AT_REST = { ShipSpeed: () => 0, ShipMaxSpeed: () => 1 };
-const SETTLED = { ...AT_REST, StateTime: () => Infinity };
-const MEAN_NOISE = { fractal: () => 0.5, noise: () => 0.5 };
+const SETTLED = { ...AT_REST, StateTime: () => Infinity, CurveSetTime: () => 0 };
+const midway = (from, to) => (from + to) / 2;
+const MEAN_NOISE = {
+  fractal: () => 0.5,
+  noise: () => 0.5,
+  randomConstant: midway,
+  randconst: midway,
+  randhash: midway,
+};
 const EXPRESSION_NUMBERS = ['input1', 'input2', 'input3', 'input4'];
 
 function holds(condition, variables) {
@@ -183,6 +190,10 @@ export function curveValue(curve, time) {
     return turned([curve.yaw, curve.pitch, curve.roll].map((axis) => scalarAt(axis, time)));
   if (curve.class === 'TriPerlinCurve') return (curve.offset ?? 0) + (curve.scale ?? 1) / 2;
   if (curve.class === 'Tr2CurveScalarExpression') return evaluated(curve.expression, curve, time);
+  if (curve.class === 'Tr2CurveVector3Expression')
+    return [curve.expressionX, curve.expressionY, curve.expressionZ].map((expression) =>
+      evaluated(expression, curve, time)
+    );
   if (curve.class === 'Tr2CurveEulerRotationExpression')
     return turned(
       [curve.expressionYaw, curve.expressionPitch, curve.expressionRoll].map((expression) =>
@@ -227,17 +238,28 @@ function moves(curve, from, to) {
   );
 }
 
+const NUMBERS = ['float', 'uint', 'bool'];
+
+export function sourcePart(value, attribute = '') {
+  const [, part] = attribute.split('.');
+  if (!part || !Array.isArray(value)) return value;
+  const at = Math.max('xyzw'.indexOf(part), 'rgba'.indexOf(part));
+  return at < 0 ? value : value[at];
+}
+
 export function write(target, path, value, scale, offset) {
   const [name, part] = path.split('.');
   const axis = part && !Array.isArray(value) ? 'xyzw'.indexOf(part) : -1;
   const before = target[name];
-  const old = before ?? (target.class === LONE ? undefined : DEFAULTS[name]);
+  const scalar = NUMBERS.includes(PARTICLE_CLASSES[target.class]?.[name]);
+  const bare = scalar || target.class === LONE || target.class === VARIABLE;
+  const old = before ?? (bare ? undefined : DEFAULTS[name]);
+  const isNumber = scalar || (old !== undefined && !Array.isArray(old));
+  if (Array.isArray(value) && isNumber) return false;
   if (axis >= 0) {
     target[name] = [...(old ?? [0, 0, 0, 0])];
     target[name][axis] = value * scale + offset[0];
   } else if (Array.isArray(value)) {
-    if (old !== undefined && !Array.isArray(old))
-      throw new Error('a binding that puts a vector in a number');
     target[name] = (old ?? value).map((kept, i) =>
       i < value.length ? value[i] * scale + offset[i] : kept
     );
@@ -283,12 +305,24 @@ export function playedRange(set, plays) {
 
 const CAMERA = 'EveCameraFxAttributes';
 
+const VARIABLE = 'Tr2ControllerFloatVariable';
+const SHIP_FX = 'EveSpaceObjectFxAttributes';
+const SHIP_FX_AT_REST = { activationStrength: 1, activeTurretCount: 0, killCount: 0 };
+
 const bindingsOf = (set) =>
   (set.bindings ?? []).filter(({ sourceObject }) => sourceObject?.class !== CAMERA);
 
 function boundValue({ sourceObject, sourceAttribute }, time, colors) {
-  if (sourceObject.class !== INHERITS) return curveValue(sourceObject, time);
-  return colors[sourceAttribute];
+  if (sourceObject.class === INHERITS) return colors[sourceAttribute];
+  if (sourceObject.class === VARIABLE && sourceAttribute === 'value') {
+    const { name, value, defaultValue } = sourceObject;
+    return SHIP_AT_REST[name] ?? value ?? defaultValue ?? 0;
+  }
+  if (sourceObject.class !== SHIP_FX)
+    return sourcePart(curveValue(sourceObject, time), sourceAttribute);
+  if (!Object.hasOwn(SHIP_FX_AT_REST, sourceAttribute))
+    throw new Error(`the ship's ${sourceAttribute}, which the ring does not know`);
+  return SHIP_FX_AT_REST[sourceAttribute];
 }
 
 export function restEffect(root, played = [], colors = {}) {
@@ -319,7 +353,7 @@ export function restEffect(root, played = [], colors = {}) {
     if (range.looped) loops.push({ set, range });
     const sources = new Set(bindingsOf(set).map((binding) => binding.sourceObject));
     for (const curve of sources) {
-      if (!curve || curve.class === INHERITS || curve.class === MIXER) continue;
+      if (!curve || [INHERITS, MIXER, SHIP_FX, VARIABLE].includes(curve.class)) continue;
       if (curve.class === 'TriPerlinCurve' || moves(curve, from, to)) flickers += 1;
     }
     steps.push({ set, time: from });
@@ -330,25 +364,37 @@ export function restEffect(root, played = [], colors = {}) {
       .map((binding) => ({ set, binding, time }))
   );
   const lacking = new Set();
-  const pass = (timeOf) =>
-    bound.filter((one) => {
+  const pass = (timeOf) => {
+    for (const one of bound) {
       const { binding } = one;
       const value = boundValue(binding, timeOf(one), colors);
       if (value === undefined) lacking.add(binding.sourceAttribute);
-      return (
-        value !== undefined &&
+      else
         write(
           binding.destinationObject,
           binding.destinationAttribute ?? '',
           value,
           binding.scale ?? 1,
           binding.offset ?? [0, 0, 0, 0]
-        )
-      );
-    }).length;
+        );
+    }
+  };
+  const written = () =>
+    JSON.stringify(
+      bound.map(
+        ({ binding }) =>
+          binding.destinationObject[(binding.destinationAttribute ?? '').split('.')[0]]
+      )
+    );
   const settle = (timeOf) => {
-    for (let passes = 1; pass(timeOf) > 0; passes++)
+    let before = written();
+    for (let passes = 1; ; passes++) {
+      pass(timeOf);
+      const after = written();
+      if (after === before) return;
       if (passes === MAX_PASSES) throw new Error('its bindings never settle');
+      before = after;
+    }
   };
   settle(({ time }) => time);
   for (const { set, range } of loops)
@@ -555,12 +601,37 @@ function cardOf(node) {
 }
 
 export const REFERENCE = 'Tr2ControllerReference';
+export const PLAYS = 'Tr2ActionPlayCurveSet';
+
+export function playsAt(controller) {
+  const machines = controller.stateMachines ?? [];
+  const states = machines.flatMap((machine) => machine.states ?? []);
+  const read = [
+    controller,
+    ...(controller.variables ?? []),
+    ...machines,
+    ...states,
+    ...states.flatMap((state) => state.transitions ?? []),
+  ];
+  const actions = states.flatMap((state) => state.actions ?? []);
+  if (
+    read.some((part) => part.unread) ||
+    actions.some((action) => action.class === PLAYS && action.unread)
+  )
+    throw new Error('a controller that plays its curves could not be read');
+  return restActions(controller)
+    .map(({ action }) => action)
+    .filter((action) => action.class === PLAYS);
+}
+
+const SOUND_CURVE = 'AudEventCurve';
 
 export function assertDriversRead(root) {
   const seen = new Set();
   const check = (driver) => {
     if (typeof driver !== 'object' || driver === null || seen.has(driver)) return;
     seen.add(driver);
+    if (driver.class === SOUND_CURVE) return;
     if (driver.unread) throw new Error('something that drives it that it could not read');
     for (const [key, part] of Object.entries(driver))
       if (key !== 'destinationObject' && key !== 'actions') check(part);
