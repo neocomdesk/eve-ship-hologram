@@ -108,7 +108,6 @@ function unpackLayer<K extends string>(
 }
 import {
   engineShaders,
-  copyShaders,
   lightShaders,
   shadowShaders,
   skinShaders,
@@ -199,7 +198,6 @@ export const SCENE_SHADERS = [
   engineShaders,
   lightShaders,
   toneShaders,
-  copyShaders,
   planeShaders,
   bannerShaders,
   effectShaders,
@@ -224,7 +222,6 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     engine: createProgram(gl, engineShaders),
     light: createProgram(gl, lightShaders),
     tone: createProgram(gl, toneShaders),
-    copy: createProgram(gl, copyShaders),
   };
   const { light, textures, drawLight } = ghost;
   const planes = createPlaneLayer(gl);
@@ -765,18 +762,14 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       events.siegeExit.draw(select, scroll, emitterFill, lite);
       events.warpExit.draw(select, scroll, emitterFill, lite);
     }
+    drawGlows(select);
     const bends = !lite && distortion.gather(select, scroll, shown, warped, sieged);
     light.resolve();
     gl.disable(gl.DEPTH_TEST);
-    drawLight(programs.tone);
-    gl.enable(gl.DEPTH_TEST);
-    drawGlows(select);
-    gl.disable(gl.DEPTH_TEST);
-    light.resolve();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    drawLight(programs.copy);
+    drawLight(programs.tone);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
     if (bends) distortion.apply((gl.canvas as HTMLCanvasElement).clientWidth);

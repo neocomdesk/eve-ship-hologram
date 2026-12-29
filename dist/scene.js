@@ -43,7 +43,7 @@ function unpackLayer(layer, entry, moves, vertices, lights, riders) {
         ? new StanceDirector(layer.director?.kind ?? layer.kind, (clip) => lengths.get(clip) ?? 0)
         : null;
 }
-import { engineShaders, copyShaders, lightShaders, shadowShaders, skinShaders, toneShaders, planeShaders, effectShaders, flareShaders, glassShaders, fogShaders, maskShaders, glowShaders, spotlightConeShaders, spotlightGlowShaders, boosterSpriteShaders, boosterFlameShaders, } from "./shaders.js";
+import { engineShaders, lightShaders, shadowShaders, skinShaders, toneShaders, planeShaders, effectShaders, flareShaders, glassShaders, fogShaders, maskShaders, glowShaders, spotlightConeShaders, spotlightGlowShaders, boosterSpriteShaders, boosterFlameShaders, } from "./shaders.js";
 import { emitterShaders } from "./emitterShaders.js";
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
@@ -83,7 +83,6 @@ export const SCENE_SHADERS = [
     engineShaders,
     lightShaders,
     toneShaders,
-    copyShaders,
     planeShaders,
     bannerShaders,
     effectShaders,
@@ -107,7 +106,6 @@ export function createScene(gl, { hull, whole }, ghost) {
         engine: createProgram(gl, engineShaders),
         light: createProgram(gl, lightShaders),
         tone: createProgram(gl, toneShaders),
-        copy: createProgram(gl, copyShaders),
     };
     const { light, textures, drawLight } = ghost;
     const planes = createPlaneLayer(gl);
@@ -646,18 +644,14 @@ export function createScene(gl, { hull, whole }, ghost) {
             events.siegeExit.draw(select, scroll, emitterFill, lite);
             events.warpExit.draw(select, scroll, emitterFill, lite);
         }
+        drawGlows(select);
         const bends = !lite && distortion.gather(select, scroll, shown, warped, sieged);
         light.resolve();
         gl.disable(gl.DEPTH_TEST);
-        drawLight(programs.tone);
-        gl.enable(gl.DEPTH_TEST);
-        drawGlows(select);
-        gl.disable(gl.DEPTH_TEST);
-        light.resolve();
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        drawLight(programs.copy);
+        drawLight(programs.tone);
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.disable(gl.BLEND);
         if (bends)

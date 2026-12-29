@@ -1,10 +1,4 @@
-import { common, edgeLight, effectShaders, type Shaders } from './shaders.ts';
-
-const encoding = `
-vec3 encoded(vec3 light) {
-  light = max(light, vec3(1e-35));
-  return mix(pow(light, vec3(1.0 / 2.4)) * 1.055 - 0.055, light * 12.92, lessThan(light, vec3(0.003131)));
-}`;
+import { common, edgeLight, effectShaders, storedLight, type Shaders } from './shaders.ts';
 
 export const twoColorShaders: Shaders = [
   effectShaders[0],
@@ -17,7 +11,7 @@ uniform float fill;
 uniform float cover;
 out vec4 colour;
 
-${encoding}
+${storedLight}
 
 void main() {
   vec3 seen = view * (point - eye);
@@ -84,11 +78,8 @@ uniform float blended;
 ${edgeLight}
 out vec4 colour;
 
-vec3 linear(vec3 stored) {
-  return mix(pow((stored + 0.055) / 1.055, vec3(2.4)), stored / 12.92, lessThanEqual(stored, vec3(0.04045)));
-}
 
-${encoding}
+${storedLight}
 
 vec2 cell(float frame, vec2 uv) {
   float row = min(atlas.y - 1.0, floor(frame / atlas.x));
@@ -127,7 +118,7 @@ void main() {
   } else {
     texel = textureGrad(flipbook, cell(frame, uv), dx, dy);
   }
-  texel.rgb = linear(texel.rgb);
+  texel.rgb = decoded(texel.rgb);
   vec4 shade = vec4(texel.rgb * colors.z, texel.a);
   if (ramped > 0.5) {
     float span = colors.y - colors.x;
@@ -135,7 +126,7 @@ void main() {
     vec2 size = vec2(textureSize(ramp, 0));
     vec2 at = vec2(clamp(heat, 0.5 / size.x, 1.0 - 0.5 / size.x), 0.5 / size.y);
     vec4 hue = textureLod(ramp, at, 0.0);
-    shade = vec4(linear(hue.rgb) * colors.z, texel.a * hue.a);
+    shade = vec4(decoded(hue.rgb) * colors.z, texel.a * hue.a);
   }
   shade.a = clamp(shade.a * edgeLight(normalize(eye - point), normalize(outward)), 0.0, 1.0);
   shade *= texture(mask, maskAt) * texture(layer1, layerAt.xy) * texture(layer2, layerAt.zw);
