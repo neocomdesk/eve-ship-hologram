@@ -59,6 +59,19 @@ export interface PlaneSet<Texture> {
     items: number[][];
 }
 export declare function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[];
+export interface Finish {
+    sail?: [tile: number, angle: number];
+    detail?: [tile: number, strength: number, z: number, w: number][];
+    selector?: number[];
+    albedo?: number[];
+    fresnel?: number[];
+}
+export interface Finishes<Map> {
+    sets: ((Finish & {
+        maps: Map[];
+    }) | null)[];
+    runs: number[][];
+}
 export declare function skinEffects(skin: Skin): readonly EffectDraws<ImageBitmap>[];
 export declare function recessShading(occlusion: Skin['occlusion'], vertices: number, tallest: number): ImageBitmap | null;
 export interface Skin {
@@ -72,6 +85,7 @@ export interface Skin {
         dust: ImageBitmap | null;
         heat: ImageBitmap | null;
     };
+    finishes: Finishes<ImageBitmap> | null;
     spins: SpinEntry | null;
     moves: MoveEntry | null;
     engines: number[][];
@@ -104,6 +118,7 @@ export interface Skin {
     pointLights: unknown;
     pointCones: unknown;
     spotLights: unknown;
+    planeLights: unknown;
     riderLamps: unknown;
     occlusion: {
         map: ImageBitmap;
@@ -158,6 +173,7 @@ interface SkinIndex {
         dust?: string;
         heat?: string;
     };
+    finishes?: Record<string, Finishes<string>>;
     spins?: Record<string, SpinEntry>;
     moves?: Record<string, MoveEntry>;
     stances?: Record<string, string>;
@@ -176,6 +192,7 @@ interface SkinIndex {
     glows?: Record<string, GlowSet<string>[]>;
     glowTints?: Record<string, number[][]>;
     effectSets?: Record<string, string>;
+    hullEffects?: Record<string, string>;
     riderSets?: Record<string, string>;
     moreEffects?: Record<string, string>;
     smartLightsInWarp?: Record<string, string>;
@@ -184,6 +201,7 @@ interface SkinIndex {
     pointLights?: Record<string, Record<string, unknown>>;
     pointCones?: Record<string, Record<string, unknown>>;
     spotLights?: Record<string, Record<string, unknown>>;
+    planeLights?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;
     fog?: Record<string, Record<string, unknown>>;
     fogInWarp?: Record<string, Record<string, unknown>>;

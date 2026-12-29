@@ -8,6 +8,7 @@ export interface TriangleSource {
 export interface AreaDraw {
   type: number;
   look?: number;
+  finish?: number;
   first: number;
   count: number;
 }
@@ -44,10 +45,12 @@ export function areaDraws(
   parts: number[],
   runs: number[][] | null,
   source?: TriangleSource,
-  lookRuns: number[][] | null = null
+  lookRuns: number[][] | null = null,
+  finishes: number[][] | null = null
 ): AreaDraw[][] {
   const types = typesOf(runs, source?.parts ?? parts);
   const looks = typesOf(lookRuns, source?.parts ?? parts);
+  const worked = typesOf(finishes, source?.parts ?? parts);
   let triangle = 0;
   return parts.map((count) => {
     const draws: AreaDraw[] = [];
@@ -55,9 +58,18 @@ export function areaDraws(
       const at = source ? source.triangles[triangle]! : triangle;
       const type = types?.[at] ?? 0;
       const look = looks?.[at] ?? 0;
+      const finish = worked?.[at] ?? 0;
       const last = draws.at(-1);
-      if (last?.type === type && (last.look ?? 0) === look) last.count += 1;
-      else draws.push({ type, ...(look ? { look } : {}), first: triangle, count: 1 });
+      if (last?.type === type && (last.look ?? 0) === look && (last.finish ?? 0) === finish)
+        last.count += 1;
+      else
+        draws.push({
+          type,
+          ...(look ? { look } : {}),
+          first: triangle,
+          count: 1,
+          ...(finish ? { finish } : {}),
+        });
     }
     return draws;
   });

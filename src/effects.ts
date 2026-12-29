@@ -36,6 +36,7 @@ export interface EffectLayer<Texture> {
   pulse?: Pulse;
   soft?: number[];
   perVertex?: number;
+  lifted?: number;
   second?: EffectHalf<Texture>;
   glass?: EffectGlass<Texture>;
   motion?: EffectMotion<Texture>;
@@ -172,6 +173,7 @@ function isLayer(value: unknown): value is EffectLayer<string> {
     LAYER_NUMBERS.every((name) => typeof layer[name] === 'number') &&
     LAYER_LISTS.every((name) => numbers(layer[name])) &&
     names(layer.maps) &&
+    (layer.lifted === undefined || typeof layer.lifted === 'number') &&
     (layer.perVertex === undefined || typeof layer.perVertex === 'number') &&
     (layer.second === undefined || isHalf(layer.second)) &&
     (layer.glass === undefined || isGlass(layer.glass)) &&
@@ -242,6 +244,7 @@ export interface PackedLayer<Texture> {
   soft: Float32Array;
   frameNow: Float32Array;
   perVertex: boolean;
+  lifted: boolean;
   second: PackedHalf<Texture> | null;
   glass: PackedGlass<Texture> | null;
   motion: PackedMotion<Texture> | null;
@@ -367,6 +370,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         fresnel: Float32Array.from(layer.fresnel),
         ...moving(layer),
         perVertex: (layer.perVertex ?? layer.twoSided) === 1,
+        lifted: layer.lifted === 1,
         second: packedHalf(layer.second),
         glass: packedGlass(layer.glass),
         motion: packedMotion(layer.motion),

@@ -27,6 +27,7 @@ export interface EffectLayer<Texture> {
     pulse?: Pulse;
     soft?: number[];
     perVertex?: number;
+    lifted?: number;
     second?: EffectHalf<Texture>;
     glass?: EffectGlass<Texture>;
     motion?: EffectMotion<Texture>;
@@ -102,6 +103,7 @@ export interface PackedLayer<Texture> {
     soft: Float32Array;
     frameNow: Float32Array;
     perVertex: boolean;
+    lifted: boolean;
     second: PackedHalf<Texture> | null;
     glass: PackedGlass<Texture> | null;
     motion: PackedMotion<Texture> | null;

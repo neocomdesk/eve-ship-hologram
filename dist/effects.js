@@ -70,6 +70,7 @@ function isLayer(value) {
     return (LAYER_NUMBERS.every((name) => typeof layer[name] === 'number') &&
         LAYER_LISTS.every((name) => numbers(layer[name])) &&
         names(layer.maps) &&
+        (layer.lifted === undefined || typeof layer.lifted === 'number') &&
         (layer.perVertex === undefined || typeof layer.perVertex === 'number') &&
         (layer.second === undefined || isHalf(layer.second)) &&
         (layer.glass === undefined || isGlass(layer.glass)) &&
@@ -183,6 +184,7 @@ export function packEffects(given) {
                 fresnel: Float32Array.from(layer.fresnel),
                 ...moving(layer),
                 perVertex: (layer.perVertex ?? layer.twoSided) === 1,
+                lifted: layer.lifted === 1,
                 second: packedHalf(layer.second),
                 glass: packedGlass(layer.glass),
                 motion: packedMotion(layer.motion),

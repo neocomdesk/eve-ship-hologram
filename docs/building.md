@@ -148,7 +148,7 @@ it; none stops the build.
 - `<hull>: its area shaders could not be read`: that hull's decal areas are drawn whole and its heat areas
   glow as plain hull. `skins.json` lists these under `areaLooks` (per hull: `runs`, look and triangle count pairs
   over each mesh part, and `looks`), with the dust and heat noise textures under `noise`.
-- `<hull>: its areas could not be read` or `faction <name>: no area of type <n>`: that hull's glass, sails or
+- `<hull>: its areas could not be read`, `<hull>: its sails and plating detail could not be read (...)` or `faction <name>: no area of type <n>`: that hull's glass, sails or
   reactor take the hull's paint.
 - `<hull>: its turning parts stay still (...)`: a vertex sits on two bones, or the hull has more than 16
   turning bones (`MAX_SPINS`, in `pipeline/lib/hologramSpins.mjs` and `src/pose.ts`).
@@ -173,6 +173,9 @@ it; none stops the build.
   rest; the reason names the class, member, shader or controller that stopped it. To draw one more kind, add
   its class to `EFFECT_CLASSES` in `pipeline/lib/hologramEffectFile.mjs` and its drawing to `effectDraws` in
   `pipeline/lib/hologramEffects.mjs` (mesh layers: `hologramEffectLayers.mjs`), with tests and the shader's own maths; never a look made up for it.
+- `<hull>: a hull area is not drawn (<reason>)` or `<hull>: its additive areas could not be read (...)`: one of a hull's additive areas uses a shader or a parameter
+  `pipeline/lib/hologramHullEffects.mjs` does not draw. `a plane light ...` in the point light notes is a light on a
+  plane set item that could not be placed or coloured.
 - `effects drawn without <part> on N hulls (<three of them>)`: the hulls are drawn, less that part. Expected
   today for the four SoCT hulls: `their flicker, held at its middle value`. Any other part on one of them
   is a regression. `the light they cast on the hull` prints only for a hull named in

@@ -41,6 +41,7 @@ import {
   type Cone,
   type IdlePose,
   type Skin,
+  type Finishes,
 } from './skin.ts';
 import { dropFloatingPieces } from './floatingPieces.ts';
 import { unpackMoves, type MoveEntry, type Riders } from './moves.ts';
@@ -123,6 +124,10 @@ import {
 import { emitterShaders } from './emitterShaders.ts';
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
+const FINISH_UNIT = 13;
+const FINISH_MAPS = 3;
+const SAILED = 1;
+const DETAILED = 2;
 const FOG_FADE_SECONDS = 1.2;
 const KEY: [number, number, number] = (() => {
   const raw = [0.539, 0.539, 0.647];
@@ -171,6 +176,7 @@ interface PaintLook {
   decalBuffer: WebGLBuffer | null;
   occlusion: WebGLTexture | null;
   pattern: ReturnType<typeof createPatterns>;
+  finishes: Finishes<WebGLTexture>['sets'];
   pointCount: number;
   pointBuffer: WebGLBuffer | null;
   points: PackedPointLights;
@@ -282,6 +288,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   gl.uniform1i(programs.skin.uniform('occlusionMap'), 7);
   gl.uniform1i(programs.skin.uniform('dustNoise'), DUST_UNIT);
   gl.uniform1i(programs.skin.uniform('heatNoise'), HEAT_UNIT);
+  for (let i = 0; i < FINISH_MAPS; i++)
+    gl.uniform1i(programs.skin.uniform(`finishMap${i}`), FINISH_UNIT + i);
   gl.uniform3fv(programs.skin.uniform('shadowRight'), SHADOW_RIGHT);
   gl.uniform3fv(programs.skin.uniform('shadowUp'), SHADOW_UP);
   for (const followed of [
@@ -476,7 +484,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       skin.pointLights,
       skin.pointCones,
       skin.spotLights,
-      skin.riderLamps
+      skin.riderLamps,
+      skin.planeLights
     );
     const pattern = createPatterns(gl, programs.skin, openEverywhere);
     pattern.set(skin.pattern);
@@ -495,6 +504,9 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       looks: skin.areaLooks?.looks ?? [PLAIN_LOOK],
       dustNoise: skin.noise?.dust ? createTexture(gl, [skin.noise.dust]) : null,
       heatNoise: skin.noise?.heat ? createTexture(gl, [skin.noise.heat]) : null,
+      finishes: (skin.finishes?.sets ?? []).map(
+        (set) => set && { ...set, maps: set.maps.map((map) => createTexture(gl, [map])) }
+      ),
       pointCount: points.count,
       pointBuffer: uniformBuffer(points.block),
       points,
@@ -504,7 +516,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
             skin.siege.pointLights ?? skin.pointLights,
             skin.siege.pointLights === undefined ? skin.pointCones : skin.siege.pointCones,
             skin.siege.spotLights ?? skin.spotLights,
-            skin.siege.riderLamps ?? skin.riderLamps
+            skin.siege.riderLamps ?? skin.riderLamps,
+            skin.planeLights
           )
         : null,
       pointsAt: 0,
@@ -516,6 +529,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       ...worn.sets,
       ...worn.normals,
       ...worn.surfaces,
+      ...worn.finishes.flatMap((set) => set?.maps ?? []),
       worn.decals,
       worn.decalSurface,
       worn.occlusion,
@@ -604,6 +618,27 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     gl.activeTexture(gl.TEXTURE0 + HEAT_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, worn.heatNoise ?? plainNoise);
     pattern.bind();
+    let finished = -1;
+    const finish = (id: number) => {
+      if (id === finished) return;
+      finished = id;
+      const set = worn.finishes[id - 1];
+      const kind = set ? (set.sail ? SAILED : DETAILED) : 0;
+      gl.uniform1i(programs.skin.uniform('finishKind'), kind);
+      if (!set) return;
+      const data = set.sail ? [[...set.sail, 0, 0]] : set.detail!;
+      gl.uniform4fv(programs.skin.uniform('finishData'), data.flat());
+      if (kind === DETAILED) {
+        gl.uniform4fv(programs.skin.uniform('detailSelector'), set.selector!);
+        gl.uniform3fv(programs.skin.uniform('detailAlbedo'), set.albedo!);
+        gl.uniform3fv(programs.skin.uniform('detailFresnel'), set.fresnel!);
+      }
+      set.maps.forEach((map, i) => {
+        gl.activeTexture(gl.TEXTURE0 + FINISH_UNIT + i);
+        gl.bindTexture(gl.TEXTURE_2D, map);
+      });
+      gl.activeTexture(gl.TEXTURE0);
+    };
     gl.activeTexture(gl.TEXTURE0);
     draws.forEach((ranges, i) => {
       const texture = worn.sets[i];
@@ -614,14 +649,16 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         gl.bindTexture(gl.TEXTURE_2D, worn.surfaces[i] ?? plainSurface);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, worn.normals[i] ?? textures.normalMaps[i]!);
-        for (const { type, look: index, first, count } of ranges) {
+        for (const { type, look: index, finish: id, first, count } of ranges) {
           paint(type, index);
+          finish(id ?? 0);
           gl.drawElements(gl.TRIANGLES, count * 3, gl.UNSIGNED_INT, first * 12);
         }
       }
     });
     if (turrets.count > 0 || opaques.count > 0) {
       paint(TURRET_PAINT);
+      finish(0);
       turrets.draw();
       opaques.draw();
     }
@@ -898,7 +935,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         ghost.partTriangles,
         skin.areaRuns,
         ghost.pieces.source,
-        skin.areaLooks?.runs ?? null
+        skin.areaLooks?.runs ?? null,
+        skin.finishes?.runs
       );
       glowRuns = shownRuns(
         draws,

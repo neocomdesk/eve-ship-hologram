@@ -29,6 +29,17 @@ describe('packPointLights', () => {
     expect([...packed.spots.slice(8)].every((value) => value === 0)).toBe(true);
   });
 
+  it('gives plane lights only the slots the other lights leave', () => {
+    const plane = [-9, 0.1, 0.2, 0.5, 100, 100, 100, 0];
+    const short = packPointLights(light(1), undefined, undefined, undefined, plane);
+    expect(short.count).toBe(2);
+    expect(short.spots[4]).toBe(-9);
+    const full = Array.from({ length: MAX_POINT_LIGHTS }, (_, i) => light(i)).flat();
+    const packed = packPointLights(full, undefined, undefined, undefined, plane);
+    expect(packed.count).toBe(MAX_POINT_LIGHTS);
+    expect([...packed.spots].filter((_, i) => i % 4 === 0)).not.toContain(-9);
+  });
+
   it('keeps the first lights the loop has room for', () => {
     const many = Array.from({ length: MAX_POINT_LIGHTS + 3 }, (_, i) => light(i)).flat();
     const packed = packPointLights(many);
