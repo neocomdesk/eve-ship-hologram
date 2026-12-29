@@ -131,8 +131,11 @@ Returns a `Hologram` for one hosted build. Create it once and reuse it: it reads
 
 ### `hologram.show(canvas, typeId, options?) → Promise<ShipView>`
 
-Draws the type's hull on the canvas and resolves once it is on screen; the paint, lights and effects load
-after and fade in. Rejects when the build has no hull for the type, the browser has no WebGL 2, or a hull
+Draws the type's hull on the canvas and resolves once that bare hull is drawn, which is the signal to reveal
+the canvas. The backdrop, paint, lights and effects load after and fade in; the view's methods can be called at
+once, and what needs more than the hull is applied when it is ready. Do not wait for anything else before
+revealing: `skinsFor` and `hasWarpClip` read `skins.json`, which is large and is not asked for until the hull
+is drawn. If a shader the paint needs cannot be built, `onLost` is called. Rejects when the build has no hull for the type, the browser has no WebGL 2, or a hull
 file cannot be loaded. Options:
 
 | Option     | Default   | What it does                                                                                     |
@@ -222,7 +225,8 @@ Each layer degrades on its own:
 
 | Missing                                                    | What the viewer does                                           |
 | ---------------------------------------------------------- | -------------------------------------------------------------- |
-| `ships.json`, the type's hull, a normal map or the backdrop | `show()` rejects: show your fallback                           |
+| `ships.json`, the type's hull, a normal map or the grid    | `show()` rejects: show your fallback                           |
+| the nebula (the backdrop's six faces)                      | the ship without its backdrop, and without its reflections     |
 | `skins.json`, or the type is not in it                      | the bare hull, in the hologram look, with no idle pose         |
 | a paint set (`sets/<set>.<hash>.webp`)                       | the whole skin is skipped: the bare hull                       |
 | a surface, normal, decal, plane, effect or recess-shading file | that piece is left out; the rest of the skin is drawn        |

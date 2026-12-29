@@ -55,7 +55,7 @@ export function recessShading(occlusion, vertices, tallest) {
 }
 const SMART_GROUP = 'smart';
 async function readIndex(base) {
-    const response = await fetch(`${base}skins.json`);
+    const response = await fetch(`${base}skins.json`, { priority: 'low' });
     if (response.status === 404)
         return null;
     if (!response.ok)
@@ -63,16 +63,32 @@ async function readIndex(base) {
     const type = response.headers.get('content-type') ?? '';
     return type.includes('json') ? (await response.json()) : null;
 }
+function deferred() {
+    let resolve;
+    const promise = new Promise((done) => (resolve = done));
+    return { promise, resolve };
+}
 export function skinSource(base) {
     let index = null;
+    const holds = new Set();
     return {
         base,
         index() {
-            index ??= readIndex(base).catch((error) => {
+            index ??= Promise.all(holds)
+                .then(() => readIndex(base))
+                .catch((error) => {
                 index = null;
                 throw error;
             });
             return index;
+        },
+        hold() {
+            const { promise, resolve } = deferred();
+            holds.add(promise);
+            return () => {
+                holds.delete(promise);
+                resolve();
+            };
         },
     };
 }

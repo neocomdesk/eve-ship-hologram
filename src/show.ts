@@ -3,7 +3,9 @@ import { Camera } from './camera.ts';
 import { addControls } from './controls.ts';
 import { loadFiles } from './load.ts';
 import { slowFrames } from './fog.ts';
-import { createScene } from './scene.ts';
+import { createScene, SCENE_SHADERS } from './scene.ts';
+import { createGhost, GHOST_SHADERS, type Ghost } from './ghost.ts';
+import { compileAhead } from './gl.ts';
 import { skinBitmaps, type IdlePose, type Skin } from './skin.ts';
 import {
   layerDip,
@@ -39,7 +41,7 @@ export interface ShowOptions {
 }
 
 export interface ShownShip {
-  applySkin: (skin: Skin, animate: boolean) => void;
+  applySkin: (skin: Skin, animate: boolean) => Promise<void> | void;
   setStance: (kind: string, animate: boolean) => void;
   setWarp: (warp: boolean, animate: boolean) => void;
   setSiege: (siege: boolean, animate: boolean) => void;
@@ -123,8 +125,23 @@ export async function showShip(
   }: ShowOptions
 ): Promise<ShownShip> {
   signal.throwIfAborted();
+  const loading = loadFiles(hologram, typeId, signal);
+  const closeFiles = () =>
+    void loading.then(
+      ({ normalMaps, grid, nebula }) => {
+        for (const bitmap of [...normalMaps, grid]) bitmap.close();
+        void nebula.then(
+          (faces) => faces.forEach((face) => face.close()),
+          () => undefined
+        );
+      },
+      () => undefined
+    );
   const gl = canvas.getContext('webgl2', { alpha: true, depth: false, antialias: false });
-  if (gl === null) throw new Error('This browser has no WebGL 2');
+  if (gl === null) {
+    closeFiles();
+    throw new Error('This browser has no WebGL 2');
+  }
   const free = () => gl.getExtension('WEBGL_lose_context')?.loseContext();
   signal.addEventListener('abort', free, { once: true });
   canvas.addEventListener('webglcontextlost', (event) => {
@@ -132,23 +149,21 @@ export async function showShip(
     if (!signal.aborted) onLost?.();
   });
 
-  let scene: ReturnType<typeof createScene>;
-  let files: Awaited<ReturnType<typeof loadFiles>>;
+  let ghost: Ghost;
+  let files: Awaited<typeof loading>;
   try {
-    files = await loadFiles(hologram, typeId, signal);
-    try {
-      signal.throwIfAborted();
-      scene = createScene(gl, files);
-    } finally {
-      for (const bitmap of [...files.normalMaps, ...files.nebula, files.grid]) bitmap.close();
-    }
+    const compiled = compileAhead(gl, GHOST_SHADERS, signal);
+    [files] = await Promise.all([loading, compiled]);
+    signal.throwIfAborted();
+    ghost = createGhost(gl, files, transparent);
+    for (const bitmap of [...files.normalMaps, files.grid]) bitmap.close();
   } catch (error) {
+    closeFiles();
     free();
     throw error;
   }
-  scene.setBackground(null, transparent, false);
-  scene.setPadding(padding);
-  scene.setTransition(skinTransition);
+  ghost.setPadding(padding);
+  let scene: ReturnType<typeof createScene> | null = null;
   const camera = new Camera(files.hull.radius / files.hull.size, glide);
   let frame: number | undefined;
   let last: number | undefined;
@@ -165,7 +180,7 @@ export async function showShip(
     for (const bitmap of skinBitmaps(skin)) bitmap?.close();
   };
   const showLayers = (skin: Skin) => {
-    scene.setLayers(skin);
+    scene?.setLayers(skin);
     shownLayers = layerLook(skin);
     closeSkin(skin);
   };
@@ -186,7 +201,7 @@ export async function showShip(
     const elapsed = now - (last ?? now);
     const moving = camera.move(elapsed);
     let filling = false;
-    if (switching !== null) {
+    if (switching !== null && scene !== null) {
       const progress = Math.min(1, switching.from + (now - switching.at) / SWITCH_MS);
       switching.progress = progress;
       const eased = progress * progress * (3 - 2 * progress);
@@ -201,11 +216,12 @@ export async function showShip(
       filling = progress < 1;
       if (!filling) switching = null;
     }
-    scene.draw(camera.eye, now / 1000);
+    (scene ?? ghost).draw(camera.eye, now / 1000);
     busy = moving || filling;
     const pace = lite() ? elapsed * LITE_SLOW_SCALE : elapsed;
-    if (alive && !moving && !filling && scene.foggy && slow(pace)) scene.dropFog();
-    const again = moving || filling || (alive && visible) || scene.shifting(now / 1000);
+    if (alive && !moving && !filling && scene?.foggy && slow(pace)) scene.dropFog();
+    const again =
+      moving || filling || (alive && visible) || (scene ?? ghost).shifting(now / 1000);
     last = again ? now : undefined;
     frame = again ? requestAnimationFrame(render) : undefined;
   };
@@ -219,7 +235,7 @@ export async function showShip(
       canvas.clientHeight,
       lite() ? LITE_SUPERSAMPLE : SUPERSAMPLE
     );
-    scene.draw(camera.eye, performance.now() / 1000);
+    (scene ?? ghost).draw(camera.eye, performance.now() / 1000);
     wake();
   };
   const observer = new ResizeObserver(resize);
@@ -237,33 +253,50 @@ export async function showShip(
     if (switching?.pending) closeSkin(switching.pending);
   });
 
-  if (isStanceKind(stance)) scene.setStance(stance, false, performance.now() / 1000);
-  const posed = pose
-    ? poseBeforeSkin(pose, signal, scene, (reach) => {
-        camera.refit(reach);
+  const painted = () =>
+    new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const sky = files.nebula.then(
+    (faces) => {
+      if (!signal.aborted) {
+        ghost.setSky(faces);
         wake();
-      })
-    : Promise.resolve();
-  if (warp) scene.setWarp('warp', false, performance.now() / 1000);
-  if (siege) scene.setSiege(true, false, performance.now() / 1000);
-  const clipsFrom = (
-    clips: Promise<StanceEntry | null> | undefined,
-    set: (entry: StanceEntry) => number | null
-  ) => {
-    if (!clips) return;
-    void Promise.all([clips, posed]).then(
-      ([entry]) => {
-        if (entry === null || signal.aborted) return;
-        const reach = set(entry);
-        if (reach !== null) camera.refit(reach);
-        wake();
-      },
-      () => undefined
-    );
+      }
+      for (const face of faces) face.close();
+    },
+    () => undefined
+  );
+  const build = (full: ReturnType<typeof createScene>) => {
+    scene = full;
+    full.setTransition(skinTransition);
+    if (isStanceKind(stance)) full.setStance(stance, false, performance.now() / 1000);
+    const posed = pose
+      ? poseBeforeSkin(pose, signal, full, (reach) => {
+          camera.refit(reach);
+          wake();
+        })
+      : Promise.resolve();
+    if (warp) full.setWarp('warp', false, performance.now() / 1000);
+    if (siege) full.setSiege(true, false, performance.now() / 1000);
+    const clipsFrom = (
+      clips: Promise<StanceEntry | null> | undefined,
+      set: (entry: StanceEntry) => number | null
+    ) => {
+      if (!clips) return;
+      void Promise.all([clips, posed]).then(
+        ([entry]) => {
+          if (entry === null || signal.aborted) return;
+          const reach = set(entry);
+          if (reach !== null) camera.refit(reach);
+          wake();
+        },
+        () => undefined
+      );
+    };
+    clipsFrom(stances, full.setStances);
+    clipsFrom(warps, full.setWarps);
+    clipsFrom(sieges, full.setSiegeEntry);
+    wake();
   };
-  clipsFrom(stances, scene.setStances);
-  clipsFrom(warps, scene.setWarps);
-  clipsFrom(sieges, scene.setSiegeEntry);
   let turretRequest = 0;
   let fitSlots: HighSlots = highSlots ?? [];
   let fitSubsystems: ReadonlyArray<number> = subsystems ?? [];
@@ -273,17 +306,78 @@ export async function showShip(
     void turrets(fitSlots, fitSubsystems).then(
       (placed) => {
         if (signal.aborted || request !== turretRequest) return;
-        scene.setTurrets(placed);
-        wake();
+        withScene((full) => {
+          full.setTurrets(placed);
+          wake();
+        });
       },
       () => undefined
     );
+  };
+  resize();
+  const built = painted()
+    .then(() => Promise.all([sky, signal.aborted ? null : compileAhead(gl, SCENE_SHADERS, signal)]))
+    .then(() => {
+      if (!signal.aborted && !gl.isContextLost()) build(createScene(gl, files, ghost));
+    })
+    .catch((error: unknown) => {
+      if (signal.aborted) return;
+      console.error(error);
+      onLost?.();
+    });
+  const withScene = (use: (full: ReturnType<typeof createScene>) => void) => {
+    if (scene) use(scene);
+    else
+      void built.then(() => {
+        if (scene && !signal.aborted) use(scene);
+      });
   };
   if (highSlots) placeTurrets();
 
   const liven = () => {
     alive = animated;
-    if (scene.skinned) scene.setAlive(alive);
+    if (scene?.skinned) scene.setAlive(alive);
+    wake();
+  };
+  const wear = (full: ReturnType<typeof createScene>, skin: Skin, animate: boolean) => {
+    if (signal.aborted) {
+      closeSkin(skin);
+      return;
+    }
+    animated = animate;
+    alive = animate;
+    const step = nextSkinStep(full.skinned, animate, switching);
+    if (switching?.pending) closeSkin(switching.pending);
+    camera.refit(full.setSkin(skin, alive, step.keep));
+    full.setOpaques(skin.opaques);
+    if (step.kind === 'sweep') {
+      switching = {
+        kind: 'sweep',
+        from: step.from,
+        at: performance.now(),
+        progress: step.from,
+        pending: skin,
+        changed: shownLayers !== layerLook(skin),
+      };
+      full.setSweep(Math.max(step.from, 0.0001), 1);
+    } else {
+      showLayers(skin);
+      full.setSweep(1);
+      if (step.kind === 'reveal') {
+        switching = {
+          kind: 'reveal',
+          from: step.from,
+          at: performance.now(),
+          progress: step.from,
+          pending: null,
+          changed: false,
+        };
+        full.setFill(Math.max(step.from, 0.0001));
+      } else {
+        switching = null;
+        full.setFill(1);
+      }
+    }
     wake();
   };
   return {
@@ -297,30 +391,33 @@ export async function showShip(
     },
     setStance(kind, animate) {
       if (signal.aborted || !isStanceKind(kind)) return;
-      scene.setStance(kind, animate, performance.now() / 1000);
-      wake();
+      withScene((full) => {
+        full.setStance(kind, animate, performance.now() / 1000);
+        wake();
+      });
     },
     setBackground(faces, transparent, fade) {
       if (signal.aborted) {
         for (const bitmap of faces ?? []) bitmap.close();
         return;
       }
-      scene.setBackground(faces, transparent, fade);
+      ghost.setBackground(faces, transparent, fade);
       for (const bitmap of faces ?? []) bitmap.close();
       wake();
     },
     setPadding(value) {
       if (signal.aborted) return;
-      scene.setPadding(value);
+      ghost.setPadding(value);
       wake();
     },
-    capture() {
+    async capture() {
+      await built;
       return new Promise<Blob>((resolve, reject) => {
         if (signal.aborted) {
           reject(new Error('The ship is no longer shown'));
           return;
         }
-        scene.draw(camera.eye, performance.now() / 1000);
+        (scene ?? ghost).draw(camera.eye, performance.now() / 1000);
         canvas.toBlob(
           (blob) => (blob ? resolve(blob) : reject(new Error('The canvas could not be saved'))),
           'image/png'
@@ -339,54 +436,27 @@ export async function showShip(
     },
     setWarp(on, animate) {
       if (signal.aborted) return;
-      scene.setWarp(on ? 'warp' : 'rest', animate, performance.now() / 1000);
-      wake();
+      withScene((full) => {
+        full.setWarp(on ? 'warp' : 'rest', animate, performance.now() / 1000);
+        wake();
+      });
     },
     setSiege(on, animate) {
       if (signal.aborted) return;
-      scene.setSiege(on, animate, performance.now() / 1000);
-      wake();
+      withScene((full) => {
+        full.setSiege(on, animate, performance.now() / 1000);
+        wake();
+      });
     },
     applySkin(skin, animate) {
-      if (signal.aborted) {
-        closeSkin(skin);
+      if (scene) {
+        wear(scene, skin, animate);
         return;
       }
-      animated = animate;
-      alive = animate;
-      const step = nextSkinStep(scene.skinned, animate, switching);
-      if (switching?.pending) closeSkin(switching.pending);
-      camera.refit(scene.setSkin(skin, alive, step.keep));
-      scene.setOpaques(skin.opaques);
-      if (step.kind === 'sweep') {
-        switching = {
-          kind: 'sweep',
-          from: step.from,
-          at: performance.now(),
-          progress: step.from,
-          pending: skin,
-          changed: shownLayers !== layerLook(skin),
-        };
-        scene.setSweep(Math.max(step.from, 0.0001), 1);
-      } else {
-        showLayers(skin);
-        scene.setSweep(1);
-        if (step.kind === 'reveal') {
-          switching = {
-            kind: 'reveal',
-            from: step.from,
-            at: performance.now(),
-            progress: step.from,
-            pending: null,
-            changed: false,
-          };
-          scene.setFill(Math.max(step.from, 0.0001));
-        } else {
-          switching = null;
-          scene.setFill(1);
-        }
-      }
-      wake();
+      return built.then(() => {
+        if (scene) wear(scene, skin, animate);
+        else closeSkin(skin);
+      });
     },
   };
 }

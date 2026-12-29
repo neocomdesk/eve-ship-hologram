@@ -1,11 +1,13 @@
+import type { Ghost } from './ghost.js';
 import type { SkinTransition } from './skinSwitch.js';
 import type { Eye } from './camera.js';
 import type { Files } from './load.js';
 import type { PlacedTurrets } from './turretLoad.js';
 import { type IdlePose, type Skin } from './skin.js';
 import { type StanceEntry, type StanceKind, type WarpKind } from './stances.js';
-export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, normalMaps, nebula, grid }: Files): {
-    draw: ({ position, view }: Eye, seconds?: number) => void;
+export declare const SCENE_SHADERS: readonly [readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string], readonly [vertex: string, fragment: string]];
+export declare function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, ghost: Ghost): {
+    draw: (eye: Eye, seconds?: number) => void;
     setPose: (idle: IdlePose) => number;
     setSiegeEntry(entry: StanceEntry | null): number | null;
     setSiege(on: boolean, animate: boolean, seconds: number): void;
@@ -17,12 +19,10 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole, n
     setSkin(skin: Skin, turns: boolean, keep?: boolean): number;
     setLayers(skin: Skin): void;
     setTransition(style: SkinTransition): void;
-    setPadding(value: number): void;
     setSweep(value: number, layers?: number): void;
     setTurrets(placed: PlacedTurrets[]): void;
     setOpaques(placed: PlacedTurrets[]): void;
     setAlive(alive: boolean): void;
-    setBackground(faces: ImageBitmap[] | null, clear: boolean, fade: boolean): void;
     setFill(value: number): void;
     readonly skinned: boolean;
     readonly foggy: boolean;

@@ -5,7 +5,7 @@ export interface Files {
     hull: ShownHull;
     whole: Hull;
     normalMaps: ImageBitmap[];
-    nebula: ImageBitmap[];
+    nebula: Promise<ImageBitmap[]>;
     grid: ImageBitmap;
 }
 export declare function loadFaces(urls: string[], signal: AbortSignal): Promise<ImageBitmap[]>;

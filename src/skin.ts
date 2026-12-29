@@ -218,26 +218,44 @@ interface SkinIndex {
 export interface SkinSource {
   base: string;
   index(): Promise<SkinIndex | null>;
+  hold(): () => void;
 }
 
 async function readIndex(base: string): Promise<SkinIndex | null> {
-  const response = await fetch(`${base}skins.json`);
+  const response = await fetch(`${base}skins.json`, { priority: 'low' });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`skins.json: ${response.status}`);
   const type = response.headers.get('content-type') ?? '';
   return type.includes('json') ? ((await response.json()) as SkinIndex) : null;
 }
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
 export function skinSource(base: string): SkinSource {
   let index: Promise<SkinIndex | null> | null = null;
+  const holds = new Set<Promise<void>>();
   return {
     base,
     index() {
-      index ??= readIndex(base).catch((error: unknown) => {
-        index = null;
-        throw error;
-      });
+      index ??= Promise.all(holds)
+        .then(() => readIndex(base))
+        .catch((error: unknown) => {
+          index = null;
+          throw error;
+        });
       return index;
+    },
+    hold() {
+      const { promise, resolve } = deferred();
+      holds.add(promise);
+      return () => {
+        holds.delete(promise);
+        resolve();
+      };
     },
   };
 }
