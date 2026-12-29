@@ -1,4 +1,4 @@
-const TOKEN = /\s*(?:(\d+\.?\d*|\.\d+)|([A-Za-z_]\w*)|"([^"]*)"|(&&|\|\||[<>=!]=|[-+*/()<>,]))/y;
+const TOKEN = /\s*(?:(\d+\.?\d*|\.\d+)|([A-Za-z_]\w*)|"([^"]*)"|(&&|\|\||[<>=!]=|[-+*/()<>,?:]))/y;
 const LEVELS = [['||'], ['&&'], ['==', '!='], ['<', '<=', '>', '>='], ['+', '-'], ['*', '/']];
 const APPLY = {
   '||': (a, b) => Number(a !== 0 || b !== 0),
@@ -15,6 +15,13 @@ const APPLY = {
   '/': (a, b) => a / b,
 };
 
+function rint(value) {
+  const up = Math.round(value);
+  return up - value === 0.5 && up % 2 !== 0 ? up - 1 : up;
+}
+
+const BUILT_IN = { min: Math.min, max: Math.max, rint };
+
 function tokens(text) {
   const found = [];
   TOKEN.lastIndex = 0;
@@ -30,7 +37,8 @@ function tokens(text) {
   return found;
 }
 
-export function evaluate(text, { variables = {}, functions = {} } = {}) {
+export function evaluate(text, { variables = {}, functions: given = {} } = {}) {
+  const functions = { ...BUILT_IN, ...given };
   const list = tokens(text);
   let at = 0;
   const fail = () => new Error(`the expression ${text} cannot be read`);
@@ -40,18 +48,18 @@ export function evaluate(text, { variables = {}, functions = {} } = {}) {
     return true;
   };
   const argument = () => {
-    if (list[at]?.quoted === undefined) return level(0);
+    if (list[at]?.quoted === undefined) return whole();
     at += 1;
     return list[at - 1].quoted;
   };
   const called = (name) => {
     if (!Object.hasOwn(functions, name)) throw new Error(`an expression that calls ${name}`);
-    const given = [];
+    const passed = [];
     while (!takes(')')) {
-      if (given.length > 0 && !takes(',')) throw fail();
-      given.push(argument());
+      if (passed.length > 0 && !takes(',')) throw fail();
+      passed.push(argument());
     }
-    return functions[name](...given);
+    return functions[name](...passed);
   };
   const atom = () => {
     const token = list[at];
@@ -59,7 +67,7 @@ export function evaluate(text, { variables = {}, functions = {} } = {}) {
     if (token?.number !== undefined) return token.number;
     if (token?.sign === '-') return -atom();
     if (token?.sign === '(') {
-      const inner = level(0);
+      const inner = whole();
       if (!takes(')')) throw fail();
       return inner;
     }
@@ -79,7 +87,15 @@ export function evaluate(text, { variables = {}, functions = {} } = {}) {
     }
     return value;
   }
-  const value = level(0);
+  function whole() {
+    const test = level(0);
+    if (!takes('?')) return test;
+    const then = whole();
+    if (!takes(':')) throw fail();
+    const otherwise = whole();
+    return test === 0 ? otherwise : then;
+  }
+  const value = whole();
   if (at !== list.length) throw fail();
   if (!Number.isFinite(value)) throw new Error(`the expression ${text} has no finite value`);
   return value;

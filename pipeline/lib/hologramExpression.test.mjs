@@ -65,6 +65,20 @@ describe('evaluate', () => {
     expect(() => evaluate('min(1, 2', REST)).toThrow('cannot be read');
   });
 
+  it('picks a side with ? and :, below everything else', () => {
+    const variables = { a: 0, b: 2 };
+    expect(evaluate('a<0.001?0:a', { variables })).toBe(0);
+    expect(evaluate('b*(a>0?3:b)', { variables })).toBe(4);
+    expect(evaluate('(a>0?0:(b>0?1:2))*0.25', { variables })).toBe(0.25);
+    expect(evaluate('a || b ? 5 : 1 / a', { variables })).toBe(5);
+    expect(() => evaluate('a ? 1', { variables })).toThrow('cannot be read');
+  });
+
+  it('knows min and max without being given them', () => {
+    expect(evaluate('max(min(3, 1), 0.5, 0)')).toBe(1);
+    expect(evaluate('rint(2.5) + rint(3.5) + rint(-1.2)')).toBe(5);
+  });
+
   it('refuses text that is not an expression', () => {
     expect(() => evaluate('1 +', REST)).toThrow();
     expect(() => evaluate('1 2', REST)).toThrow();

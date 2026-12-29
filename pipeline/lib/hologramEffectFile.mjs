@@ -117,6 +117,7 @@ const EXPRESSION_INPUTS = {
 };
 export const EFFECT_CLASSES = {
   EveCameraFxAttributes: { name: 'string' },
+  EveSpaceObjectFxAttributes: { name: 'string' },
   EveChildContainer: {
     ...CHILD,
     objects: 'list',
@@ -359,6 +360,13 @@ export const EFFECT_CLASSES = {
     expression: 'string',
     ...EXPRESSION_INPUTS,
   },
+  Tr2CurveVector3Expression: {
+    name: 'string',
+    expressionX: 'string',
+    expressionY: 'string',
+    expressionZ: 'string',
+    ...EXPRESSION_INPUTS,
+  },
   Tr2CurveEulerRotationExpression: {
     name: 'string',
     expressionYaw: 'string',
@@ -387,6 +395,7 @@ export const EFFECT_CLASSES = {
     speed: 'float',
     beta: 'float',
     n: 'uint',
+    N: 'uint',
   },
   TriValueBinding: {
     name: 'string',
