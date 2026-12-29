@@ -2,7 +2,7 @@ import { loadFaces } from './load.ts';
 import { showShip, type ShownShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
 import { paintSource, type SkinChoice } from './paints.ts';
-import { hasClips, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from './skin.ts';
+import { hasClips, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from './skin.ts';
 import { turretLoader } from './turretLoad.ts';
 
 export type { HologramUrls } from './ships.ts';
@@ -76,7 +76,11 @@ export function createHologram(urls: HologramUrls): Hologram {
       return (await loadShips()).ship(typeId) !== undefined;
     },
     hasWarpClip: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
-    hasSiege: (typeId) => hasClips(skins, typeId, 'siege').catch(() => false),
+    hasSiege: (typeId) =>
+      Promise.all([hasClips(skins, typeId, 'siege'), hasSiegeLook(skins, typeId)]).then(
+        (found) => found.includes(true),
+        () => false
+      ),
     skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
     async show(canvas, typeId, options = {}) {
       const {

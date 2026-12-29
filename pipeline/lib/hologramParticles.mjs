@@ -136,7 +136,7 @@ function resolve(owner, path = "") {
 export const targetOf = (action, owner) =>
   action.destination ?? resolve(owner, action.path);
 
-function controlOf(nodes, played, hullWarpPlays, rangesLoop) {
+function controlOf(nodes, played, hullWarpPlays, rangesLoop, held) {
   const plays = [...played];
   const animated = new Map();
   const assigned = [];
@@ -147,7 +147,7 @@ function controlOf(nodes, played, hullWarpPlays, rangesLoop) {
   };
   for (const owner of nodes) {
     for (const controller of owner.controllers ?? []) {
-      for (const { action, variables } of restActions(controller)) {
+      for (const { action, variables } of restActions(controller, held)) {
         if (action.class === "Tr2ActionPlayCurveSet") plays.push(action);
         if (action.class === "Tr2ActionSetValue") {
           const target = targetOf(action, owner);
@@ -573,7 +573,7 @@ function systemSettings(system, inherited) {
 
 export function surveyEffect(
   root,
-  { played = [], warpPlayed = [], placement = null, rangesLoop = false } = {},
+  { played = [], warpPlayed = [], placement = null, rangesLoop = false, held } = {},
 ) {
   const found = [];
   const placed = (node, frame) => {
@@ -598,7 +598,7 @@ export function surveyEffect(
     childrenOf(node).forEach(collect);
   };
   collect(root);
-  const control = controlOf(nodes, played, warpPlayed, rangesLoop);
+  const control = controlOf(nodes, played, warpPlayed, rangesLoop, held);
   const sets = new Set([
     ...nodes.flatMap((node) => node.curveSets ?? []).filter(Boolean),
     ...control.animated.keys(),

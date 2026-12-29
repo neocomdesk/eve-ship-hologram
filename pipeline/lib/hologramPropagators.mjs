@@ -1,4 +1,11 @@
-import { AT_REST, compose, multiply, scalarAt, sourceAt } from './hologramEffects.mjs';
+import {
+  AT_REST,
+  compose,
+  multiply,
+  restEffect,
+  scalarAt,
+  sourceAt,
+} from './hologramEffects.mjs';
 import { gpuEmitter } from './hologramEmitters.mjs';
 import { evaluate } from './hologramExpression.mjs';
 import { childrenOf, targetOf } from './hologramParticles.mjs';
@@ -14,6 +21,15 @@ const MAX_STATES = 16;
 const TICK = 0.005;
 const SAMPLES = 8;
 export const MAX_FIRED_EMITTERS = 256;
+export const ONCE = 3600;
+const PLAY = 'Tr2ActionPlayCurveSet';
+const CURVE_SET_TIME = 'CurveSetTime';
+
+export const EVENTS = {
+  siege: { before: {}, after: { InSiegeMode: 1 } },
+  siegeExit: { before: { InSiegeMode: 1 }, after: {} },
+  warpExit: { before: { IsWarping: 1 }, after: {} },
+};
 
 function after(transition, variables) {
   const wait = Number(transition.condition?.match(STATE_TIME)?.[1] ?? 0);
@@ -73,6 +89,81 @@ function shownFor({ steps, period }, owner, path, from) {
     }
     return Math.min(longest, held);
   }, period);
+}
+
+const rangeIn = (set, name) => (set.ranges ?? []).find((range) => range.name === name);
+const lengthOf = (curve) => curve?.keys?.at(-1)?.time ?? 0;
+const wholeOf = (set) => ({
+  startTime: 0,
+  endTime: Math.max(0, ...(set.curves ?? []).map(lengthOf)),
+});
+
+function curveSetTime(sets, name) {
+  const [first, second] = String(name).split('/');
+  const spans = sets.flatMap((set) => {
+    const range = second ? set.name === first && rangeIn(set, second) : rangeIn(set, first);
+    if (range) return [(range.endTime ?? 0) - (range.startTime ?? 0)];
+    return !second && set.name === first ? [wholeOf(set).endTime] : [];
+  });
+  return Math.max(0, ...spans);
+}
+
+function nextState(machine, state, variables, sets) {
+  const taken = (state.transitions ?? []).flatMap((transition) => {
+    const condition = transition.condition ?? '';
+    const named = [...condition.matchAll(/CurveSetTime\("([^"]*)"\)/g)].map(([, name]) => name);
+    const waits = [
+      0,
+      Number(condition.match(STATE_TIME)?.[1] ?? 0),
+      ...named.map((name) => curveSetTime(sets, name)),
+    ].sort((a, b) => a - b);
+    const wait = waits.find((seconds) => {
+      const functions = {
+        ...AT_REST,
+        IsAnimationPlaying: () => 0,
+        StateTime: () => seconds + TICK,
+        [CURVE_SET_TIME]: (name) => curveSetTime(sets, name),
+      };
+      try {
+        return evaluate(condition, { variables, functions }) !== 0;
+      } catch {
+        return false;
+      }
+    });
+    const to = machine.states.find((other) => other.name === transition.name);
+    return wait === undefined || !to ? [] : [{ to, wait }];
+  });
+  return taken.sort((a, b) => a.wait - b.wait)[0] ?? null;
+}
+
+function walkFrom(machine, state, variables, sets) {
+  const steps = [];
+  let at = 0;
+  while (state && steps.length < MAX_STATES && !steps.some((step) => step.state === state)) {
+    const next = nextState(machine, state, variables, sets);
+    steps.push({ state, from: at, to: at + (next?.wait ?? 0) });
+    at += next?.wait ?? 0;
+    state = next?.to;
+  }
+  return steps;
+}
+
+export function eventSteps(controller, machine, event, sets) {
+  const stored = Object.fromEntries(
+    (controller.variables ?? []).map(({ name, defaultValue }) => [name, defaultValue ?? 0])
+  );
+  const { before, after: then } = EVENTS[event];
+  const moved = Object.keys({ ...before, ...then });
+  const answers = (machine.states ?? []).some((state) =>
+    (state.transitions ?? []).some((transition) =>
+      moved.some((name) => transition.condition?.includes(name))
+    )
+  );
+  if (!answers) return [];
+  const start = machine.startState ?? machine.states?.[0];
+  const rested = walkFrom(machine, start, { ...stored, ...before }, sets).at(-1)?.state;
+  if (!rested) return [];
+  return walkFrom(machine, rested, { ...stored, ...then }, sets).slice(1);
 }
 
 export function reachedAt(curve, distance, radius) {
@@ -168,7 +259,7 @@ function burstsOf(node, frame, schedule, hull) {
   });
 }
 
-export function firedEmitters(root, { locatorSets, radius, placement = null }) {
+function placedNodes(root, placement) {
   const nodes = [];
   const visit = (node, path, under) => {
     const srt = node === root && placement ? placement : node;
@@ -179,6 +270,11 @@ export function firedEmitters(root, { locatorSets, radius, placement = null }) {
       visit(child, here, frame);
   };
   visit(root, [], compose());
+  return nodes;
+}
+
+export function firedEmitters(root, { locatorSets, radius, placement = null }) {
+  const nodes = placedNodes(root, placement);
   return nodes.flatMap(({ node: owner }) =>
     (owner.controllers ?? []).flatMap((controller) =>
       (controller.stateMachines ?? []).flatMap((machine) => {
@@ -197,6 +293,120 @@ export function firedEmitters(root, { locatorSets, radius, placement = null }) {
       })
     )
   );
+}
+
+function pulseEnd(binding, from, to) {
+  const keys = (binding.sourceObject.keys ?? []).map(({ time }) => time ?? 0);
+  const times = keys.flatMap((time, i) => [time, (time + (keys[i + 1] ?? time)) / 2]);
+  for (let time = from; time <= to; time += TICK) times.push(time);
+  const set = times.filter(
+    (time) =>
+      time >= from &&
+      time <= to &&
+      [sourceAt(binding, time)].flat()[0] * (binding.scale ?? 1) + (binding.offset?.[0] ?? 0) !== 0
+  );
+  return set.length === 0 ? null : Math.max(...set) - from;
+}
+
+function triggersIn(step, owner, sets) {
+  const set = setsIn(step, owner, 'trigger')
+    .filter(({ value }) => value > 0)
+    .map(({ target }) => ({ target, at: step.from, period: ONCE }));
+  const played = (step.state.actions ?? [])
+    .filter((action) => action.class === PLAY)
+    .flatMap((play) =>
+      sets
+        .filter((curveSet) => curveSet.name === play.curveSetName)
+        .flatMap((curveSet) => {
+          const range = play.rangeName ? rangeIn(curveSet, play.rangeName) : wholeOf(curveSet);
+          if (!range) return [];
+          const [from, to] = [range.startTime ?? 0, range.endTime ?? 0];
+          return (curveSet.bindings ?? [])
+            .filter((binding) => binding?.destinationAttribute === 'trigger' && binding.sourceObject)
+            .flatMap((binding) => {
+              const end = pulseEnd(binding, from, to);
+              if (end === null) return [];
+              const period = range.looped && to > from ? to - from : ONCE;
+              return [{ target: binding.destinationObject, at: step.from + end, period }];
+            });
+        })
+    );
+  return [...set, ...played];
+}
+
+export function eventEmitters(root, { event, controllers, locatorSets, radius, placement = null }) {
+  const nodes = placedNodes(root, placement);
+  const sets = nodes.flatMap(({ node }) => node.curveSets ?? []).filter(Boolean);
+  const run = [
+    ...controllers.map((controller) => ({ controller, owner: root })),
+    ...nodes.flatMap(({ node }) =>
+      (node.controllers ?? []).map((controller) => ({ controller, owner: node }))
+    ),
+  ];
+  const triggers = run.flatMap(({ controller, owner }) =>
+    (controller?.stateMachines ?? []).flatMap((machine) =>
+      eventSteps(controller, machine, event, sets).flatMap((step) =>
+        triggersIn(step, owner, sets)
+      )
+    )
+  );
+  const first = new Map();
+  for (const trigger of triggers.toSorted((a, b) => a.at - b.at))
+    if (!first.has(trigger.target)) first.set(trigger.target, trigger);
+  return [...first.values()].flatMap(({ target, at, period }) => {
+    const propagator = nodes.find(({ node }) => node === target);
+    if (propagator?.node.class !== PROPAGATOR) return [];
+    const schedule = { at, shown: Infinity };
+    const bursts = burstsOf(target, propagator.frame, schedule, { locatorSets, radius });
+    return bursts.map((burst) => ({ ...burst, period }));
+  });
+}
+
+function shownIn(root, options, { played, held }) {
+  const nodes = placedNodes(root, options.placement);
+  try {
+    restEffect(root, played, {}, held);
+  } catch {
+    return null;
+  }
+  return {
+    nodes,
+    shown: nodes.map(({ path }) => path.every((node) => node.display !== false && node.display !== 0)),
+  };
+}
+
+export function revealedEmitters(open, { rest, state, locatorSets, radius, placement = null }) {
+  const options = { placement };
+  const before = shownIn(open(), options, rest);
+  const root = open();
+  const after = shownIn(root, options, state);
+  if (!before || !after) return [];
+  const sets = after.nodes.flatMap(({ node }) => node.curveSets ?? []);
+  return after.nodes.flatMap(({ node, frame }, i) => {
+    if (node.class !== PROPAGATOR || !node.replayAfterDelay) return [];
+    if (!after.shown[i] || before.shown[i]) return [];
+    const loaded = sets
+      .filter((set) => set && set.playOnLoad !== false)
+      .flatMap((set) => {
+        const { startTime, endTime } = wholeOf(set);
+        return (set.bindings ?? [])
+          .filter(
+            (binding) =>
+              binding?.destinationObject === node &&
+              binding.destinationAttribute === 'trigger' &&
+              binding.sourceObject
+          )
+          .flatMap((binding) => pulseEnd(binding, startTime, endTime) ?? []);
+      });
+    if (loaded.length === 0) return [];
+    const period =
+      lengthOf(node.triggerSphereRadiusCurve) + (node.stopToClearDelay ?? 0) + Math.min(...loaded);
+    const schedule = { at: Math.min(...loaded), shown: Infinity };
+    return burstsOf(node, frame, schedule, { locatorSets, radius }).map((burst) => ({
+      ...burst,
+      period,
+    }));
+  });
 }
 
 export function firedEntry(bursts) {

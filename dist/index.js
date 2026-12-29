@@ -2,7 +2,7 @@ import { loadFaces } from "./load.js";
 import { showShip } from "./show.js";
 import { fetchShipIndex, folders, readHologram } from "./ships.js";
 import { paintSource } from "./paints.js";
-import { hasClips, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from "./skin.js";
+import { hasClips, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from "./skin.js";
 import { turretLoader } from "./turretLoad.js";
 export { STANCE_KINDS } from "./stances.js";
 export function createHologram(urls) {
@@ -23,7 +23,7 @@ export function createHologram(urls) {
             return (await loadShips()).ship(typeId) !== undefined;
         },
         hasWarpClip: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
-        hasSiege: (typeId) => hasClips(skins, typeId, 'siege').catch(() => false),
+        hasSiege: (typeId) => Promise.all([hasClips(skins, typeId, 'siege'), hasSiegeLook(skins, typeId)]).then((found) => found.includes(true), () => false),
         skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
         async show(canvas, typeId, options = {}) {
             const { signal = new AbortController().signal, animate = true, particles = true, skin, background = 'default', ...rest } = options;

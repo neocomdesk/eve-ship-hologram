@@ -28,20 +28,24 @@ const referencesOf = (root) =>
 export function createEffectReader(open, readGr2) {
   const known = new Map();
   const profiles = new Map();
-  const playedBy = async (path) => {
+  const playedBy = async (path, held) => {
     const bytes = await open(black(path));
     if (!bytes.includes(PLAYS)) return [];
-    return playsAt(parseEffectParts(bytes));
+    return playsAt(parseEffectParts(bytes), held);
   };
-  const playedAtRest = async (controllers) => {
-    for (const path of controllers) if (!known.has(path)) known.set(path, playedBy(path));
-    return (await Promise.all(controllers.map((path) => known.get(path)))).flat();
+  const playedAtRest = async (controllers, held) => {
+    const keys = controllers.map((path) => {
+      const key = JSON.stringify([path, held]);
+      if (!known.has(key)) known.set(key, playedBy(path, held));
+      return key;
+    });
+    return (await Promise.all(keys.map((key) => known.get(key)))).flat();
   };
   return {
-    async lights(controllers, item, colors, states, parts) {
+    async lights(controllers, item, colors, states, parts, held) {
       const bytes = await open(black(item.redFilePath));
       const root = parseEffectParts(bytes);
-      const played = await playedAtRest([...controllers, ...referencesOf(root)]);
+      const played = await playedAtRest([...controllers, ...referencesOf(root)], held);
       const stored = restLights(
         parseEffectParts(bytes),
         item,
@@ -49,15 +53,16 @@ export function createEffectReader(open, readGr2) {
         colors,
         states,
         false,
-        parts
+        parts,
+        held
       );
       try {
         assertDriversRead(root);
-        restEffect(root, played, colors);
+        restEffect(root, played, colors, held);
       } catch {
         return stored;
       }
-      const settled = restLights(root, item, played, colors, states, true, parts);
+      const settled = restLights(root, item, played, colors, states, true, parts, held);
       return {
         lights: [
           ...stored.lights.filter((light) => !light.profile),
@@ -79,11 +84,11 @@ export function createEffectReader(open, readGr2) {
         warp: restSmartLights(root, item, locatorSets, colors, states, parts, true),
       };
     },
-    async draws(controllers, item, colors, states, parts) {
+    async draws(controllers, item, colors, states, parts, held) {
       const root = parseEffectParts(await open(black(item.redFilePath)));
-      const played = await playedAtRest([...controllers, ...referencesOf(root)]);
+      const played = await playedAtRest([...controllers, ...referencesOf(root)], held);
       assertDriversRead(root);
-      const { flickers, lacking } = restEffect(root, played, colors);
+      const { flickers, lacking } = restEffect(root, played, colors, held);
       const drawn = effectDraws(root, item, states, parts);
       const uncoloured = lacking.map((name) => `the faction colour ${name}, which a faction lacks`);
       return { ...drawn, skipped: [...drawn.skipped, ...uncoloured], flickers };

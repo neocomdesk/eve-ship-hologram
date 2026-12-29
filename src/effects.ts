@@ -77,8 +77,10 @@ export const layerMaps = <Texture>({ maps, second, glass }: EffectLayer<Texture>
   ...(glass?.maps ?? []),
 ];
 
-export const warpWeight = (kind: number, warp: number) =>
-  kind === 1 ? 1 - warp : kind === 2 ? warp : 1;
+const KINDS = [0, 1, 2, 3, 4];
+
+export const warpWeight = (kind: number, warp: number, siege = 0) =>
+  [1, 1 - warp, warp, 1 - siege, siege][kind] ?? 1;
 
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
   group: string;
@@ -275,7 +277,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
   flareCount: number;
   flareRuns: number[];
 } {
-  const sets = [0, 1, 2].flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
+  const sets = KINDS.flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
   const meshes = sets.flatMap((set) => set.meshes);
   const vertices = new Float32Array(sum(meshes.map((mesh) => mesh.vertices.length)));
   const indices = new Uint32Array(sum(meshes.map((mesh) => mesh.indices.length)));
@@ -346,7 +348,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
       flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))
     ),
     flareCount: flares.length,
-    flareRuns: [0, 1, 2].map((kind) =>
+    flareRuns: KINDS.map((kind) =>
       sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))
     ),
   };

@@ -43,7 +43,7 @@ function programOf(gl: WebGL2RenderingContext) {
   return made;
 }
 
-export function createEmitterLayer(gl: WebGL2RenderingContext) {
+export function createEmitterLayer(gl: WebGL2RenderingContext, waits = false) {
   let program: Program | null = null;
   let uniform: Program['uniform'] = () => null;
   const array = gl.createVertexArray();
@@ -154,6 +154,9 @@ export function createEmitterLayer(gl: WebGL2RenderingContext) {
       }
     },
     clear,
+    restart(at: number | null) {
+      shown = at;
+    },
     draw(select: (program: Program) => void, time: number, fill: number, lite = false) {
       if (!set || !program || set.emitters.length === 0) return;
       const share = lite ? LITE_SHARE : 1;
@@ -161,6 +164,7 @@ export function createEmitterLayer(gl: WebGL2RenderingContext) {
       gl.bindVertexArray(array);
       select(program);
       gl.uniform1i(uniform('maxSteps'), lite ? LITE_STEPS : STEPS);
+      if (waits && shown === null) return;
       if (time > 0) shown ??= time;
       const since = time - (shown ?? time);
       gl.uniform1f(uniform('fill'), fill);

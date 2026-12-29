@@ -17,6 +17,4 @@ _Recorded 2026-12-29._
   stay where they were, and those on a part siege splits follow the share of it that keeps its number, which may
   not be theirs. It shows on the Rorqual, whose whole hull tilts. Carrying them needs their part numbers built for
   siege too.
-- **Effect curve sets are not played in siege.** Marauders, dreadnoughts and the Rorqual carry them. The Orca has
-  none, and the Porpoise names only a colour.
 - **The Aeon's siege clips move it too little to show.**

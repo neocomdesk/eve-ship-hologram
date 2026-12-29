@@ -12,12 +12,10 @@ Read from `EveChildEffectPropagator` and `EveChildInstanceContainer` (`carboneng
   every five minutes.
 - **`uwb01_t1`'s standing steam shows nothing.** Its propagator does not replay, so it clears its instances when its
   sphere's curve ends at 5 s, and their emitters start at 4.99 s.
-- **Not drawn, because an event fires it:** undocking (`Docked_CS`), leaving warp (`ShipStandard_FxStandAlone`,
-  `ShipStandard`), siege (`Siege_CS`), kill counts and the holiday fireworks. Their trigger curve is 0 in the range
-  played at rest.
-- **Not drawn though something fires it:** the Caldari and Amarr dreadnoughts' looping smoke (its container is
-  hidden at rest, shown in siege or warp), a burst fired once as the ship appears (`mf4_t1`, `uw_mm01`,
-  `mbc3_fn`), and `soctb1`'s `bdo` set, which no hull's faction wears.
+- **What an event fires, and what only siege or warp shows,** is in
+  `20261229-160000-siege-and-warp-play-what-the-game-fires.md`.
+- **Not drawn though something fires it:** a burst fired once as the ship appears (`mf4_t1`, `uw_mm01`, `mbc3_fn`),
+  and `soctb1`'s `bdo` set, which no hull's faction wears.
 - **Nothing sets the trigger of the carriers' automaton traffic** (`triggerMethood` 2 on `gca2_t1`, `mca2_t1`,
   `mca2_t2`), so it is not drawn.
 - **The flare quad at each burst is not drawn.** Its brightness is at most 0.33 × noise × 0.01.

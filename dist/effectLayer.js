@@ -170,7 +170,7 @@ export function createEffectLayer(gl, sky) {
             flareCount = packed.flareCount;
             flareRuns = packed.flareRuns;
         },
-        draw(select, time, fill, warp = 0, under = false) {
+        draw(select, time, fill, warp = 0, under = false, siege = 0) {
             const chosen = layers.filter(({ solid, blended }) => (solid || blended) === under);
             const flaring = under ? 0 : flareCount;
             if (chosen.length === 0 && flaring === 0)
@@ -181,7 +181,7 @@ export function createEffectLayer(gl, sky) {
                 gl.bindVertexArray(meshArray);
                 let depth = null;
                 for (const layer of chosen) {
-                    const weight = warpWeight(layer.warp, warp);
+                    const weight = warpWeight(layer.warp, warp, siege);
                     if (weight <= 0)
                         continue;
                     if (layer.glass) {
@@ -247,7 +247,7 @@ export function createEffectLayer(gl, sky) {
                 gl.bindVertexArray(flareArray);
                 let first = 0;
                 flareRuns.forEach((count, kind) => {
-                    const weight = warpWeight(kind, warp);
+                    const weight = warpWeight(kind, warp, siege);
                     if (count > 0 && weight > 0) {
                         if (first > 0)
                             flaresFrom(first);

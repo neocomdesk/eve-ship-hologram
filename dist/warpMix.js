@@ -1,13 +1,14 @@
-export const warpMix = (warp, hasWarpSet) => ({
-    rest: 1 - warp,
+export const warpMix = (warp, hasWarpSet, siege = 0, hasSiegeSet = false) => ({
+    rest: (1 - warp) * (hasSiegeSet ? 1 - siege : 1),
     inWarp: hasWarpSet ? warp : 0,
+    inSiege: hasSiegeSet ? siege * (1 - warp) : 0,
 });
 export const WARP_LIGHT = [1, 99 / 255, 51 / 255];
 export const warpLightGlsl = `vec3(${WARP_LIGHT.map((value) => value.toFixed(4)).join(', ')})`;
 export const WARP_RAMP_SECONDS = 2.5;
 export const warpRampLength = (animate, clipLength) => animate ? (clipLength || WARP_RAMP_SECONDS) : 0;
 export const WARP_ENGINE_SECONDS = 1.5;
-const ramp = () => {
+export const ramp = () => {
     let from = 0;
     let to = 0;
     let since = 0;

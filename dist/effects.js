@@ -12,7 +12,8 @@ export const layerMaps = ({ maps, second, glass }) => [
     ...(second?.maps ?? []),
     ...(glass?.maps ?? []),
 ];
-export const warpWeight = (kind, warp) => kind === 1 ? 1 - warp : kind === 2 ? warp : 1;
+const KINDS = [0, 1, 2, 3, 4];
+export const warpWeight = (kind, warp, siege = 0) => [1, 1 - warp, warp, 1 - siege, siege][kind] ?? 1;
 const numbers = (value) => Array.isArray(value) && value.every((part) => typeof part === 'number');
 const listOf = (value, fits) => Array.isArray(value) && value.every(fits);
 const HALF_LISTS = ['color', 'fresnel', 'transforms', 'scrolls'];
@@ -111,7 +112,7 @@ function packedGlass(glass) {
     };
 }
 export function packEffects(given) {
-    const sets = [0, 1, 2].flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
+    const sets = KINDS.flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
     const meshes = sets.flatMap((set) => set.meshes);
     const vertices = new Float32Array(sum(meshes.map((mesh) => mesh.vertices.length)));
     const indices = new Uint32Array(sum(meshes.map((mesh) => mesh.indices.length)));
@@ -180,7 +181,7 @@ export function packEffects(given) {
         ],
         flares: Float32Array.from(flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))),
         flareCount: flares.length,
-        flareRuns: [0, 1, 2].map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))),
+        flareRuns: KINDS.map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))),
     };
 }
 export function applyPulse({ pulse, frame, frameNow, fresnel, }, time) {

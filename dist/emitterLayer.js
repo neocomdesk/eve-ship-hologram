@@ -32,7 +32,7 @@ function programOf(gl) {
     shared.set(gl, made);
     return made;
 }
-export function createEmitterLayer(gl) {
+export function createEmitterLayer(gl, waits = false) {
     let program = null;
     let uniform = () => null;
     const array = gl.createVertexArray();
@@ -130,6 +130,9 @@ export function createEmitterLayer(gl) {
             }
         },
         clear,
+        restart(at) {
+            shown = at;
+        },
         draw(select, time, fill, lite = false) {
             if (!set || !program || set.emitters.length === 0)
                 return;
@@ -138,6 +141,8 @@ export function createEmitterLayer(gl) {
             gl.bindVertexArray(array);
             select(program);
             gl.uniform1i(uniform('maxSteps'), lite ? LITE_STEPS : STEPS);
+            if (waits && shown === null)
+                return;
             if (time > 0)
                 shown ??= time;
             const since = time - (shown ?? time);
