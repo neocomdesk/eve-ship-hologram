@@ -24,7 +24,7 @@ import { createEmitterLayer } from './emitterLayer.ts';
 import { createGlowLayer } from './glowLayer.ts';
 import { createLightLayer } from './lightLayer.ts';
 import { createSpotlightLayer } from './spotlightLayer.ts';
-import { lightHues, MAX_LIGHTS } from './lights.ts';
+import { lightHues, LITE_LIGHTS, MAX_LIGHTS } from './lights.ts';
 import type { Files } from './load.ts';
 import { createBannerLayer } from './bannerLayer.ts';
 import { bannerShaders } from './bannerShaders.ts';
@@ -721,7 +721,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       gl.uniform1f(programs.engine.uniform('mode'), 2);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cones.length);
     }
-    lights.draw(select, time, fill * fill * dip, warping.body(time));
+    const most = lite ? LITE_LIGHTS : MAX_LIGHTS;
+    lights.draw(select, time, fill * fill * dip, warping.body(time), most);
     gl.depthMask(true);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);

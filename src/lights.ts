@@ -1,6 +1,7 @@
 import type { Light } from './skin.ts';
 
-export const MAX_LIGHTS = 1024;
+export const MAX_LIGHTS = 8192;
+export const LITE_LIGHTS = 1024;
 export const LIGHT_VALUES = 12;
 const HUE = 8;
 
