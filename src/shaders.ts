@@ -474,7 +474,7 @@ const reflecting = `const float PI = 3.14159265;
 const float BACKDROP_EXPOSURE = 1.5;
 const float MIRROR_LODS = 6.0;
 const float BACKDROP_LODS = 1.585;
-const vec3 SUN_LIGHT = vec3(2.0) * 0.6667;
+const vec3 SUN_LIGHT = vec3(2.0);
 
 vec3 detailedNormal(vec3 smoothed, vec2 at, vec4 relief) {
   vec3 normal = normalize(smoothed);
