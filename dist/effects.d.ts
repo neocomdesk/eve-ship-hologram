@@ -1,4 +1,3 @@
-import { type Distortion } from './distortion.js';
 export declare const EFFECT_VERTEX_FLOATS = 8;
 export declare const FLARE_FLOATS = 20;
 export interface Pulse {
@@ -54,13 +53,11 @@ export interface EffectDraws<Texture> {
     halos?: number[][];
     turned?: number[][];
     gleams?: number[][];
-    distortion?: Distortion<Texture>;
     warp?: number;
 }
 export declare const layersOf: <Texture>({ layers, alphaLayers, moreLayers, }: EffectDraws<Texture>) => EffectLayer<Texture>[];
 export declare const layerMaps: <Texture>({ maps, second, glass }: EffectLayer<Texture>) => Texture[];
-export declare const setMaps: <Texture>(set: EffectDraws<Texture>) => Texture[];
-export declare const warpWeight: (kind: number, warp: number) => number;
+export declare const warpWeight: (kind: number, warp: number, siege?: number) => number;
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
     group: string;
 }

@@ -183,11 +183,11 @@ function settled(light, bound, frame, colors, atRest) {
 const partsOf = (root) => everyNode(root, (node) => (node.objects ?? []).filter(Boolean));
 const holdsLights = (node) => partsOf(node).some((part) => (part.lights ?? []).length > 0);
 
-function restDrivers(nodes, played) {
+function restDrivers(nodes, played, held) {
   const actions = nodes
     .flatMap((node) => node.controllers ?? [])
     .filter(Boolean)
-    .flatMap((controller) => restActions(controller))
+    .flatMap((controller) => restActions(controller, held))
     .map(({ action }) => action);
   const plays = [
     ...played,
@@ -259,9 +259,10 @@ export function restLights(
   colors = {},
   states,
   atRest = false,
-  parts
+  parts,
+  held
 ) {
-  const drivers = restDrivers(partsOf(root), played);
+  const drivers = restDrivers(partsOf(root), played, held);
   const lights = [];
   const skipped = new Set();
   const placed = {
@@ -524,6 +525,7 @@ export async function pickPointLights({
   bones = {},
   parts = {},
   lamps = {},
+  held,
 }) {
   const riders = {};
   const pointLights = {};
@@ -572,7 +574,8 @@ export async function pickPointLights({
               item,
               colors,
               bones[hull],
-              parts[hull]
+              parts[hull],
+              held
             );
             found.push(...still(lights));
             for (const part of skipped) note(part, hull);

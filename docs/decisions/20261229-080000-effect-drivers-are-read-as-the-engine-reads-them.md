@@ -14,9 +14,3 @@ Read from CCP's published engine (`carbonengine/trinity`) and expression parser 
 - **`CurveSetTime` reads as 0 in a condition.** It is only compared with the time in a state, which is long past.
 - **A controller outside the effect file is read for the curve sets it plays,** whatever else it does.
 - **A sound curve is read past.**
-
-## Left out
-
-- **Effect propagators stay undrawn.** A curve sets one off now and then, it places copies of its source on chosen
-  locators as a sphere grows, and clears them when the sphere's curve ends. A ship at rest shows a moving burst,
-  not a still look. The few that keep their copies (`triggerMethood` 2) still need the instance container drawn.

@@ -4,6 +4,7 @@ interface Shared<Texture> {
     rate: number;
     slots: number;
     burst?: number[];
+    start?: number;
     life: number[];
     at: number[];
     radius: number | number[];
@@ -53,6 +54,8 @@ export interface EmitterSet<Texture> {
     emitters: Emitter<Texture>[];
 }
 export declare function readEmitters(entry: unknown): EmitterSet<string>;
+export declare function withFired<Texture>(rest: EmitterSet<Texture>, fired: EmitterSet<Texture>): EmitterSet<Texture>;
+export declare function firedClock(emitter: Emitter<unknown>, since: number): number | null;
 export declare const emitterFiles: <Texture>({ emitters }: EmitterSet<Texture>) => Texture[];
 export declare function withEmitterMaps<From, To>(set: EmitterSet<From>, loaded: (file: From) => To | null | undefined): EmitterSet<To>;
 export {};

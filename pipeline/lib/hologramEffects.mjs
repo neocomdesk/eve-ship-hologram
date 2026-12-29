@@ -70,6 +70,7 @@ const MAX_HOPS = 8;
 const SAMPLES = 16;
 const STEADY = 1e-3;
 const MAX_PASSES = 16;
+const INTO_A_HELD_RANGE = 0.25;
 export const AT_REST = { ShipSpeed: () => 0, ShipMaxSpeed: () => 1 };
 const SETTLED = { ...AT_REST, StateTime: () => Infinity, CurveSetTime: () => 0 };
 const midway = (from, to) => (from + to) / 2;
@@ -100,11 +101,35 @@ function standing(value, variables) {
 
 const SHIP_AT_REST = { ActivationStrength: 1 };
 
-export function restActions(controller) {
+export const IN_SIEGE = { InSiegeMode: 1 };
+
+const PLAY_SET = 'Tr2ActionPlayCurveSet';
+
+export function playsFor(set, plays) {
+  const named = plays.filter((play) => play.curveSetName === set.name);
+  const over = named.filter(
+    (play) => play.over && (set.ranges ?? []).some((range) => range.name === play.rangeName)
+  );
+  return [...over, ...named.filter((play) => !play.over)];
+}
+
+export function restActions(controller, held) {
+  if (!held) return walkedActions(controller, {});
+  const played = walkedActions(controller, {}).filter(({ action }) => action.class === PLAY_SET);
+  return [
+    ...walkedActions(controller, held).map(({ action, variables }) => ({
+      action: action.class === PLAY_SET ? { ...action, over: true } : action,
+      variables,
+    })),
+    ...played,
+  ];
+}
+
+function walkedActions(controller, held) {
   const variables = Object.fromEntries(
     (controller.variables ?? []).map(({ name, defaultValue }) => [
       name,
-      SHIP_AT_REST[name] ?? defaultValue ?? 0,
+      held[name] ?? SHIP_AT_REST[name] ?? defaultValue ?? 0,
     ])
   );
   return (controller.stateMachines ?? []).flatMap((machine) => {
@@ -291,8 +316,7 @@ export function everyNode(root, childrenOf = (node) => node.objects ?? []) {
 
 function rangeOf(set, plays) {
   const whole = { from: 0, to: Math.max(0, ...(set.curves ?? []).map(lastKey)), looped: false };
-  const ranges = plays
-    .filter((play) => play.curveSetName === set.name)
+  const ranges = playsFor(set, plays)
     .map((play) => {
       if (!play.rangeName) return whole;
       const range = (set.ranges ?? []).find((other) => other.name === play.rangeName);
@@ -301,6 +325,7 @@ function rangeOf(set, plays) {
           from: range.startTime ?? 0,
           to: range.endTime ?? 0,
           looped: Boolean(range.looped),
+          sieged: /siege/i.test(range.name),
         }
       );
     })
@@ -340,12 +365,12 @@ const boundValue = (binding, time, colors) =>
     ? colors[binding.sourceAttribute]
     : sourceAt(binding, time);
 
-export function restEffect(root, played = [], colors = {}) {
+export function restEffect(root, played = [], colors = {}, held) {
   const nodes = everyNode(root);
   const steps = [];
   const plays = [...played];
   for (const controller of nodes.flatMap((node) => node.controllers ?? [])) {
-    for (const { action, variables } of restActions(controller)) {
+    for (const { action, variables } of restActions(controller, held)) {
       if (action.unread && !QUIET_ACTIONS.includes(action.class))
         throw new Error(`a controller's ${action.class} is not read`);
       if (action.class === 'Tr2ActionPlayCurveSet') plays.push(action);
@@ -371,7 +396,8 @@ export function restEffect(root, played = [], colors = {}) {
       if (!curve || [INHERITS, MIXER, SHIP_FX, VARIABLE].includes(curve.class)) continue;
       if (curve.class === 'TriPerlinCurve' || moves(curve, from, to)) flickers += 1;
     }
-    steps.push({ set, time: from });
+    const settledIn = held && range.sieged ? Math.max(0, Math.min(INTO_A_HELD_RANGE, (to - from) / 2)) : 0;
+    steps.push({ set, time: from + settledIn });
   }
   const bound = steps.flatMap(({ set, time }) =>
     bindingsOf(set)
@@ -469,7 +495,7 @@ function cardOf(node) {
 export const REFERENCE = 'Tr2ControllerReference';
 export const PLAYS = 'Tr2ActionPlayCurveSet';
 
-export function playsAt(controller) {
+export function playsAt(controller, held) {
   const machines = controller.stateMachines ?? [];
   const states = machines.flatMap((machine) => machine.states ?? []);
   const read = [
@@ -485,7 +511,7 @@ export function playsAt(controller) {
     actions.some((action) => action.class === PLAYS && action.unread)
   )
     throw new Error('a controller that plays its curves could not be read');
-  return restActions(controller)
+  return restActions(controller, held)
     .map(({ action }) => action)
     .filter((action) => action.class === PLAYS);
 }
@@ -684,6 +710,7 @@ export async function pickEffects({
   pointLit = [],
   bones = {},
   parts = {},
+  held,
 }) {
   const picked = {};
   const riders = {};
@@ -708,7 +735,8 @@ export async function pickEffects({
               item,
               factionColors[faction],
               bones[hull],
-              parts[hull]
+              parts[hull],
+              held
             );
             for (const part of found.skipped) note(left, part, hull);
             if (found.lights > 0 && !pointLit.includes(hull))

@@ -183,6 +183,8 @@ async function readHull(hullName) {
         found.effects = {
           sets,
           controllers: readControllers(hull),
+          locatorSets: readLocatorSets(hull),
+          radius: hull.boundingSphere?.[3] ?? 0,
           centre,
           size,
         };

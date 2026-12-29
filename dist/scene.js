@@ -1,11 +1,9 @@
-import { warpMix, warpSequence } from "./warpMix.js";
+import { ramp, warpMix, warpRampLength, warpSequence } from "./warpMix.js";
 import { createFlatTexture, createPlainTexture, createProgram, createTexture, } from "./gl.js";
 import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
 import { areaDraws, shownRuns } from "./areaDraws.js";
 import { createBoosterLayer } from "./boosterLayer.js";
-import { createDistortionLayer } from "./distortionLayer.js";
-import { distortionShaders, warpedShaders } from "./distortionShaders.js";
 import { createEffectLayer } from "./effectLayer.js";
 import { particleShedding } from "./fog.js";
 import { createFogLayer } from "./fogLayer.js";
@@ -16,7 +14,7 @@ import { createSpotlightLayer } from "./spotlightLayer.js";
 import { lightHues, MAX_LIGHTS } from "./lights.js";
 import { createPlaneLayer } from "./planeLayer.js";
 import { createTurretLayer } from "./turretLayer.js";
-import { packPointLights, placeRiderLamps } from "./pointLights.js";
+import { blendPointLights, packPointLights, placeRiderLamps, } from "./pointLights.js";
 import { recessShading, skinEffects, turretMaterials, } from "./skin.js";
 import { dropFloatingPieces } from "./floatingPieces.js";
 import { unpackMoves } from "./moves.js";
@@ -75,8 +73,6 @@ export const SCENE_SHADERS = [
     effectShaders,
     flareShaders,
     glassShaders,
-    distortionShaders,
-    warpedShaders,
     fogShaders,
     maskShaders,
     glowShaders,
@@ -98,13 +94,22 @@ export function createScene(gl, { hull, whole }, ghost) {
     const { light, textures, drawLight } = ghost;
     const planes = createPlaneLayer(gl);
     const effects = createEffectLayer(gl, () => textures.nebula);
-    const distortion = createDistortionLayer(gl);
     const fog = createFogLayer(gl);
     const warpFog = createFogLayer(gl);
     const flames = createFogLayer(gl, true);
     const warpFlames = createFogLayer(gl, true);
     const emitters = createEmitterLayer(gl);
     const warpEmitters = createEmitterLayer(gl);
+    const siegeFog = createFogLayer(gl);
+    const siegeFlames = createFogLayer(gl, true);
+    const siegeEmitters = createEmitterLayer(gl);
+    const events = {
+        siege: createEmitterLayer(gl, true),
+        siegeExit: createEmitterLayer(gl, true),
+        warpExit: createEmitterLayer(gl, true),
+    };
+    const sieging = ramp();
+    let siegeLooks = { shows: false, fog: false, flames: false, emitters: false };
     let warpEmitted = false;
     let warpFogged = false;
     let warpFlamed = false;
@@ -113,12 +118,17 @@ export function createScene(gl, { hull, whole }, ghost) {
         emitters() {
             emitters.clear();
             warpEmitters.clear();
+            siegeEmitters.clear();
+            for (const layer of Object.values(events))
+                layer.clear();
         },
         fog() {
             fog.clear();
             warpFog.clear();
             flames.clear();
             warpFlames.clear();
+            siegeFog.clear();
+            siegeFlames.clear();
         },
     });
     let lite = false;
@@ -156,7 +166,6 @@ export function createScene(gl, { hull, whole }, ghost) {
         ...spotlights.programs,
         ...planes.programs,
         ...effects.programs,
-        ...distortion.programs,
     ]) {
         gl.useProgram(followed.program);
         gl.uniform3fv(followed.uniform('centre'), hull.centre);
@@ -195,7 +204,6 @@ export function createScene(gl, { hull, whole }, ghost) {
         glows.program,
         ...planes.programs,
         ...effects.programs,
-        ...distortion.programs,
     ].map(posedBy);
     const riderPrograms = [
         programs.light,
@@ -236,6 +244,7 @@ export function createScene(gl, { hull, whole }, ghost) {
     const warping = warpSequence();
     let warpEnds = 0;
     let coneLooks = [];
+    let lastPosed = null;
     const lookRiders = () => {
         engineLooks = engines.flatMap((_, i) => [0, 0, follows[riderStart.engines + i] ?? 0, 0]);
         coneLooks = cones.flatMap(([, , , , width, intensity], i) => [
@@ -247,7 +256,25 @@ export function createScene(gl, { hull, whole }, ghost) {
         boosters.place((engine) => (engine < 0 ? 0 : (follows[riderStart.engines + engine] ?? 0)));
         spotlights.follow((cone) => follows[riderStart.cones + cone] ?? 0);
     };
+    const lightSiege = (worn, along) => {
+        const { restPoints, siegePoints } = worn;
+        if (siegePoints === null || worn.pointsAt === along)
+            return;
+        worn.pointsAt = along;
+        worn.points =
+            along <= 0
+                ? restPoints
+                : along >= 1
+                    ? siegePoints
+                    : blendPointLights(restPoints, siegePoints, along);
+        worn.pointCount = worn.points.count;
+        if (lastPosed !== null)
+            placeRiderLamps(worn.points, lastPosed, hull.centre, hull.size);
+        gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
+        gl.bufferSubData(gl.UNIFORM_BUFFER, 0, worn.points.block);
+    };
     const placeLamps = (posed) => {
+        lastPosed = posed;
         for (const worn of [look, before]) {
             if (worn === null || worn.points.riders.length === 0)
                 continue;
@@ -331,6 +358,11 @@ export function createScene(gl, { hull, whole }, ghost) {
             pointCount: points.count,
             pointBuffer: uniformBuffer(points.block),
             points,
+            restPoints: points,
+            siegePoints: skin.siege
+                ? packPointLights(skin.siege.pointLights ?? skin.pointLights, skin.siege.pointLights === undefined ? skin.pointCones : skin.siege.pointCones, skin.siege.spotLights ?? skin.spotLights, skin.siege.riderLamps ?? skin.riderLamps)
+                : null,
+            pointsAt: 0,
         };
     };
     const dropLook = (worn) => {
@@ -481,29 +513,42 @@ export function createScene(gl, { hull, whole }, ghost) {
         const scroll = live.animating ? time : 0;
         const warped = warping.body(time);
         const shown = fill * fill * dip;
-        effects.draw(select, scroll, shown, warped, true);
+        const sieged = sieging.at(time);
+        effects.draw(select, scroll, shown, warped, true, sieged);
         glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
         planes.draw(select, scroll, shown, !live.animating);
-        effects.draw(select, scroll, shown, warped);
+        effects.draw(select, scroll, shown, warped, false, sieged);
         const left = shedding.left(time);
         const fogFill = fill * fill * left.fog;
         const emitterFill = fill * fill * left.emitters;
-        const fogMix = warpMix(warped, warpFogged);
+        const fogMix = warpMix(warped, warpFogged, sieged, siegeLooks.fog);
         if (fogMix.rest > 0)
             fog.draw(select, scroll, fogFill * fogMix.rest);
         if (fogMix.inWarp > 0)
             warpFog.draw(select, scroll, fogFill * fogMix.inWarp);
-        const flameMix = warpMix(warped, warpFlamed);
+        if (fogMix.inSiege > 0)
+            siegeFog.draw(select, scroll, fogFill * fogMix.inSiege);
+        const flameMix = warpMix(warped, warpFlamed, sieged, siegeLooks.flames);
         if (flameMix.rest > 0)
             flames.draw(select, scroll, fogFill * flameMix.rest);
         if (flameMix.inWarp > 0)
             warpFlames.draw(select, scroll, fogFill * flameMix.inWarp);
-        const emitterMix = warpMix(warped, warpEmitted);
+        if (flameMix.inSiege > 0)
+            siegeFlames.draw(select, scroll, fogFill * flameMix.inSiege);
+        const emitterMix = warpMix(warped, warpEmitted, sieged, siegeLooks.emitters);
         if (emitterMix.rest > 0)
             emitters.draw(select, scroll, emitterFill * emitterMix.rest, lite);
         if (emitterMix.inWarp > 0)
             warpEmitters.draw(select, scroll, emitterFill * emitterMix.inWarp, lite);
-        const bends = !lite && distortion.gather(select, scroll, shown);
+        if (emitterMix.inSiege > 0)
+            siegeEmitters.draw(select, scroll, emitterFill * emitterMix.inSiege, lite);
+        if (live.animating) {
+            const siegeHeld = siegeLayer.kind === 'warp' ? 1 : sieged;
+            if (siegeHeld > 0)
+                events.siege.draw(select, scroll, emitterFill * siegeHeld, lite);
+            events.siegeExit.draw(select, scroll, emitterFill, lite);
+            events.warpExit.draw(select, scroll, emitterFill, lite);
+        }
         light.resolve();
         gl.disable(gl.DEPTH_TEST);
         drawLight(programs.tone);
@@ -517,12 +562,13 @@ export function createScene(gl, { hull, whole }, ghost) {
         drawLight(programs.copy);
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.disable(gl.BLEND);
-        if (bends)
-            distortion.apply(gl.canvas.clientWidth);
     };
     const draw = (eye, seconds = 0) => {
         glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
         time = seconds;
+        for (const worn of [look, before])
+            if (worn !== null)
+                lightSiege(worn, sieging.at(seconds));
         const shifting = layersMoving(seconds);
         const turretsShifting = turrets.moving(seconds);
         turrets.pose(seconds, live.animating ? seconds : null);
@@ -549,11 +595,31 @@ export function createScene(gl, { hull, whole }, ghost) {
         const starts = warping.set(kind === 'warp', animate, length, seconds + after);
         if (kind === 'rest')
             warpEnds = starts;
+        if ((kind === 'warp') !== (warpLayer.kind === 'warp')) {
+            if (kind === 'warp')
+                warpEmitters.restart(starts);
+            else
+                emitters.restart(starts);
+            events.warpExit.restart(kind === 'rest' ? starts : null);
+        }
         requestClip(warpLayer, kind, animate, starts, seconds);
         turrets.setWarp(kind, animate, starts, seconds);
         turretsPending = true;
     };
-    const siegeLeavesWarp = () => siegeLayer.clips !== null && warpLayer.kind === 'warp';
+    const siegeShows = () => siegeLayer.clips !== null || siegeLooks.shows;
+    const siegeLeavesWarp = () => siegeShows() && warpLayer.kind === 'warp';
+    const moveToSiege = (on, animate, starts, now = starts) => {
+        if (on !== (siegeLayer.kind === 'warp')) {
+            const shift = on ? 'rest>warp' : 'warp>rest';
+            const length = siegeLayer.clips?.lengths.get(shift);
+            sieging.start(on ? 1 : 0, starts, warpRampLength(animate, length), now);
+            if (on)
+                siegeEmitters.restart(starts);
+            events.siege.restart(on ? starts : null);
+            events.siegeExit.restart(on ? null : starts);
+        }
+        requestClip(siegeLayer, on ? 'warp' : 'rest', animate, starts, now);
+    };
     const settlesAt = (layer, seconds, otherwise = seconds) => layer.director?.settlesAt(seconds) ?? Math.max(seconds, otherwise);
     const setPose = (idle) => {
         lastIdle = idle;
@@ -632,13 +698,13 @@ export function createScene(gl, { hull, whole }, ghost) {
         setSiegeEntry: (entry) => setClips(siegeLayer, entry),
         setSiege(on, animate, seconds) {
             let starts = seconds;
-            if (on && siegeLayer.clips) {
+            if (on && siegeShows()) {
                 if (siegeLeavesWarp())
                     moveToWarp('rest', animate, seconds);
                 if (animate)
                     starts = settlesAt(warpLayer, seconds, warpEnds);
             }
-            requestClip(siegeLayer, on ? 'warp' : 'rest', animate, starts, seconds);
+            moveToSiege(on, animate, starts, seconds);
         },
         setStances: (entry) => setClips(stanceLayer, entry),
         setWarps: (entry) => setClips(warpLayer, entry),
@@ -647,7 +713,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             let after = 0;
             if (kind === 'warp') {
                 if (siegeLayer.kind === 'warp')
-                    requestClip(siegeLayer, 'rest', animate, seconds);
+                    moveToSiege(false, animate, seconds);
                 if (animate)
                     after = settlesAt(siegeLayer, seconds) - seconds;
             }
@@ -659,7 +725,8 @@ export function createScene(gl, { hull, whole }, ghost) {
                 turretsPending ||
                 layersMoving(seconds) ||
                 turrets.moving(seconds) ||
-                warping.moving(seconds));
+                warping.moving(seconds) ||
+                sieging.moving(seconds));
         },
         setSkin(skin, turns, keep = false) {
             if (keep) {
@@ -689,21 +756,38 @@ export function createScene(gl, { hull, whole }, ghost) {
             planes.set(skin.planes, skin.planeTints);
             glows.set(skin.glows, skin.glowTints);
             effects.set(skinEffects(skin));
-            distortion.set(skinEffects(skin).flatMap((set) => set.distortion ?? []));
             fog.set({ draws: skin.fog, masks: [] });
             warpFog.set({ draws: skin.warpFog ?? [], masks: [] });
             warpFogged = skin.warpFog !== null;
             flames.set(skin.flames);
             warpFlames.set(skin.warpFlames ?? { draws: [], masks: [] });
             warpFlamed = skin.warpFlames !== null;
+            siegeLooks = {
+                shows: skin.siege !== null,
+                fog: !!skin.siege?.fog,
+                flames: !!skin.siege?.flames,
+                emitters: !!skin.siege?.emitters,
+            };
+            siegeFog.set({ draws: skin.siege?.fog ?? [], masks: [] });
+            siegeFlames.set(skin.siege?.flames ?? { draws: [], masks: [] });
+            siegeEmitters.set(skin.siege?.emitters ?? { ...skin.emitters, emitters: [] });
+            for (const [event, layer] of Object.entries(events))
+                layer.set(skin.events[event]);
             emitters.set(skin.emitters);
             warpEmitters.set(skin.warpEmitters ?? { ...skin.emitters, emitters: [] });
             warpEmitted = skin.warpEmitters !== null;
-            shedding.reset([skin.emitters, skin.warpEmitters].some((set) => !!set && set.emitters.length > 0), [
+            shedding.reset([
+                skin.emitters,
+                skin.warpEmitters,
+                skin.siege?.emitters,
+                ...Object.values(skin.events),
+            ].some((set) => !!set && set.emitters.length > 0), [
                 skin.flames,
                 skin.warpFlames,
                 { draws: skin.fog, masks: [] },
                 { draws: skin.warpFog ?? [], masks: [] },
+                skin.siege?.flames ?? null,
+                { draws: skin.siege?.fog ?? [], masks: [] },
             ].some((set) => set !== null && set.draws.length + set.masks.length > 0));
         },
         setTransition(style) {

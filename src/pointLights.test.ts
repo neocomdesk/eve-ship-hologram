@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  blendPointLights,
   cappedLight,
   MAX_LIGHT_PROFILES,
   MAX_POINT_LIGHTS,
@@ -221,5 +222,23 @@ describe('placeRiderLamps', () => {
     placeRiderLamps(packed, stillPose(2), [1, 1, 1], 3);
     expect([...packed.spots.slice(0, 3)]).toEqual([1, 2, 3]);
     expect([...packed.aims.slice(0, 3)]).toEqual([0, 0, 1]);
+  });
+});
+
+describe('blendPointLights', () => {
+  const rest = packPointLights([0, 0, 0, 1, 0.4, 0, 0, 1, 0, 0, 1, 0, 0.2, 0]);
+  const siege = packPointLights([0, 0, 0, 1, 0.8, 0, 0, 2, 0, 0, 1, 0, 0, 0.6]);
+
+  it('mixes a lamp both lists hold and fades in and out those only one holds', () => {
+    const { count, hues } = blendPointLights(rest, siege, 0.5);
+    expect(count).toBe(3);
+    const shown = Array.from({ length: count }, (_, i) =>
+      [...hues.subarray(i * 4, i * 4 + 3)].map((value) => Number(value.toFixed(2)))
+    );
+    expect(shown).toEqual([
+      [0.6, 0, 0],
+      [0, 0, 0.3],
+      [0, 0.1, 0],
+    ]);
   });
 });

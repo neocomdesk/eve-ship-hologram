@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { emitterFiles, readEmitters, withEmitterMaps } from './emitters.ts';
+import {
+  emitterFiles,
+  firedClock,
+  readEmitters,
+  withEmitterMaps,
+  withFired,
+} from './emitters.ts';
 
 const gpu = {
   kind: 'gpu',
@@ -43,5 +49,26 @@ describe('readEmitters', () => {
     expect(emitterFiles(set)).toEqual(['atlas', 'noise']);
     expect(withEmitterMaps(set, (file) => (file === 'atlas' ? 1 : null)).emitters).toEqual([]);
     expect(withEmitterMaps(set, () => 1).emitters[0]?.maps).toEqual([1, 1]);
+  });
+});
+
+describe('fired emitters', () => {
+  const burst = [300, 2, 1, 1, 1, 1, 1, 1, 1, 1];
+  const fired = { ...gpu, burst, start: 5 };
+
+  it('joins them to the ones that always run, and drops one with no burst to gate it', () => {
+    const rest = readEmitters(entry(gpu));
+    const bursts = readEmitters(entry(fired, { ...gpu, start: 5 }));
+    expect(withFired(rest, bursts).emitters).toEqual([gpu, fired]);
+    expect(withFired(readEmitters(undefined), bursts).size).toBe(2);
+    expect(withFired(rest, readEmitters(undefined))).toBe(rest);
+  });
+
+  it('draws each only while its burst or its particles last, once a period', () => {
+    const [emitter] = readEmitters(entry(fired)).emitters;
+    expect(firedClock(emitter!, 4)).toBeNull();
+    expect(firedClock(emitter!, 6)).toBe(299);
+    expect(firedClock(emitter!, 10)).toBeNull();
+    expect(firedClock(emitter!, 306)).toBe(599);
   });
 });

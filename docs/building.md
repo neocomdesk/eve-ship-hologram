@@ -97,7 +97,7 @@ and layers naming a normal map and a mask. A released viewer does not read the k
 
 The ship's fog (`fog` in `skins.json`) and flames (`flames`, `flamesInWarp`) take their flipbooks, colour ramps,
 flow maps and flame layers from `effects/`, named `fog-…`. Its other particle systems (`emitters`,
-`emittersInWarp`: GPU emitters and the one layer and two layer mask sprites) take their sprites from the
+`emittersInWarp`, `emittersFired`, the bursts an idle ship fires, and the siege and warp sets of `decisions/20261229-160000-siege-and-warp-play-what-the-game-fires.md`: GPU emitters and the one layer and two layer mask sprites) take their sprites from the
 same files and the GPU turbulence noise as `volume-…`, its slices stacked down one picture. To
 see every particle system the game files carry, with its rest state, warp keying and settings:
 `node pipeline/surveyParticles.mjs --cache-dir <dir> [--only <hulls>] [--json <file>]`.

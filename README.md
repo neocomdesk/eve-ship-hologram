@@ -205,7 +205,7 @@ the same between builds, so keep that to remember a choice. SKINR player designs
 
 ### `hologram.hasSiege(typeId) → Promise<boolean>`
 
-Whether the build has a siege pose for the type's hull. False with a build that predates siege poses.
+Whether the build has a siege pose or a siege look for the type's hull. False with a build that predates both.
 
 ### `hologram.hasWarp(typeId) → Promise<boolean>`
 

@@ -515,6 +515,7 @@ export const PARTICLE_CLASSES = {
   ...EFFECT_CLASSES,
   EveChildInstanceContainer: { ...CHILD, source: 'object' },
   Tr2ActionSpawnParticles: { emitter: 'object' },
+  EveLocatorSets: { name: 'string', locators: 'locators' },
   EveChildParticleSystem: {
     ...CHILD,
     mesh: 'object',

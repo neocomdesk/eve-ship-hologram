@@ -92,6 +92,8 @@ export interface Skin {
     warpFlames: Particles<ImageBitmap> | null;
     emitters: EmitterSet<ImageBitmap>;
     warpEmitters: EmitterSet<ImageBitmap> | null;
+    siege: SiegeLook | null;
+    events: Record<ParticleEvent, EmitterSet<ImageBitmap>>;
     pointLights: unknown;
     pointCones: unknown;
     spotLights: unknown;
@@ -103,7 +105,36 @@ export interface Skin {
     pattern: PatternLayer<ImageBitmap>[];
     opaques: PlacedTurrets[];
 }
+export declare const PARTICLE_EVENTS: {
+    readonly siege: "emittersOnSiege";
+    readonly siegeExit: "emittersOnSiegeExit";
+    readonly warpExit: "emittersOnWarpExit";
+};
+export type ParticleEvent = keyof typeof PARTICLE_EVENTS;
+export interface SiegeLook {
+    effects: EffectSet<ImageBitmap>[] | null;
+    fog: FogDraw<ImageBitmap>[] | null;
+    flames: Particles<ImageBitmap> | null;
+    emitters: EmitterSet<ImageBitmap> | null;
+    pointLights: unknown;
+    pointCones: unknown;
+    spotLights: unknown;
+    riderLamps: unknown;
+}
+export declare function hasSiegeLook(source: SkinSource, typeId: number): Promise<boolean>;
 interface SkinIndex {
+    effectsInSiege?: Record<string, string>;
+    pointLightsInSiege?: Record<string, Record<string, unknown>>;
+    pointConesInSiege?: Record<string, Record<string, unknown>>;
+    spotLightsInSiege?: Record<string, Record<string, unknown>>;
+    fogInSiege?: Record<string, Record<string, unknown>>;
+    flamesInSiege?: Record<string, Record<string, unknown>>;
+    emittersInSiege?: Record<string, Record<string, unknown>>;
+    emittersOnSiege?: Record<string, Record<string, unknown>>;
+    emittersOnSiegeExit?: Record<string, Record<string, unknown>>;
+    emittersShownInSiege?: Record<string, Record<string, unknown>>;
+    emittersShownInWarp?: Record<string, Record<string, unknown>>;
+    emittersOnWarpExit?: Record<string, Record<string, unknown>>;
     types: Record<string, [hull: string, faction: string]>;
     hulls: Record<string, (string | null)[]>;
     engines?: Record<string, number[][]>;
@@ -148,6 +179,7 @@ interface SkinIndex {
     flamesInWarp?: Record<string, Record<string, unknown>>;
     emitters?: Record<string, Record<string, unknown>>;
     emittersInWarp?: Record<string, Record<string, unknown>>;
+    emittersFired?: Record<string, Record<string, unknown>>;
     occlusion?: Record<string, {
         file?: unknown;
         vertices?: unknown;

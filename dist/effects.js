@@ -1,4 +1,3 @@
-import { readDistortion } from "./distortion.js";
 import { sum } from "./math.js";
 import { scrolled } from "./planes.js";
 export const EFFECT_VERTEX_FLOATS = 8;
@@ -13,11 +12,8 @@ export const layerMaps = ({ maps, second, glass }) => [
     ...(second?.maps ?? []),
     ...(glass?.maps ?? []),
 ];
-export const setMaps = (set) => [
-    ...layersOf(set).flatMap(layerMaps),
-    ...(set.distortion?.layers.flatMap(({ maps }) => maps) ?? []),
-];
-export const warpWeight = (kind, warp) => kind === 1 ? 1 - warp : kind === 2 ? warp : 1;
+const KINDS = [0, 1, 2, 3, 4];
+export const warpWeight = (kind, warp, siege = 0) => [1, 1 - warp, warp, 1 - siege, siege][kind] ?? 1;
 const numbers = (value) => Array.isArray(value) && value.every((part) => typeof part === 'number');
 const listOf = (value, fits) => Array.isArray(value) && value.every(fits);
 const HALF_LISTS = ['color', 'fresnel', 'transforms', 'scrolls'];
@@ -78,8 +74,7 @@ export function readEffectDraws(entry) {
     if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers)))
         return null;
     const lists = { layers, alphaLayers, moreLayers, flares, halos, turned, gleams };
-    const distortion = readDistortion(entry.distortion);
-    return { meshes, ...lists, ...(distortion ? { distortion } : {}) };
+    return { meshes, ...lists };
 }
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]) {
     return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
@@ -117,7 +112,7 @@ function packedGlass(glass) {
     };
 }
 export function packEffects(given) {
-    const sets = [0, 1, 2].flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
+    const sets = KINDS.flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
     const meshes = sets.flatMap((set) => set.meshes);
     const vertices = new Float32Array(sum(meshes.map((mesh) => mesh.vertices.length)));
     const indices = new Uint32Array(sum(meshes.map((mesh) => mesh.indices.length)));
@@ -186,7 +181,7 @@ export function packEffects(given) {
         ],
         flares: Float32Array.from(flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))),
         flareCount: flares.length,
-        flareRuns: [0, 1, 2].map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))),
+        flareRuns: KINDS.map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))),
     };
 }
 export function applyPulse({ pulse, frame, frameNow, fresnel, }, time) {
