@@ -95,6 +95,7 @@ export interface Skin {
     pointLights: unknown;
     pointCones: unknown;
     spotLights: unknown;
+    planeLights: unknown;
     riderLamps: unknown;
     occlusion: {
         map: ImageBitmap;
@@ -133,6 +134,7 @@ interface SkinIndex {
     glows?: Record<string, GlowSet<string>[]>;
     glowTints?: Record<string, number[][]>;
     effectSets?: Record<string, string>;
+    hullEffects?: Record<string, string>;
     riderSets?: Record<string, string>;
     moreEffects?: Record<string, string>;
     smartLightsInWarp?: Record<string, string>;
@@ -141,6 +143,7 @@ interface SkinIndex {
     pointLights?: Record<string, Record<string, unknown>>;
     pointCones?: Record<string, Record<string, unknown>>;
     spotLights?: Record<string, Record<string, unknown>>;
+    planeLights?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;
     fog?: Record<string, Record<string, unknown>>;
     fogInWarp?: Record<string, Record<string, unknown>>;

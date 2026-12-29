@@ -167,6 +167,7 @@ export interface Skin {
   pointLights: unknown;
   pointCones: unknown;
   spotLights: unknown;
+  planeLights: unknown;
   riderLamps: unknown;
   occlusion: { map: ImageBitmap; vertices: number } | null;
   pattern: PatternLayer<ImageBitmap>[];
@@ -197,6 +198,7 @@ interface SkinIndex {
   glows?: Record<string, GlowSet<string>[]>;
   glowTints?: Record<string, number[][]>;
   effectSets?: Record<string, string>;
+  hullEffects?: Record<string, string>;
   riderSets?: Record<string, string>;
   moreEffects?: Record<string, string>;
   smartLightsInWarp?: Record<string, string>;
@@ -205,6 +207,7 @@ interface SkinIndex {
   pointLights?: Record<string, Record<string, unknown>>;
   pointCones?: Record<string, Record<string, unknown>>;
   spotLights?: Record<string, Record<string, unknown>>;
+  planeLights?: Record<string, Record<string, unknown>>;
   smartLights?: Record<string, Record<string, unknown>>;
   fog?: Record<string, Record<string, unknown>>;
   fogInWarp?: Record<string, Record<string, unknown>>;
@@ -477,13 +480,15 @@ export async function loadSkin(
   const warpSets = effectFile<EffectSet<string>[]>(
     worn('smartLightsInWarp', skins?.smartLightsInWarp?.[own])
   );
+  const areaSets = effectFile<EffectSet<string>[]>(skins?.hullEffects?.[hull ?? '']);
   const ridersEntry = effectFile(worn('riderSets', skins?.riderSets?.[own]));
   const riders = ridersEntry.then(readEffectDraws);
-  const wantedEffects = Promise.all([hullSets, riders, moreSets, warpSets]).then(
-    async ([loaded, ridden, more, warp]) => {
+  const wantedEffects = Promise.all([hullSets, riders, moreSets, warpSets, areaSets]).then(
+    async ([loaded, ridden, more, warp, areas]) => {
       const sets: EffectSet<string>[] = [
         ...(loaded ?? []),
         ...(more ?? []),
+        ...(areas ?? []),
         ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
       ];
       const files = [
@@ -710,6 +715,7 @@ export async function loadSkin(
     pointLights: worn('pointLights', skins?.pointLights?.[hull ?? '']?.[faction ?? '']),
     pointCones: worn('pointCones', skins?.pointCones?.[hull ?? '']?.[faction ?? '']),
     spotLights: worn('spotLights', skins?.spotLights?.[hull ?? '']?.[faction ?? '']),
+    planeLights: worn('planeLights', skins?.planeLights?.[hull ?? '']?.[faction ?? '']),
     riderLamps: ((await ridersEntry) as { lamps?: unknown } | null)?.lamps ?? null,
     opaques: await wantedOpaques,
     occlusion:

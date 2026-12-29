@@ -257,6 +257,10 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
           if (layer.twoSided) gl.disable(gl.CULL_FACE);
           else gl.enable(gl.CULL_FACE);
           place(at, layer, time);
+          if (layer.lifted) {
+            gl.enable(gl.POLYGON_OFFSET_FILL);
+            gl.polygonOffset(-1, -4);
+          } else gl.disable(gl.POLYGON_OFFSET_FILL);
           gl.uniform3fv(at.tint, layer.color);
           gl.uniform3fv(at.fresnel, layer.fresnel);
           gl.uniform1f(at.single, layer.single);
@@ -280,6 +284,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
         }
         gl.enable(gl.BLEND);
         gl.depthMask(false);
+        gl.disable(gl.POLYGON_OFFSET_FILL);
         gl.bindSampler(MASK_UNIT, null);
         gl.frontFace(gl.CCW);
         gl.disable(gl.CULL_FACE);

@@ -182,6 +182,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           ...spans.get(layer),
           facing: Number(layer.facing),
           ...(layer.solid ? { solid: 1 } : {}),
+          ...(layer.lifted ? { lifted: 1 } : {}),
           ...(layer.alpha === undefined ? {} : { alpha: round4(layer.alpha) }),
           twoSided: layer.twoSided ? 1 : 0,
           clamp: layer.clamp ? 1 : 0,

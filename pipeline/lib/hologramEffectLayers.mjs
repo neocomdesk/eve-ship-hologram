@@ -224,7 +224,7 @@ const namedMaps = (effect, names) => {
 
 const spanOf = (area) => ({ first: area.index ?? 0, count: area.count ?? 1 });
 
-function fxLayer(area, effect, twoSided) {
+export function fxLayer(area, effect, twoSided) {
   optionsOf(effect);
   const values = valuesOf(effect, FX_DEFAULTS);
   const offsetFirst = ([x, y, z, w]) => [z, w, x, y];

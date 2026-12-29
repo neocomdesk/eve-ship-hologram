@@ -418,7 +418,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       skin.pointLights,
       skin.pointCones,
       skin.spotLights,
-      skin.riderLamps
+      skin.riderLamps,
+      skin.planeLights
     );
     const pattern = createPatterns(gl, programs.skin, openEverywhere);
     pattern.set(skin.pattern);

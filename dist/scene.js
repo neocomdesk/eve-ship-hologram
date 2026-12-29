@@ -306,7 +306,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         const decals = skin.decals && skin.decals.items.length <= MAX_DECALS && skin.decals.atlas.height <= tallest
             ? skin.decals
             : null;
-        const points = packPointLights(skin.pointLights, skin.pointCones, skin.spotLights, skin.riderLamps);
+        const points = packPointLights(skin.pointLights, skin.pointCones, skin.spotLights, skin.riderLamps, skin.planeLights);
         const pattern = createPatterns(gl, programs.skin, openEverywhere);
         pattern.set(skin.pattern);
         return {

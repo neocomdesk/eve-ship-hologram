@@ -6,6 +6,7 @@ export const POINT_PEAK = 0.8;
 const LIGHT_FLOATS = 7;
 const SPOT_FLOATS = 12;
 const RIDER_FLOATS = 13;
+const PLANE_FLOATS = 8;
 const AIM_FLOATS = 4;
 const OMNI = [0, 0, 0, -1];
 const ROUND = [0, 0, 0, 0];
@@ -74,8 +75,29 @@ function spotLit(entry, floats = SPOT_FLOATS) {
     }
     return lit;
 }
+function planeLit(entry) {
+    if (!Array.isArray(entry) || entry.length % PLANE_FLOATS !== 0)
+        return [];
+    const lit = [];
+    for (let at = 0; at < entry.length; at += PLANE_FLOATS) {
+        const light = entry.slice(at, at + PLANE_FLOATS);
+        if (!light.every(finite))
+            continue;
+        const [x = 0, y = 0, z = 0, radius = 0, r = 0, g = 0, b = 0, part = 0] = light;
+        if (!shedsLight(radius, [r, g, b]) || !Number.isInteger(part) || part < 0)
+            continue;
+        lit.push({
+            spot: [x, y, z, radius],
+            hue: [r, g, b],
+            aim: OMNI,
+            spread: ROUND,
+            ...(part > 0 ? { part } : {}),
+        });
+    }
+    return lit;
+}
 const brightest = (lit) => Math.max(...lit.hue);
-export function packPointLights(entry, cones, spotEntry, riderEntry) {
+export function packPointLights(entry, cones, spotEntry, riderEntry, planeEntry) {
     const lights = MAX_POINT_LIGHTS * 4;
     const block = new Float32Array(lights * 4 + MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
     const spots = block.subarray(0, lights);
@@ -87,7 +109,8 @@ export function packPointLights(entry, cones, spotEntry, riderEntry) {
     curves.forEach((curve, i) => profiles.set(curve, i * PROFILE_SAMPLES));
     const spotted = [...spotLit(spotEntry), ...spotLit(riderEntry, RIDER_FLOATS)];
     const lit = [...pointLit(entry, cones, curves.length), ...spotted];
-    const shown = (spotted.length > 0 ? lit.toSorted((a, b) => brightest(b) - brightest(a)) : lit).slice(0, MAX_POINT_LIGHTS);
+    const own = (spotted.length > 0 ? lit.toSorted((a, b) => brightest(b) - brightest(a)) : lit).slice(0, MAX_POINT_LIGHTS);
+    const shown = [...own, ...planeLit(planeEntry).slice(0, MAX_POINT_LIGHTS - own.length)];
     const riders = [];
     shown.forEach(({ spot, hue, aim, spread, part }, i) => {
         spots.set(spot, i * 4);

@@ -25,6 +25,7 @@ import {
   glowNoise,
   raceBooster,
 } from './lib/hologramBoosters.mjs';
+import { hullEffectEntry, hullEffectTextures } from './lib/hologramHullEffects.mjs';
 import { createGr2Reader } from './gr2.mjs';
 import { hullTypes, openClient, readHullTables } from './client.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
@@ -180,6 +181,7 @@ const planePicks = {};
 const factionColors = {};
 const factionPlanes = {};
 const effectPicks = {};
+const hullFxPicks = {};
 const smartPicks = {};
 const POINT_LIGHTS_OFF = ['angdn1_t1', 'afaux1_t1', 'mfaux1_t1', 'mca1_t1', 'gca1_t1'];
 const lightPicks = {};
@@ -234,6 +236,7 @@ const gathered = {
   parts: hullParts,
   areas: hullAreas,
   effects: effectPicks,
+  hullFx: hullFxPicks,
   smart: smartPicks,
   pointLights: lightPicks,
   spins: hullSpins,
@@ -611,6 +614,7 @@ const {
   pointLights,
   pointCones,
   spotLights,
+  planeLights,
   riders: lampRiders,
   problems: pointLightProblems,
 } = await pickPointLights({
@@ -807,6 +811,7 @@ for (const [hullName, faction] of lookPairs) {
 const effectManifest = await textureManifest('effect', [
   ...new Set([
     ...effectTextures(drawnEffects),
+    ...hullEffectTextures(hullFxPicks),
     ...smartParts.textures,
     ...spotlightTextures(Object.values(spotlightPicks)),
   ]),
@@ -1019,6 +1024,15 @@ for (const [hull, items] of Object.entries(hullBoosters)) {
 }
 const effectSets = {};
 await mkdir(join(out, 'effects'), { recursive: true });
+const hullEffectSets = {};
+for (const [hull, pick] of Object.entries(hullFxPicks)) {
+  const { sets, lost } = hullEffectEntry(pick, effectFiles);
+  if (lost > 0) problems.push(`${hull}: ${lost} hull effect layers lack a texture`);
+  const text = JSON.stringify(sets);
+  const name = `hull-${hull}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  await writeFile(join(out, 'effects', `${name}.json`), text);
+  hullEffectSets[hull] = name;
+}
 for (const [key, sets] of Object.entries(effects)) {
   const text = JSON.stringify(sets);
   const name = `${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
@@ -1128,6 +1142,7 @@ const byHull = {
   pointLights,
   pointCones,
   spotLights,
+  planeLights,
   smartLights,
   opaqueParts,
 };
@@ -1204,9 +1219,11 @@ await writeFile(
     glows,
     glowTints,
     effectSets,
+    hullEffects: hullEffectSets,
     pointLights,
     pointCones,
     spotLights,
+    planeLights,
     smartLights,
     riderSets,
     moreEffects,

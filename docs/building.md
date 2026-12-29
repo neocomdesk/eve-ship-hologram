@@ -166,6 +166,9 @@ it; none stops the build.
   rest; the reason names the class, member, shader or controller that stopped it. To draw one more kind, add
   its class to `EFFECT_CLASSES` in `pipeline/lib/hologramEffectFile.mjs` and its drawing to `effectDraws` in
   `pipeline/lib/hologramEffects.mjs` (mesh layers: `hologramEffectLayers.mjs`), with tests and the shader's own maths; never a look made up for it.
+- `<hull>: a hull area is not drawn (<reason>)` or `<hull>: its additive areas could not be read (...)`: one of a hull's additive areas uses a shader or a parameter
+  `pipeline/lib/hologramHullEffects.mjs` does not draw. `a plane light ...` in the point light notes is a light on a
+  plane set item that could not be placed or coloured.
 - `effects drawn without <part> on N hulls (<three of them>)`: the hulls are drawn, less that part. Expected
   today for the four SoCT hulls: `their flicker, held at its middle value`. Any other part on one of them
   is a regression. `the light they cast on the hull` prints only for a hull named in

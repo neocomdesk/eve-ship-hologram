@@ -20,6 +20,6 @@ export interface RiderLamp {
     spot: number[];
     aim: number[];
 }
-export declare function packPointLights(entry: unknown, cones?: unknown, spotEntry?: unknown, riderEntry?: unknown): PackedPointLights;
+export declare function packPointLights(entry: unknown, cones?: unknown, spotEntry?: unknown, riderEntry?: unknown, planeEntry?: unknown): PackedPointLights;
 export declare function placeRiderLamps({ spots, aims, riders }: PackedPointLights, { turns, shifts }: Pick<Posed, 'turns' | 'shifts'>, centre: ArrayLike<number>, size: number): void;
 export declare function cappedLight(shed: readonly number[]): number[];

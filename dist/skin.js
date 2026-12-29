@@ -255,12 +255,14 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const hullSets = effectFile(worn('effectSets', skins?.effectSets?.[own]));
     const moreSets = effectFile(worn('moreEffects', skins?.moreEffects?.[own]));
     const warpSets = effectFile(worn('smartLightsInWarp', skins?.smartLightsInWarp?.[own]));
+    const areaSets = effectFile(skins?.hullEffects?.[hull ?? '']);
     const ridersEntry = effectFile(worn('riderSets', skins?.riderSets?.[own]));
     const riders = ridersEntry.then(readEffectDraws);
-    const wantedEffects = Promise.all([hullSets, riders, moreSets, warpSets]).then(async ([loaded, ridden, more, warp]) => {
+    const wantedEffects = Promise.all([hullSets, riders, moreSets, warpSets, areaSets]).then(async ([loaded, ridden, more, warp, areas]) => {
         const sets = [
             ...(loaded ?? []),
             ...(more ?? []),
+            ...(areas ?? []),
             ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
         ];
         const files = [
@@ -464,6 +466,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         pointLights: worn('pointLights', skins?.pointLights?.[hull ?? '']?.[faction ?? '']),
         pointCones: worn('pointCones', skins?.pointCones?.[hull ?? '']?.[faction ?? '']),
         spotLights: worn('spotLights', skins?.spotLights?.[hull ?? '']?.[faction ?? '']),
+        planeLights: worn('planeLights', skins?.planeLights?.[hull ?? '']?.[faction ?? '']),
         riderLamps: (await ridersEntry)?.lamps ?? null,
         opaques: await wantedOpaques,
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
