@@ -9,3 +9,6 @@ _Recorded 2026-12-29._
 - **Not drawn:** `hazehalfspherical.fx` (no haze set in build 3857798 asks for it), and the scene fog volume the spherical shader also samples.
 - **Guessed:** CCP's `Saturate` is not public, so a haze colour is thinned as a plane's is.
 - **New keys only:** `haze` and `hazeTints` in `skins.json`, and `haze` in a look file. A released viewer reads none of them. The lights of haze items are unchanged.
+- **Open.** The Archon's deck-wide haze boxes draw soft clouds that the owner's recording of the game does not
+  show. Shader, blend state, colour, defaults and visibility group were checked against the engine and match,
+  so nothing is tuned by eye.

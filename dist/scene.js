@@ -117,12 +117,12 @@ export function createScene(gl, { hull, whole }, ghost) {
     const distortion = createDistortionLayer(gl);
     const fog = createFogLayer(gl);
     const warpFog = createFogLayer(gl);
-    const flames = createFogLayer(gl, true);
-    const warpFlames = createFogLayer(gl, true);
+    const flames = createFogLayer(gl);
+    const warpFlames = createFogLayer(gl);
     const emitters = createEmitterLayer(gl);
     const warpEmitters = createEmitterLayer(gl);
     const siegeFog = createFogLayer(gl);
-    const siegeFlames = createFogLayer(gl, true);
+    const siegeFlames = createFogLayer(gl);
     const siegeEmitters = createEmitterLayer(gl);
     const events = {
         siege: createEmitterLayer(gl, true),

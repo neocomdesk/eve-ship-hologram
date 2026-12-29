@@ -6,8 +6,6 @@ import { GLOWS_PER_DRAW } from './glows.ts';
 import {
   MAX_LIGHT_PROFILES,
   MAX_POINT_LIGHTS,
-  POINT_KNEE,
-  POINT_PEAK,
   PROFILE_SAMPLES,
 } from './pointLights.ts';
 import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from './pose.ts';
@@ -625,6 +623,7 @@ uniform float before;
 uniform vec2 span;
 uniform float grain;
 uniform float shadowReach;
+uniform float size;
 uniform int pointCount;
 layout(std140) uniform PointLights {
   vec4 pointSpots[${MAX_POINT_LIGHTS}];
@@ -635,10 +634,7 @@ layout(std140) uniform PointLights {
 };
 out vec4 colour;
 
-const float POINT_GAIN = 0.2;
-const float POINT_CORE = 8.0;
-const float POINT_KNEE = ${POINT_KNEE.toFixed(4)};
-const float POINT_PEAK = ${POINT_PEAK.toFixed(4)};
+const float NEAREST_LIGHT = 1000.0;
 const int PROFILE_SAMPLES = ${PROFILE_SAMPLES};
 const float PAINT_GLOSS = 0.4;
 const vec3 PAINT_FRESNEL = vec3(0.039);
@@ -666,13 +662,6 @@ vec3 turnedAbout(vec3 v, vec3 axis, float angle) {
   return v * cos(angle) + cross(axis, v) * sin(angle) + axis * dot(axis, v) * (1.0 - cos(angle));
 }
 
-vec3 cappedLight(vec3 shed) {
-  float most = max(shed.r, max(shed.g, shed.b));
-  if (most <= POINT_KNEE) return shed;
-  float room = POINT_PEAK - POINT_KNEE;
-  return shed * ((POINT_KNEE + room * (1.0 - exp((POINT_KNEE - most) / room))) / most);
-}
-
 float profileAt(int index) {
   return dot(pointProfiles[index / 4], picking(index % 4));
 }
@@ -693,21 +682,41 @@ float spread(int i, vec3 toLight) {
   return inside * inside;
 }
 
-vec3 pointLit(vec3 surface, vec3 normal) {
+vec3 pointBounce(vec3 diffuse, vec3 fresnel, float roughness, float nl, float nv, float nh, float lh, float grazing) {
+  float a = min(roughness * roughness, 1.0);
+  float spread = nh * nh * (a * a - 1.0) + 1.0;
+  float seen = 0.5 / max(nl * (nv * (1.0 - a) + a) + nv * (nl * (1.0 - a) + a), 1e-5);
+  vec3 mirrored = schlick(fresnel, lh);
+  float horizon = clamp((1.0 - a) * grazing * 10.0 + 1.0, 0.0, 1.0);
+  return ((1.0 - mirrored) * diffuse + mirrored * (a * a * seen / (spread * spread))) * horizon;
+}
+
+vec3 pointLit(vec3 normal, vec3 toEye, float minified, vec3 diffuse, vec3 fresnel, float gloss, float clean, vec3 dustyDiffuse, vec3 dustyFresnel, float dustyGloss, float dirt) {
   vec3 lit = vec3(0.0);
+  vec3 face = normalize(smoothNormal);
+  float nv = abs(dot(normal, toEye)) + 1e-5;
+  float roughness = clamp(1.0 - gloss + minified * 0.06, 0.12, 1.0);
+  float dustyRoughness = clamp(1.0 - dustyGloss + minified * 0.06, 0.12, 1.0);
   for (int i = 0; i < ${MAX_POINT_LIGHTS}; i++) {
     if (i >= pointCount) break;
     vec4 spot = pointSpots[i];
     vec3 away = spot.xyz - point;
-    float span = dot(away, away);
-    float far = span / (spot.w * spot.w);
-    if (far >= 1.0 || span <= 0.0) continue;
-    vec3 toLight = away * inversesqrt(span);
-    float near = 1.0 - far;
-    float shed = near * near / (1.0 + POINT_CORE * far) * max(dot(normal, toLight), 0.0);
-    lit += pointHues[i].rgb * shed * aimed(pointAims[i], toLight) * spread(i, toLight);
+    float span = length(away);
+    if (span >= spot.w || span <= 0.0) continue;
+    vec3 toLight = away / span;
+    float nl = dot(normal, toLight);
+    if (nl <= 0.0) continue;
+    float rim = 1.0 / (spot.w * size + 0.001);
+    float fall = clamp((1.0 / (span * size + 0.001) - rim) / (NEAREST_LIGHT - rim), 0.0, 1.0) * NEAREST_LIGHT;
+    vec3 halfway = normalize(toLight + toEye);
+    float nh = max(dot(normal, halfway), 0.0);
+    float lh = max(dot(toLight, halfway), 0.0);
+    float grazing = dot(face, toLight);
+    vec3 bounced = pointBounce(diffuse, fresnel, roughness, nl, nv, nh, lh, grazing) * clean;
+    if (dirt > 0.0) bounced += pointBounce(dustyDiffuse, dustyFresnel, dustyRoughness, nl, nv, nh, lh, grazing) * dirt;
+    lit += pointHues[i].rgb * bounced * (fall * nl * aimed(pointAims[i], toLight) * spread(i, toLight));
   }
-  return cappedLight(lit * surface * (POINT_GAIN / PI));
+  return lit;
 }
 
 vec3 shaded(vec3 diffuse, vec3 fresnel, float gloss, float minified, vec3 normal, vec3 toEye, vec3 keyDirection, float key, vec3 ambient) {
@@ -862,7 +871,7 @@ void main() {
   vec3 light = shaded(diffuse, fresnel, gloss, minified, normal, toEye, keyDirection, key, ambient) * clean;
   if (dirt > 0.0) light += shaded(dustyDiffuse, dustyFresnel, dustyGloss, minified, normal, toEye, keyDirection, key, ambient) * dirt;
   light *= mix(open, max(open, SPUN_OPEN), spun);
-  if (pointCount > 0) light += lampLit * pointLit((diffuse + fresnel) * clean + (dustyDiffuse + dustyFresnel) * dirt, normal);
+  if (pointCount > 0) light += lampLit * pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
 
   float glowing = finish.a;
   if (heated > 0.5) {
@@ -1315,7 +1324,6 @@ uniform vec2 atlas;
 uniform float loop;
 uniform float drag;
 uniform float turnBias;
-uniform float legacy;
 out vec2 at;
 out vec2 cells[2];
 out float blend;
@@ -1378,7 +1386,7 @@ void main() {
   }
   mat3 basis = mat3(vec3(a0.w, a1.xy), vec3(a1.zw, a2.x), a2.yzw);
   vec3 seen = view * (a0.xyz + basis * (aim * reach) - eye);
-  seen.xy += mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * ((at - 0.5) * size * (legacy > 0.0 ? 2.0 : 1.0));
+  seen.xy += mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * ((at - 0.5) * size);
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
   float frames = atlas.x * atlas.y;
   float frame = lived * frames;
@@ -1415,7 +1423,6 @@ uniform vec2 atlas;
 uniform vec4 look;
 uniform vec3 glowLook;
 uniform float brightness;
-uniform float legacy;
 ${particleOut}
 const float CELL_EDGE = 0.02;
 
@@ -1433,12 +1440,6 @@ float remap(float value, float low, float high) {
 }
 
 void main() {
-  if (legacy > 0.0) {
-    vec4 smoke = mix(texture(flipbook, inCell(at, cells[0])), texture(flipbook, inCell(at, cells[1])), blend);
-    vec4 tint = texture(ramp, vec2(lived, 0.5));
-    shine(tint.rgb * smoke.rgb * tint.a * brightness, 0.0);
-    return;
-  }
   vec2 uv = vec2(at.x, 1.0 - at.y);
   vec2 shiftA = vec2(0.0);
   vec2 shiftB = vec2(0.0);

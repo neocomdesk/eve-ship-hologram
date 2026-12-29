@@ -34,25 +34,6 @@ _Recorded 2026-12-11 · issue #7319._
   pinned equal by a test). The build says
   so (`point lights left out on N hulls (…): the dimmest, past the 8 a hull may carry`). The shader's loop is a
   fixed 8, set once per skin, with no new render target and no per-frame work.
-- **The falloff and the gain are ours, and tuned.** The game cuts a light off at its radius
-  (`DynamicLighting.fxh`), but the curve inside it (`GetBoundedAttenuation`) is not in any public source. The
-  ring uses `(1 − x²)² / (1 + 8x²)` with `x = distance / radius`: smooth to zero at the radius, steep near the
-  light. The light is `colour × falloff × N·L × (diffuse + reflectance) / π × 0.2`, added in linear light
-  before the film curve. Treating the reflectance as a matte term is a choice: these hulls are metal, whose
-  colour is all reflection, and a mirror highlight from a light a few metres off read as white sparks. The
-  one gain, `POINT_GAIN = 0.2`, was set against the owner's recording of a Hulk at rest: on a crop of the
-  trench, the brightest tenth of the pixels reads 172, 203, 213 (hue 195°) in the ring against 128, 191, 219
-  (hue 198°) in the recording, with no pixel clipped to white. It is paler than the game (saturation 0.19
-  against 0.42): the ring's studio sky still reflects in the trench, and the film curve pulls bright colours
-  toward white. Renders were headless Chromium on SwiftShader.
-- **The level is in the game's metres and is not divided by the hull's size, on purpose.** A light's place and
-  radius are stored in the hull's normalised space, but the shader only ever uses `x = distance / radius`, in
-  which the hull's size cancels. The level (`colour × brightness × radius`) is the game's own number, with the
-  radius in metres as CCP multiplies it; it says how bright that light is, not how big the hull is, so the
-  same light on a larger hull must not come out dimmer. One gain therefore serves every hull: it converts
-  CCP's light units to the ring's exposure. What stays unknown is whether CCP's hidden falloff also depends on
-  metres beyond `x`. Checked by eye: the Skiff's single trench light (level 256, radius 64 m) reads as a faint
-  blue wash beside the Hulk's three (level 1344, radius 42 m), in keeping with the numbers.
 - **Lights stand in the hull's rest space; the hull's fragments are posed.** A light does not follow a part
   that moves in the idle pose. Lights on a bone or under a transform modifier are left out, so what remains is
   fixed to the hull's frame; a moving part that swings through a fixed light's reach is lit as if it stood in
@@ -69,9 +50,6 @@ _Recorded 2026-12-11 · issue #7319._
   never mistakes data for an object. No light is shadowed, so a light shines through a hull wall within its radius. The
   inner radius and the fade by size on screen are ignored. The SoCT hulls' lights are faint warp-effect lights
   at rest; the Praxis changes by at most 80 of 255 over a small patch, which the eye does not find.
-- **Paler than the game, and why.** The trench's hue matches the recording (195° against 198°) but its
-  saturation does not (0.19 against 0.42): the studio sky's reflection and the film curve wash it out. That is
-  the ring's lighting and tone, which issue #7314 is about, not something this gain can fix.
 - **What lights the Hulk's side panels and the blue strip inside: unknown.** Candidates are the glow decals
   in the hull's `primary` decal set, which the ring does not draw (`GlowRotation_*`, six scrolling rings in
   the `Reactor` colour around the domes, and `Dronebay_Airlock` in the `Hull` colour), and the SKIN the owner's

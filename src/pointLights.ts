@@ -3,8 +3,6 @@ import type { Posed } from './pose.ts';
 export const MAX_POINT_LIGHTS = 64;
 export const MAX_LIGHT_PROFILES = 4;
 export const PROFILE_SAMPLES = 32;
-export const POINT_KNEE = 0.55;
-export const POINT_PEAK = 0.8;
 const LIGHT_FLOATS = 7;
 const SPOT_FLOATS = 12;
 const RIDER_FLOATS = 13;
@@ -257,12 +255,4 @@ export function placeRiderLamps(
       spots[slot * 4 + axis] = (placed[axis]! + shifts[part * 3 + axis]! - centre[axis]!) / size;
     aims.set(turned(turns, part, aim), slot * 4);
   }
-}
-
-export function cappedLight(shed: readonly number[]): number[] {
-  const most = Math.max(...shed);
-  if (most <= POINT_KNEE) return [...shed];
-  const room = POINT_PEAK - POINT_KNEE;
-  const scale = (POINT_KNEE + room * (1 - Math.exp((POINT_KNEE - most) / room))) / most;
-  return shed.map((value) => value * scale);
 }

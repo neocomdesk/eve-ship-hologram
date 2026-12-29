@@ -55,20 +55,6 @@ _Recorded 2026-12-11 · issues #7319 and #7321._
 - **Still left out of the glow decals, as before.** Sets with a `visibilityGroup`, and decals in a mirrored box:
   26 on 12 hulls (Badger, Tayra, Bustard, Manticore, Drake, Nighthawk, Marshal, Python, Pioneer and its
   Consortium Issue, Outrider, Perseverance), each a build line.
-- **The point light term has a ceiling so that it cannot turn plating white.** The summed point light on a
-  pixel, before the film curve, is scaled down by one factor once its brightest channel passes 0.55, towards a
-  limit of 0.8 that it never passes (`POINT_KNEE`, `POINT_PEAK` in `pointLights.ts`, `cappedLight` there and
-  in the hull shader, which takes the two numbers from the same constants). One factor for the three channels
-  keeps the hue; the curve is continuous at the knee and keeps rising. It is keyed on the brightest channel,
-  so a light of one colour is limited as a white one is; a first version keyed on the weakest channel and
-  never limited a saturated light. The two numbers were chosen by eye from the renders and are ours, not the
-  game's. What it does: in four views of the 39 lit hulls of the 44-hull build, no view gains a white pixel
-  (every channel 250 or more) from the lights, and pixels the lights push to 254 in any channel are down to
-  at most 10 a view (Wyvern 8 and 10, Erebus 2, Zirnitra 2, Machariel 2, Algos 1; before the ceiling the Aeon
-  had 261, the Hulk 117). What it does not do: it limits how bright a lit face gets, not how far a light
-  reaches, so a long-reach light still tints a whole face with its colour, which is why the five hulls above
-  are off; and it leaves the sun, the glow decals and the effects alone (the 'Draccous' Fortizar's 12 pixels
-  at 254 are a glow decal).
 - **The Hulk's trench, measured again.** Same view and crop as #7314 (yaw -1.9, pitch 0.42, 1,400 px, crop
   480,600 to 960,700) against the owner's recording frame (crop 770,400 to 1110,520), brightest tenth of the
   crop: develop (7 lights, no ceiling) hue 195, saturation 0.16, mean luma 73.9, top colour 178/205/214; this
