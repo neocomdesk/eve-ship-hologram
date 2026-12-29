@@ -13,11 +13,21 @@ const layerMaps = (layer) => [
 ];
 
 export function effectTextures(draws) {
-  return [...new Set(draws.flatMap(({ layers }) => layers.flatMap(layerMaps)))];
+  return [
+    ...new Set(
+      draws.flatMap(({ layers, distortion = [] }) => [...layers, ...distortion].flatMap(layerMaps))
+    ),
+  ];
 }
 
 export function effectMeshes(draws) {
-  return [...new Set(draws.flatMap(({ layers }) => layers.map((layer) => layer.mesh)))];
+  return [
+    ...new Set(
+      draws.flatMap(({ layers, distortion = [] }) =>
+        [...layers, ...distortion].map((layer) => layer.mesh)
+      )
+    ),
+  ];
 }
 
 const flareHead = ({ at, size: [width, height], light, soft }, centre, size) => [
@@ -151,28 +161,61 @@ function meshesTaken(layers, meshes) {
 
 const SPECK = 1e-3;
 
-function placedVertices(vertices, size) {
+function placedVertices(vertices, size, framed = false) {
   const speck = vertices.every(({ position }) =>
     position.every((value) => Math.abs(value / size) < SPECK)
   );
   const scaled = speck
     ? (value) => Number((value / size).toPrecision(5))
     : (value) => round5(value / size);
-  return vertices.flatMap(({ position, normal, uv }) => [
+  return vertices.flatMap(({ position, normal, tangent, binormal, uv }) => [
     ...position.map(scaled),
     ...normal.map(round4),
+    ...(framed ? [...tangent, ...binormal].map(round4) : []),
     ...uv.map(round5),
   ]);
 }
 
+const placedFrame = (frame, centre, size) => [
+  ...[0, 1, 2].flatMap((row) => rowOf(frame, row)).map(round5),
+  ...rowOf(frame, 3).map((value, axis) => round5((value - centre[axis]) / size)),
+];
+
+function distortionEntry(layers, meshes, files, centre, size) {
+  const { used, taken, spans } = meshesTaken(layers, meshes);
+  return {
+    meshes: taken.map(({ vertices, indices }) => ({
+      vertices: placedVertices(vertices, size, true),
+      indices,
+    })),
+    layers: layers.map((layer) => ({
+      mesh: used.indexOf(layer.mesh),
+      ...spans.get(layer),
+      facing: Number(layer.facing),
+      maps: layer.maps.map((map) => files.get(map)),
+      frame: placedFrame(layer.frame, centre, size),
+      factors: layer.factors.map(round4),
+      fresnel: layer.fresnel.map(round4),
+      transforms: layer.transforms.flat().map(round4),
+      scrolls: layer.scrolls.flat().map(round4),
+      ...(layer.part ? { part: layer.part } : {}),
+    })),
+  };
+}
+
 export function effectEntry(draws, meshes, files, centre, size) {
-  const kept = draws.layers.filter(
-    (layer) => meshes.has(layer.mesh) && layerMaps(layer).every((map) => files.has(map))
-  );
+  const complete = (layer) =>
+    meshes.has(layer.mesh) && layerMaps(layer).every((map) => files.has(map));
+  const kept = draws.layers.filter(complete);
+  const warped = draws.distortion ?? [];
+  const bent = warped.filter(complete);
   const { used, taken, spans } = meshesTaken(kept, meshes);
   return {
-    lost: draws.layers.length - kept.length,
+    lost: draws.layers.length - kept.length + warped.length - bent.length,
     entry: {
+      ...(bent.length > 0
+        ? { distortion: distortionEntry(bent, meshes, files, centre, size) }
+        : {}),
       meshes: taken.map(({ vertices, indices }) => ({
         vertices: placedVertices(vertices, size),
         indices,
@@ -186,10 +229,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           twoSided: layer.twoSided ? 1 : 0,
           clamp: layer.clamp ? 1 : 0,
           maps: layer.maps.map((map) => files.get(map)),
-          frame: [
-            ...[0, 1, 2].flatMap((row) => rowOf(layer.frame, row)).map(round5),
-            ...rowOf(layer.frame, 3).map((value, axis) => round5((value - centre[axis]) / size)),
-          ],
+          frame: placedFrame(layer.frame, centre, size),
           color: layer.color.map(round4),
           fresnel: layer.fresnel.map(round4),
           transforms: layer.transforms.flat().map(round4),
@@ -225,7 +265,8 @@ const ENTRY_LISTS = [
   'gleams',
 ];
 
-const shown = (entry) => ENTRY_LISTS.some((list) => entry[list]?.length > 0);
+const shown = (entry) =>
+  ENTRY_LISTS.some((list) => entry[list]?.length > 0) || entry.distortion !== undefined;
 
 export function effectEntries(picked, meshes, files) {
   const effects = {};

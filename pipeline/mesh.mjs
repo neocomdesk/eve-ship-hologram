@@ -42,8 +42,18 @@ export function readMesh(file, hull) {
   };
 }
 
+const angled = (packed) => packed.map((value) => (value * 2 - 1) * Math.PI);
+
+export function unpackFrame(packed) {
+  const angles = angled(packed);
+  return {
+    tangent: direction(angles[0], angles[1]),
+    binormal: direction(angles[2], angles[3]),
+  };
+}
+
 export function unpackNormal(packed) {
-  const angles = packed.map((value) => (value * 2 - 1) * Math.PI);
+  const angles = angled(packed);
   const [ax, ay, az] = direction(angles[0], angles[1]);
   const [bx, by, bz] = direction(angles[2], angles[3]);
   const side = Math.min(angles[1], angles[3]) < 0 ? -1 : 1;

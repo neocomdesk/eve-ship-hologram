@@ -13,6 +13,7 @@ import {
   PLAIN_DEFAULTS,
   meshOpaques,
   meshLayers,
+  meshDistortion,
   UBER_QUAD,
   quadLayer,
 } from './hologramEffectLayers.mjs';
@@ -536,6 +537,7 @@ export function effectDraws(root, placement = {}, states, parts) {
   const halos = [];
   const turned = [];
   const opaques = [];
+  const distortion = [];
   const skipped = [];
   let lights = 0;
   const placed = {
@@ -603,6 +605,8 @@ export function effectDraws(root, placement = {}, states, parts) {
       if (!hidden(node.mesh ?? {}) && volume(world) !== 0)
         for (const opaque of meshOpaques(node.mesh ?? {}))
           opaques.push({ ...opaque, frame: world, ...riding });
+      for (const layer of meshDistortion(node, skipped, volume(frame) < 0))
+        if (volume(world) !== 0) distortion.push({ ...layer, facing: turn, frame, ...riding });
       for (const layer of meshLayers(node, skipped, volume(frame) < 0)) {
         if (volume(world) !== 0)
           layers.push({
@@ -653,7 +657,8 @@ export function effectDraws(root, placement = {}, states, parts) {
     for (const child of node.objects ?? []) walk(child, world, part, loose, fading, spare);
   };
   walk(placed, IDENTITY);
-  return { layers, flares, halos, turned, opaques, skipped: [...new Set(skipped)], lights };
+  const found = { layers, flares, halos, turned, distortion, opaques };
+  return { ...found, skipped: [...new Set(skipped)], lights };
 }
 
 const FACTION_GROUPS = {
@@ -668,7 +673,7 @@ export function parseFactionGroups(bytes) {
 
 export const listed = (names) => `${names.length} hulls (${names.slice(0, 3).join(', ')})`;
 
-const DRAWN_LISTS = ['layers', 'flares', 'halos', 'turned'];
+const DRAWN_LISTS = ['layers', 'flares', 'halos', 'turned', 'distortion'];
 
 export async function pickEffects({
   reader,
@@ -717,22 +722,16 @@ export async function pickEffects({
                   group: set.visibilityGroup,
                 }))
               );
-            const riding = { layers: [], flares: [], halos: [], turned: [] };
-            const draws = { ...found, layers: [], flares: [], halos: [], turned: [] };
+            const none = () => Object.fromEntries(DRAWN_LISTS.map((list) => [list, []]));
+            const riding = none();
+            const draws = { ...found, ...none() };
             for (const list of DRAWN_LISTS)
               for (const drawn of found[list] ?? []) {
                 const stays = drawn.alpha !== undefined || drawn.later || drawn.gentle;
                 (drawn.part && !stays ? riding : draws)[list].push(drawn);
               }
             if (DRAWN_LISTS.some((list) => riding[list].length > 0)) {
-              riders[key] ??= {
-                centre,
-                size,
-                layers: [],
-                flares: [],
-                halos: [],
-                turned: [],
-              };
+              riders[key] ??= { centre, size, ...none() };
               for (const list of DRAWN_LISTS) riders[key][list].push(...riding[list]);
             }
             if (DRAWN_LISTS.every((list) => draws[list].length === 0)) continue;

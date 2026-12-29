@@ -1,3 +1,4 @@
+import { readDistortion, type Distortion } from './distortion.ts';
 import { sum } from './math.ts';
 import { scrolled } from './planes.ts';
 
@@ -62,6 +63,7 @@ export interface EffectDraws<Texture> {
   halos?: number[][];
   turned?: number[][];
   gleams?: number[][];
+  distortion?: Distortion<Texture>;
   warp?: number;
 }
 
@@ -75,6 +77,11 @@ export const layerMaps = <Texture>({ maps, second, glass }: EffectLayer<Texture>
   ...maps,
   ...(second?.maps ?? []),
   ...(glass?.maps ?? []),
+];
+
+export const setMaps = <Texture>(set: EffectDraws<Texture>) => [
+  ...layersOf(set).flatMap(layerMaps),
+  ...(set.distortion?.layers.flatMap(({ maps }) => maps) ?? []),
 ];
 
 export const warpWeight = (kind: number, warp: number) =>
@@ -171,7 +178,8 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
   if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer)) return null;
   if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers))) return null;
   const lists = { layers, alphaLayers, moreLayers, flares, halos, turned, gleams };
-  return { meshes, ...lists } as EffectDraws<string>;
+  const distortion = readDistortion((entry as { distortion?: unknown }).distortion);
+  return { meshes, ...lists, ...(distortion ? { distortion } : {}) } as EffectDraws<string>;
 }
 
 export interface PackedLayer<Texture> {

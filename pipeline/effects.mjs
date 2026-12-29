@@ -12,11 +12,18 @@ import {
   QUAD_MESH,
   quadMesh,
 } from './lib/hologramEffects.mjs';
-import { unpackNormal } from './mesh.mjs';
+import { unpackFrame, unpackNormal } from './mesh.mjs';
 import { profileSamples, restLights } from './lib/hologramPointLights.mjs';
 import { restSmartLights } from './lib/hologramSmartLights.mjs';
 
 const NO_SMART_LIGHTS = { flares: [], beams: [], lamps: [], skipped: [] };
+function tangentsOf(vertex) {
+  if (!vertex.get('Normal')) return unpackFrame(vertex.get('Tangent'));
+  return {
+    tangent: vertex.get('Tangent')?.slice(0, 3) ?? [1, 0, 0],
+    binormal: vertex.get('Binormal')?.slice(0, 3) ?? [0, 1, 0],
+  };
+}
 const black = (path) => path.replace(/\.red$/i, '.black');
 
 const referencesOf = (root) =>
@@ -98,6 +105,7 @@ export function createEffectReader(open, readGr2) {
           .map((vertex) => ({
             position: vertex.get('Position'),
             normal: vertex.get('Normal')?.slice(0, 3) ?? unpackNormal(vertex.get('Tangent')),
+            ...tangentsOf(vertex),
             uv: vertex.get('TextureCoordinates0'),
           })),
         indices: indicesOf(mesh),

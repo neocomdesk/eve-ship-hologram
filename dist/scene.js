@@ -4,6 +4,8 @@ import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
 import { areaDraws, shownRuns } from "./areaDraws.js";
 import { createBoosterLayer } from "./boosterLayer.js";
+import { createDistortionLayer } from "./distortionLayer.js";
+import { distortionShaders, warpedShaders } from "./distortionShaders.js";
 import { createEffectLayer } from "./effectLayer.js";
 import { particleShedding } from "./fog.js";
 import { createFogLayer } from "./fogLayer.js";
@@ -73,6 +75,8 @@ export const SCENE_SHADERS = [
     effectShaders,
     flareShaders,
     glassShaders,
+    distortionShaders,
+    warpedShaders,
     fogShaders,
     maskShaders,
     glowShaders,
@@ -94,6 +98,7 @@ export function createScene(gl, { hull, whole }, ghost) {
     const { light, textures, drawLight } = ghost;
     const planes = createPlaneLayer(gl);
     const effects = createEffectLayer(gl, () => textures.nebula);
+    const distortion = createDistortionLayer(gl);
     const fog = createFogLayer(gl);
     const warpFog = createFogLayer(gl);
     const flames = createFogLayer(gl, true);
@@ -151,6 +156,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         ...spotlights.programs,
         ...planes.programs,
         ...effects.programs,
+        ...distortion.programs,
     ]) {
         gl.useProgram(followed.program);
         gl.uniform3fv(followed.uniform('centre'), hull.centre);
@@ -189,6 +195,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         glows.program,
         ...planes.programs,
         ...effects.programs,
+        ...distortion.programs,
     ].map(posedBy);
     const riderPrograms = [
         programs.light,
@@ -496,6 +503,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             emitters.draw(select, scroll, emitterFill * emitterMix.rest, lite);
         if (emitterMix.inWarp > 0)
             warpEmitters.draw(select, scroll, emitterFill * emitterMix.inWarp, lite);
+        const bends = !lite && distortion.gather(select, scroll, shown);
         light.resolve();
         gl.disable(gl.DEPTH_TEST);
         drawLight(programs.tone);
@@ -509,6 +517,8 @@ export function createScene(gl, { hull, whole }, ghost) {
         drawLight(programs.copy);
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.disable(gl.BLEND);
+        if (bends)
+            distortion.apply(gl.canvas.clientWidth);
     };
     const draw = (eye, seconds = 0) => {
         glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
@@ -679,6 +689,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             planes.set(skin.planes, skin.planeTints);
             glows.set(skin.glows, skin.glowTints);
             effects.set(skinEffects(skin));
+            distortion.set(skinEffects(skin).flatMap((set) => set.distortion ?? []));
             fog.set({ draws: skin.fog, masks: [] });
             warpFog.set({ draws: skin.warpFog ?? [], masks: [] });
             warpFogged = skin.warpFog !== null;
