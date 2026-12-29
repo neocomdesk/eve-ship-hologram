@@ -1045,7 +1045,7 @@ void main() {
   }
   colour = darken > 0.0
     ? vec4(0.0, 0.0, 0.0, kept * fill * fade)
-    : vec4(map.rgb * tint * lit * kept * fill * fade, cover);
+    : vec4(map.rgb * tint * lit * kept * fill * fade * (alpha > 0.0 ? fade : 1.0), cover);
 }`,
 ];
 

@@ -325,6 +325,10 @@ A layer may carry a `pulse`, `{ length, rows }`: a loop of `length` seconds and,
 against its size at rest (x, y, z) and its three edge factors. The client reads a straight line between rows. The
 Outrider's arm-tip jets have one. A client from before the key draws the layer still. See
 `decisions/20261223-101000-a-mesh-pulses-on-its-looped-curve.md`.
+A layer that fades where it meets the hull carries `soft`, four numbers: how far along the world's z axis the point is
+moved, how much is added to its view distance, the span, and the share of the layer's z axis (as `frame` holds it)
+added to the span, all four divided by the hull's size.
+
 A file's entry may also carry `alphaLayers`, shaped like `layers` with an `alpha`: the areas the game blends by their
 alpha. Their texture names end in `-alpha` and hold colour and alpha, lossless. The viewer blends them over the hull
 and under the added light. A client from before the key draws without them. See

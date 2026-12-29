@@ -7,7 +7,7 @@ build 3857798).
 
 - **`UBER_DEPTH_ON` is a soft fade against the solid scene behind a layer.** The whole output is multiplied by
   `saturate((scene − ahead) / span)`, where `scene` is the distance along the view to what the depth map holds at
-  the pixel. The effect's `Depth` is in metres. This replaces the two earlier notes that left it out.
+  the pixel. The effect's `Depth` is in metres. This replaces the notes in `20261211-104650` and `20261214-060000` that left it out.
 - **`ubershader.fx`:** `ahead` is the distance of the point moved `Depth` metres along the world's z axis (not the
   view's), and `span` is half the length of the layer's own z axis, in metres. `Depth` defaults to 10.
 - **`ubershaderinstanced.fx`** (smart light beams): `ahead` is the point's distance plus `Depth`, and `span` is
