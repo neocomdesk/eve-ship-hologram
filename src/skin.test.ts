@@ -33,8 +33,9 @@ async function freshSkin() {
       typeId: number,
       partCount: number,
       signal: AbortSignal,
-      paint: Paint | null = null
-    ) => skin.loadSkin(source, typeId, partCount, signal, true, paint),
+      paint: Paint | null = null,
+      detail?: { siege: boolean; bends: boolean }
+    ) => skin.loadSkin(source, typeId, partCount, signal, true, paint, detail),
   };
 }
 
@@ -128,6 +129,49 @@ describe('loadStances', () => {
 });
 
 describe('loadSkin', () => {
+  it('leaves the siege look unfetched when not wanted, and says so', async () => {
+    const sieged = {
+      ...index,
+      fogInSiege: { mf4_t1: { minmatarbase: [] } },
+      emittersOnSiege: { mf4_t1: { minmatarbase: {} } },
+      effectsInSiege: { mf4_t1__minmatarbase: 'siege-1' },
+    };
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('skins.json') ? json(sieged) : { ok: true, blob: async () => new Blob() }
+    );
+    const { loadSkin } = await freshSkin();
+    const lite = await loadSkin(587, 2, new AbortController().signal, null, {
+      siege: false,
+      bends: false,
+    });
+    expect(lite?.omitted).toEqual({ siege: true, bends: false });
+    expect(lite?.siege).toBeNull();
+    expect(fetchMock.mock.calls.map(([url]) => url).join()).not.toContain('siege-1');
+    expect((await loadSkin(587, 2, new AbortController().signal))?.omitted.siege).toBe(false);
+  });
+
+  it('closes the other maps of a finish set when one fails', async () => {
+    const close = vi.fn();
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ close }))
+    );
+    const finished = {
+      ...index,
+      hulls: { mf4_t1: [null, null] },
+      finishes: { mf4_t1: { sets: [{ maps: ['good', 'bad'] }], runs: [] } },
+    };
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('skins.json')
+        ? json(finished)
+        : { ok: !url.includes('bad'), status: 404, blob: async () => new Blob() }
+    );
+    const { loadSkin } = await freshSkin();
+    const skin = await loadSkin(587, 2, new AbortController().signal);
+    expect(skin?.finishes?.sets).toEqual([null]);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it('loads each set of a type once, and leaves a part without a set empty', async () => {
     fetchMock.mockImplementation(async (url: string) =>
       url.endsWith('skins.json') ? json(index) : { ok: true, blob: async () => new Blob() }

@@ -26,7 +26,7 @@ export interface ShowOptions {
     turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
 }
 export interface ShownShip {
-    applySkin: (skin: Skin, animate: boolean) => Promise<void> | void;
+    applySkin: (skin: Skin, animate: boolean, quiet?: boolean) => Promise<void> | void;
     setStance: (kind: string, animate: boolean) => void;
     setWarp: (warp: boolean, animate: boolean) => void;
     setSiege: (siege: boolean, animate: boolean) => void;

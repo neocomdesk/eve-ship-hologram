@@ -891,6 +891,8 @@ export function createScene(gl, { hull, whole }, ghost) {
                 skin.siege?.flames ?? null,
                 { draws: skin.siege?.fog ?? [], masks: [] },
             ].some((set) => set !== null && set.draws.length + set.masks.length > 0));
+            if (siegeLayer.kind === 'warp' && siegeLeavesWarp())
+                moveToWarp('rest', false, time);
         },
         setTransition(style) {
             transition = style;

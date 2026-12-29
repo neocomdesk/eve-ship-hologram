@@ -1026,6 +1026,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
           { draws: skin.siege?.fog ?? [], masks: [] },
         ].some((set) => set !== null && set.draws.length + set.masks.length > 0)
       );
+      if (siegeLayer.kind === 'warp' && siegeLeavesWarp()) moveToWarp('rest', false, time);
     },
     setTransition(style: SkinTransition) {
       transition = style;

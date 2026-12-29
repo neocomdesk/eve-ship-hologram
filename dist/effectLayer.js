@@ -318,6 +318,12 @@ export function createEffectLayer(gl, sky) {
                     const weight = warpWeight(layer.warp, warp, siege);
                     if (weight <= 0)
                         continue;
+                    if (layer.lifted) {
+                        gl.enable(gl.POLYGON_OFFSET_FILL);
+                        gl.polygonOffset(-1, -4);
+                    }
+                    else
+                        gl.disable(gl.POLYGON_OFFSET_FILL);
                     if (layer.motion) {
                         select(motion);
                         drawMotion(layer, layer.motion, time, fill * weight);
@@ -365,12 +371,6 @@ export function createEffectLayer(gl, sky) {
                     else
                         gl.enable(gl.CULL_FACE);
                     place(at, layer, time);
-                    if (layer.lifted) {
-                        gl.enable(gl.POLYGON_OFFSET_FILL);
-                        gl.polygonOffset(-1, -4);
-                    }
-                    else
-                        gl.disable(gl.POLYGON_OFFSET_FILL);
                     gl.uniform3fv(at.tint, layer.color);
                     gl.uniform3fv(at.fresnel, layer.fresnel);
                     gl.uniform1f(at.single, layer.single);

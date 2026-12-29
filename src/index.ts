@@ -114,9 +114,14 @@ export function createHologram(urls: HologramUrls): Hologram {
       } finally {
         release();
       }
+      const detail = { siege: !rest.compact || rest.siege === true, bends: !rest.compact };
+      let omitted = { siege: false, bends: false };
+      let chosen = skin;
+      let latest: Promise<void> = Promise.resolve();
       let wearing = new AbortController();
       signal.addEventListener('abort', () => wearing.abort(), { once: true });
-      const wear = (materialSetId: number | null | undefined): Promise<void> => {
+      const wear = (materialSetId: number | null | undefined, quiet = false): Promise<void> => {
+        chosen = materialSetId;
         wearing.abort();
         const request = (wearing = new AbortController());
         const loading = request.signal;
@@ -125,7 +130,9 @@ export function createHologram(urls: HologramUrls): Hologram {
             ? Promise.resolve(null)
             : paints.paint(typeId, materialSetId, loading).catch(() => null);
         return paint
-          .then((worn) => loadSkin(skins, typeId, shown.partCount, loading, particles, worn))
+          .then((worn) =>
+            loadSkin(skins, typeId, shown.partCount, loading, particles, worn, { ...detail })
+          )
           .then(
             (loaded) => {
               if (!loaded) return;
@@ -133,12 +140,22 @@ export function createHologram(urls: HologramUrls): Hologram {
                 for (const bitmap of skinBitmaps(loaded)) bitmap?.close();
                 return;
               }
-              return shown.applySkin(loaded, animate);
+              omitted = loaded.omitted;
+              return shown.applySkin(loaded, animate, quiet);
             },
             () => undefined
           );
       };
-      void wear(skin);
+      latest = wear(skin);
+      const load = (more: Partial<typeof detail>) => {
+        Object.assign(detail, more);
+        const awaited = latest;
+        void awaited.then(() => {
+          if (awaited !== latest || signal.aborted) return;
+          if ((detail.siege && omitted.siege) || (detail.bends && omitted.bends))
+            latest = wear(chosen, true);
+        });
+      };
       let logos = new AbortController();
       signal.addEventListener('abort', () => logos.abort(), { once: true });
       const emblazon = async (next: Emblems | null) => {
@@ -172,11 +189,18 @@ export function createHologram(urls: HologramUrls): Hologram {
       return {
         setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
         setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
-        setSiege: (siege, animateIt = animate) => shown.setSiege(siege, animateIt),
-        setExpanded: (expanded) => shown.setExpanded(expanded),
+        setSiege: (siege, animateIt = animate) => {
+          if (siege) load({ siege: true });
+          shown.setSiege(siege, animateIt);
+        },
+        setExpanded: (expanded) => {
+          if (expanded) load({ siege: true, bends: true });
+          shown.setExpanded(expanded);
+        },
         setHighSlots: (slots) => shown.setHighSlots(slots),
         setSubsystems: (ids) => shown.setSubsystems(ids),
-        setSkin: (materialSetId) => (signal.aborted ? Promise.resolve() : wear(materialSetId)),
+        setSkin: (materialSetId) =>
+          signal.aborted ? Promise.resolve() : (latest = wear(materialSetId)),
         setEmblems: (next) => (signal.aborted ? Promise.resolve() : emblazon(next)),
         setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
         setPadding: (padding) => shown.setPadding(padding),

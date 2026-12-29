@@ -130,6 +130,11 @@ export interface Skin {
     } | null;
     pattern: PatternLayer<ImageBitmap>[];
     opaques: PlacedTurrets[];
+    omitted: SkinDetail;
+}
+export interface SkinDetail {
+    siege: boolean;
+    bends: boolean;
 }
 export declare const PARTICLE_EVENTS: {
     readonly siege: "emittersOnSiege";
@@ -242,5 +247,5 @@ type ClipFolder = 'stances' | 'warps' | 'siege';
 export declare const hasClips: (source: SkinSource, typeId: number, folder: ClipFolder) => Promise<boolean>;
 export declare function loadClips(source: SkinSource, typeId: number, signal: AbortSignal, folder?: ClipFolder): Promise<StanceEntry | null>;
 export declare const loadStances: (source: SkinSource, typeId: number, signal: AbortSignal) => Promise<StanceEntry | null>;
-export declare function loadSkin(source: SkinSource, typeId: number, partCount: number, signal: AbortSignal, particles?: boolean, paint?: Paint | null): Promise<Skin | null>;
+export declare function loadSkin(source: SkinSource, typeId: number, partCount: number, signal: AbortSignal, particles?: boolean, paint?: Paint | null, detail?: SkinDetail): Promise<Skin | null>;
 export {};
