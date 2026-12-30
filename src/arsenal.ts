@@ -96,6 +96,12 @@ export function createArsenal(
       battery.want(next);
     },
     hold: (on: boolean) => battery.hold(on),
+    stow() {
+      battery.hold(true);
+      battery.stow();
+      shots = [];
+      layer.aim(null);
+    },
     recall: () => missiles.clear(),
     setSun: (towards: ArrayLike<number>) => missiles.setSun(towards),
     get busy() {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createBattery, placedMount, type Vec } from './battery.ts';
 import { readWeapon } from './weapon.ts';
 import { gun, hanging, upright } from './testGuns.ts';
+import { WARP_ENGINE_SECONDS } from './warpMix.ts';
 
 const far: Vec = [0, 100, 1000];
 const run = (
@@ -81,8 +82,18 @@ describe('createBattery', () => {
     expect(battery.advance(0.05, true, null, () => far)).toHaveLength(0);
     run(battery, 1);
     expect(battery.busy).toBe(false);
+    expect(WARP_ENGINE_SECONDS).toBeGreaterThan(1);
     battery.hold(false);
     expect(run(battery, 1.4)).toHaveLength(1);
+  });
+
+  it('is at rest at once when stowed', () => {
+    const battery = createBattery([set()]);
+    battery.want(new Set([0]));
+    run(battery, 1.2);
+    battery.hold(true);
+    battery.stow();
+    expect(battery.busy).toBe(false);
   });
 
   it('aims at once and never fires when nothing moves', () => {

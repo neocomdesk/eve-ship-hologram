@@ -286,6 +286,12 @@ export function createBattery(
     hold(on: boolean) {
       held = on;
     },
+    stow() {
+      for (const gun of guns) {
+        gun.influence = 0;
+        stop(gun);
+      }
+    },
     get busy() {
       return guns.some((gun) => gun.influence > 0 || gun.firing !== null || isWanted(gun));
     },

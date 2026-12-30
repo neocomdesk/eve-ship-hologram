@@ -949,6 +949,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       events.warpExit.restart(kind === 'rest' ? starts : null);
     }
     requestClip(warpLayer, kind, animate, starts, seconds);
+    if (kind === 'warp' && !animate) arsenal.stow();
     turrets.setWarp(kind, animate, starts, seconds);
     turretsPending = true;
   };
