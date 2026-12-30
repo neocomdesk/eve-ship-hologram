@@ -1,5 +1,6 @@
 import { applyPulse, EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffects, warpWeight, } from "./effects.js";
 import { addingLight, createDepthCopy, createProgram, createTextureMemo, } from "./gl.js";
+import { createLive, flareWrites, layerWrites } from "./live.js";
 import { loopAt } from "./motion.js";
 import { createTraffic } from "./trafficLayer.js";
 import { cubeShaders, volumeShaders } from "./deepShaders.js";
@@ -194,6 +195,15 @@ export function createEffectLayer(gl, sky) {
     let layers = [];
     let flareCount = 0;
     let flareRuns = [0, 0, 0];
+    let flares = new Float32Array();
+    let live = createLive([]);
+    let flaresLive = false;
+    const follow = (time) => {
+        if (!live.apply(time) || !flaresLive)
+            return;
+        gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, flares);
+    };
     const place = (on, layer, time) => {
         applyPulse(layer, time);
         gl.frontFace(layer.mirrored !== layer.inside ? gl.CW : gl.CCW);
@@ -389,7 +399,9 @@ export function createEffectLayer(gl, sky) {
             gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, packed.indices, gl.STATIC_DRAW);
             gl.bindVertexArray(null);
             gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
-            gl.bufferData(gl.ARRAY_BUFFER, packed.flares, gl.STATIC_DRAW);
+            flares = packed.flares;
+            flaresLive = packed.flareLive.length > 0;
+            gl.bufferData(gl.ARRAY_BUFFER, flares, flaresLive ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
             const uploaded = ([one, two, mask]) => [textures.of(one), textures.of(two), textures.of(mask)];
             layers = packed.layers.map((layer) => ({
                 ...layer,
@@ -410,6 +422,15 @@ export function createEffectLayer(gl, sky) {
                 },
             }));
             flareCount = packed.flareCount;
+            live = createLive([
+                ...layers.flatMap((layer) => layer.live
+                    ? [{ signals: layer.live.signals, writes: layerWrites(layer, layer.live.runs) }]
+                    : []),
+                ...packed.flareLive.map(({ signals, runs, row }) => ({
+                    signals,
+                    writes: flareWrites(flares, row, FLARE_FLOATS, runs),
+                })),
+            ]);
             traffic.set(packed.traffic, (image) => textures.of(image));
             flareRuns = packed.flareRuns;
         },
@@ -419,6 +440,7 @@ export function createEffectLayer(gl, sky) {
             const flying = under ? 0 : traffic.sets;
             if (chosen.length === 0 && flaring === 0 && flying === 0)
                 return;
+            follow(time);
             addingLight(gl, true);
             if (chosen.length > 0) {
                 select(mesh);

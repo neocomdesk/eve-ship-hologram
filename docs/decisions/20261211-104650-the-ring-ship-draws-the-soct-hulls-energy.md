@@ -38,9 +38,8 @@ _Recorded 2026-12-11 · issue #7294._
   changes inside the played range refuses the file, as does a controller driven by anything but a variable
   with a default. That is why the Metamorphosis (`soctf2_t1`, driven by `ShipSpeed()/ShipMaxSpeed()`) is not
   drawn. The only motion kept is the texture scroll the shader does itself.
-- **Held still, on purpose.** The flicker of the arcs is a `TriPerlinCurve` with a random phase; it is held at
-  its middle value (`offset + scale / 2`), and the build says so (`effects drawn without their flicker, …`). The warp trails are dark and
-  flat at rest and are dropped without a word.
+- **The warp trails are dark and flat at rest** and are dropped without a word. The arcs' flicker is in
+  `20261230-081000-effects-flicker-as-their-curves-say.md`.
 - **Left out, each with a build line.** The point lights an effect casts on the hull (the ring's hull shader
   takes no such lights); meshes in any list but `additiveAreas`; any shader but the three above; the shader
   options `UBER_DEPTH_ON`, `VARIATION=PHONG`, `COLOR_TYPE=RAMP` and three diffuse maps; the transform modifiers
@@ -85,4 +84,4 @@ _Recorded 2026-12-11 · issue #7294._
   meshes (`opaqueAreas`, 25). Point lights with a rotation (10), `EveChildModifierSRT` (7) and
   `Tr2ActionOverlay` (7). Controllers driven by the ship's speed (the Metamorphosis), which need a rest value
   for `ShipSpeed()`. The `UBER_DEPTH_ON` option, which needs the scene depth. The lights an effect casts on
-  the hull, and the flicker.
+  the hull.

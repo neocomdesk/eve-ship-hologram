@@ -76,8 +76,6 @@ const QUIET_ACTIONS = [
   'Tr2ActionSetExternalControllerVariable',
 ];
 const MAX_HOPS = 8;
-const SAMPLES = 16;
-const STEADY = 1e-3;
 const MAX_PASSES = 16;
 const INTO_A_HELD_RANGE = 0.25;
 export const AT_REST = { ShipSpeed: () => 0, ShipMaxSpeed: () => 1 };
@@ -293,13 +291,6 @@ function lastKey(curve) {
   return Math.max(0, ...channels.flatMap((channel) => channel?.keys?.at(-1)?.time ?? []));
 }
 
-function moves(curve, from, to) {
-  const first = [curveValue(curve, from)].flat();
-  return Array.from({ length: SAMPLES }, (_, i) => from + ((to - from) * (i + 1)) / SAMPLES).some(
-    (time) => [curveValue(curve, time)].flat().some((part, i) => Math.abs(part - first[i]) > STEADY)
-  );
-}
-
 const NUMBERS = ['float', 'uint', 'bool'];
 
 const partIndex = (part) =>
@@ -356,6 +347,7 @@ function rangeOf(set, plays) {
           from: range.startTime ?? 0,
           to: range.endTime ?? 0,
           looped: Boolean(range.looped),
+          named: true,
           settles: HELD_RANGE.test(range.name),
         }
       );
@@ -368,6 +360,12 @@ function rangeOf(set, plays) {
 export function playedRange(set, plays) {
   const range = rangeOf(set, plays);
   return range && [range.from, range.to];
+}
+
+export function clockOf({ scale }, { from, to, looped, named }) {
+  const along = scale > 0 && scale !== 1 ? ['*', 't', scale] : 't';
+  if (looped) return to > from ? ['+', ['wrap', along, to - from], from] : from;
+  return named ? to : along;
 }
 
 const CAMERA = 'EveCameraFxAttributes';
@@ -424,19 +422,15 @@ export function restEffect(root, played = [], colors = {}, held, moment) {
         throw new Error(`a controller's ${action.class} is not read`);
     }
   }
-  let flickers = 0;
   const loops = [];
+  const clocks = steps.map(({ set, time }) => ({ set, at: time }));
   for (const set of nodes.flatMap((node) => node.curveSets ?? [])) {
     const range = rangeOf(set, plays);
     if (!range) continue;
     const { from, to } = range;
     if (range.looped) loops.push({ set, range });
-    const sources = new Set(bindingsOf(set).map((binding) => binding.sourceObject));
-    for (const curve of sources) {
-      if (!curve || [INHERITS, MIXER, SHIP_FX, VARIABLE].includes(curve.class)) continue;
-      if (curve.class === 'TriPerlinCurve' || moves(curve, from, to)) flickers += 1;
-    }
     const settledIn = held && range.settles ? Math.max(0, Math.min(INTO_A_HELD_RANGE, (to - from) / 2)) : 0;
+    clocks.push({ set, at: held && range.settles ? from + settledIn : clockOf(set, range) });
     const timed = moment && set.ranges?.find((other) => other.name === moment.range);
     steps.push({
       set,
@@ -490,7 +484,7 @@ export function restEffect(root, played = [], colors = {}, held, moment) {
     const range = rangeOf(set, plays);
     if (range) markClocks(set, range, bindingsOf(set), sourceAt);
   }
-  return { flickers, lacking: [...lacking] };
+  return { lacking: [...lacking], clocks };
 }
 
 export function compose(scaling = DEFAULTS.scaling, rotation = DEFAULTS.rotation, translation) {
@@ -616,6 +610,7 @@ export function effectDraws(root, placement = {}, states, parts) {
   const opaques = [];
   const distortion = [];
   const skipped = [];
+  const visits = [];
   let lights = 0;
   const placed = {
     ...root,
@@ -637,6 +632,7 @@ export function effectDraws(root, placement = {}, states, parts) {
       skipped.push(why);
       return;
     }
+    visits.push([node, layers.length, flares.length, halos.length, turned.length]);
     const riding = part > 0 ? { part } : {};
     const spare = freed || pastList(node, states);
     const modifiers = ridden(node, states).map((modifier) => modifier.class);
@@ -758,7 +754,7 @@ export function effectDraws(root, placement = {}, states, parts) {
   };
   walk(placed, IDENTITY);
   const found = { layers, flares, halos, turned, distortion, traffic, opaques };
-  return { ...found, skipped: [...new Set(skipped)], lights };
+  return { ...found, skipped: [...new Set(skipped)], lights, visits };
 }
 
 const FACTION_GROUPS = {
@@ -826,7 +822,9 @@ export async function pickEffects({
               );
             const none = () => Object.fromEntries(DRAWN_LISTS.map((list) => [list, []]));
             for (const list of ['flares', 'halos', 'turned'])
-              found[list] = found[list]?.filter(({ light }) => light.some((value) => value > 0));
+              found[list] = found[list]?.filter(
+                ({ light, live }) => live || light.some((value) => value > 0)
+              );
             const riding = none();
             const draws = { ...found, ...none() };
             for (const list of DRAWN_LISTS)

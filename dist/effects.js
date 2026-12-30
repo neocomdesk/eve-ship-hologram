@@ -44,6 +44,7 @@ export const warpWeight = (kind, warp, siege = 0, { speed, colour } = STOPPED) =
     speed * colour,
     siege * (1 - speed),
 ][kind] ?? 1;
+export const withSpares = (sets) => sets.flatMap(({ spares, ...set }) => (spares ? [set, { ...spares, group: set.group }] : [set]));
 const numbers = (value) => Array.isArray(value) && value.every((part) => typeof part === 'number');
 const listOf = (value, fits) => Array.isArray(value) && value.every(fits);
 const HALF_LISTS = ['color', 'fresnel', 'transforms', 'scrolls'];
@@ -135,13 +136,22 @@ export function readEffectDraws(entry) {
     const added = { cubeLayers, volumeLayers };
     const later = { alphaLayers, moreLayers, shadedLayers, insideLayers, ...added };
     const lists = { layers, ...later, traffic, ...rows };
-    const distortion = readDistortion(entry.distortion);
-    return { meshes, ...lists, ...(distortion ? { distortion } : {}) };
+    const { distortion: bends, signals, flareLive, spares } = entry;
+    const dark = readEffectDraws(spares);
+    const distortion = readDistortion(bends);
+    return {
+        meshes,
+        ...lists,
+        ...(distortion ? { distortion } : {}),
+        ...(Array.isArray(signals) ? { signals } : {}),
+        ...(numbers(flareLive) ? { flareLive } : {}),
+        ...(dark ? { spares: dark } : {}),
+    };
 }
 function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]) {
     return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
 }
-const moving = ({ transforms, scrolls }) => {
+const moving = ({ transforms, scrolls: still, drift: scrolls = still, }) => {
     const scroll = (from) => Float32Array.from({ length: MAPS * 2 }, (_, i) => scrolls[(i >> 1) * 4 + from + (i & 1)] ?? 0);
     return {
         transforms: Float32Array.from(transforms),
@@ -244,6 +254,7 @@ export function packEffects(given) {
                 haze: layer.haze ? Float32Array.from(layer.haze) : null,
                 cube: packedCube(layer.cube),
                 volume: packedVolume(layer.volume),
+                live: set.signals && layer.live ? { signals: set.signals, runs: layer.live } : null,
                 pulse: layer.pulse ?? null,
                 soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
                 frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
@@ -257,6 +268,13 @@ export function packEffects(given) {
         ...(set.gleams ?? []),
     ];
     const flares = sets.flatMap(flaresOf);
+    let row = 0;
+    const flareLive = sets.flatMap((set) => {
+        const first = row;
+        row += flaresOf(set).length;
+        const { signals, flareLive: runs } = set;
+        return signals && runs ? [{ signals, runs, row: first }] : [];
+    });
     return {
         vertices,
         indices,
@@ -267,6 +285,7 @@ export function packEffects(given) {
         ],
         flares: Float32Array.from(flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))),
         flareCount: flares.length,
+        flareLive,
         traffic: sets.flatMap((set) => (set.traffic ?? []).map((flight) => ({ ...flight, warp: set.warp ?? 0 }))),
         flareRuns: KINDS.map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))),
     };

@@ -4,6 +4,7 @@ import { readDistortion, type Distortion } from './distortion.ts';
 import {
   texturesOf,
   readEffectDraws,
+  withSpares,
   type EffectDraws,
   type EffectLayer,
   type EffectSet,
@@ -718,14 +719,20 @@ export async function loadSkin(
     areaSets,
     speedSets,
   ]).then(
-    async ([loaded, ridden, more, warp, siege, areas, flown]) => {
-      const speed = flown && { ...flown, warp: flown.warp ?? flown.fast };
-      const sets: EffectSet<string>[] = [
+    async ([loaded, ridden, more, warpLit, sieged, areas, flown]) => {
+      const speed = flown && {
+        ...flown,
+        fast: withSpares(flown.fast),
+        warp: withSpares(flown.warp ?? flown.fast),
+      };
+      const warp = warpLit && withSpares(warpLit);
+      const siege = sieged && withSpares(sieged);
+      const sets = withSpares<EffectSet<string>>([
         ...(loaded ?? []),
         ...(more ?? []),
         ...(areas ?? []),
         ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
-      ];
+      ]);
       const files = [
         ...new Set(
           [
@@ -891,6 +898,7 @@ export async function loadSkin(
   };
   const drawn = <Set extends EffectDraws<string>>({ distortion, ...set }: Set) => ({
     ...set,
+    spares: undefined,
     distortion: bent(distortion),
     layers: withMaps(set.layers),
     alphaLayers: withMaps(set.alphaLayers ?? []),

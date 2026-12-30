@@ -23,6 +23,7 @@ export interface EffectLayer<Texture> {
     fresnel: number[];
     transforms: number[];
     scrolls: number[];
+    drift?: number[];
     part?: number;
     pulse?: Pulse;
     soft?: number[];
@@ -36,6 +37,7 @@ export interface EffectLayer<Texture> {
     haze?: number[];
     cube?: EffectCube<Texture>;
     volume?: EffectVolume<Texture>;
+    live?: number[];
 }
 export interface EffectGlass<Texture> {
     maps: Texture[];
@@ -51,6 +53,7 @@ export interface EffectHalf<Texture> {
     fresnel: number[];
     transforms: number[];
     scrolls: number[];
+    drift?: number[];
 }
 export interface EffectCube<Texture> {
     maps: Texture[];
@@ -81,6 +84,9 @@ export interface EffectDraws<Texture> {
     turned?: number[][];
     gleams?: number[][];
     distortion?: Distortion<Texture>;
+    signals?: unknown[];
+    flareLive?: number[];
+    spares?: EffectDraws<Texture>;
     warp?: number;
 }
 export declare const layersOf: <Texture>({ layers, alphaLayers, moreLayers, shadedLayers, insideLayers, cubeLayers, volumeLayers, }: EffectDraws<Texture>) => EffectLayer<Texture>[];
@@ -94,6 +100,7 @@ export declare const warpWeight: (kind: number, warp: number, siege?: number, { 
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
     group: string;
 }
+export declare const withSpares: <Set extends EffectSet<string>>(sets: readonly Set[]) => EffectSet<string>[];
 export declare function readEffectDraws(entry: unknown): EffectDraws<string> | null;
 export interface PackedLayer<Texture> {
     first: number;
@@ -131,6 +138,11 @@ export interface PackedLayer<Texture> {
     haze: Float32Array | null;
     cube: PackedCube<Texture> | null;
     volume: PackedVolume<Texture> | null;
+    live: LiveRuns | null;
+}
+export interface LiveRuns {
+    signals: readonly unknown[];
+    runs: unknown;
 }
 export interface PackedCube<Texture> {
     maps: Texture[];
@@ -170,6 +182,9 @@ export declare function packEffects<Texture>(given: readonly EffectDraws<Texture
     flares: Float32Array;
     flareCount: number;
     flareRuns: number[];
+    flareLive: (LiveRuns & {
+        row: number;
+    })[];
     traffic: (TrafficDraw<Texture> & {
         warp: number;
     })[];

@@ -1,6 +1,6 @@
 import { readFlight } from "./shipSpeed.js";
 import { readDistortion } from "./distortion.js";
-import { texturesOf, readEffectDraws, } from "./effects.js";
+import { texturesOf, readEffectDraws, withSpares, } from "./effects.js";
 import { readAreaLooks } from "./areaLooks.js";
 import { readBanners } from "./banners.js";
 import { readBoosters } from "./boosters.js";
@@ -371,14 +371,20 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         siegeSets,
         areaSets,
         speedSets,
-    ]).then(async ([loaded, ridden, more, warp, siege, areas, flown]) => {
-        const speed = flown && { ...flown, warp: flown.warp ?? flown.fast };
-        const sets = [
+    ]).then(async ([loaded, ridden, more, warpLit, sieged, areas, flown]) => {
+        const speed = flown && {
+            ...flown,
+            fast: withSpares(flown.fast),
+            warp: withSpares(flown.warp ?? flown.fast),
+        };
+        const warp = warpLit && withSpares(warpLit);
+        const siege = sieged && withSpares(sieged);
+        const sets = withSpares([
             ...(loaded ?? []),
             ...(more ?? []),
             ...(areas ?? []),
             ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
-        ];
+        ]);
         const files = [
             ...new Set([
                 ...sets,
@@ -517,6 +523,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     };
     const drawn = ({ distortion, ...set }) => ({
         ...set,
+        spares: undefined,
         distortion: bent(distortion),
         layers: withMaps(set.layers),
         alphaLayers: withMaps(set.alphaLayers ?? []),

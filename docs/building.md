@@ -183,8 +183,8 @@ it; none stops the build.
   `pipeline/lib/hologramHullEffects.mjs` does not draw. `a plane light ...` in the point light notes is a light on a
   plane set item that could not be placed or coloured.
 - `effects drawn without <part> on N hulls (<three of them>)`: the hulls are drawn, less that part. Expected
-  today for the four SoCT hulls: `their flicker, held at its middle value`. Any other part on one of them
-  is a regression. `the light they cast on the hull` prints only for a hull named in
+  today: `their flicker, held still`, for a driver the build could not read or follow. Any other part on one of the
+  four SoCT hulls is a regression. `the light they cast on the hull` prints only for a hull named in
   `POINT_LIGHTS_OFF` (today none) or one whose
   point lights could not be read; every other hull's child-file lights arrive under `pointLights` instead.
 - `point lights are switched off for <names>, which no ship flies: check the name` (or `glow decals are
@@ -259,6 +259,9 @@ it; none stops the build.
   for the dimmest lights past the cap, and for lights `too faint to show`. A light that the ship's state steers
   is drawn as the rest state leaves it, and named only where the file's drivers cannot be read. `a light profile that is not a row of
   16-bit floats` and `a light of more than the 4 light profiles a hull may carry` should not appear.
+- An effect set with `signals` flickers: `live` on a layer and `flareLive` on the set say which numbers follow which
+  signal, `drift` replaces a layer's `scrolls`, and `spares` holds what is dark at rest
+  (`decisions/20261230-081000-effects-flicker-as-their-curves-say.md`).
 - `pointCones` has an entry for each hull and faction whose kept lights include a lamp with a light profile
   (the Perseverance, `orede1_t2c`, among them): the hull's lamps light a cone on the plating below them.
 - One ship from each faction family still looks right against the in-game render. The colours are CCP's own:
