@@ -69,6 +69,14 @@ describe('skinShaders', () => {
     expect(shaders.skinShaders[1]).toContain('mix(gloss * finish.r, PAINT_GLOSS, painted)');
     expect(shaders.skinShaders[1]).toContain('mix(fresnel, PAINT_FRESNEL, painted)');
   });
+
+  it.each(['skinShaders', 'glassShaders'] as const)(
+    '%s fits the mirrored sky by 1 - roughness², as the game does',
+    (name) => {
+      expect(shaders[name][1]).toContain('vec4 fit = (1.0 - roughness * roughness) * vec4(1.0417,');
+      expect(shaders[name][1]).not.toContain('mirrored(fresnel, roughness * roughness');
+    }
+  );
 });
 
 describe('maskShaders', () => {

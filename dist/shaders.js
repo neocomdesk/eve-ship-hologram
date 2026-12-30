@@ -524,7 +524,7 @@ vec3 surroundings(vec3 direction, float roughness) {
 }
 
 vec3 mirrored(vec3 fresnel, float roughness, float facing) {
-  vec4 fit = (1.0 - roughness) * vec4(1.0417, 0.475, 0.01823, 0.25) + vec4(0.0, 0.0, -0.015625, 0.75);
+  vec4 fit = (1.0 - roughness * roughness) * vec4(1.0417, 0.475, 0.01823, 0.25) + vec4(0.0, 0.0, -0.015625, 0.75);
   float grazing = min(fit.y, exp2(-9.28 * facing)) * fit.x + fit.z;
   return clamp(mix(vec3(grazing), vec3(fit.w), fresnel), 0.0, 1.0);
 }
@@ -1240,7 +1240,7 @@ void main() {
   float roughness = clamp(1.0 - texture(roughnessMap, at).r * gloss, 0.12, 1.0);
   vec3 keyDirection = normalize(vec3(0.539, 0.539, 0.647));
   vec3 light = sheen(fresnel, roughness, normal, toEye, keyDirection) * SUN_LIGHT * max(dot(normal, keyDirection), 0.0);
-  light += surroundings(reflect(-toEye, normal), roughness) * mirrored(fresnel, roughness * roughness, facing);
+  light += surroundings(reflect(-toEye, normal), roughness) * mirrored(fresnel, roughness, facing);
   light += diffuse * painted * (1.0 - 0.75 * facing);
   light += pow(texture(glowMap, at).r, 2.4) * glowColor;
   vec3 shaded = mix(light / (1.01 - painted), light, shares.x);
