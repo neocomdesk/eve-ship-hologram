@@ -853,7 +853,7 @@ void main() {
   }
   float painted = finish.g * paintScale;
   gloss = mix(gloss * finish.r, PAINT_GLOSS, painted);
-  fresnel = mix(fresnel * finish.r, PAINT_FRESNEL, painted);
+  fresnel = mix(fresnel, PAINT_FRESNEL, painted);
   diffuse = mix(diffuse, vec3(1.0), painted) * tone;
 
   vec4 noise = texture(dustNoise, at * DUST_REPEATS) + 0.5;

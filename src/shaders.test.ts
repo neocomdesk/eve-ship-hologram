@@ -60,6 +60,13 @@ describe('the light buffer', () => {
   });
 });
 
+describe('skinShaders', () => {
+  it('scales the gloss by the roughness map, but not the reflectivity', () => {
+    expect(shaders.skinShaders[1]).toContain('mix(gloss * finish.r, PAINT_GLOSS, painted)');
+    expect(shaders.skinShaders[1]).toContain('mix(fresnel, PAINT_FRESNEL, painted)');
+  });
+});
+
 describe('maskShaders', () => {
   it("weights its light by the texture's own alpha, not by the tint's alpha", () => {
     expect(shaders.maskShaders[1]).toContain('shine(texel.rgb * tint.rgb * texel.a,');
