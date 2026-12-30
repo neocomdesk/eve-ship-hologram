@@ -43,6 +43,8 @@ export interface EffectLayer<Texture> {
   twoColor?: number[];
   axis?: number[];
   haze?: number[];
+  cube?: EffectCube<Texture>;
+  volume?: EffectVolume<Texture>;
 }
 
 export interface EffectGlass<Texture> {
@@ -62,6 +64,19 @@ export interface EffectHalf<Texture> {
   scrolls: number[];
 }
 
+export interface EffectCube<Texture> {
+  maps: Texture[];
+  warp: number[];
+}
+
+export interface EffectVolume<Texture> {
+  maps: Texture[];
+  tint: number[];
+  scrolls: number[];
+  center: number[];
+  size: number;
+}
+
 export interface EffectDraws<Texture> {
   meshes: { vertices: number[]; indices: number[] }[];
   layers: EffectLayer<Texture>[];
@@ -69,6 +84,8 @@ export interface EffectDraws<Texture> {
   moreLayers?: EffectLayer<Texture>[];
   shadedLayers?: EffectLayer<Texture>[];
   insideLayers?: EffectLayer<Texture>[];
+  cubeLayers?: EffectLayer<Texture>[];
+  volumeLayers?: EffectLayer<Texture>[];
   traffic?: TrafficDraw<Texture>[];
   flares: number[][];
   halos?: number[][];
@@ -84,12 +101,16 @@ export const layersOf = <Texture>({
   moreLayers = [],
   shadedLayers = [],
   insideLayers = [],
+  cubeLayers = [],
+  volumeLayers = [],
 }: EffectDraws<Texture>) => [
   ...layers,
   ...alphaLayers,
   ...moreLayers,
   ...shadedLayers,
   ...insideLayers,
+  ...cubeLayers,
+  ...volumeLayers,
 ];
 
 export const texturesOf = <Texture>(set: EffectDraws<Texture>): Texture[] => [
@@ -98,8 +119,17 @@ export const texturesOf = <Texture>(set: EffectDraws<Texture>): Texture[] => [
   ...(set.distortion?.layers.flatMap(({ maps }) => maps) ?? []),
 ];
 
-export const layerMaps = <Texture>({ maps, second, glass, motion }: EffectLayer<Texture>) => [
+export const layerMaps = <Texture>({
+  maps,
+  second,
+  glass,
+  motion,
+  cube,
+  volume,
+}: EffectLayer<Texture>) => [
   ...maps,
+  ...(cube?.maps ?? []),
+  ...(volume?.maps ?? []),
   ...(motion?.maps ?? []),
   ...(second?.maps ?? []),
   ...(glass?.maps ?? []),
@@ -188,6 +218,25 @@ function isHalf(value: unknown): value is EffectHalf<string> {
   );
 }
 
+function isCube(value: unknown): value is EffectCube<string> {
+  const cube = value as Partial<Record<keyof EffectCube<string>, unknown>> | null;
+  return numbers(cube?.warp) && cube.warp.length === 3 && names(cube.maps) && cube.maps.length === 6;
+}
+
+function isVolume(value: unknown): value is EffectVolume<string> {
+  const volume = value as Partial<Record<keyof EffectVolume<string>, unknown>> | null;
+  return (
+    numbers(volume?.tint) &&
+    volume.tint.length === 8 &&
+    numbers(volume.scrolls) &&
+    volume.scrolls.length === 12 &&
+    numbers(volume.center) &&
+    typeof volume.size === 'number' &&
+    names(volume.maps) &&
+    volume.maps.length === 1
+  );
+}
+
 function isLayer(value: unknown): value is EffectLayer<string> {
   if (typeof value !== 'object' || value === null) return false;
   const layer = value as Record<string, unknown>;
@@ -202,6 +251,8 @@ function isLayer(value: unknown): value is EffectLayer<string> {
     (layer.motion === undefined || isMotion(layer.motion)) &&
     (layer.twoColor === undefined || (numbers(layer.twoColor) && layer.twoColor.length === 8)) &&
     (layer.haze === undefined || (numbers(layer.haze) && layer.haze.length === 12)) &&
+    (layer.cube === undefined || isCube(layer.cube)) &&
+    (layer.volume === undefined || isVolume(layer.volume)) &&
     (layer.axis === undefined || (numbers(layer.axis) && layer.axis.length === 3)) &&
     (layer.part === undefined || typeof layer.part === 'number') &&
     (layer.soft === undefined || numbers(layer.soft)) &&
@@ -221,6 +272,8 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
     moreLayers = [],
     shadedLayers = [],
     insideLayers = [],
+    cubeLayers = [],
+    volumeLayers = [],
     traffic = [],
     flares,
     halos = [],
@@ -230,10 +283,12 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
   if (!listOf(meshes, isMesh) || !listOf(layers, isLayer)) return null;
   if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer)) return null;
   if (!listOf(shadedLayers, isLayer) || !listOf(insideLayers, isLayer)) return null;
+  if (!listOf(cubeLayers, isLayer) || !listOf(volumeLayers, isLayer)) return null;
   if (!listOf(traffic, isTraffic)) return null;
   if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers))) return null;
   const rows = { flares, halos, turned, gleams };
-  const later = { alphaLayers, moreLayers, shadedLayers, insideLayers };
+  const added = { cubeLayers, volumeLayers };
+  const later = { alphaLayers, moreLayers, shadedLayers, insideLayers, ...added };
   const lists = { layers, ...later, traffic, ...rows };
   const distortion = readDistortion((entry as { distortion?: unknown }).distortion);
   return { meshes, ...lists, ...(distortion ? { distortion } : {}) } as EffectDraws<string>;
@@ -273,6 +328,22 @@ export interface PackedLayer<Texture> {
   twoColor: Float32Array | null;
   axis: Float32Array;
   haze: Float32Array | null;
+  cube: PackedCube<Texture> | null;
+  volume: PackedVolume<Texture> | null;
+}
+
+export interface PackedCube<Texture> {
+  maps: Texture[];
+  warp: Float32Array;
+}
+
+export interface PackedVolume<Texture> {
+  maps: Texture[];
+  tint: Float32Array;
+  scrolls: Float32Array;
+  center: Float32Array;
+  round: boolean;
+  size: number;
 }
 
 export interface PackedGlass<Texture> {
@@ -338,6 +409,23 @@ function packedGlass<Texture>(glass?: EffectGlass<Texture>): PackedGlass<Texture
   };
 }
 
+function packedCube<Texture>(cube?: EffectCube<Texture>): PackedCube<Texture> | null {
+  return cube ? { maps: cube.maps, warp: Float32Array.from(cube.warp) } : null;
+}
+
+function packedVolume<Texture>(volume?: EffectVolume<Texture>): PackedVolume<Texture> | null {
+  if (!volume) return null;
+  const { maps, tint, scrolls, center, size } = volume;
+  return {
+    maps,
+    tint: Float32Array.from(tint),
+    scrolls: Float32Array.from(scrolls),
+    center: Float32Array.from({ length: 3 }, (_, i) => center[i] ?? 0),
+    round: center.length === 3,
+    size,
+  };
+}
+
 export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
   vertices: Float32Array;
   indices: Uint32Array;
@@ -399,6 +487,8 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         twoColor: layer.twoColor ? Float32Array.from(layer.twoColor) : null,
         axis: Float32Array.from(layer.axis ?? [0, 0, 0]),
         haze: layer.haze ? Float32Array.from(layer.haze) : null,
+        cube: packedCube(layer.cube),
+        volume: packedVolume(layer.volume),
         pulse: layer.pulse ?? null,
         soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
         frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),

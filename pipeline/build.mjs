@@ -70,6 +70,7 @@ import {
 } from './lib/hologramPlanes.mjs';
 import {
   ALPHA_MAP,
+  VOLUME_MAP,
   effectEntries,
   effectMeshes,
   effectTextures,
@@ -519,15 +520,19 @@ async function textureManifest(kind, paths, prefix = '') {
   const listed = [];
   for (const resPath of paths) {
     const alpha = resPath.endsWith(ALPHA_MAP);
-    const source = alpha ? resPath.slice(0, -ALPHA_MAP.length) : resPath;
+    const face = resPath.match(/#cube([0-5])$/)?.[1];
+    const volume = resPath.endsWith(VOLUME_MAP);
+    const source = resPath.replace(/#(alpha|cube[0-5]|volume)$/, '');
     try {
       const file = join(raw, `${kind}_${listed.length}.dds`);
       await writeFile(file, await open(source));
       listed.push({
-        name: `${prefix}${planeFileName(source)}${alpha ? '-alpha' : ''}`,
+        name: `${prefix}${planeFileName(source)}${resPath.slice(source.length).replace('#', '-')}`,
         resPath,
         file,
         ...(alpha ? { alpha } : {}),
+        ...(face ? { face: Number(face) } : {}),
+        ...(volume ? { volume } : {}),
       });
     } catch (error) {
       problems.push(`${kind} texture ${resPath}: ${error.message}`);

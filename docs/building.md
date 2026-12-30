@@ -91,6 +91,9 @@ Every file under a folder carries a hash of its content in its name, except `bac
 The spotlights (`spotlights` in `skins.json`) are `effects/spotlights-<hull>.<hash>.json`, one per hull and faction that
 draw differently, with their cone and glow textures beside them.
 
+Layers that read a cube map or a 3D texture are `cubeLayers` and `volumeLayers` in an effect set (textures named
+`…-cube0` to `-cube5` and `…-volume`). See `decisions/20261229-270000-cube-map-and-3d-texture-layers.md`.
+
 Heat haze is `distortion` in an effect set: meshes of 14 numbers a vertex (position, normal, tangent, binormal, uv)
 and layers naming a normal map and a mask. A released viewer does not read the key. See
 `decisions/20261229-170000-heat-haze-is-the-games-distortion-pass.md`.

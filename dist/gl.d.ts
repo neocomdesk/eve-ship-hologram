@@ -7,9 +7,12 @@ export type Shaders = readonly [vertex: string, fragment: string];
 export declare function createProgram(gl: WebGL2RenderingContext, shaders: Shaders): Program;
 export declare function compileAhead(gl: WebGL2RenderingContext, list: readonly Shaders[], signal: AbortSignal): Promise<void>;
 export declare function createTexture(gl: WebGL2RenderingContext, images: ImageBitmap[], texture?: WebGLTexture): WebGLTexture;
+export declare function createVolume(gl: WebGL2RenderingContext, slices: ImageBitmap): WebGLTexture;
 export declare function createTextureMemo(gl: WebGL2RenderingContext): {
     clear(): void;
     of(image: ImageBitmap): WebGLTexture;
+    cube(faces: ImageBitmap[]): WebGLTexture;
+    volume(slices: ImageBitmap): WebGLTexture;
 };
 export declare function createDepthCopy(gl: WebGL2RenderingContext): () => {
     texture: WebGLTexture;

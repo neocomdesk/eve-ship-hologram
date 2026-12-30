@@ -29,6 +29,8 @@ const WHITE = 'res:/texture/global/white.dds';
 export const MOTION = `${SHADERS}motionvectorramp.fx`;
 
 const TWO_COLOR = `${SHADERS}twocolorflare.fx`;
+const UBER_CUBE = `${SHADERS}ubershadercube.fx`;
+const VOLUME = `${SHADERS}fx3dv5.fx`;
 const HAZE = `${SHADERS}environment/childhazespherical.fx`;
 const TRAFFIC = 'res:/graphics/effect/managed/space/spaceobject/fx/traffic/traffic.fx';
 
@@ -535,6 +537,85 @@ function twoColorLayer(area, effect) {
   };
 }
 
+export const CUBE_FACE = '#cube';
+export const VOLUME_MAP = '#volume';
+
+const CUBE_DEFAULTS = { ...UBER_DEFAULTS, ScaleAlongNormal: [0, 0, 0, 0] };
+
+function cubeLayer(area, effect, blended) {
+  optionsOf(effect);
+  const values = valuesOf(effect, CUBE_DEFAULTS);
+  const [cube] = namedMaps(effect, ['MainCubeMap']);
+  return {
+    ...spanOf(area),
+    twoSided: false,
+    perVertex: false,
+    clamp: false,
+    maps: asAlpha(namedMaps(effect, ['DiffuseMap1', 'DiffuseMap2', 'MaskMap'])),
+    color: values.DiffuseColor.slice(0, 3),
+    ...(blended ? { alpha: values.DiffuseColor[3] } : {}),
+    fresnel: EVEN_LIGHT,
+    transforms: [values.TextureTransform1, values.TextureTransform2, UBER_DEFAULTS.MaskTransform],
+    scrolls: [values.TextureScroll1, values.TextureScroll2, UBER_DEFAULTS.MaskScroll],
+    cube: {
+      maps: Array.from({ length: CUBE_FACES }, (_, face) => `${cube}${CUBE_FACE}${face}`),
+      warp: values.ScaleAlongNormal.slice(0, 3),
+    },
+    later: true,
+  };
+}
+
+const CUBE_FACES = 6;
+
+const VOLUME_OPTIONS = {
+  LAYER_SCALE: ['NO_SCALE'],
+  ALWAYS_ON: ['ALWAYS_VISIBLE', 'ACTIVATION_SCALED'],
+  MASK_TYPE: ['UV_MASK_TYPE', 'VERTEX_POSITION_MASK_TYPE'],
+  SPACE_OBJECT_CLIPPING: DRAWN_OPTIONS.SPACE_OBJECT_CLIPPING,
+  V5_DEBUG: DRAWN_OPTIONS.V5_DEBUG,
+};
+
+const VOLUME_DEFAULTS = {
+  Layer1Transform: [1, 1, 0, 0],
+  Layer2Transform: [1, 1, 0, 0],
+  Layer3Transform: [1, 1, 0, 0],
+  Layer1Scroll: [1, 1, 0, 0],
+  Layer2Scroll: [1, 1, 0, 0],
+  Layer3Scroll: [1, 1, 0, 0],
+  Layer3Center: [0, 0, 0, 0],
+  BaseColor: [1, 1, 1, 1],
+  FxColor: [0.6, 0.7, 1, 1],
+  FresnelFactors: [1, 1, 0, 0],
+};
+
+function volumeLayer(area, effect) {
+  const options = Object.fromEntries(effect.options ?? []);
+  for (const [option, value] of Object.entries(options))
+    if (!VOLUME_OPTIONS[option]?.includes(value))
+      throw new Error(`the shader option ${option}=${value}`);
+  const values = valuesOf(effect, VOLUME_DEFAULTS);
+  const [volume, mask] = namedMaps(effect, ['LayerAllMap', 'LayerMaskMap']);
+  const layers = [1, 2, 3];
+  return {
+    ...spanOf(area),
+    twoSided: false,
+    perVertex: false,
+    clamp: false,
+    maps: asAlpha([WHITE, WHITE, mask]),
+    color: [1, 1, 1],
+    fresnel: values.FresnelFactors.slice(0, 3),
+    transforms: layers.map((at) => values[`Layer${at}Transform`]),
+    scrolls: [UBER_DEFAULTS.TextureScroll1, UBER_DEFAULTS.TextureScroll2, UBER_DEFAULTS.MaskScroll],
+    volume: {
+      maps: [`${volume}${VOLUME_MAP}`],
+      tint: [...values.BaseColor, ...values.FxColor],
+      scrolls: layers.flatMap((at) => values[`Layer${at}Scroll`]),
+      center: options.MASK_TYPE === 'UV_MASK_TYPE' ? [] : values.Layer3Center.slice(0, 3),
+    },
+    later: true,
+  };
+}
+
 const HAZE_DEFAULTS = {
   HazeColor: [1, 1, 1, 1],
   EdgeColor: [1, 1, 1, 1],
@@ -585,6 +666,8 @@ function addedLayers(area) {
   if (path === TWO_COLOR) return [twoColorLayer(area, area.effect)];
   if (path === HAZE) return hazeLayer(area, area.effect, false);
   if (path === TRAFFIC) return trafficOf(area);
+  if (path === UBER_CUBE) return [cubeLayer(area, area.effect, false)];
+  if (path === VOLUME) return [volumeLayer(area, area.effect)];
   if (path === GLASS) return [glassLayer(area, area.effect, true)];
   if (path === FX) return [fxLayer(area, area.effect, true)];
   if (path === FOUR_LAYERS) return halves(area).map((half) => half.layer);
@@ -602,6 +685,7 @@ function blendedLayer(area) {
   const path = area.effect?.effectFilePath;
   if (path === MOTION) return [motionLayer(area, area.effect, true)];
   if (path === HAZE) return hazeLayer(area, area.effect, true);
+  if (path === UBER_CUBE) return [cubeLayer(area, area.effect, true)];
   if (path === FX) return [fxLayer(area, area.effect, false)];
   if (path === FOUR_LAYERS) return [blendedHalves(area)];
   if (path === GLASS) return [glassLayer(area, area.effect)];

@@ -34,6 +34,8 @@ export interface EffectLayer<Texture> {
     twoColor?: number[];
     axis?: number[];
     haze?: number[];
+    cube?: EffectCube<Texture>;
+    volume?: EffectVolume<Texture>;
 }
 export interface EffectGlass<Texture> {
     maps: Texture[];
@@ -50,6 +52,17 @@ export interface EffectHalf<Texture> {
     transforms: number[];
     scrolls: number[];
 }
+export interface EffectCube<Texture> {
+    maps: Texture[];
+    warp: number[];
+}
+export interface EffectVolume<Texture> {
+    maps: Texture[];
+    tint: number[];
+    scrolls: number[];
+    center: number[];
+    size: number;
+}
 export interface EffectDraws<Texture> {
     meshes: {
         vertices: number[];
@@ -60,6 +73,8 @@ export interface EffectDraws<Texture> {
     moreLayers?: EffectLayer<Texture>[];
     shadedLayers?: EffectLayer<Texture>[];
     insideLayers?: EffectLayer<Texture>[];
+    cubeLayers?: EffectLayer<Texture>[];
+    volumeLayers?: EffectLayer<Texture>[];
     traffic?: TrafficDraw<Texture>[];
     flares: number[][];
     halos?: number[][];
@@ -68,9 +83,9 @@ export interface EffectDraws<Texture> {
     distortion?: Distortion<Texture>;
     warp?: number;
 }
-export declare const layersOf: <Texture>({ layers, alphaLayers, moreLayers, shadedLayers, insideLayers, }: EffectDraws<Texture>) => EffectLayer<Texture>[];
+export declare const layersOf: <Texture>({ layers, alphaLayers, moreLayers, shadedLayers, insideLayers, cubeLayers, volumeLayers, }: EffectDraws<Texture>) => EffectLayer<Texture>[];
 export declare const texturesOf: <Texture>(set: EffectDraws<Texture>) => Texture[];
-export declare const layerMaps: <Texture>({ maps, second, glass, motion }: EffectLayer<Texture>) => Texture[];
+export declare const layerMaps: <Texture>({ maps, second, glass, motion, cube, volume, }: EffectLayer<Texture>) => Texture[];
 export interface Flight {
     speed: number;
     colour: number;
@@ -114,6 +129,20 @@ export interface PackedLayer<Texture> {
     twoColor: Float32Array | null;
     axis: Float32Array;
     haze: Float32Array | null;
+    cube: PackedCube<Texture> | null;
+    volume: PackedVolume<Texture> | null;
+}
+export interface PackedCube<Texture> {
+    maps: Texture[];
+    warp: Float32Array;
+}
+export interface PackedVolume<Texture> {
+    maps: Texture[];
+    tint: Float32Array;
+    scrolls: Float32Array;
+    center: Float32Array;
+    round: boolean;
+    size: number;
 }
 export interface PackedGlass<Texture> {
     maps: [roughness: Texture, glow: Texture];

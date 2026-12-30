@@ -38,6 +38,7 @@ export {
   DRAWN_OPTIONS,
   uberLayer,
   ALPHA_MAP,
+  VOLUME_MAP,
   QUAD_MESH,
   quadMesh,
 } from './hologramEffectLayers.mjs';

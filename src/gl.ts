@@ -88,6 +88,27 @@ export function createTexture(
   if (anisotropic) gl.texParameteri(target, anisotropic.TEXTURE_MAX_ANISOTROPY_EXT, 8);
   return texture;
 }
+export function createVolume(gl: WebGL2RenderingContext, slices: ImageBitmap): WebGLTexture {
+  const texture = gl.createTexture();
+  const { width } = slices;
+  gl.bindTexture(gl.TEXTURE_3D, texture);
+  gl.texImage3D(
+    gl.TEXTURE_3D,
+    0,
+    gl.RGBA,
+    width,
+    width,
+    slices.height / width,
+    0,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    slices
+  );
+  gl.generateMipmap(gl.TEXTURE_3D);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  return texture;
+}
+
 export function createTextureMemo(gl: WebGL2RenderingContext) {
   let made = new Map<ImageBitmap, WebGLTexture>();
   return {
@@ -98,6 +119,16 @@ export function createTextureMemo(gl: WebGL2RenderingContext) {
     of(image: ImageBitmap): WebGLTexture {
       const texture = made.get(image) ?? createTexture(gl, [image]);
       made.set(image, texture);
+      return texture;
+    },
+    cube(faces: ImageBitmap[]): WebGLTexture {
+      const texture = made.get(faces[0]!) ?? createTexture(gl, faces);
+      made.set(faces[0]!, texture);
+      return texture;
+    },
+    volume(slices: ImageBitmap): WebGLTexture {
+      const texture = made.get(slices) ?? createVolume(gl, slices);
+      made.set(slices, texture);
       return texture;
     },
   };

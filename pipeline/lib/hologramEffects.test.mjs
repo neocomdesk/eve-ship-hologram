@@ -1089,8 +1089,8 @@ describe('effectDraws', () => {
     });
 
     it('names a shader it does not draw', () => {
-      expect(effectDraws(node(shaded('ubershadercube.fx', []))).skipped).toEqual([
-        `the shader ${FX}ubershadercube.fx`,
+      expect(effectDraws(node(shaded('unknown.fx', []))).skipped).toEqual([
+        `the shader ${FX}unknown.fx`,
       ]);
     });
   });
@@ -2306,5 +2306,76 @@ describe('the ship in flight', () => {
     expect(progressOf([1, 0], [0, 2], [0.75, 0.5])).toBe(0.25);
     expect(progressOf([1], [1], [1])).toBeNull();
     expect(progressOf([1], [2], [1, 2])).toBeNull();
+  });
+});
+
+const special = (name, parameters, resources, over = {}) => ({
+  effect: {
+    effectFilePath: `res:/graphics/effect/managed/space/specialfx/${name}.fx`,
+    constParameters: parameters.map(([key, value]) => ({ name: key, value })),
+    resources: resources.map(([key, resourcePath]) => ({ name: key, resourcePath })),
+    ...over,
+  },
+});
+const areaMesh = (list, area) => ({
+  class: 'EveChildMesh',
+  mesh: { geometryResPath: 'res:/geo.gr2', [list]: [area] },
+});
+
+describe('cube map layers', () => {
+  const cube = special(
+    'ubershadercube',
+    [
+      ['DiffuseColor', [0.1, 0.2, 0.3, 0.5]],
+      ['ScaleAlongNormal', [3, 2, 1, 0]],
+    ],
+    [
+      ['DiffuseMap1', 'res:/a.dds'],
+      ['DiffuseMap2', 'res:/b.dds'],
+      ['MaskMap', 'res:/m.dds'],
+      ['MainCubeMap', 'res:/c.dds'],
+    ]
+  );
+
+  it('keeps the six faces and how far the maps bend the normal', () => {
+    const [layer] = effectDraws(areaMesh('additiveAreas', cube)).layers;
+    expect(layer.cube.warp).toEqual([3, 2, 1]);
+    expect(layer.cube.maps).toEqual([0, 1, 2, 3, 4, 5].map((face) => `res:/c.dds#cube${face}`));
+    expect(layer).toMatchObject({ color: [0.1, 0.2, 0.3], later: true });
+    expect(layer.alpha).toBeUndefined();
+  });
+
+  it('blends a transparent area by the diffuse alpha', () => {
+    const [layer] = effectDraws(areaMesh('transparentAreas', cube)).layers;
+    expect(layer.alpha).toBe(0.5);
+  });
+});
+
+describe('3D texture layers', () => {
+  const volume = (options, factors = [1, 2, 0, 0]) =>
+    special(
+      'fx3dv5',
+      [
+        ['FresnelFactors', factors],
+        ['Layer1Transform', [2, 0, 0, 0]],
+        ['Layer3Center', [0, 4, 0, 0]],
+      ],
+      [
+        ['LayerAllMap', 'res:/v.dds'],
+        ['LayerMaskMap', 'res:/m.dds'],
+      ],
+      options ? { options } : {}
+    );
+
+  it('lays the mask round a centre unless the file asks for the mesh uv', () => {
+    const [round] = effectDraws(areaMesh('additiveAreas', volume())).layers;
+    expect(round.volume).toMatchObject({ maps: ['res:/v.dds#volume'], center: [0, 4, 0] });
+    expect(round.transforms[0]).toEqual([2, 0, 0, 0]);
+    const uv = volume([['MASK_TYPE', 'UV_MASK_TYPE']]);
+    expect(effectDraws(areaMesh('additiveAreas', uv)).layers[0].volume.center).toEqual([]);
+  });
+
+  it('drops one whose edge factor gives no light', () => {
+    expect(effectDraws(areaMesh('additiveAreas', volume(null, [1, 0, 0, 0]))).layers).toEqual([]);
   });
 });

@@ -1147,6 +1147,8 @@ out float edge;
 out float edge2;
 out float ahead;
 out float span;
+out vec3 object;
+out vec2 maskUv;
 
 vec2 placed(vec4 transform, vec2 offset) {
   return uv * transform.zw + transform.xy + offset;
@@ -1154,6 +1156,8 @@ vec2 placed(vec4 transform, vec2 offset) {
 
 void main() {
 ${layerPlacing}
+  object = position;
+  maskUv = uv;
   vec3 local = spin * position;
   vec3 localNormal = spin * normal;
   point = axes * local + middle;

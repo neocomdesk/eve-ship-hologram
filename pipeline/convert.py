@@ -190,7 +190,42 @@ def decal_grid(cells):
     return np.hstack([np.pad(column, ((0, height - column.shape[0]), (0, 0), (0, 0))) for column in columns])
 
 
+def cube_face(data, face):
+    stride = (len(data) - 128) // 6
+    height, width = header(data)
+    pixels = data[128 + face * stride:128 + (face + 1) * stride]
+    if data[84:88] == b"\0\0\0\0" and struct.unpack_from("<I", data, 88)[0] == 24:
+        return np.frombuffer(pixels, dtype=np.uint8, count=width * height * 3).reshape(height, width, 3)[:, :, ::-1]
+    return decode(data[:128] + pixels)[1][:, :, [2, 1, 0]]
+
+
+VOLUME_ROWS = 8192
+BLOCK_BYTES = {b"DXT5": 16}
+
+
+def volume_slices(data):
+    height, width = header(data)
+    depth = struct.unpack_from("<I", data, 24)[0]
+    block = BLOCK_BYTES[data[84:88]]
+    offset = 128
+    while height * depth > VOLUME_ROWS:
+        offset += max(1, width // 4) * max(1, height // 4) * block * depth
+        width, height, depth = width // 2, height // 2, depth // 2
+    if not width == height == depth:
+        raise ValueError("a volume that is not a cube")
+    step = width // 4 * height // 4 * block
+    slices = [decoder.decode_bc3(data[offset + i * step:offset + (i + 1) * step], width, height) for i in range(depth)]
+    return np.vstack([np.frombuffer(one, dtype=np.uint8).reshape(height, width, 4)[:, :, [2, 1, 0]] for one in slices])
+
+
 def plane(entry, out):
+    if "face" in entry:
+        face = cube_face(Path(entry["file"]).read_bytes(), entry["face"])
+        saved(Image.fromarray(np.ascontiguousarray(face), "RGB"), out, lossless=True, quality=80, method=4)
+        return
+    if entry.get("volume"):
+        saved(Image.fromarray(volume_slices(Path(entry["file"]).read_bytes()), "RGB"), out, lossless=True, quality=80, method=4)
+        return
     size = sizeof(entry["file"])
     layer = colour(entry["file"], size)
     if entry.get("alpha"):
