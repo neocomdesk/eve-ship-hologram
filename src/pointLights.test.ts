@@ -137,9 +137,51 @@ describe('the point lights of the hull shader', () => {
     expect(fragment).not.toContain('cappedLight');
   });
 
+  it('dims a light near its glowing core by 1 - min(inner / d, 0.8) and widens its highlight by that to the fourth', () => {
+    const [, fragment] = skinShaders;
+    expect(fragment).toContain('float glow = clamp(pointSpreads[i].w * spot.w / span, 0.0, MOST_GLOW);');
+    expect(fragment).toContain('float widened = glow * glow * glow * glow;');
+    expect(fragment).toContain('fall * (1.0 - glow) * nl');
+    expect(fragment).toContain('min(roughness * roughness + widened, 1.0)');
+  });
+
   it('keeps the lights fixed to the hull off the parts that move, as nothing shadows them, and lets the lights that ride a part reach them', () => {
     expect(skinShaders[0]).toContain('lampLit = bone < 0.5 ? 1.0 : 0.0;');
     expect(skinShaders[1]).toContain('dot(normal, toLight) * max(lampLit, pointSpreads[i].z)');
+  });
+});
+
+describe('packPointLights with glowing cores', () => {
+  const spot = [0, 0, 0, 1, 3, 3, 3, 0, 0, 1, 0.5, 0.9];
+  const plane = [9, 0, 0, 1, 1, 1, 1, 0];
+  const core = (packed: ReturnType<typeof packPointLights>, slot: number) =>
+    Math.round(packed.spreads[slot * 4 + 3]! * 100) / 100;
+
+  it('gives every kind of light its own, past a light it skipped', () => {
+    const packed = packPointLights(
+      [...light(1, 0), ...light(2, 9)],
+      null,
+      spot,
+      [...spot, 4],
+      plane,
+      light(5),
+      { points: [0.9, 0.1], spots: [0.2], riders: [0.3], planes: [0.4], extra: [0.5] }
+    );
+    expect(packed.count).toBe(5);
+    expect([0, 1, 2, 3, 4].map((slot) => core(packed, slot))).toEqual([0.1, 0.2, 0.3, 0.4, 0.5]);
+  });
+
+  it('draws files built before the cores as it did, and ignores a list of another length', () => {
+    const before = packPointLights(light(1), null, spot);
+    expect([core(before, 0), core(before, 1)]).toEqual([0, 0]);
+    const wrong = packPointLights(light(1), null, spot, null, null, null, { points: [0.5, 0.5] });
+    expect([...wrong.block]).toEqual([...before.block]);
+  });
+
+  it('ranks by what the core leaves and keeps the core while siege blends in', () => {
+    const packed = packPointLights(light(1, 4), null, spot, null, null, null, { points: [1] });
+    expect([core(packed, 0), core(packed, 1)]).toEqual([0, 1]);
+    expect(core(blendPointLights(packed, packed, 0.5), 1)).toBe(1);
   });
 });
 

@@ -676,6 +676,7 @@ out vec4 colour;
 ${storedLight}
 
 const float NEAREST_LIGHT = 1000.0;
+const float MOST_GLOW = 0.8;
 const int PROFILE_SAMPLES = ${PROFILE_SAMPLES};
 const float PAINT_GLOSS = 0.4;
 const vec3 PAINT_FRESNEL = vec3(0.039);
@@ -723,8 +724,8 @@ float spread(int i, vec3 toLight) {
   return inside * inside;
 }
 
-vec3 pointBounce(vec3 diffuse, vec3 fresnel, float roughness, float nl, float nv, float nh, float lh, float grazing) {
-  float a = min(roughness * roughness, 1.0);
+vec3 pointBounce(vec3 diffuse, vec3 fresnel, float roughness, float widened, float nl, float nv, float nh, float lh, float grazing) {
+  float a = min(roughness * roughness + widened, 1.0);
   float spread = nh * nh * (a * a - 1.0) + 1.0;
   float seen = 0.5 / max(nl * (nv * (1.0 - a) + a) + nv * (nl * (1.0 - a) + a), 1e-5);
   vec3 mirrored = schlick(fresnel, lh);
@@ -749,13 +750,15 @@ vec3 pointLit(vec3 normal, vec3 toEye, float minified, vec3 diffuse, vec3 fresne
     if (nl <= 0.0) continue;
     float rim = 1.0 / (spot.w * size + 0.001);
     float fall = clamp((1.0 / (span * size + 0.001) - rim) / (NEAREST_LIGHT - rim), 0.0, 1.0) * NEAREST_LIGHT;
+    float glow = clamp(pointSpreads[i].w * spot.w / span, 0.0, MOST_GLOW);
+    float widened = glow * glow * glow * glow;
     vec3 halfway = normalize(toLight + toEye);
     float nh = max(dot(normal, halfway), 0.0);
     float lh = max(dot(toLight, halfway), 0.0);
     float grazing = dot(face, toLight);
-    vec3 bounced = pointBounce(diffuse, fresnel, roughness, nl, nv, nh, lh, grazing) * clean;
-    if (dirt > 0.0) bounced += pointBounce(dustyDiffuse, dustyFresnel, dustyRoughness, nl, nv, nh, lh, grazing) * dirt;
-    lit += pointHues[i].rgb * bounced * (fall * nl * aimed(pointAims[i], toLight) * spread(i, toLight));
+    vec3 bounced = pointBounce(diffuse, fresnel, roughness, widened, nl, nv, nh, lh, grazing) * clean;
+    if (dirt > 0.0) bounced += pointBounce(dustyDiffuse, dustyFresnel, dustyRoughness, widened, nl, nv, nh, lh, grazing) * dirt;
+    lit += pointHues[i].rgb * bounced * (fall * (1.0 - glow) * nl * aimed(pointAims[i], toLight) * spread(i, toLight));
   }
   return lit;
 }

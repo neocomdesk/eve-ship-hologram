@@ -3,13 +3,24 @@ import type { Posed } from './pose.ts';
 export const MAX_POINT_LIGHTS = 64;
 export const MAX_LIGHT_PROFILES = 4;
 export const PROFILE_SAMPLES = 32;
-const LIGHT_FLOATS = 7;
+export const LIGHT_FLOATS = 7;
 const SPOT_FLOATS = 12;
 const RIDER_FLOATS = 13;
 const PLANE_FLOATS = 8;
 const AIM_FLOATS = 4;
 const OMNI = [0, 0, 0, -1];
 const ROUND = [0, 0, 0, 0];
+const MOST_GLOW = 0.8;
+
+export const glowShare = (inner = 0) => 1 - Math.min(inner, MOST_GLOW);
+
+export interface LightInners {
+  points?: unknown;
+  spots?: unknown;
+  planes?: unknown;
+  riders?: unknown;
+  extra?: unknown;
+}
 
 export interface PackedPointLights {
   count: number;
@@ -34,6 +45,7 @@ interface Lit {
   hue: number[];
   aim: number[];
   spread: number[];
+  inner: number;
   part?: number;
 }
 
@@ -62,10 +74,16 @@ function aimAt(cones: unknown, index: number, profiles: number): number[] {
   return [x / length, y / length, z / length, profile];
 }
 
+function innerAt(inners: unknown, index: number, count: number): number {
+  if (!Array.isArray(inners) || inners.length !== count) return 0;
+  const inner: unknown = inners[index];
+  return finite(inner) && inner > 0 ? inner : 0;
+}
+
 const shedsLight = (radius: number, hue: number[]) =>
   radius > 0 && hue.every((value) => value >= 0) && hue.some((value) => value > 0);
 
-function pointLit(entry: unknown, cones: unknown, profiles: number): Lit[] {
+function pointLit(entry: unknown, cones: unknown, profiles: number, inners?: unknown): Lit[] {
   if (!Array.isArray(entry) || entry.length % LIGHT_FLOATS !== 0) return [];
   const lit: Lit[] = [];
   for (let at = 0; at < entry.length; at += LIGHT_FLOATS) {
@@ -74,12 +92,13 @@ function pointLit(entry: unknown, cones: unknown, profiles: number): Lit[] {
     const [, , , radius = 0, ...hue] = light;
     if (!shedsLight(radius, hue)) continue;
     const aim = aimAt(cones, at / LIGHT_FLOATS, profiles);
-    lit.push({ spot: light.slice(0, 4), hue, aim, spread: ROUND });
+    const inner = innerAt(inners, at / LIGHT_FLOATS, entry.length / LIGHT_FLOATS);
+    lit.push({ spot: light.slice(0, 4), hue, aim, spread: ROUND, inner });
   }
   return lit;
 }
 
-function spotLit(entry: unknown, floats = SPOT_FLOATS): Lit[] {
+function spotLit(entry: unknown, inners: unknown, floats = SPOT_FLOATS): Lit[] {
   if (!Array.isArray(entry) || entry.length % floats !== 0) return [];
   const lit: Lit[] = [];
   for (let at = 0; at < entry.length; at += floats) {
@@ -96,13 +115,14 @@ function spotLit(entry: unknown, floats = SPOT_FLOATS): Lit[] {
       hue: [r, g, b],
       aim: [ax / length, ay / length, az / length, -1],
       spread: [outer, inner, 0, 0],
+      inner: innerAt(inners, at / floats, entry.length / floats),
       ...(part === undefined ? {} : { part }),
     });
   }
   return lit;
 }
 
-function planeLit(entry: unknown): Lit[] {
+function planeLit(entry: unknown, inners: unknown): Lit[] {
   if (!Array.isArray(entry) || entry.length % PLANE_FLOATS !== 0) return [];
   const lit: Lit[] = [];
   for (let at = 0; at < entry.length; at += PLANE_FLOATS) {
@@ -115,13 +135,14 @@ function planeLit(entry: unknown): Lit[] {
       hue: [r, g, b],
       aim: OMNI,
       spread: ROUND,
+      inner: innerAt(inners, at / PLANE_FLOATS, entry.length / PLANE_FLOATS),
       ...(part > 0 ? { part } : {}),
     });
   }
   return lit;
 }
 
-const brightest = (lit: Lit) => Math.max(...lit.hue);
+const brightest = (lit: Lit) => Math.max(...lit.hue) * glowShare(lit.inner);
 
 function packedLights(shown: readonly Lit[], curves: readonly number[][]): PackedPointLights {
   const lights = MAX_POINT_LIGHTS * 4;
@@ -133,11 +154,11 @@ function packedLights(shown: readonly Lit[], curves: readonly number[][]): Packe
   const spreads = block.subarray(block.length - lights);
   curves.forEach((curve, i) => profiles.set(curve, i * PROFILE_SAMPLES));
   const riders: RiderLamp[] = [];
-  shown.forEach(({ spot, hue, aim, spread, part }, i) => {
+  shown.forEach(({ spot, hue, aim, spread, inner, part }, i) => {
     spots.set(spot, i * 4);
     hues.set(hue, i * 4);
     aims.set(aim, i * 4);
-    spreads.set([spread[0]!, spread[1]!, part ? 1 : 0, 0], i * 4);
+    spreads.set([spread[0]!, spread[1]!, part ? 1 : 0, inner], i * 4);
     if (part) riders.push({ slot: i, part, spot: spot.slice(0, 3), aim: aim.slice(0, 3) });
   });
   return { count: shown.length, block, spots, hues, aims, profiles, spreads, riders };
@@ -149,15 +170,22 @@ export function packPointLights(
   spotEntry?: unknown,
   riderEntry?: unknown,
   planeEntry?: unknown,
-  extraEntry?: unknown
+  extraEntry?: unknown,
+  inners: LightInners = {}
 ): PackedPointLights {
   const curves = readProfiles(cones) ?? [];
-  const spotted = [...spotLit(spotEntry), ...spotLit(riderEntry, RIDER_FLOATS)];
-  const lit = [...pointLit(entry, cones, curves.length), ...spotted];
+  const spotted = [
+    ...spotLit(spotEntry, inners.spots),
+    ...spotLit(riderEntry, inners.riders, RIDER_FLOATS),
+  ];
+  const lit = [...pointLit(entry, cones, curves.length, inners.points), ...spotted];
   const own = (
     spotted.length > 0 ? lit.toSorted((a, b) => brightest(b) - brightest(a)) : lit
   ).slice(0, MAX_POINT_LIGHTS);
-  const added = [...planeLit(planeEntry), ...pointLit(extraEntry, null, 0)];
+  const added = [
+    ...planeLit(planeEntry, inners.planes),
+    ...pointLit(extraEntry, null, 0, inners.extra),
+  ];
   const shown = [...own, ...added.slice(0, MAX_POINT_LIGHTS - own.length)];
   return packedLights(shown, curves);
 }
@@ -180,6 +208,7 @@ function unpacked(lights: PackedPointLights, weight: number): Shed[] {
       aim: rider ? [...rider.aim, profile!] : [ax!, ay!, az!, profile!],
       hue: four(lights.hues, i).slice(0, 3),
       spread: four(lights.spreads, i),
+      inner: lights.spreads[i * 4 + 3]!,
       weight,
       ...(rider ? { part: rider.part } : {}),
     };

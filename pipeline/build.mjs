@@ -657,6 +657,7 @@ const {
   pointCones,
   spotLights,
   planeLights,
+  lightInners,
   riders: lampRiders,
   problems: pointLightProblems,
 } = await pickPointLights({
@@ -1369,6 +1370,7 @@ const pointConesInSiege = Object.fromEntries(
   ])
 );
 const spotLightsInSiege = changed(siegeLit.spotLights, spotLights);
+const lightInnersInSiege = changed(siegeLit.lightInners, lightInners);
 const riderSets = {};
 for (const [key, entry] of Object.entries(riders)) {
   const text = JSON.stringify(entry);
@@ -1448,6 +1450,8 @@ const byHull = {
   pointConesInSiege,
   spotLightsInSiege,
   planeLights,
+  lightInners,
+  lightInnersInSiege,
   smartLights,
   opaqueParts,
 };
@@ -1552,6 +1556,8 @@ await writeFile(
     pointLightsInSiege,
     pointConesInSiege,
     spotLightsInSiege,
+    lightInners,
+    lightInnersInSiege,
     lookLights,
     fog,
     fogInWarp,

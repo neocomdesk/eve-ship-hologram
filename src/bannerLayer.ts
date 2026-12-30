@@ -77,7 +77,7 @@ export function createBannerLayer(gl: WebGL2RenderingContext) {
       for (const emblem of emblems) if (emblem) gl.deleteTexture(emblem.texture);
       emblems = logos.map((image) => (image ? emblemOf(gl, image) : null));
     },
-    lights(entry: readonly number[][]) {
+    lights(entry: Pick<Banners<unknown>, 'lights' | 'inners'>) {
       return bannerLights(
         entry,
         emblems.map((emblem) => emblem?.average ?? null)

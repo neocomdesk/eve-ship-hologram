@@ -8,6 +8,7 @@ import { type FogDraw, type Particles } from './fog.js';
 import { type EmitterSet } from './emitters.js';
 import type { GlowSet } from './glows.js';
 import type { MoveEntry } from './moves.js';
+import type { LightInners } from './pointLights.js';
 import type { StanceEntry } from './stances.js';
 import type { SpinEntry } from './spins.js';
 import { type SpotlightSet } from './spotlights.js';
@@ -132,6 +133,8 @@ export interface Skin {
     spotLights: unknown;
     planeLights: unknown;
     riderLamps: unknown;
+    lightInners: LightInners | undefined;
+    riderLampInners: unknown;
     occlusion: {
         map: ImageBitmap;
         vertices: number;
@@ -159,6 +162,8 @@ export interface SiegeLook {
     pointCones: unknown;
     spotLights: unknown;
     riderLamps: unknown;
+    lightInners: LightInners | undefined;
+    riderLampInners: unknown;
 }
 export declare function hasSiegeLook(source: SkinSource, typeId: number): Promise<boolean>;
 interface SkinIndex {
@@ -167,6 +172,8 @@ interface SkinIndex {
     pointLightsInSiege?: Record<string, Record<string, unknown>>;
     pointConesInSiege?: Record<string, Record<string, unknown>>;
     spotLightsInSiege?: Record<string, Record<string, unknown>>;
+    lightInners?: Record<string, Record<string, LightInners>>;
+    lightInnersInSiege?: Record<string, Record<string, LightInners>>;
     fogInSiege?: Record<string, Record<string, unknown>>;
     flamesInSiege?: Record<string, Record<string, unknown>>;
     emittersInSiege?: Record<string, Record<string, unknown>>;

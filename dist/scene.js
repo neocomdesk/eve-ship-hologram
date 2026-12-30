@@ -21,7 +21,7 @@ import { createBannerLayer } from "./bannerLayer.js";
 import { bannerShaders } from "./bannerShaders.js";
 import { createPlaneLayer } from "./planeLayer.js";
 import { createTurretLayer } from "./turretLayer.js";
-import { blendPointLights, packPointLights, placeRiderLamps, } from "./pointLights.js";
+import { blendPointLights, LIGHT_FLOATS, packPointLights, placeRiderLamps, } from "./pointLights.js";
 import { recessShading, skinEffects, turretMaterials, } from "./skin.js";
 import { dropFloatingPieces } from "./floatingPieces.js";
 import { unpackMoves } from "./moves.js";
@@ -374,13 +374,25 @@ export function createScene(gl, { hull, whole }, ghost) {
             : null;
         const { pointLights, pointCones, spotLights, riderLamps, planeLights, siege } = skin;
         const engineLamps = skin.boosters ? boosterLamps(skin.boosters, hull.size, BOOSTER_ALWAYS_ON) : [];
-        const packed = (emblemLamps, extra = [...emblemLamps, ...engineLamps]) => ({
-            rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra),
+        const inners = { ...skin.lightInners, riders: skin.riderLampInners };
+        const packedWith = (extra, extraInners) => ({
+            rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra, {
+                ...inners,
+                extra: extraInners,
+            }),
             siege: siege
-                ? packPointLights(siege.pointLights ?? pointLights, siege.pointLights === undefined ? pointCones : siege.pointCones, siege.spotLights ?? spotLights, siege.riderLamps ?? riderLamps, planeLights, extra)
+                ? packPointLights(siege.pointLights ?? pointLights, siege.pointLights === undefined ? pointCones : siege.pointCones, siege.spotLights ?? spotLights, siege.riderLamps ?? riderLamps, planeLights, extra, {
+                    points: (siege.pointLights === undefined ? inners : siege.lightInners)?.points,
+                    spots: (siege.spotLights === undefined ? inners : siege.lightInners)?.spots,
+                    planes: inners.planes,
+                    riders: siege.riderLamps ? siege.riderLampInners : inners.riders,
+                    extra: extraInners,
+                })
                 : null,
         });
-        const bannerLights = skin.banners?.lights ?? [];
+        const engineInners = Array(engineLamps.length / LIGHT_FLOATS).fill(0);
+        const packed = ({ lights, inners: own }) => packedWith([...lights.flat(), ...engineLamps], [...own, ...engineInners]);
+        const bannerLights = skin.banners ?? { lights: [], inners: [] };
         const { rest: points, siege: siegePoints } = packed(banners.lights(bannerLights));
         const pattern = createPatterns(gl, programs.skin, openEverywhere);
         pattern.set(skin.pattern);

@@ -71,6 +71,13 @@ describe('restLights', () => {
     close(lights[0].light, [20, 10, 5]);
   });
 
+  it("takes a light's own inner radius, none by default, whatever scales it", () => {
+    const root = (over) => container({ objects: [container({ lights: [point(over)] })] });
+    const inner = (over) => restLights(root(over), { scaling: [3, 3, 3] }).lights[0].inner;
+    expect(inner({ innerRadius: 4 })).toBeCloseTo(0.4);
+    expect(inner({})).toBeUndefined();
+  });
+
   it('halves a flickering light by its noise, and widens it with the frame it sits in', () => {
     const root = container({
       scaling: [2, 2, 2],
@@ -474,14 +481,14 @@ describe('hazeLights', () => {
     );
   });
 
-  it('keeps a fifth of a light whose glowing sphere fills its reach, as the shader does', () => {
-    const level = (innerScaleMultiplier) =>
-      hazeLights(
-        [{ items: [{ lights: [{ innerScaleMultiplier, outerScaleMultiplier: 0.9 }] }] }],
-        colors,
-        ['primary']
-      ).lights[0].light[2];
-    expect(level(0.85)).toBeCloseTo(level(0.1) / 5);
+  it('keeps the brightness whole and hands on the glowing core as a share of the reach', () => {
+    const lit = (light) =>
+      hazeLights([{ items: [{ lights: [light] }] }], colors, ['primary']).lights[0];
+    expect(lit({ innerScaleMultiplier: 0.85, outerScaleMultiplier: 0.9 }).inner).toBeCloseTo(
+      0.85 / 0.9
+    );
+    expect(lit({}).inner).toBe(0.5);
+    close(lit({ innerScaleMultiplier: 2 }).light, lit({}).light);
   });
 
   it('names the lights it leaves out', () => {
@@ -569,6 +576,7 @@ describe('pointLightEntry', () => {
     expect(pointLightEntry([half, half], [0, 0, 0], 1)).toMatchObject({ faint: 0, dropped: 0 });
     expect(pointLightEntry([half], [0, 0, 0], 1)).toEqual({
       entry: [],
+      inners: null,
       dropped: 0,
       faint: 1,
       profiled: 0,
@@ -964,6 +972,14 @@ describe('spriteLights', () => {
     close(lights[0].light, [grey * 6, grey * 6, grey * 6]);
   });
 
+  it('scales the glowing core with the reach, half of it by default', () => {
+    const inner = (light, over = {}) =>
+      spriteLights([{ items: [item(over, light)] }], colors, ['primary']).lights[0].inner;
+    expect(inner({ outerScaleMultiplier: undefined })).toBe(0.5);
+    expect(inner({ outerScaleMultiplier: 4, innerScaleMultiplier: 1 })).toBe(0.25);
+    expect(inner({ outerScaleMultiplier: 4 }, { minScale: [9] })).toBe(0.25);
+  });
+
   it('takes CCP defaults: outer scale 2, rest scale 1, brightness 1, colour type 0', () => {
     const { lights } = spriteLights([{ items: [{ light: {} }] }], colors, ['primary']);
     expect(lights[0].radius).toBe(2);
@@ -1013,6 +1029,13 @@ describe('spotlightLights', () => {
     close(lights[0].light, [4 * 0.5 * 80, 2 * 0.5 * 80, 0]);
     const half = Math.atan(10 / 80);
     close(lights[0].spread, [Math.cos(half), Math.cos(half / 2)]);
+  });
+
+  it('gives a spotlight a glowing core as wide as its reach by default', () => {
+    const inner = (light) =>
+      spotlightLights([{ items: [item({}, light)] }], colors, ['primary']).lights[0].inner;
+    expect(inner({ outerScaleMultiplier: undefined })).toBe(1);
+    expect(inner({ outerScaleMultiplier: 4 })).toBe(0.25);
   });
 
   it('turns the cone and the offset with the item, and takes its angle multipliers', () => {
@@ -1082,6 +1105,22 @@ describe('spotLightEntry', () => {
   });
 });
 
+describe('the glowing cores of the kept lights', () => {
+  const lit = (x, level, inner) => ({ at: [x, 0, 0], radius: 1, light: [level, 0, 0], inner });
+
+  it('ranks lights by what their cores leave and lists the cores in the same order', () => {
+    const { entry, inners } = pointLightEntry([lit(1, 10, 1), lit(2, 4)], [0, 0, 0], 1);
+    expect([entry[0], entry[7]]).toEqual([2, 1]);
+    expect(inners).toEqual([0, 1]);
+    expect(pointLightEntry([lit(2, 4)], [0, 0, 0], 1).inners).toBeNull();
+  });
+
+  it('does not join two lights of one place with different cores', () => {
+    const { entry } = pointLightEntry([lit(1, 10, 1), lit(1, 10, 0.5)], [0, 0, 0], 1);
+    expect(entry).toHaveLength(14);
+  });
+});
+
 describe('plane lights', () => {
   const set = {
     average: [0.5, 1, 0],
@@ -1100,7 +1139,10 @@ describe('plane lights', () => {
     const { lights } = planeLights([set], { Primary: [1, 0.5, 1, 1] }, ['primary'], [], []);
     expect(lights).toHaveLength(1);
     expect(lights[0]).toMatchObject({ at: [10, 1, 0], radius: 6 });
-    expect(planeLightEntry(lights, [0, 0, 0], 2)).toEqual([5, 0.5, 0, 3, 6, 6, 0, 0]);
+    expect(planeLightEntry(lights, [0, 0, 0], 2)).toEqual({
+      entry: [5, 0.5, 0, 3, 6, 6, 0, 0],
+      inners: [0.5],
+    });
   });
 
   it('leaves a hidden set dark and names a colour the faction lacks', () => {

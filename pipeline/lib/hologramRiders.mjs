@@ -28,6 +28,7 @@ export function riderEntry(
     entry: {
       ...drawn.entry,
       lamps: lit.entry,
+      ...(lit.inners ? { lampInners: lit.inners } : {}),
       ...(halos.length > 0 ? { halos: haloRows(halos, centre, size) } : {}),
       ...(turned.length > 0 ? { turned: turnedRows(turned, centre, size) } : {}),
     },
