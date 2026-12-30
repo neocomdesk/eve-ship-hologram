@@ -27,6 +27,7 @@ import { lightsPlanes } from './lib/hologramPointLights.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
 import { unpackOodle1 } from './vendor/oodle1.mjs';
 import { packHull } from './lib/hologramHull.mjs';
+import { cloakStarts } from './lib/hologramCloaks.mjs';
 import { hullShape } from './lib/hologramModules.mjs';
 import { unpackHull } from '../src/hull.ts';
 import { createLoopReader, readSpins } from './spins.mjs';
@@ -168,6 +169,8 @@ async function readHull(hullName) {
     };
     const shape = hullShape(hull, mesh.vertices.map((vertex) => vertex.position));
     if (shape) found.shape = shape;
+    const veil = cloakStarts(hull.boundingSphere, readLocatorSets(hull));
+    if (veil) found.veil = veil;
     found.engines = readEngines(file, hull);
     const { centre, size } = hullFrame(hull);
     const banners = readBannerSets(hull);

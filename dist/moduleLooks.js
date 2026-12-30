@@ -1,5 +1,6 @@
 import { knownModules } from "./moduleKinds.js";
 import { ARMOR_CONSTANTS, SHIELD_CONSTANTS, VOLUME_CONSTANTS, } from "./moduleShaderNames.js";
+import { cloakMaps, readCloak, withCloakTextures } from "./cloak.js";
 import { texturesOf } from "./effects.js";
 import { readPlayed, withTextures } from "./played.js";
 import { bitmap, json, turretIndex } from "./turretLoad.js";
@@ -63,7 +64,25 @@ export function moduleLoader(source, typeId, signal) {
             return null;
         return { kind: 'overlay', length, layers: await Promise.all(layers.map(withMaps)) };
     };
-    const lookOf = ({ look, file }) => kept(looks, look, () => look === 'shield' || look === 'armor' ? readTank(look, file) : readOverlay(file));
+    const readHiding = async (file, starts) => {
+        const [stored, places, skins] = await Promise.all([
+            json(`${base}modules/${file}.json`, signal),
+            json(`${base}modules/${starts}.json`, signal),
+            source.index(),
+        ]);
+        const look = readCloak(stored, places?.[skins?.types[typeId]?.[0] ?? '']);
+        if (!look)
+            return null;
+        const files = [...new Set([look.noise, ...cloakMaps(look)])];
+        const loaded = new Map(await Promise.all(files.map(async (map) => [map, await mapOf(map)])));
+        const imageOf = (map) => loaded.get(map);
+        return { kind: 'cloak', ...withCloakTextures(look, imageOf, imageOf) };
+    };
+    const lookOf = ({ look, file, starts }) => kept(looks, look, () => {
+        if (starts)
+            return readHiding(file, starts);
+        return look === 'shield' || look === 'armor' ? readTank(look, file) : readOverlay(file);
+    });
     return async (modules) => {
         if (modules.length === 0)
             return [];

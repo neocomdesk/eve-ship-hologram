@@ -5,9 +5,11 @@ export const SHIP_KINDS = [
     'armorHardener',
     'damageControl',
     'commandBurst',
+    'cloak',
 ];
 export const TOOL_KINDS = ['mining', 'tractorBeam', 'salvager'];
 const TANK = 'tank';
+const CLOAK_STARTS = 'cloakStarts';
 const TANK_LOOKS = {
     shieldBooster: 'shield',
     shieldHardener: 'shield',
@@ -25,6 +27,11 @@ export function knownModules(index, modules) {
         const tank = TANK_LOOKS[kind];
         const look = tank ?? looks?.[id];
         const file = files?.[tank ? TANK : (look ?? '')];
-        return look && file ? [{ id, kind, cycle, look, file }] : [];
+        if (!look || !file)
+            return [];
+        if (kind !== 'cloak')
+            return [{ id, kind, cycle, look, file }];
+        const starts = files?.[CLOAK_STARTS];
+        return starts ? [{ id, kind, cycle, look, file, starts }] : [];
     });
 }

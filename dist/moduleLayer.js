@@ -1,3 +1,4 @@
+import { CLOAK_SHADERS } from "./cloakShaders.js";
 import { addingLight, createProgram, createTexture, createVolume } from "./gl.js";
 import { createRuns } from "./moduleRuns.js";
 import { armorShaders, overlayShaders, SHIELD_RINGS, SHIELD_SIDES, shieldShaders, } from "./moduleShaders.js";
@@ -12,7 +13,11 @@ const LOOK_SHADERS = {
     overlay: overlayShaders,
 };
 export const moduleShaders = (modules) => [
-    ...new Set(modules.flatMap(({ look }) => (look && look.kind !== 'burst' ? [LOOK_SHADERS[look.kind]] : []))),
+    ...new Set(modules.flatMap(({ look }) => {
+        if (!look || look.kind === 'burst')
+            return [];
+        return look.kind === 'cloak' ? CLOAK_SHADERS : [LOOK_SHADERS[look.kind]];
+    })),
 ];
 const partsOf = (look) => {
     if (look.kind === 'burst')
@@ -95,7 +100,7 @@ export function createModuleLayer(gl, batch, { centre, size, radius }) {
     return {
         run(modules, moving) {
             for (const { look } of modules)
-                if (look)
+                if (look && look.kind !== 'cloak')
                     showing(look);
             for (const { look, runs, hardening } of shown.values()) {
                 const own = modules.filter((module) => module.look === look);

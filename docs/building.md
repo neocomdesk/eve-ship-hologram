@@ -450,7 +450,10 @@ and `vanguardControl` are the game's hull overlays: `length` in seconds, and `la
 The five `burst…` files are the game's command burst spheres: `length`, the `times` they were sampled at, and an effect entry
 as `effects` has them, in the effect's own units, whose layers may carry `moves`: for each field that changes (`frame`, `color`,
 `fresnel`, `transforms`, `scrolls`, `tint`), a row a sample. See
-`decisions/20261229-285000-command-bursts-play-the-games-sphere-near-the-ship.md`. A volume named `#volume-xyw` in the pipeline keeps those three channels of the texture. See
+`decisions/20261229-285000-command-bursts-play-the-games-sphere-near-the-ship.md`. `cloak`, `cloakPrototype` and `cloakCovert` are the three cloaks: `length`, the
+curves `hidden`, `lit` and `bent` (`[time, value]` keys), the `noise` volume, and the constants and maps of the `crossings`,
+`shimmers` and `bend`. `cloakStarts` maps a hull to its bounding sphere and up to eight of its damage locators, in the hull's
+units. See `decisions/20261229-287000-a-cloak-eats-the-ship-away-from-a-damage-locator.md`. A volume named `#volume-xyw` in the pipeline keeps those three channels of the texture. See
 `decisions/20261229-284000-tank-modules-play-the-engines-impact-looks.md`.
 
 `opaqueParts.<hull>.<faction>` names `turrets/opaque-<hash>.json`: the solid meshes of the hull's child effect files

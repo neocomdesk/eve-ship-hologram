@@ -1,4 +1,5 @@
 import type { TriangleRun } from './areaDraws.ts';
+import { CLOAK_SHADERS } from './cloakShaders.ts';
 import { addingLight, createProgram, createTexture, createVolume, type Program } from './gl.ts';
 import type { ActiveModule, LookPart, ModuleLook } from './moduleLooks.ts';
 import { createRuns, type Runs } from './moduleRuns.ts';
@@ -18,8 +19,8 @@ import { playedLook, type PlayedStretch } from './weapon.ts';
 const NEARER = -1;
 const BURST_REACH = 3;
 const INDEX_BYTES = 4;
-type HullKind = Exclude<ModuleLook['kind'], 'burst'>;
-
+type LayerLook = Exclude<ModuleLook, { kind: 'cloak' }>;
+type HullKind = Exclude<LayerLook['kind'], 'burst'>;
 
 const LOOK_SHADERS: Record<HullKind, Shaders> = {
   shield: shieldShaders,
@@ -29,12 +30,15 @@ const LOOK_SHADERS: Record<HullKind, Shaders> = {
 
 export const moduleShaders = (modules: readonly ActiveModule[]): Shaders[] => [
   ...new Set(
-    modules.flatMap(({ look }) => (look && look.kind !== 'burst' ? [LOOK_SHADERS[look.kind]] : []))
+    modules.flatMap(({ look }) => {
+      if (!look || look.kind === 'burst') return [];
+      return look.kind === 'cloak' ? CLOAK_SHADERS : [LOOK_SHADERS[look.kind]];
+    })
   ),
 ];
 
 interface Shown {
-  look: ModuleLook;
+  look: LayerLook;
   textures: WebGLTexture[][];
   runs: Runs;
   hardening: Runs | null;
@@ -50,7 +54,7 @@ export interface ModuleDraw {
   posed: Pick<Posed, 'turns' | 'shifts'> | null;
 }
 
-const partsOf = (look: ModuleLook): LookPart[] => {
+const partsOf = (look: LayerLook): LookPart[] => {
   if (look.kind === 'burst') return [];
   return look.kind === 'overlay' ? look.layers : [look];
 };
@@ -61,7 +65,7 @@ export function createModuleLayer(
   { centre, size, radius }: { centre: ArrayLike<number>; size: number; radius: number }
 ) {
   const programs = new Map<HullKind, Program>();
-  const shown = new Map<ModuleLook, Shown>();
+  const shown = new Map<LayerLook, Shown>();
   const empty = gl.createVertexArray();
   const programOf = (kind: HullKind) => {
     const known = programs.get(kind);
@@ -76,7 +80,7 @@ export function createModuleLayer(
     programs.set(kind, program);
     return program;
   };
-  const showing = (look: ModuleLook): Shown => {
+  const showing = (look: LayerLook): Shown => {
     const known = shown.get(look);
     if (known) return known;
     const made: Shown = {
@@ -139,7 +143,7 @@ export function createModuleLayer(
 
   return {
     run(modules: readonly ActiveModule[], moving: boolean) {
-      for (const { look } of modules) if (look) showing(look);
+      for (const { look } of modules) if (look && look.kind !== 'cloak') showing(look);
       for (const { look, runs, hardening } of shown.values()) {
         const own = modules.filter((module) => module.look === look);
         const hardens = own.filter(({ kind }) => kind === 'shieldHardener');

@@ -141,7 +141,7 @@ describe('the point lights of the hull shader', () => {
   it('lights only the still hull, not the parts that move, as nothing shadows a light', () => {
     expect(skinShaders[0]).toContain('lampLit = bone < 0.5 ? 1.0 : 0.0;');
     expect(skinShaders[1]).toContain(
-      'light += lampLit * pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);'
+      'light += lampLit * powered * pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);'
     );
   });
 });

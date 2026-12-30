@@ -622,6 +622,8 @@ in float open;
 in float lampLit;
 in float aboveBase;
 in vec4 patternAt;
+uniform vec4 veil;
+uniform float powered;
 uniform sampler2D patternMask0;
 uniform sampler2D patternMask1;
 uniform vec4 patternBorder;
@@ -802,6 +804,7 @@ vec4 plating(sampler2D map, vec4 data) {
 
 void main() {
   if (aboveBase < 0.0) discard;
+  if (dot(rest - veil.xyz, rest - veil.xyz) < veil.w) discard;
   float height = clamp((rest.y - span.x) / (span.y - span.x), 0.0, 1.0);
   float local = height * 0.84 + mix(0.08, hash(floor(rest * 24.0)) * 0.16, grain);
   float front = mix(-0.08, 1.16, fill);
@@ -921,7 +924,7 @@ void main() {
   vec3 light = shaded(diffuse, fresnel, gloss, minified, normal, toEye, keyDirection, key, ambient) * clean;
   if (dirt > 0.0) light += shaded(dustyDiffuse, dustyFresnel, dustyGloss, minified, normal, toEye, keyDirection, key, ambient) * dirt;
   light *= mix(open, max(open, SPUN_OPEN), spun);
-  if (pointCount > 0) light += lampLit * pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
+  if (pointCount > 0) light += lampLit * powered * pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
 
   float glowing = finish.a;
   if (heated > 0.5) {
@@ -929,7 +932,7 @@ void main() {
     vec2 falling = texture(heatNoise, (at - heat.x * time) * heat.y).zw;
     glowing = texture(surface, at + (rising * falling - 0.5) * heat.z).a;
   }
-  light += pow(glowing, HULL_GLOW_POWER) * mix(glowColor, ${warpLightGlsl} * max(glowColor.r, max(glowColor.g, glowColor.b)), warp);
+  light += powered * pow(glowing, HULL_GLOW_POWER) * mix(glowColor, ${warpLightGlsl} * max(glowColor.r, max(glowColor.g, glowColor.b)), warp);
   float rim = pow(1.0 - facing, 3.0);
   float edge = smoothstep(0.035, 0.0, behind) * (1.0 - before);
   light += SCAN * edge * 1.1;

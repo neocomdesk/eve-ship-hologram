@@ -11,15 +11,15 @@ let source: ReturnType<typeof skinSource>;
 
 beforeEach(() => {
   files = {
-    'skins.json': { types: {}, hulls: {}, factions: {}, turretIndex: 'index' },
+    'skins.json': { types: { 587: ['mf4_t1', 'minmatarbase'] }, hulls: {}, factions: {}, turretIndex: 'index' },
     'turrets/index.json': {
       types: {},
       models: [],
       modules: {
-        kinds: { propulsion: [440], shieldBooster: [1], shieldHardener: [2], damageControl: [3, 4] },
+        kinds: { propulsion: [440], shieldBooster: [1], shieldHardener: [2], damageControl: [3, 4], cloak: [11578] },
         cycles: { 1: 4, 2: 10, 3: 10.8 },
-        looks: { 3: 'damageControl', 4: 'vanguardControl' },
-        files: { tank: 'tank.1', damageControl: 'damageControl.1' },
+        looks: { 3: 'damageControl', 4: 'vanguardControl', 11578: 'cloakCovert' },
+        files: { tank: 'tank.1', damageControl: 'damageControl.1', cloakCovert: 'cloakCovert.1', cloakStarts: 'cloakStarts.1' },
       },
     },
     'modules/tank.1.json': {
@@ -35,6 +35,17 @@ beforeEach(() => {
     'modules/damageControl.1.json': {
       length: 10,
       layers: [{ constants: rows(10), maps: ['voronoi', 'beat'], curves: [] }],
+    },
+    'modules/cloakStarts.1.json': { mf4_t1: [0, 0, 0, 10] },
+    'modules/cloakCovert.1.json': {
+      length: 6,
+      hidden: [[0, 0], [4.9, 1.13]],
+      lit: [[0, 1], [6, 0]],
+      bent: [[0, 0.1], [60, 0.1]],
+      noise: 'noise',
+      crossings: [{ color: [1, 1, 1, 1], noise: [1, 1, 0, 0], map: 'grad' }],
+      shimmers: [{ color: [1, 1, 1, 1], noise: [1, 1, 0, 0], transform: [1, 1, 0, 0], scroll: [0, 0, 0, 0], map: 'grad' }],
+      bend: { factors: [1, 1, 1, 1], cells: [80, 1, 0, 0], map: 'all' },
     },
     ...Object.fromEntries(
       ['noise', 'beat', 'all', 'grad', 'voronoi'].map((name) => [`effects/${name}.webp`, name])
@@ -58,6 +69,15 @@ const asked = () =>
     .filter((file) => !/^(skins|turrets)/.test(file));
 
 describe('moduleLoader', () => {
+  it('reads a cloak with where it starts on this hull, and nothing for a hull it does not know', async () => {
+    const load = moduleLoader(source, 587, new AbortController().signal);
+    const [cloak] = await load([11578]);
+    expect(cloak).toMatchObject({ kind: 'cloak', look: { kind: 'cloak', length: 6, starts: [0, 0, 0, 10] } });
+    expect(asked().filter((file) => file.startsWith('effects/'))).toHaveLength(3);
+    files['modules/cloakStarts.1.json'] = {};
+    expect(await moduleLoader(source, 587, new AbortController().signal)([11578])).toEqual([]);
+  });
+
   it('loads only what the running modules show, once', async () => {
     const load = moduleLoader(source, 587, new AbortController().signal);
     expect(await load([])).toEqual([]);

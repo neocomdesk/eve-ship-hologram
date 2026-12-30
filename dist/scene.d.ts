@@ -71,7 +71,7 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole }:
     setTurrets(placed: PlacedTurrets[]): void;
     arm(turret: LoadedTurret, arms: Arms): void;
     setGuns(slots: ReadonlySet<number>): void;
-    setModules(modules: readonly ActiveModule[]): void;
+    setModules(modules: readonly ActiveModule[], animate: boolean): void;
     setThrottle(on: boolean, animate: boolean, seconds: number): void;
     setEmblems(logos: Logos): void;
     setOpaques(placed: PlacedTurrets[]): void;

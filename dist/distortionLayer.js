@@ -103,9 +103,9 @@ export function createDistortionLayer(gl) {
             }, 0);
             gl.bindVertexArray(null);
         },
-        gather(select, time, strength, warp = 0, siege = 0, flight) {
+        gather(select, time, strength, warp = 0, siege = 0, flight, more) {
             const chosen = layers.filter((layer) => warpWeight(layer.warp, warp, siege, flight) > 0);
-            if (chosen.length === 0 || strength <= 0)
+            if ((chosen.length === 0 || strength <= 0) && !more)
                 return false;
             const drawing = gl.getParameter(gl.FRAMEBUFFER_BINDING);
             const { framebuffer } = targets();
@@ -117,13 +117,14 @@ export function createDistortionLayer(gl) {
             gl.clearColor(NEUTRAL, NEUTRAL, 0, 0);
             gl.clear(gl.COLOR_BUFFER_BIT);
             gl.clearColor(0, 0, 0, 0);
+            more?.();
             select(bend);
             gl.bindVertexArray(array);
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.ONE, gl.ONE);
             gl.enable(gl.CULL_FACE);
             gl.depthMask(false);
-            for (const layer of chosen) {
+            for (const layer of strength > 0 ? chosen : []) {
                 layer.maps.forEach((map, unit) => {
                     gl.activeTexture(gl.TEXTURE0 + unit);
                     gl.bindTexture(gl.TEXTURE_2D, map);

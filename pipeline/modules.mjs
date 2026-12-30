@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseEffectParts, parseFirst } from './lib/hologramEffectFile.mjs';
+import { cloakLook, cloakMaps, CLOAKS, convertedCloak } from './lib/hologramCloaks.mjs';
 import { effectMeshes, effectTextures } from './lib/hologramEffectEntry.mjs';
 import {
   BURST_CLASSES,
@@ -39,6 +40,14 @@ export async function readModuleLooks({ open, races, readMesh }) {
       problems.push(`module look ${name}: ${error.message}, so it is not drawn`);
     }
   }
+  const cloaks = {};
+  for (const [name, path] of Object.entries(CLOAKS)) {
+    try {
+      cloaks[name] = cloakLook(parseEffectParts(await open(path), OVERLAY_CLASSES));
+    } catch (error) {
+      problems.push(`module look ${name}: ${error.message}, so it is not drawn`);
+    }
+  }
   const played = {};
   const meshes = new Map();
   for (const [name, path] of Object.entries(BURSTS)) {
@@ -52,7 +61,7 @@ export async function readModuleLooks({ open, races, readMesh }) {
       problems.push(`module look ${name}: ${error.message}, so it is not drawn`);
     }
   }
-  return { impacts, overlays, played, meshes, problems };
+  return { impacts, overlays, cloaks, played, meshes, problems };
 }
 
 const partsOf = ({ impacts, overlays }) => [
@@ -63,11 +72,12 @@ const partsOf = ({ impacts, overlays }) => [
 export const moduleTextures = (looks) => [
   ...new Set([
     ...partsOf(looks).flatMap(({ maps }) => maps),
+    ...Object.values(looks.cloaks).flatMap(cloakMaps),
     ...effectTextures(Object.values(looks.played).map(shownOf)),
   ]),
 ];
 
-export async function writeModuleLooks({ looks, ships, shapes, files, out }) {
+export async function writeModuleLooks({ looks, ships, shapes, veils, files, out }) {
   const problems = [];
   const written = {};
   const converted = (part) => {
@@ -93,6 +103,12 @@ export async function writeModuleLooks({ looks, ships, shapes, files, out }) {
     const layers = look.layers.map(converted);
     if (layers.includes(null)) problems.push(`module look ${name}: a texture could not be converted`);
     else await save(name, { ...look, layers });
+  }
+  await save('cloakStarts', veils);
+  for (const [name, look] of Object.entries(looks.cloaks)) {
+    const cloak = convertedCloak(look, files);
+    if (cloak) await save(name, cloak);
+    else problems.push(`module look ${name}: a texture could not be converted`);
   }
   for (const [name, draws] of Object.entries(looks.played)) {
     try {

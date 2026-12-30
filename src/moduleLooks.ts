@@ -4,6 +4,7 @@ import {
   SHIELD_CONSTANTS,
   VOLUME_CONSTANTS,
 } from './moduleShaderNames.ts';
+import { cloakMaps, readCloak, withCloakTextures, type CloakLook } from './cloak.ts';
 import { texturesOf } from './effects.ts';
 import { readPlayed, withTextures, type Played } from './played.ts';
 import type { SkinSource } from './skin.ts';
@@ -18,7 +19,8 @@ export interface LookPart {
 export type ModuleLook =
   | ({ kind: 'shield' | 'armor'; shape: number[] } & LookPart)
   | { kind: 'overlay'; length: number; layers: (LookPart & { curves: LookCurve[] })[] }
-  | ({ kind: 'burst' } & Played<ImageBitmap>);
+  | ({ kind: 'burst' } & Played<ImageBitmap>)
+  | ({ kind: 'cloak' } & CloakLook<ImageBitmap>);
 
 export interface ActiveModule {
   id: number;
@@ -113,10 +115,26 @@ export function moduleLoader(source: SkinSource, typeId: number, signal: AbortSi
       return null;
     return { kind: 'overlay', length, layers: await Promise.all(layers.map(withMaps)) };
   };
-  const lookOf = ({ look, file }: KnownModule) =>
-    kept(looks, look!, () =>
-      look === 'shield' || look === 'armor' ? readTank(look, file!) : readOverlay(file!)
+  const readHiding = async (file: string, starts: string): Promise<ModuleLook | null> => {
+    const [stored, places, skins] = await Promise.all([
+      json<unknown>(`${base}modules/${file}.json`, signal),
+      json<Record<string, number[]>>(`${base}modules/${starts}.json`, signal),
+      source.index(),
+    ]);
+    const look = readCloak(stored, places?.[skins?.types[typeId]?.[0] ?? '']);
+    if (!look) return null;
+    const files = [...new Set([look.noise, ...cloakMaps(look)])];
+    const loaded = new Map(
+      await Promise.all(files.map(async (map) => [map, await mapOf(map)] as const))
     );
+    const imageOf = (map: string) => loaded.get(map)!;
+    return { kind: 'cloak', ...withCloakTextures(look, imageOf, imageOf) };
+  };
+  const lookOf = ({ look, file, starts }: KnownModule) =>
+    kept(looks, look!, () => {
+      if (starts) return readHiding(file!, starts);
+      return look === 'shield' || look === 'armor' ? readTank(look, file!) : readOverlay(file!);
+    });
 
   return async (modules: ReadonlyArray<number>): Promise<ActiveModule[]> => {
     if (modules.length === 0) return [];

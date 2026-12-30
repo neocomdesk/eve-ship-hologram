@@ -125,7 +125,7 @@ describe('showShip before the full scene exists', () => {
     expect(scene.arm).toHaveBeenCalledWith(guns[0]!.turret, expect.anything());
     expect(scene.setGuns).toHaveBeenLastCalledWith(new Set([0]));
     expect(scene.setThrottle).toHaveBeenLastCalledWith(true, true, expect.any(Number));
-    expect(scene.setModules).toHaveBeenLastCalledWith([expect.objectContaining({ id: 440 })]);
+    expect(scene.setModules).toHaveBeenLastCalledWith([expect.objectContaining({ id: 440 })], true);
     view.setActive({}, false);
     await vi.waitFor(() =>
       expect(scene.setThrottle).toHaveBeenLastCalledWith(false, false, expect.any(Number))

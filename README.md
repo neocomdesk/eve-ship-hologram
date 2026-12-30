@@ -210,6 +210,9 @@ reveal from the hologram always uses `'blocks'`.
     mode, and in a `compact` view. With `animate: false` in `show` they aim but do not fire.
   - A command burst sends its sphere out from the ship at the start of each cycle (a minute, for most), in the colours
     of its kind. The viewer shows it at three times the ship's radius, not at its true range. Warp hides it.
+  - A cloak eats the ship away from one spot in six seconds, and leaves the shimmer its own pilot sees. Switched off, it
+    plays back. While it runs, the turrets hold fire and the lights, engines and other modules' effects go dark; whatever
+    else is on comes back with the ship. A `compact` view leaves out the bent background.
   - A module's files are loaded the first time it is switched on. Modules the viewer cannot draw are ignored, armour
     and hull repairers among them: the game shows those only where the ship is damaged.
 
@@ -231,7 +234,7 @@ the same between builds, so keep that to remember a choice. SKINR player designs
 ### `hologram.modulesFor(typeId, { highSlots?, modules?, subsystems? }) → Promise<ModuleGroup[]>`
 
 What this ship and fit can show running: one `{ kind, highSlots, modules }` for each kind (`'guns'`, `'mining'`,
-`'tractorBeam'`, `'salvager'`, `'propulsion'`, `'shieldBooster'`, `'shieldHardener'`, `'armorHardener'`, `'damageControl'`, `'commandBurst'`), and none for a kind it cannot show, so a
+`'tractorBeam'`, `'salvager'`, `'propulsion'`, `'shieldBooster'`, `'shieldHardener'`, `'armorHardener'`, `'damageControl'`, `'commandBurst'`, `'cloak'`), and none for a kind it cannot show, so a
 page offers only the controls that do something. Pass the
 fit's high slots as in `highSlots`, and every fitted type ID as `modules`. Give a group to `setActive` to run it; to
 run two, join their lists. Empty with a build that predates it. It loads no weapon or module files.

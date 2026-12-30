@@ -5,7 +5,7 @@ const constants = (names: readonly string[]) => `uniform vec4 constants[${names.
 ${names.map((name, i) => `#define ${name} constants[${i}]`).join('\n')}
 `;
 
-const overHull = `${common}
+export const overHull = `${common}
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
 layout(location = 2) in vec2 uv;

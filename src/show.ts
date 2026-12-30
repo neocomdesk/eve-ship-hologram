@@ -355,7 +355,7 @@ export async function showShip(
         if (!current()) return;
         const driven = active.some(({ kind }) => kind === 'propulsion');
         full.setThrottle(driven, animate, performance.now() / 1000);
-        full.setModules(active);
+        full.setModules(active, animate);
         wake();
       });
     }, console.error);

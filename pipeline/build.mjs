@@ -189,6 +189,7 @@ const bannerPicks = {};
 const hullTurrets = {};
 const hullBlocked = {};
 const hullShapes = {};
+const hullVeils = {};
 let loopedHulls = 0;
 let otherwiseMoving = 0;
 let heldBones = 0;
@@ -273,6 +274,7 @@ const gathered = {
   occlusion: hullOcclusion,
   blocked: hullBlocked,
   shape: hullShapes,
+  veil: hullVeils,
 };
 for (const [i, hullName] of read.entries()) {
   const hull = found[i];
@@ -1163,6 +1165,7 @@ const moduleFiles = await writeModuleLooks({
   looks: moduleLooks,
   ships: shipRaces,
   shapes: hullShapes,
+  veils: hullVeils,
   files: effectFiles,
   out,
 });

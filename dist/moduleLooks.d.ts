@@ -1,4 +1,5 @@
 import { type ShipKind } from './moduleKinds.js';
+import { type CloakLook } from './cloak.js';
 import { type Played } from './played.js';
 import type { SkinSource } from './skin.js';
 import type { LookCurve } from './weapon.js';
@@ -17,7 +18,9 @@ export type ModuleLook = ({
     })[];
 } | ({
     kind: 'burst';
-} & Played<ImageBitmap>);
+} & Played<ImageBitmap>) | ({
+    kind: 'cloak';
+} & CloakLook<ImageBitmap>);
 export interface ActiveModule {
     id: number;
     kind: ShipKind;

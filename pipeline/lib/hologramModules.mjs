@@ -29,6 +29,9 @@ const EFFECTS = new Map([
   [6734, ['commandBurst', 'burstSkirmish']],
   [6735, ['commandBurst', 'burstInformation']],
   [6736, ['commandBurst', 'burstMining']],
+  [607, ['cloak', 'cloak']],
+  [5945, ['cloak', 'cloakPrototype']],
+  [980, ['cloak', 'cloakCovert']],
 ]);
 
 export const OVERLAYS = {
