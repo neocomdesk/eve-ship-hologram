@@ -6,6 +6,8 @@ export const MIRROR_LEVELS = 7;
 const SOURCE_SIZE = 128;
 const SAMPLES = 64;
 const FACES = 6;
+const SHEEN_LEVEL = 5;
+const BRIGHTEST_SHEEN = 0.131;
 
 export const mirrorLobe = (level: number) =>
   (2 / (1 + 2 ** (28 * (1 - level / MIRROR_LEVELS)))) ** 0.25;
@@ -17,8 +19,7 @@ void main() {
   gl_Position = vec4(at, 0.0, 1.0);
 }`;
 const towards = `
-uniform int face;
-vec3 towards(vec2 at) {
+vec3 towards(vec2 at, int face) {
   if (face == 0) return vec3(1.0, -at.y, -at.x);
   if (face == 1) return vec3(-1.0, -at.y, at.x);
   if (face == 2) return vec3(at.x, 1.0, at.y);
@@ -33,6 +34,7 @@ export const skyLightShaders: Shaders = [
   `${common}
 in vec2 at;
 uniform samplerCube sky;
+uniform int face;
 out vec4 colour;
 ${storedLight}
 ${towards}
@@ -42,7 +44,7 @@ void main() {
   for (int y = -1; y <= 1; y++)
     for (int x = -1; x <= 1; x++) {
       vec2 place = at + vec2(x, y) * apart;
-      light += toLinear(unshoulder(textureLod(sky, towards(place), 0.0).rgb));
+      light += toLinear(unshoulder(textureLod(sky, towards(place, face), 0.0).rgb));
     }
   colour = vec4(light / (9.0 * ${BACKDROP_EXPOSURE.toFixed(1)}), 1.0);
 }`,
@@ -54,6 +56,7 @@ export const lobeShaders: Shaders = [
 in vec2 at;
 uniform samplerCube sky;
 uniform float lobe;
+uniform int face;
 out vec4 colour;
 ${towards}
 const float PI = 3.14159265;
@@ -67,7 +70,7 @@ uint bitfieldReversed(uint bits) {
   return ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
 }
 void main() {
-  vec3 normal = normalize(towards(at));
+  vec3 normal = normalize(towards(at, face));
   vec3 right = normalize(cross(abs(normal.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), normal));
   vec3 up = cross(normal, right);
   float narrow = lobe * lobe;
@@ -93,16 +96,34 @@ void main() {
 ];
 
 export const mixShaders: Shaders = [
-  facing,
+  `${common}
+uniform samplerCube sky;
+out vec2 at;
+flat out float exposure;
+${towards}
+const int WIDE = ${MIRROR_SIZE >> SHEEN_LEVEL};
+void main() {
+  float brightest = 0.0;
+  for (int i = 0; i < ${FACES} * WIDE * WIDE; i++) {
+    vec2 place = (vec2(i % WIDE, i / WIDE % WIDE) + 0.5) * 2.0 / float(WIDE) - 1.0;
+    vec3 light = textureLod(sky, towards(place, i / (WIDE * WIDE)), ${SHEEN_LEVEL.toFixed(1)}).rgb;
+    brightest = max(brightest, dot(light, vec3(0.2126, 0.7152, 0.0722)));
+  }
+  exposure = min(1.0, ${BRIGHTEST_SHEEN} / max(brightest, 1e-4));
+  at = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0;
+  gl_Position = vec4(at, 0.0, 1.0);
+}`,
   `${common}
 in vec2 at;
+flat in float exposure;
 uniform samplerCube sky;
 uniform float level;
 uniform float share;
+uniform int face;
 out vec4 colour;
 ${towards}
 void main() {
-  colour = vec4(textureLod(sky, towards(at), level).rgb, share);
+  colour = vec4(textureLod(sky, towards(at, face), level).rgb * exposure, share);
 }`,
 ];
 
