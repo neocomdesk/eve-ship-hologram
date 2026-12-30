@@ -15,7 +15,6 @@ import { type SpotlightSet } from './spotlights.js';
 import type { DesignLook } from './designs.js';
 import { type Paint, type PatternLayer } from './paints.js';
 import { type PlacedTurrets } from './turretLoad.js';
-import type { Subsystems } from './turrets.js';
 type Rgb = [number, number, number];
 export interface SkinMaterial {
     diffuse: Rgb;
@@ -282,7 +281,6 @@ export interface SkinIndex {
     factions: Record<string, SkinColors>;
     turrets?: Record<string, string>;
     turretIndex?: string;
-    subsystems?: Subsystems;
     opaqueParts?: Record<string, Record<string, string>>;
     paints?: string;
     designs?: string;

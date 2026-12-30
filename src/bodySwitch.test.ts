@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const { showShip, loadFiles, loadSkin, closeFiles } = vi.hoisted(() => ({
   showShip: vi.fn(),
@@ -28,7 +28,7 @@ const answers: Record<string, unknown> = {
   'bodies/l2111.a.json': {},
   'skins.json': { types: { [TENGU]: ['csc1_t3', 'caldaribase'] }, hulls: {}, factions: {} },
 };
-const shown = { partCount: 1, applySkin: vi.fn(), setBody: vi.fn(), setSubsystems: vi.fn() };
+const shown = { partCount: 1, applySkin: vi.fn(), setBody: vi.fn() };
 const FIRST = [1, 2, 3, 4];
 const OTHER = [5, 2, 3, 4];
 const skinOf = (hull: string) => ({ hull, omitted: { siege: false, bends: false } });
@@ -83,10 +83,9 @@ it('opens with the ship own hull without them, as the client does', async () => 
 it('draws the other body when a subsystem changes, with its own part count', async () => {
   const view = await show(FIRST);
   await view.setSubsystems(OTHER);
-  const [files, , skin, , fitted] = shown.setBody.mock.calls[0]!;
-  expect([files.mesh, skin.hull, fitted]).toEqual([mesh('2111'), 'csc1_t3_2111', OTHER]);
+  const [files, , skin] = shown.setBody.mock.calls[0]!;
+  expect([files.mesh, skin.hull]).toEqual([mesh('2111'), 'csc1_t3_2111']);
   expect(loadSkin.mock.calls.at(-1)![2]).toBe(2);
-  expect(shown.setSubsystems).toHaveBeenCalledWith(OTHER);
   await view.setSubsystems([...OTHER].reverse());
   expect(shown.setBody).toHaveBeenCalledTimes(1);
 });
@@ -119,7 +118,6 @@ it('keeps the body it has when the next one does not load, and tries again when 
   loadFiles.mockRejectedValueOnce(new Error('offline'));
   await view.setSubsystems(OTHER);
   expect(shown.setBody).not.toHaveBeenCalled();
-  expect(shown.setSubsystems).toHaveBeenLastCalledWith(OTHER);
   await view.setSubsystems(OTHER);
   expect(shown.setBody).toHaveBeenCalledTimes(1);
 });
@@ -142,4 +140,69 @@ it('does not hide a failure of the own hull', async () => {
   showShip.mockRejectedValue(new Error('404'));
   await expect(show(FIRST)).rejects.toThrow('404');
   expect(showShip).toHaveBeenCalledTimes(2);
+});
+
+const own = { at: { locator_turret_: [[1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 0, 0, 1]] } };
+const none = { locator_turret_: [[1, 0, ...new Array<number>(16).fill(0)]] };
+const fitMounts = { locator_turret_: [1, 2].map((group) => [group, ...own.at.locator_turret_[0]!.slice(1)]) };
+
+describe('the mounts of the high slots', () => {
+  const GUN = 2410;
+  const answer = (name: string, value: unknown) => {
+    const before = answers[name];
+    answers[name] = value;
+    onTestFinished(() => void (before === undefined ? delete answers[name] : (answers[name] = before)));
+  };
+  beforeEach(() => {
+    const skins = answers['skins.json'] as object;
+    answer('skins.json', { ...skins, turrets: { csc1_t3: 'own.a' }, turretIndex: 'index.a' });
+    answer('bodies/l1111.a.json', { turrets: { csc1_t3_1111: 'body.a' } });
+    answer('turrets/body.a.json', fitMounts);
+    answer('turrets/own.a.json', none);
+    answer('turrets/index.a.json', {
+      types: { [GUN]: 0 },
+      models: [{ mesh: 'gun', set: 'gun', locator: 'locator_turret_', weapon: 'gun.a' }],
+    });
+  });
+  const slots = async (subsystems?: number[]) => {
+    const groups = await createHologram({ baseUrl: 'https://s.example' }).modulesFor(TENGU, {
+      highSlots: [GUN, GUN],
+      subsystems,
+    });
+    return groups.flatMap((group) => group.slots);
+  };
+
+  it('are those of the body the four subsystems make', async () => {
+    expect(await slots(FIRST)).toEqual([0, 1]);
+  });
+
+  it.each([[[]], [[1]], [[1, 2, 3]]])('are not those of a part of a fit: %j', async (ids) => {
+    expect(await slots(ids)).toEqual([]);
+  });
+
+  it('are those the standard hull has of its own', async () => {
+    answer('turrets/own.a.json', own.at);
+    expect(await slots([1, 2, 3])).toEqual([0]);
+  });
+
+  it('are those of the standard hull in a build without bodies', async () => {
+    const { bodies: _, ...older } = answers['ships.json'] as Record<string, unknown>;
+    answer('ships.json', older);
+    expect(await slots(FIRST)).toEqual([]);
+  });
+
+  it('follow a refit from four to three and back', async () => {
+    const view = await show(FIRST);
+    const mounted = async (loaders: { turrets: (slots: number[]) => Promise<unknown[]> }) =>
+      loaders.turrets([GUN, GUN]);
+    await view.setSubsystems([1, 2, 3]);
+    await view.setSubsystems(FIRST);
+    const asked = () =>
+      vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => /turrets\/(own|body)/.test(url));
+    const [three, four] = shown.setBody.mock.calls.map(([, loaders]) => loaders);
+    await mounted(three);
+    expect(asked()).toEqual(['https://s.example/turrets/own.a.json']);
+    await mounted(four);
+    expect(asked().at(-1)).toBe('https://s.example/turrets/body.a.json');
+  });
 });

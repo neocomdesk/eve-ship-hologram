@@ -32,7 +32,6 @@ import { fixedColors, fixedEffect } from './materialFixes.ts';
 import type { DesignLook } from './designs.ts';
 import { wornColors, type Paint, type PatternLayer } from './paints.ts';
 import { loadOpaques, type PlacedTurrets } from './turretLoad.ts';
-import type { Subsystems } from './turrets.ts';
 type Rgb = [number, number, number];
 
 export interface SkinMaterial {
@@ -468,7 +467,6 @@ export interface SkinIndex {
   factions: Record<string, SkinColors>;
   turrets?: Record<string, string>;
   turretIndex?: string;
-  subsystems?: Subsystems;
   opaqueParts?: Record<string, Record<string, string>>;
   paints?: string;
   designs?: string;

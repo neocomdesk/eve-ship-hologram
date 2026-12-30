@@ -42,12 +42,12 @@ export interface ModuleFit {
 export async function moduleGroups(
   source: SkinSource,
   typeId: number,
-  { highSlots = [], modules = [], subsystems = [] }: ModuleFit
+  { highSlots = [], modules = [] }: ModuleFit
 ): Promise<ModuleGroup[]> {
   const fitted = [...highSlots, ...modules].filter((id) => typeof id === 'number');
   if (fitted.length === 0) return [];
   const [fit, index] = await Promise.all([
-    turretFitter(source, typeId)(highSlots, subsystems),
+    turretFitter(source, typeId)(highSlots),
     turretIndex(source),
   ]);
   const slots = [...(fit?.placed ?? [])]

@@ -150,7 +150,7 @@ file cannot be loaded. Options:
 | `onLost`   | none      | called when the browser loses the WebGL context (a phone under memory pressure): show a fallback |
 | `particles` | `true`   | draw the ship's fog, flames and particle emitters; `false` skips them and their textures. When frames run slow the viewer drops the particle emitters first, then the fog and flames; a `compact` view draws half the emitter particles until `setExpanded(true)` |
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
-| `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. With all four the ship is drawn with the body they make; without them it has its standard body and no high slot modules (see `setSubsystems`) |
+| `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. With all four the ship is drawn with the body they make; without them it has its standard body, with next to no high slot modules (see `setSubsystems`) |
 | `active`   | none      | the fitted modules that are already running when the ship appears, with no start: a cloaked ship opens cloaked (see `setActive`) |
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
 | `design`   | `null`    | a player-made SKINR design to wear, as ESI returns it (see `setDesign`); it goes before `skin` |
@@ -196,8 +196,9 @@ reveal from the hologram always uses `'blocks'`.
   until the next one has loaded, and only the last of several quick calls is drawn; the promise resolves then. With fewer
   than four, a subsystem the build does not know, or a build from before the bodies, the ship has its standard body, which
   is what the client draws too. A body that does not load leaves the one on show.
-  The high slot modules are placed on the given subsystems' mounts; the standard hull has none of its own. A subsystem
-  left out also leaves out the offset it gives the ones after it. Other hulls ignore the call.
+  The high slot modules are placed on the mounts of the body that is drawn. The standard body has only those of the
+  ship's own hull: none on the Tengu, Proteus and Loki, two for the first high slot on the Legion. A build from before the
+  bodies draws the standard body for every fit. Other hulls ignore the call.
 
 - `setSun({ direction, height })`: move the sun around the ship, at once; `setSun(null)` puts it back. Degrees:
   `direction` is 0 ahead of the bow, 90 to starboard, 180 astern and 270 to port, and goes round; `height` runs from
@@ -283,7 +284,7 @@ What this ship and fit can show running: one `{ kind, slots, modules }` for each
 `'tractorBeam'`, `'salvager'`, `'missiles'`, `'remoteRepair'`, `'capacitor'`, `'electronicWarfare'`, `'remoteBooster'`,
 `'scanner'`, `'entosis'`, `'propulsion'`, `'shieldBooster'`, `'shieldHardener'`, `'damageControl'`, `'commandBurst'`, `'cloak'`), and none for a kind it cannot show, so a
 page offers only the controls that do something. Pass the
-fit's high slots as in `highSlots`, and every fitted type ID as `modules`. Give a group to `setActive` to run it; to
+fit's high slots as in `highSlots`, a strategic cruiser's `subsystems` as in `show`, and every fitted type ID as `modules`. Give a group to `setActive` to run it; to
 run two, join their lists. Empty with a build that predates it. It loads no weapon or module files.
 
 ### `hologram.hasSiege(typeId) → Promise<boolean>`
@@ -328,7 +329,6 @@ Each layer degrades on its own:
 | a surface, normal, decal, plane, effect or recess-shading file | that piece is left out; the rest of the skin is drawn        |
 | the turret index, a hull's mounts, or a turret's mesh or paint | those turrets are left out                                   |
 | a gun's firing file or one of its textures                   | the turret stays at rest when its slot is switched on          |
-| a subsystem's mounts (`subsystems` in `skins.json`)          | that subsystem's slots are left out                            |
 | a strategic cruiser's body (`bodies/`, or its hull)          | the ship's standard body, or the body already on show          |
 | the SKIN index or a SKIN's file (`paints/`)                 | `skinsFor` is empty, or the type wears its own paint           |
 | a SKIN's pattern mask                                        | the SKIN without that pattern layer                            |

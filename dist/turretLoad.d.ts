@@ -18,9 +18,9 @@ export declare function bitmap(url: string, signal: AbortSignal): Promise<ImageB
 export declare function turretIndex(asked: SkinSource): Promise<TurretIndex | null>;
 export declare function loadModel(base: string, model: TurretIndex['models'][number], signal: AbortSignal): Promise<LoadedTurret>;
 export type TurretFitter = ReturnType<typeof turretFitter>;
-export declare function turretFitter(source: SkinSource, typeId: number, signal?: AbortSignal): (slots: HighSlots, subsystems?: ReadonlyArray<number>) => Promise<{
+export declare function turretFitter(source: SkinSource, typeId: number, signal?: AbortSignal): (slots: HighSlots) => Promise<{
     index: TurretIndex;
     placed: Map<number, import("./turrets.ts").Placement>;
 } | null>;
-export declare function turretLoader(source: SkinSource, typeId: number, signal: AbortSignal): (slots: HighSlots, subsystems?: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
+export declare function turretLoader(source: SkinSource, typeId: number, signal: AbortSignal): (slots: HighSlots) => Promise<PlacedTurrets[]>;
 export declare function loadOpaques(base: string, file: string | undefined, signal: AbortSignal): Promise<PlacedTurrets[]>;

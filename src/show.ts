@@ -33,7 +33,7 @@ export interface BodyLoaders {
   stances?: Promise<StanceEntry | null>;
   warps?: Promise<StanceEntry | null>;
   sieges?: Promise<StanceEntry | null>;
-  turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
+  turrets?: (slots: HighSlots) => Promise<PlacedTurrets[]>;
   modules?: (ids: ReadonlyArray<number>) => Promise<ActiveModule[]>;
 }
 
@@ -47,7 +47,6 @@ export interface ShowOptions extends BodyLoaders {
   warp?: boolean;
   siege?: boolean;
   highSlots?: HighSlots;
-  subsystems?: ReadonlyArray<number>;
   transparent?: boolean;
   padding?: number;
   sun?: SunPosition | null;
@@ -64,7 +63,6 @@ export interface ShownShip {
     loaders: BodyLoaders,
     skin: Skin,
     logos: Logos,
-    subsystems: ReadonlyArray<number>,
     animate: boolean
   ) => Promise<void>;
   setStance: (kind: string, animate: boolean) => void;
@@ -73,7 +71,6 @@ export interface ShownShip {
   setExpanded: (expanded: boolean) => void;
   setEmblems: (logos: Logos) => void;
   setHighSlots: (slots: HighSlots) => void;
-  setSubsystems: (subsystems: ReadonlyArray<number>) => void;
   setActive: (active: ActiveModules, animate: boolean) => void;
   setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
   setPadding: (padding: number) => void;
@@ -146,7 +143,6 @@ export async function showShip(
     sieges,
     siege: firstSiege = false,
     highSlots,
-    subsystems,
     transparent = false,
     padding = 0,
     sun: firstSun = null,
@@ -329,7 +325,6 @@ export async function showShip(
   };
   let turretRequest = 0;
   let fitSlots: HighSlots = highSlots ?? [];
-  let fitSubsystems: ReadonlyArray<number> = subsystems ?? [];
   let placedTurrets: PlacedTurrets[] = [];
   let running = active;
   let moduleRequest = 0;
@@ -385,7 +380,7 @@ export async function showShip(
   const placeTurrets = () => {
     if (!loaders.turrets) return;
     const request = ++turretRequest;
-    void loaders.turrets(fitSlots, fitSubsystems).then(
+    void loaders.turrets(fitSlots).then(
       (placed) => {
         if (signal.aborted || request !== turretRequest) return;
         mountTurrets(placed);
@@ -480,11 +475,10 @@ export async function showShip(
     get partCount() {
       return files.hull.parts.length;
     },
-    async setBody(next, nextLoaders, skin, logos, fitted, animate) {
-      fitSubsystems = fitted;
+    async setBody(next, nextLoaders, skin, logos, animate) {
       const slots = fitSlots;
       const [placed] = await Promise.all([
-        nextLoaders.turrets?.(slots, fitted).catch(() => []) ?? [],
+        nextLoaders.turrets?.(slots).catch(() => []) ?? [],
         built,
       ]);
       const close = () => {
@@ -508,7 +502,7 @@ export async function showShip(
       scene.setEmblems(logos);
       close();
       turretRequest += 1;
-      if (slots === fitSlots && fitted === fitSubsystems) mountTurrets(placed);
+      if (slots === fitSlots) mountTurrets(placed);
       else placeTurrets();
       runModules(false);
     },
@@ -589,11 +583,6 @@ export async function showShip(
     setHighSlots(slots) {
       if (signal.aborted) return;
       fitSlots = slots;
-      placeTurrets();
-    },
-    setSubsystems(ids) {
-      if (signal.aborted) return;
-      fitSubsystems = ids;
       placeTurrets();
     },
     setActive(next, animate) {

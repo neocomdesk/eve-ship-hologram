@@ -20,11 +20,15 @@ _Recorded 2026-12-15. Part of neocom-desk #7482, #7492. Follows `20261214-090000
   <subsystem hull>: <file> } }` and `turrets/<subsystem hull>.<hash>.json` files, `{ next, mounts }` (`mounts` in
   the `turrets` row format, hull-local). Existing keys and files are unchanged; an older client ignores the new
   key and still draws the hull's own (empty) mounts.
-- **New input**: `subsystems` on `show()` and `setSubsystems()`: the fitted subsystem type IDs. A hull whose
-  build lists subsystems for it (`<hull>_sNvM`) never uses its own mounts; the viewer places the slots on
-  the given subsystems only.
-- **Left out:** mounts that ride a moving part (bone 0 only). A subsystem that is not given leaves its mounts out
-  and its offset out of the sum. The bodies themselves:
+- **New input**: `subsystems` on `show()` and `setSubsystems()`: the fitted subsystem type IDs.
+- **The mounts are those of the hull that is drawn.** A body carries the mounts of its own four subsystems. The
+  standard hull, drawn for fewer than four, takes only the mounts it authors, as in the client, where a DNA without
+  the four has no other: none on the Tengu, Loki and Proteus (a zero-size mount is no mount), and on the Legion the two of
+  group 1, which lie on its surface like its other mounts (4 m from the nearest vertex). The mounts of one to three fitted
+  subsystems would float beside it.
+- **A build without bodies** draws the standard hull for every fit, so the same rule leaves its high slots nearly empty.
+  The viewer no longer reads `subsystems` in `skins.json`; the build keeps it for older viewers.
+- **Left out:** mounts that ride a moving part (bone 0 only). The bodies themselves:
   `20261230-120000-a-strategic-cruiser-has-a-body-for-each-set-of-subsystems.md`.
 - **The standard body's logo banners belong to its mesh.** The four hulls carry no banner; their subsystem hulls
   do: the corporation's on Core and Propulsion, the alliance's on both sides of Offensive, none on Defensive. The mesh

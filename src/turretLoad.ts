@@ -2,14 +2,11 @@ import { unpackHull, type Hull } from './hull.ts';
 import type { SiegeEntry } from './siege.ts';
 import type { SkinSource } from './skin.ts';
 import {
-  fittedMounts,
   isMount,
-  isSubsystemOf,
   packMounts,
   turretPlacements,
   type HighSlots,
   type PackedMounts,
-  type SubsystemEntry,
   type TurretIndex,
   type TurretModel,
   type TurretMounts,
@@ -104,7 +101,6 @@ export type TurretFitter = ReturnType<typeof turretFitter>;
 
 export function turretFitter(source: SkinSource, typeId: number, signal?: AbortSignal) {
   let mounts: Promise<TurretMounts | null> | null = null;
-  const entries = new Map<string, Promise<SubsystemEntry | null>>();
   const hullOf = async () => {
     const skins = await source.index();
     const [hull] = skins?.types[typeId] ?? [];
@@ -123,40 +119,11 @@ export function turretFitter(source: SkinSource, typeId: number, signal?: AbortS
       ? json<TurretMounts>(`${source.base}turrets/${file}.json`, signal)
       : null;
   };
-  const subsystemMounts = async (fitted: ReadonlyArray<number>) => {
-    const { skins, hull } = await hullOf();
-    const known = skins?.subsystems;
-    if (hull === undefined || !known || typeof known.types !== 'object') return undefined;
-    if (
-      !Object.values(known.types).some(
-        (name) => typeof name === 'string' && isSubsystemOf(hull, name)
-      )
-    )
-      return undefined;
-    const names = fitted.flatMap((id) => known.types[id] ?? []);
-    const loaded = new Map<string, SubsystemEntry>();
-    await Promise.all(
-      names.map(async (name) => {
-        const file = known.hulls?.[name];
-        if (typeof file !== 'string') return;
-        let entry = entries.get(name);
-        if (!entry) {
-          entry = json<SubsystemEntry>(`${source.base}turrets/${file}.json`, signal).catch(
-            () => null
-          );
-          entries.set(name, entry);
-        }
-        const found = await entry;
-        if (found && typeof found.mounts === 'object') loaded.set(name, found);
-      })
-    );
-    return fittedMounts(hull, names, loaded);
-  };
-  return async (slots: HighSlots, subsystems: ReadonlyArray<number> = []) => {
+  return async (slots: HighSlots) => {
     if (!slots.some((slot) => typeof slot === 'number')) return null;
     const index = await turretIndex(source);
     mounts ??= hullMounts().catch(() => null);
-    const found = (await subsystemMounts(subsystems).catch(() => null)) ?? (await mounts);
+    const found = await mounts;
     return index && found ? { index, placed: turretPlacements(slots, index, found) } : null;
   };
 }
@@ -164,11 +131,8 @@ export function turretFitter(source: SkinSource, typeId: number, signal?: AbortS
 export function turretLoader(source: SkinSource, typeId: number, signal: AbortSignal) {
   const fitted = turretFitter(source, typeId, signal);
   const models = new Map<number, Promise<LoadedTurret | null>>();
-  return async (
-    slots: HighSlots,
-    subsystems: ReadonlyArray<number> = []
-  ): Promise<PlacedTurrets[]> => {
-    const fit = await fitted(slots, subsystems);
+  return async (slots: HighSlots): Promise<PlacedTurrets[]> => {
+    const fit = await fitted(slots);
     if (!fit) return [];
     const { index, placed } = fit;
     const cycleOf = (slot: number) => index.modules?.cycles?.[slots[slot]!] ?? 0;

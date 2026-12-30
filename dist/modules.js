@@ -4,12 +4,12 @@ import { withTextures } from "./played.js";
 import { bitmap, json, turretFitter, turretIndex } from "./turretLoad.js";
 import { readWeapon } from "./weapon.js";
 const AIMED_KINDS = [...TOOL_KINDS, ...BEAM_KINDS];
-export async function moduleGroups(source, typeId, { highSlots = [], modules = [], subsystems = [] }) {
+export async function moduleGroups(source, typeId, { highSlots = [], modules = [] }) {
     const fitted = [...highSlots, ...modules].filter((id) => typeof id === 'number');
     if (fitted.length === 0)
         return [];
     const [fit, index] = await Promise.all([
-        turretFitter(source, typeId)(highSlots, subsystems),
+        turretFitter(source, typeId)(highSlots),
         turretIndex(source),
     ]);
     const slots = [...(fit?.placed ?? [])]
