@@ -1055,6 +1055,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         },
         setOpaques(placed) {
             opaques.set(placed);
+            opaques.dropUnplaced();
             if (colors !== null)
                 renderShadow();
         },

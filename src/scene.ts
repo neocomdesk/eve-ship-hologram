@@ -1205,6 +1205,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     },
     setOpaques(placed: PlacedTurrets[]) {
       opaques.set(placed);
+      opaques.dropUnplaced();
       if (colors !== null) renderShadow();
     },
     setAlive(alive: boolean) {
