@@ -31,7 +31,7 @@ ${layerPlacing}
   across = normalize(axes * (spin * tangent));
   along = normalize(axes * (spin * binormal));
   toEye = normalize(eye - point);
-  vec3 sums = abs(axes[0] + axes[1] + axes[2]) * reach;
+  vec3 sums = abs((axes[0] + axes[1] + axes[2]) * reach);
   float widest = max(sums.x, max(sums.y, sums.z));
   far = widest > 0.0 ? max(1.0, length(eye - point) * size / widest) : 1.0;
   mapAt = vec4(

@@ -17,6 +17,15 @@ describe('readBanners', () => {
     expect(read?.items).toEqual([flat]);
   });
 
+  it('gives a light no glowing core when the files were built without one', () => {
+    const light = [0, 0, 0, 0.5, 10, 1, 1];
+    const core = (inners?: number[]) =>
+      readBanners(look, { items: [flat], lights: [light], inners })?.inners;
+    expect(core([0.3])).toEqual([0.3]);
+    expect(core()).toEqual([0]);
+    expect(core([0.3, 0.3])).toEqual([0]);
+  });
+
   it('is null without the shared look or without items', () => {
     expect(readBanners(undefined, { items: [flat] })).toBeNull();
     expect(readBanners(look, undefined)).toBeNull();
@@ -55,12 +64,17 @@ describe('bannerLights', () => {
   const light = [0, 0, 0, 0.5, 10, 1, 1];
 
   it('takes the average colour of the logo its banner wears', () => {
-    expect(bannerLights([light], [null, [0.5, 0.25, 0, 1]])).toEqual([0, 0, 0, 0.5, 5, 2.5, 0]);
+    expect(bannerLights({ lights: [light], inners: [0.3] }, [null, [0.5, 0.25, 0, 1]])).toEqual({
+      lights: [[0, 0, 0, 0.5, 5, 2.5, 0]],
+      inners: [0.3],
+    });
   });
 
   it('casts nothing without that logo or from a clear one', () => {
-    expect(bannerLights([light], [[1, 1, 1, 1], null])).toEqual([]);
-    expect(bannerLights([light], [null, [1, 1, 1, 0]])).toEqual([]);
+    const lit = { lights: [light], inners: [0.3] };
+    const none = { lights: [], inners: [] };
+    expect(bannerLights(lit, [[1, 1, 1, 1], null])).toEqual(none);
+    expect(bannerLights(lit, [null, [1, 1, 1, 0]])).toEqual(none);
   });
 
   it('fills only the room the hull lights leave', () => {

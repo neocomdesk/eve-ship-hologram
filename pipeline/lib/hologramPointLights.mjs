@@ -16,6 +16,8 @@ import {
 } from './hologramEffects.mjs';
 import { COLOR_TYPE_NAMES, round4, round5 } from './hologramSkins.mjs';
 import { saturated } from '../../src/lights.ts';
+import { BOOSTER_ALWAYS_ON } from '../../src/shaders.ts';
+import { glowShare } from '../../src/pointLights.ts';
 
 export const POINT_LIGHT_CAP = 64;
 export const POINT_LIGHT_FLOOR = 1;
@@ -92,6 +94,9 @@ export function localOf(node) {
     );
 }
 const brightnessOf = ({ light }) => Math.max(...light);
+const shownOf = (light) => brightnessOf(light) * glowShare(light.inner);
+const innersOf = (lights) =>
+  lights.some(({ inner }) => inner > 0) ? lights.map(({ inner = 0 }) => round4(inner)) : null;
 
 function aimOf(rotation, frame) {
   const aim = rowOf(multiply(compose(undefined, rotation), frame), 2);
@@ -122,14 +127,27 @@ export function profileSamples(bytes) {
   });
 }
 
+export const glowing = (inner) => (inner > 0 ? { inner } : {});
+
 export function shining(
-  { color = WHITE, brightness = 1, radius = 0, noiseAmplitude = 0, scaleBrightness = true },
+  {
+    color = WHITE,
+    brightness = 1,
+    radius = 0,
+    innerRadius = 0,
+    noiseAmplitude = 0,
+    scaleBrightness = true,
+  },
   reach = OWN_SCALE
 ) {
   const wide = radius * reach;
   const flicker = noiseAmplitude === 0 ? 1 : NOISE_MEAN * noiseAmplitude;
   const level = brightness * flicker * (scaleBrightness ? wide : 1);
-  return { radius: wide, light: color.slice(0, 3).map((value) => value * level) };
+  return {
+    radius: wide,
+    light: color.slice(0, 3).map((value) => value * level),
+    ...glowing(radius > 0 ? innerRadius / radius : 0),
+  };
 }
 
 function sourceValue(binding, time, colors, atRest) {
@@ -155,6 +173,7 @@ function settled(light, bound, frame, colors, atRest) {
   const reach = reachOf(frame);
   const samples = bound.length > 0 ? SAMPLES : 1;
   const sum = { at: [0, 0, 0], radius: 0, light: [0, 0, 0] };
+  let glow = 0;
   for (let sample = 0; sample < samples; sample++) {
     const now = { ...light };
     for (const { binding, range } of bound) {
@@ -170,11 +189,13 @@ function settled(light, bound, frame, colors, atRest) {
     const lit = shining(now, reach);
     const at = placedIn(now.position ?? ORIGIN, frame);
     sum.radius += lit.radius / samples;
+    glow += ((lit.inner ?? 0) * lit.radius) / samples;
     for (let axis = 0; axis < 3; axis++) {
       sum.at[axis] += at[axis] / samples;
       sum.light[axis] += lit.light[axis] / samples;
     }
   }
+  Object.assign(sum, glowing(sum.radius > 0 ? glow / sum.radius : 0));
   if (!light.lightProfilePath) return sum;
   const aim = aimOf(light.rotation ?? [0, 0, 0, 1], frame);
   return aim ? { ...sum, aim, profile: light.lightProfilePath } : sum;
@@ -303,10 +324,17 @@ export function restLights(
 
 const itemPart = (index, states, parts) => lightPart(index, states, parts, 0, IDENTITY);
 
+const INNER_SCALE = 1;
+export const attachedReach = (light, scale, outerScale = OUTER_SCALE) => ({
+  radius: (light.outerScaleMultiplier ?? outerScale) * scale,
+  innerRadius: (light.innerScaleMultiplier ?? INNER_SCALE) * scale,
+});
+
+const engineGain = (item) => (item.boosterGainInfluence ? BOOSTER_ALWAYS_ON : 1);
+
 function hazeSkipReason(item, light, name, colors, states, parts) {
   if (item.unreadable || !light || light.unreadable) return 'a haze light it could not read';
   if (itemPart(item.boneIndex, states, parts) === null) return 'a haze light on a moving part';
-  if (item.boosterGainInfluence) return 'a haze light that follows the engines';
   if ((light.saturation ?? 1) !== 1) return 'a haze light whose colour is thinned';
   if (!colors[name]) return `a haze light of the faction colour ${name}, which the faction lacks`;
   return null;
@@ -340,7 +368,7 @@ export function spriteLights(sets, colors, groups, states, parts) {
       const lit = shining({
         color,
         brightness: light.intensity ?? 1,
-        radius: (light.outerScaleMultiplier ?? OUTER_SCALE) * (item.minScale?.[0] ?? 1),
+        ...attachedReach(light, item.minScale?.[0] ?? 1),
         noiseAmplitude: light.noiseAmplitude ?? 0,
       });
       const at = (item.position ?? ORIGIN).map(
@@ -374,8 +402,8 @@ export function hazeLights(sets, colors, groups, states, parts) {
         }
         const lit = shining({
           color: colors[name],
-          brightness: light.intensity ?? 1,
-          radius: (light.outerScaleMultiplier ?? OUTER_SCALE) * scale,
+          brightness: (light.intensity ?? 1) * engineGain(item),
+          ...attachedReach(light, scale),
           noiseAmplitude: light.noiseAmplitude ?? 0,
         });
         if (lit.radius > 0 && brightnessOf(lit) > 0)
@@ -429,8 +457,8 @@ export function spotlightLights(sets, colors, groups, states, parts) {
       );
       const lit = shining({
         color,
-        brightness: (light.intensity ?? 1) * (item.coneIntensity?.[0] ?? 0),
-        radius: (light.outerScaleMultiplier ?? 1) * scale[2],
+        brightness: (light.intensity ?? 1) * (item.coneIntensity?.[0] ?? 0) * engineGain(item),
+        ...attachedReach(light, scale[2], OWN_SCALE),
         noiseAmplitude: light.noiseAmplitude ?? 0,
       });
       const spread = [light.outerAngleMultiplier ?? 1, light.innerAngleMultiplier ?? 0.5].map(
@@ -483,7 +511,7 @@ export function planeLights(sets, colors, groups, states, parts) {
         const lit = shining({
           color,
           brightness: (light.intensity ?? 1) * (item.blinkMode ? FADE_MEAN : 1),
-          radius: (light.outerScaleMultiplier ?? OUTER_SCALE) * Math.max(...(item.scaling ?? [1])),
+          ...attachedReach(light, Math.max(...(item.scaling ?? [1]))),
           noiseAmplitude: light.noiseAmplitude ?? 0,
         });
         const at = placedIn(
@@ -500,25 +528,29 @@ export function planeLights(sets, colors, groups, states, parts) {
 
 export function planeLightEntry(lights, centre, size) {
   const joined = joinLights(lights.map((light) => ({ ...light, profile: light.part })));
-  return joined
+  const kept = joined
     .filter((light) => brightnessOf(light) >= POINT_LIGHT_FLOOR)
-    .toSorted((a, b) => brightnessOf(b) - brightnessOf(a))
-    .slice(0, POINT_LIGHT_CAP)
-    .flatMap(({ at, radius, light, part = 0 }) => [
+    .toSorted((a, b) => shownOf(b) - shownOf(a))
+    .slice(0, POINT_LIGHT_CAP);
+  return {
+    inners: innersOf(kept),
+    entry: kept.flatMap(({ at, radius, light, part = 0 }) => [
       ...at.map((value, axis) => round5((value - centre[axis]) / size)),
       round5(radius / size),
       ...light.map(round4),
       part,
-    ]);
+    ]),
+  };
 }
 
 export function spotLightEntry(lights, centre, size) {
   const ranked = lights
     .filter((light) => brightnessOf(light) >= POINT_LIGHT_FLOOR)
-    .toSorted((a, b) => brightnessOf(b) - brightnessOf(a));
+    .toSorted((a, b) => shownOf(b) - shownOf(a));
   const kept = ranked.slice(0, POINT_LIGHT_CAP);
   return {
     dropped: ranked.length - kept.length,
+    inners: innersOf(kept),
     entry: kept.flatMap(({ at, radius, light, aim, spread, part }) => [
       ...at.map((value, axis) => round5((value - centre[axis]) / size)),
       round5(radius / size),
@@ -533,7 +565,8 @@ export function spotLightEntry(lights, centre, size) {
 function joinLights(lights) {
   const joined = new Map();
   for (const lit of lights) {
-    const place = [...lit.at, lit.radius, ...(lit.aim ?? [])].map(round4).join() + lit.profile;
+    const place =
+      [...lit.at, lit.radius, lit.inner ?? 0, ...(lit.aim ?? [])].map(round4).join() + lit.profile;
     const before = joined.get(place)?.light ?? [0, 0, 0];
     joined.set(place, { ...lit, light: lit.light.map((value, i) => value + before[i]) });
   }
@@ -564,10 +597,10 @@ export function pointLightEntry(lights, centre, size) {
   const joined = joinLights(lights);
   const ranked = joined
     .filter((light) => brightnessOf(light) >= POINT_LIGHT_FLOOR)
-    .toSorted((a, b) => brightnessOf(b) - brightnessOf(a));
+    .toSorted((a, b) => shownOf(b) - shownOf(a));
   const kept = ranked.slice(0, POINT_LIGHT_CAP);
   const next = ranked[POINT_LIGHT_CAP];
-  const same = (light) => brightnessOf(light) - brightnessOf(next) <= SAME * brightnessOf(next);
+  const same = (light) => shownOf(light) - shownOf(next) <= SAME * shownOf(next);
   if (next && !same(kept[0])) while (same(kept.at(-1))) kept.pop();
   const { shown, cones } = lightCones(kept);
   return {
@@ -575,6 +608,7 @@ export function pointLightEntry(lights, centre, size) {
     faint: joined.length - ranked.length,
     profiled: kept.length - shown.length,
     cones,
+    inners: innersOf(shown),
     entry: shown.flatMap(({ at, radius, light }) => [
       ...at.map((value, axis) => round5((value - centre[axis]) / size)),
       round5(radius / size),
@@ -599,6 +633,7 @@ export async function pickPointLights({
   const pointCones = {};
   const spotLights = {};
   const planeSetLights = {};
+  const lightInners = {};
   const left = new Map();
   const note = (what, hull) => left.set(what, (left.get(what) ?? new Set()).add(hull));
   for (const [hull, pick] of Object.entries(picks)) {
@@ -661,7 +696,7 @@ export async function pickPointLights({
       );
       for (const part of planes.skipped) note(part, hull);
       const planed = planeLightEntry(planes.lights, pick.centre, pick.size);
-      if (planed.length > 0) (planeSetLights[hull] ??= {})[faction] = planed;
+      if (planed.entry.length > 0) (planeSetLights[hull] ??= {})[faction] = planed.entry;
       const profiled = [];
       for (const light of found) {
         if (!light.profile) profiled.push(light);
@@ -672,11 +707,13 @@ export async function pickPointLights({
             note(error.message, hull);
           }
       }
-      const { entry, cones, dropped, faint, profiled: unprofiled } = pointLightEntry(
-        profiled,
-        pick.centre,
-        pick.size
+      const pointed = pointLightEntry(profiled, pick.centre, pick.size);
+      const { entry, cones, dropped, faint, profiled: unprofiled } = pointed;
+      const inners = Object.fromEntries(
+        Object.entries({ points: pointed.inners, spots: spotted.inners, planes: planed.inners })
+          .filter(([, own]) => own !== null)
       );
+      if (Object.keys(inners).length > 0) (lightInners[hull] ??= {})[faction] = inners;
       if (entry.length > 0) (pointLights[hull] ??= {})[faction] = entry;
       if (cones) (pointCones[hull] ??= {})[faction] = cones;
       if (unprofiled > 0)
@@ -692,6 +729,7 @@ export async function pickPointLights({
     pointCones,
     spotLights,
     planeLights: planeSetLights,
+    lightInners,
     problems: [...left].map(
       ([what, names]) => `point lights left out on ${listed([...names])}: ${what}`
     ),

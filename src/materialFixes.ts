@@ -1,11 +1,9 @@
-import type { BoosterLook } from './boosters.ts';
 import type { AreaColors, SkinColors, SkinMaterial } from './skin.ts';
 type Rgb = [number, number, number];
 
 const TRIGLAVIAN_RED: Rgb = [0.0235, 0.0039, 0.0039];
 const TRIGLAVIAN_OLIVE_FRESNEL: Rgb = [0.0352, 0.0547, 0.0313];
 const TRIGLAVIAN_OLIVE: Rgb = [0.15, 0.14, 0.068];
-const TRIGLAVIAN_ORANGE_FLAME: Rgb = [10.5022, 6.3013, 3.8302];
 
 const near = (a: Rgb, b: readonly number[]) => a.every((value, i) => Math.abs(value - b[i]!) < 0.0005);
 
@@ -27,11 +25,6 @@ export function fixedColors(colors: SkinColors): SkinColors {
       ? { areas: Object.fromEntries(Object.entries(areas).map(([type, area]) => [type, fixedArea(area)])) }
       : {}),
   };
-}
-
-export function fixedBoosterLook(look: BoosterLook): BoosterLook {
-  if (!near(TRIGLAVIAN_ORANGE_FLAME, look.color)) return look;
-  return { ...look, color: [12, 2, 1.6, 0], haloColor: [0.03, 0.006, 0.004, 1] };
 }
 
 const TRIGLAVIAN_EFFECT_REDS: ReadonlyArray<readonly [Rgb, Rgb]> = [

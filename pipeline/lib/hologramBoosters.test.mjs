@@ -6,8 +6,10 @@ import {
   boosterLook,
   boosterRows,
   boosterTextures,
+  closeCells,
   flameNoise,
   glowNoise,
+  lampScales,
 } from './hologramBoosters.mjs';
 
 const item = (x, y, z, extra = {}) => ({
@@ -33,6 +35,13 @@ describe('boosterRows', () => {
       [0, 0.4, 0, 0.02, 0, 0, 0, 0.01, 0, 0, 0, 0.2, 0, -1],
     ]);
     expect(rows[0]).toHaveLength(BOOSTER_FLOATS);
+  });
+
+  it('keeps the shape of the outer flame beside the rows, one for each', () => {
+    const items = [item(0, 0, 0, { atlasIndex1: 5 }), { atlasIndex1: 1 }, item(1, 0, 0)];
+    expect(closeCells(items)).toEqual([5, 0]);
+    expect(closeCells(undefined)).toEqual([]);
+    expect(lampScales([item(0, 0, 0, { lightScale: [2] }), item(1, 0, 0)])).toEqual([2, 1]);
   });
 
   it('measures from the hull centre and drops items with no frame', () => {
@@ -102,6 +111,67 @@ describe('boosterLook', () => {
     });
     expect(boosterLook({ ...race, gradient0ResPath: '' })).toBeNull();
     expect(boosterLook(undefined)).toBeNull();
+  });
+});
+
+const stirred = (color, speed, start, end) => ({
+  ...shape(color, [0.1, 0.2, 0.3, 0], speed),
+  noiseAmplitureStart: start,
+  noiseAmplitureEnd: end,
+});
+const closeRace = {
+  ...race,
+  shape0: stirred([10, 6, 4, 0], 6, [-0.1, -0.1, -0.1, 0], [0.2, 0.2, 0.2, 0]),
+  warpShape0: stirred([13, 9, 9, 0], 5, [0.1, 0.1, 0.1, 0], [0.3, 0.3, 0.3, 0]),
+  shape1: stirred([4, 2, 2, 0], 7, [0, 0, 0, 0], [0.1, 0.7, 0.1, 0]),
+  gradient1ResPath: 'res:/dx9/model/booster/gradient02.dds',
+};
+
+describe('the lamp of a booster', () => {
+  it('is kept for a race whose boosters light the hull', () => {
+    const lit = { ...race, lightRadius: 5, lightColor: [0.4, 0.3, 0.1, 1] };
+    expect(boosterLook(lit).lamp).toEqual({ offset: 0, radius: 5, color: [0.4, 0.3, 0.1] });
+    expect(boosterLook(race)).not.toHaveProperty('lamp');
+  });
+});
+
+describe('the close flame', () => {
+  it('takes both shapes with their stir, and the first shape\'s noise size for both', () => {
+    expect(boosterLook(closeRace).close).toEqual({
+      gradient: closeRace.gradient1ResPath,
+      frequencies: [0.1, 0.2, 0.3, 0.1, 0.2, 0.3],
+      shapes: [
+        {
+          colors: [10, 6, 4, 0, 13, 9, 9, 0],
+          speeds: [6, 5],
+          starts: [-0.1, -0.1, -0.1, 0.1, 0.1, 0.1],
+          ends: [0.2, 0.2, 0.2, 0.3, 0.3, 0.3],
+        },
+        {
+          colors: [4, 2, 2, 0, 0, 0, 0, 0],
+          speeds: [7, 0],
+          starts: [0, 0, 0, 0, 0, 0],
+          ends: [0.1, 0.7, 0.1, 0, 0, 0],
+        },
+      ],
+    });
+  });
+
+  it('is written with its files, and left out when one is missing', () => {
+    const look = boosterLook(closeRace);
+    const files = new Map(boosterTextures({ a: look }, 'res:/s.dds').map((path) => [path, `f:${path}`]));
+    expect(files.has(closeRace.gradient1ResPath)).toBe(true);
+    const from = { looks: { a: look }, sprite: 'res:/s.dds', files, glow: [], flame: [] };
+    const { boosterLooks, problems } = boosterEntries({ ...from, closeNoise: 'noise' });
+    expect(problems).toEqual([]);
+    expect(boosterLooks.closeNoise).toBe('noise');
+    expect(boosterLooks.races.a.close).toEqual({
+      ...look.close,
+      gradient: `f:${closeRace.gradient1ResPath}`,
+    });
+    const without = boosterEntries(from);
+    expect(without.boosterLooks.races.a).not.toHaveProperty('close');
+    expect(without.problems).toHaveLength(1);
   });
 });
 

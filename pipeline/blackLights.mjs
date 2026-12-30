@@ -272,6 +272,8 @@ const attached = ({ lightOverride, ...banner }) => ({
   ...banner,
   light: lightOverride && {
     outerScaleMultiplier: lightOverride.radiusMultiplier,
+    innerScaleMultiplier:
+      (lightOverride.radiusMultiplier ?? 1) * (lightOverride.innerRadiusMultiplier ?? 0.3),
     intensity: lightOverride.brightness,
     noiseAmplitude: lightOverride.noiseAmplitude,
     saturation: lightOverride.saturation,

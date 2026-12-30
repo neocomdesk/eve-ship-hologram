@@ -657,6 +657,7 @@ const {
   pointCones,
   spotLights,
   planeLights,
+  lightInners,
   riders: lampRiders,
   problems: pointLightProblems,
 } = await pickPointLights({
@@ -897,7 +898,7 @@ const emitterMaps = emitterTextures([
 ]);
 const volumeManifest = await textureManifest(
   'volume',
-  emitterMaps.filter((map) => map === GPU_NOISE),
+  [GPU_NOISE],
   'volume-'
 );
 const fogManifest = await textureManifest(
@@ -1226,15 +1227,16 @@ const { boosterLooks, problems: boosterProblems } = boosterNoise.flame
       files: boosterFiles,
       glow: boosterNoise.glow,
       flame: boosterNoise.flame,
+      closeNoise: emitterFiles.get(FLAME_NOISE),
     })
   : { boosterLooks: null, problems: [] };
 problems.push(...boosterProblems);
 const boosters = {};
-for (const [hull, items] of Object.entries(hullBoosters)) {
+for (const [hull, placed] of Object.entries(hullBoosters)) {
   const races = Object.fromEntries(
     Object.entries(boosterRaces[hull] ?? {}).filter(([, race]) => boosterLooks?.races[race])
   );
-  if (Object.keys(races).length > 0) boosters[hull] = { items, races };
+  if (Object.keys(races).length > 0) boosters[hull] = { ...placed, races };
 }
 const effectSets = {};
 await mkdir(join(out, 'effects'), { recursive: true });
@@ -1368,6 +1370,7 @@ const pointConesInSiege = Object.fromEntries(
   ])
 );
 const spotLightsInSiege = changed(siegeLit.spotLights, spotLights);
+const lightInnersInSiege = changed(siegeLit.lightInners, lightInners);
 const riderSets = {};
 for (const [key, entry] of Object.entries(riders)) {
   const text = JSON.stringify(entry);
@@ -1447,6 +1450,8 @@ const byHull = {
   pointConesInSiege,
   spotLightsInSiege,
   planeLights,
+  lightInners,
+  lightInnersInSiege,
   smartLights,
   opaqueParts,
 };
@@ -1551,6 +1556,8 @@ await writeFile(
     pointLightsInSiege,
     pointConesInSiege,
     spotLightsInSiege,
+    lightInners,
+    lightInnersInSiege,
     lookLights,
     fog,
     fogInWarp,

@@ -55,6 +55,27 @@ export function raceBooster(bytes) {
 }
 
 const vector = (value, fallback) => (value ?? fallback).map(round4);
+const NOTHING = [0, 0, 0, 0];
+const triple = (value) => vector(value?.slice(0, 3), [0, 0, 0]);
+
+const closeShape = (rest = {}, warp = {}) => ({
+  colors: [...vector(rest.color, NOTHING), ...vector(warp.color, NOTHING)],
+  speeds: [round4(rest.noiseSpeed ?? 0), round4(warp.noiseSpeed ?? 0)],
+  starts: [...triple(rest.noiseAmplitureStart), ...triple(warp.noiseAmplitureStart)],
+  ends: [...triple(rest.noiseAmplitureEnd), ...triple(warp.noiseAmplitureEnd)],
+});
+
+const closeLook = (booster) => ({
+  gradient: booster.gradient1ResPath,
+  frequencies: [
+    ...triple(booster.shape0?.noiseFrequency),
+    ...triple(booster.warpShape0?.noiseFrequency),
+  ],
+  shapes: [
+    closeShape(booster.shape0, booster.warpShape0),
+    closeShape(booster.shape1, booster.warpShape1),
+  ],
+});
 
 export function boosterLook(booster) {
   if (!booster?.shapeAtlasResPath || !booster.gradient0ResPath) return null;
@@ -76,6 +97,16 @@ export function boosterLook(booster) {
     atlas: [booster.shapeAtlasHeight ?? 0, booster.shapeAtlasCount ?? 0],
     shape: booster.shapeAtlasResPath,
     gradient: booster.gradient0ResPath,
+    ...(booster.lightRadius > 0
+      ? {
+          lamp: {
+            offset: round4(booster.lightOffset ?? 0),
+            radius: round4(booster.lightRadius),
+            color: triple(booster.lightColor),
+          },
+        }
+      : {}),
+    ...(booster.gradient1ResPath ? { close: closeLook(booster) } : {}),
   };
 }
 
@@ -93,24 +124,37 @@ const engineOf = (engines, [x, y, z]) => {
   return found;
 };
 
+const placedBoosters = (items) =>
+  (items ?? []).filter((item) => item?.transform?.length === 16).slice(0, MAX_BOOSTERS);
+
+export const closeCells = (items) =>
+  placedBoosters(items).map(({ atlasIndex1 = 0 }) => atlasIndex1);
+
+export const lampScales = (items) =>
+  placedBoosters(items).map(({ lightScale }) => round4(lightScale?.[0] ?? 1));
+
 export function boosterRows(items, centre, size, engines) {
-  return (items ?? [])
-    .filter((item) => item?.transform?.length === 16)
-    .slice(0, MAX_BOOSTERS)
-    .map(({ transform: t, atlasIndex0 = 0 }) => {
-      const position = [0, 1, 2].map((axis) => round4((t[12 + axis] - centre[axis]) / size));
-      const axes = [0, 4, 8].flatMap((row) => [0, 1, 2].map((i) => round4(t[row + i] / size)));
-      return [...position, ...axes, atlasIndex0, engineOf(engines, position)];
-    });
+  return placedBoosters(items).map(({ transform: t, atlasIndex0 = 0 }) => {
+    const position = [0, 1, 2].map((axis) => round4((t[12 + axis] - centre[axis]) / size));
+    const axes = [0, 4, 8].flatMap((row) => [0, 1, 2].map((i) => round4(t[row + i] / size)));
+    return [...position, ...axes, atlasIndex0, engineOf(engines, position)];
+  });
 }
 
 export function boosterTextures(looks, sprite) {
   return [
-    ...new Set([sprite, ...Object.values(looks).flatMap((look) => [look.shape, look.gradient])]),
+    ...new Set([
+      sprite,
+      ...Object.values(looks).flatMap(({ shape, gradient, close }) => [
+        shape,
+        gradient,
+        ...(close ? [close.gradient] : []),
+      ]),
+    ]),
   ];
 }
 
-export function boosterEntries({ looks, sprite, files, glow, flame }) {
+export function boosterEntries({ looks, sprite, files, glow, flame, closeNoise }) {
   if (!files.has(sprite))
     return {
       boosterLooks: null,
@@ -118,16 +162,25 @@ export function boosterEntries({ looks, sprite, files, glow, flame }) {
     };
   const races = {};
   const problems = [];
-  for (const [race, look] of Object.entries(looks)) {
-    if (files.has(look.shape) && files.has(look.gradient))
+  for (const [race, { close, ...look }] of Object.entries(looks)) {
+    if (files.has(look.shape) && files.has(look.gradient)) {
       races[race] = { ...look, shape: files.get(look.shape), gradient: files.get(look.gradient) };
-    else
+      if (close && closeNoise && files.has(close.gradient))
+        races[race].close = { ...close, gradient: files.get(close.gradient) };
+      else if (close) problems.push(`booster race ${race}: a file of its close flame is missing, so it keeps the far one`);
+    } else
       problems.push(
         `booster race ${race}: its flame maps could not be converted, so it keeps the old engine glow`
       );
   }
   return {
-    boosterLooks: { sprite: files.get(sprite), glowNoise: glow, flameNoise: flame, races },
+    boosterLooks: {
+      sprite: files.get(sprite),
+      glowNoise: glow,
+      flameNoise: flame,
+      ...(closeNoise ? { closeNoise } : {}),
+      races,
+    },
     problems,
   };
 }

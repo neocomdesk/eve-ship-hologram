@@ -225,10 +225,12 @@ function lampOf(group, color, place) {
     place.frame
   );
   const widest = Math.max(...[0, 1, 2].map((row) => lengthOf(rowOf(place.frame, row))));
+  const reach = Math.max(...place.scale) * widest;
   const lit = shining({
     color,
     brightness: group.brightness ?? 1,
-    radius: (group.radius ?? 0) * Math.max(...place.scale) * widest,
+    radius: (group.radius ?? 0) * reach,
+    innerRadius: (group.innerRadius ?? 0) * reach,
   });
   const spread =
     group.class === SPOT_LAMP

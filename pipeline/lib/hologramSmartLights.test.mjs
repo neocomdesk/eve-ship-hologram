@@ -356,7 +356,7 @@ describe('restSmartLights', () => {
       staticOffsetTranslation: [0, 2, 0],
     };
     const { lamps } = rest([
-      { class: 'EveSmartLightPointLight', ...lamp },
+      { class: 'EveSmartLightPointLight', ...lamp, innerRadius: 10 },
       { class: 'EveSmartLightSpotLight', ...lamp, outerAngle: 60, innerAngle: 30 },
       { class: 'EveSmartLightPointLight', ...lamp, radius: 0 },
     ]);
@@ -367,6 +367,8 @@ describe('restSmartLights', () => {
       expect(cast.radius).toBeCloseTo(20);
       close(cast.light, [40, 20, 0]);
     }
+    expect(lamps[0].inner).toBeCloseTo(0.25);
+    expect(lamps[1].inner).toBeUndefined();
     expect(lamps[0].spread).toEqual([0, 0]);
     close(lamps[1].spread, [0.5, Math.cos(Math.PI / 6)]);
   });

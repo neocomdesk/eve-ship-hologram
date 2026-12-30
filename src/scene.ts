@@ -15,6 +15,7 @@ import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
 import { PLAIN_LOOK, type AreaLook } from './areaLooks.ts';
 import { createHazeLayer } from './hazeLayer.ts';
 import { createBoosterLayer } from './boosterLayer.ts';
+import { boosterLamps } from './boosters.ts';
 import { createDistortionLayer } from './distortionLayer.ts';
 import { distortionShaders, warpedShaders } from './distortionShaders.ts';
 import { createEffectLayer } from './effectLayer.ts';
@@ -28,12 +29,13 @@ import { lightHues, LITE_LIGHTS, MAX_LIGHTS } from './lights.ts';
 import type { Files } from './load.ts';
 import { createBannerLayer } from './bannerLayer.ts';
 import { bannerShaders } from './bannerShaders.ts';
-import type { Logos } from './banners.ts';
+import type { Banners, Logos } from './banners.ts';
 import { createPlaneLayer } from './planeLayer.ts';
 import { createTurretLayer } from './turretLayer.ts';
 import type { PlacedTurrets } from './turretLoad.ts';
 import {
   blendPointLights,
+  LIGHT_FLOATS,
   packPointLights,
   placeRiderLamps,
   type PackedPointLights,
@@ -109,6 +111,7 @@ function unpackLayer<K extends string>(
     : null;
 }
 import {
+  BOOSTER_ALWAYS_ON,
   engineShaders,
   lightShaders,
   shadowShaders,
@@ -125,6 +128,7 @@ import {
   spotlightGlowShaders,
   boosterSpriteShaders,
   boosterFlameShaders,
+  closeFlameShaders,
 } from './shaders.ts';
 import { emitterShaders } from './emitterShaders.ts';
 const SHADOW_SIZE = 2048;
@@ -176,9 +180,10 @@ interface PaintLook {
   looks: readonly AreaLook[];
   dustNoise: WebGLTexture | null;
   heatNoise: WebGLTexture | null;
-  packed: (banners: number[]) => { rest: PackedPointLights; siege: PackedPointLights | null };
-  bannerLights: number[][];
+  packed: (banners: BannerLamps) => { rest: PackedPointLights; siege: PackedPointLights | null };
+  bannerLights: BannerLamps;
 }
+type BannerLamps = Pick<Banners<unknown>, 'lights' | 'inners'>;
 export const SCENE_SHADERS = [
   skinShaders,
   shadowShaders,
@@ -199,6 +204,7 @@ export const SCENE_SHADERS = [
   spotlightGlowShaders,
   boosterSpriteShaders,
   boosterFlameShaders,
+  closeFlameShaders,
   emitterShaders,
 ] as const;
 
@@ -487,8 +493,13 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         ? skin.decals
         : null;
     const { pointLights, pointCones, spotLights, riderLamps, planeLights, siege } = skin;
-    const packed = (extra: number[]) => ({
-      rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra),
+    const engineLamps = skin.boosters ? boosterLamps(skin.boosters, hull.size, BOOSTER_ALWAYS_ON) : [];
+    const inners = { ...skin.lightInners, riders: skin.riderLampInners };
+    const packedWith = (extra: number[], extraInners: number[]) => ({
+      rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra, {
+        ...inners,
+        extra: extraInners,
+      }),
       siege: siege
         ? packPointLights(
             siege.pointLights ?? pointLights,
@@ -496,11 +507,21 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
             siege.spotLights ?? spotLights,
             siege.riderLamps ?? riderLamps,
             planeLights,
-            extra
+            extra,
+            {
+              points: (siege.pointLights === undefined ? inners : siege.lightInners)?.points,
+              spots: (siege.spotLights === undefined ? inners : siege.lightInners)?.spots,
+              planes: inners.planes,
+              riders: siege.riderLamps ? siege.riderLampInners : inners.riders,
+              extra: extraInners,
+            }
           )
         : null,
     });
-    const bannerLights = skin.banners?.lights ?? [];
+    const engineInners = Array<number>(engineLamps.length / LIGHT_FLOATS).fill(0);
+    const packed = ({ lights, inners: own }: BannerLamps) =>
+      packedWith([...lights.flat(), ...engineLamps], [...own, ...engineInners]);
+    const bannerLights = skin.banners ?? { lights: [], inners: [] };
     const { rest: points, siege: siegePoints } = packed(banners.lights(bannerLights));
     const pattern = createPatterns(gl, programs.skin, openEverywhere);
     pattern.set(skin.pattern);
