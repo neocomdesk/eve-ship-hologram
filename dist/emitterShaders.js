@@ -71,12 +71,14 @@ out vec2 at0;
 out vec2 cellAt;
 out vec4 tint;
 out float near;
+${born ? 'out vec2 depthAt;' : ''}
 
 const int MAX_STEPS = 32;
 const float STEP = 1.0 / 60.0;
 const float TURBULENCE_LENGTH = 4096.0;
 const float TURBULENCE_SPEED = 0.05;
 const float PI = 3.14159265;
+const float SOFT_SHARE = 0.333;
 
 uint hash(uint x) {
   x ^= x >> 16;
@@ -244,6 +246,7 @@ ${born ? THROWN : SLOTTED}
     at0 = vec2((tile + corner.x * 0.5 + 0.5), corner.y * 0.5 + 0.5);
     cellAt = vec2(0.0);
     seen.xy += offset;
+    ${born ? 'depthAt = vec2(0.0);' : ''}
   } else {
     float across = mix(mix(bounds.x, bounds.y, draw(state)), mix(bounds.z, bounds.w, draw(state)), lived);
     if (kind == 1) {
@@ -258,6 +261,7 @@ ${born ? THROWN : SLOTTED}
     seen.xy += offset;
     if (run > 0.0)
       seen += moving * stretch * clamp(lived / max(ramp, 1e-6), 0.0, 1.0) * dot(offset, screen / run);
+    ${born ? 'depthAt = vec2(seen.z, across * SOFT_SHARE) / size;' : ''}
     float early = clamp(lived / midpoint, 0.0, 1.0);
     float late = clamp((lived - midpoint) / (1.0 - midpoint), 0.0, 1.0);
     tint = lived > midpoint ? mix(colours[1], colours[2], late) : mix(colours[0], colours[1], early);
@@ -269,7 +273,17 @@ ${born ? THROWN : SLOTTED}
   seen /= size;
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }`;
-const emitterFragment = `${common}
+const SOFT = `
+in vec2 depthAt;
+uniform highp sampler2D sceneDepth;
+
+float clearOf() {
+  float here = texelFetch(sceneDepth, ivec2(gl_FragCoord.xy), 0).x * 2.0 - 1.0;
+  float behind = 0.1 / max(1.0 - here, 1e-7);
+  return clamp((behind - depthAt.x) / max(depthAt.y, 1e-7), 0.0, 1.0);
+}
+`;
+const emitterFragment = (born) => `${common}
 in vec2 at0;
 in vec2 cellAt;
 in vec4 tint;
@@ -283,6 +297,7 @@ uniform sampler2D map1;
 uniform sampler2D map2;
 ${particleOut}
 ${storedLight}
+${born ? SOFT : ''}
 
 void main() {
   if (kind == 0) {
@@ -299,7 +314,8 @@ void main() {
       * texture(map2, at0);
   float opacity = texel.a * tint.a;
   float kept = mix(1.0, opacity, factors.x);
-  shine(texel.rgb * tint.rgb * kept * near, opacity * factors.z * near);
+  float shown = near${born ? ' * clearOf()' : ''};
+  shine(texel.rgb * tint.rgb * kept * shown, opacity * factors.z * shown);
 }`;
-export const emitterShaders = [emitterVertex(false), emitterFragment];
-export const sparkShaders = [emitterVertex(true), emitterFragment];
+export const emitterShaders = [emitterVertex(false), emitterFragment(false)];
+export const sparkShaders = [emitterVertex(true), emitterFragment(true)];

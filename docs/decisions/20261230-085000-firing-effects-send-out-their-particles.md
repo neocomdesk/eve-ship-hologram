@@ -14,9 +14,12 @@ _Recorded 2026-12-30._
   curve where the file has no such range), then thinned to 0.4 % of the peak.
 - **`fluid`** is the engine's `Tr2ParticleFluidDragForce`: drag grows with the square of the speed, and is solved from birth.
 - **`UseWorldScale` divides the stretch.** `1layerdynv2` and `2layerdynmaskv2` multiply a particle's size by the emitter's
-  scale and divide `VelocityStretch` by it, since the speed is already scaled. The build writes both, so a cruise launcher's
+  scale and divide `VelocityStretch` by it, since the speed is already scaled. The mask shader also divides the speed, so its
+  stretch goes by the scale twice. The build writes both, so a cruise launcher's
   burst is small puffs and short sparks, not one long jet. The same rule holds for a hull's own sprites.
-- **Not reproduced on sprites:** the fade over the last third of a particle's size in front of a surface.
+- **A sprite fades in front of a surface,** over the last third of its size, as both sprite shaders do. It reads the depth copy
+  that the weapon layers share, taken only while a firing effect's particles are in sight. A hull's own sprites do not fade:
+  they would need that copy in every frame of an idle ship.
 - **Where they live, as in the engine:** a GPU particle stays in space from its birth with a share of the muzzle's speed; a
   CPU particle moves with the muzzle.
 - **One bad spark leaves out only itself:** a texture that does not load drops the sparks that use it, not the weapon.
