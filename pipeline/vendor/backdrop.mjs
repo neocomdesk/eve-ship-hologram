@@ -1,6 +1,7 @@
 import { decodeBlock } from './bc6h.mjs';
 
 export const NEBULA_FILE = 'res:/dx9/scene/fitting/fitting_cube.dds';
+export const STUDIO_FILE = 'res:/dx9/scene/fitting/previewturrets_cube.dds';
 export const GRID_FILE = 'res:/texture/sprite/grid.dds';
 export const NEBULA_SIZE = 1024;
 export const SKY_SIZE = 2048;
@@ -12,6 +13,7 @@ export const SKIES = {
   jove: 'res:/dx9/scene/universe/j01_cube.dds',
 };
 export const NEBULA_FACE_SIZE = 384;
+export const STUDIO_FACE_SIZE = 256;
 export const GRID_SIZE = 32;
 const NEBULA_FACES = 6;
 const DX10_HEADER = 148;

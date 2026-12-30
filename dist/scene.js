@@ -8,6 +8,7 @@ import { createModuleLayer } from "./moduleLayer.js";
 import { createHazeLayer } from "./hazeLayer.js";
 import { createBoosterLayer } from "./boosterLayer.js";
 import { boosterLamps } from "./boosters.js";
+import { createMirrorSky, lobeShaders, mixShaders, skyLightShaders } from "./mirrorSky.js";
 import { createDistortionLayer } from "./distortionLayer.js";
 import { distortionShaders, warpedShaders } from "./distortionShaders.js";
 import { createEffectLayer } from "./effectLayer.js";
@@ -100,6 +101,9 @@ export const SCENE_SHADERS = [
     boosterFlameShaders,
     closeFlameShaders,
     emitterShaders,
+    skyLightShaders,
+    lobeShaders,
+    mixShaders,
 ];
 export function createScene(gl, { hull, whole }, ghost) {
     const sceneDepth = depthCopy(gl);
@@ -114,7 +118,8 @@ export function createScene(gl, { hull, whole }, ghost) {
     const planes = createPlaneLayer(gl);
     const banners = createBannerLayer(gl);
     const haze = createHazeLayer(gl);
-    const effects = createEffectLayer(gl, () => textures.nebula);
+    const mirrorSky = createMirrorSky(gl);
+    const effects = createEffectLayer(gl, () => mirrorSky.texture);
     const distortion = createDistortionLayer(gl);
     const fog = createFogLayer(gl);
     const warpFog = createFogLayer(gl);
@@ -174,7 +179,7 @@ export function createScene(gl, { hull, whole }, ghost) {
     gl.uniform1f(programs.skin.uniform('size'), hull.size);
     gl.uniform1i(programs.skin.uniform('normalMap'), 0);
     gl.uniform1i(programs.skin.uniform('skin'), 2);
-    gl.uniform1i(programs.skin.uniform('nebula'), 3);
+    gl.uniform1i(programs.skin.uniform('mirrorSky'), 3);
     gl.uniform1i(programs.skin.uniform('shadowMap'), 4);
     gl.uniform1i(programs.skin.uniform('decals'), 5);
     gl.uniform1i(programs.skin.uniform('decalSurfaces'), 10);
@@ -557,7 +562,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         worn.pointTable.bind();
         gl.uniform1i(programs.skin.uniform('pointCount'), worn.pointCount);
         gl.activeTexture(gl.TEXTURE3);
-        gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
+        gl.bindTexture(gl.TEXTURE_CUBE_MAP, mirrorSky.texture);
         gl.activeTexture(gl.TEXTURE4);
         gl.bindTexture(gl.TEXTURE_2D, shadowTexture);
         gl.activeTexture(gl.TEXTURE5);
@@ -772,6 +777,9 @@ export function createScene(gl, { hull, whole }, ghost) {
         const elapsed = Math.min(LONGEST_STEP, Math.max(0, seconds - time));
         glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
         time = seconds;
+        const { sky, mix } = ghost.mirrored(seconds);
+        if (sky !== null)
+            mirrorSky.follow(sky, mix);
         for (const worn of [look, before]) {
             if (worn === null)
                 continue;

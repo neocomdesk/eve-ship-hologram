@@ -51,7 +51,7 @@ const GLASS_SAMPLERS = [
   ['paintMap', 2],
   ['roughnessMap', SECOND_UNIT],
   ['glowMap', SECOND_UNIT + 1],
-  ['nebula', DEPTH_UNIT],
+  ['mirrorSky', DEPTH_UNIT],
 ] as const;
 const PLACING_UNIFORMS = [
   'frame',

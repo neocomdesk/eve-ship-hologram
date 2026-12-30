@@ -86,6 +86,28 @@ describe('createGhost', () => {
     expect(ghost.shifting()).toBe(false);
   });
 
+  it('mirrors the chosen background, or the nebula when that has no sky of its own', () => {
+    const { ghost, called } = shown();
+    expect(ghost.mirrored(0).sky).toBeNull();
+    ghost.setBackground(faces, true, false);
+    const studio = ghost.mirrored(0).sky;
+    expect(studio).not.toBeNull();
+    ghost.setSky(faces);
+    expect(ghost.mirrored(0).sky).toBe(studio);
+    ghost.setBackground(null, true, false);
+    expect(ghost.mirrored(0)).toEqual({ sky: expect.anything(), mix: 1 });
+    expect(called('drawArrays')).toHaveLength(0);
+  });
+
+  it('fades the mirrored sky with the backdrop, and has it whole on the last frame of the fade', () => {
+    const { ghost } = shown();
+    ghost.setSky(faces);
+    ghost.setBackground(faces, false, true);
+    expect(ghost.mirrored(1).mix).toBe(0);
+    expect(ghost.mirrored(1.175).mix).toBeCloseTo(0.5, 6);
+    expect(ghost.mirrored(1.4).mix).toBe(1);
+  });
+
   it('switches at once without a fade, and frees the sky it replaced', () => {
     const { ghost, called } = shown();
     ghost.setBackground(faces, false, false);

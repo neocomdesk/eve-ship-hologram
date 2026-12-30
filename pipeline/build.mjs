@@ -42,6 +42,8 @@ import {
   nebulaFaces,
   SKIES,
   SKY_SIZE,
+  STUDIO_FACE_SIZE,
+  STUDIO_FILE,
 } from './vendor/backdrop.mjs';
 import { CACHE_ROOT } from './lib/cacheRoot.mjs';
 import { levelSeams } from './lib/cubeSeams.mjs';
@@ -1032,12 +1034,13 @@ const backdropRaw = async (name, pixels, size, channels, resize) => {
   await writeFile(file, pixels);
   backdropManifest.push({ name, file, size, channels, resize });
 };
-const cubeRaw = async (name, file, size) => {
+const cubeRaw = async (name, file, size, faceSize = NEBULA_FACE_SIZE) => {
   const faces = levelSeams(nebulaFaces(await open(file), size), size);
   for (const [i, face] of faces.entries())
-    await backdropRaw(`${name}-${i}`, face, size, 3, NEBULA_FACE_SIZE);
+    await backdropRaw(`${name}-${i}`, face, size, 3, faceSize);
 };
 await cubeRaw('nebula', NEBULA_FILE, NEBULA_SIZE);
+await cubeRaw('studio', STUDIO_FILE, NEBULA_SIZE, STUDIO_FACE_SIZE);
 for (const [name, file] of Object.entries(SKIES)) await cubeRaw(`sky-${name}`, file, SKY_SIZE);
 await backdropRaw('grid', gridPixels(await open(GRID_FILE)), GRID_SIZE, 1, null);
 await writeFile(join(raw, 'backdrop.json'), JSON.stringify(backdropManifest));
