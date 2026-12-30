@@ -14,6 +14,7 @@ const DYNAMIC = 'Tr2DynamicEmitter';
 const SPHERE = 'Tr2SphereShapeAttributeGenerator';
 const UNIFORM = 'Tr2RandomUniformAttributeGenerator';
 const DRAG = 'Tr2ParticleDragForce';
+const FLUID = 'Tr2ParticleFluidDragForce';
 const ATTRACTOR = 'Tr2ParticleAttractorForce';
 const DIRECT = /^(Tr2|Eve)ParticleDirectForce$/;
 const [LIFETIME, MASS, CUSTOM] = [0, 3, 4];
@@ -124,7 +125,7 @@ export function gpuEmitter(given, frame) {
   };
 }
 
-function lookOf(draw) {
+export function lookOf(draw) {
   const given = (name) => {
     const value = [draw.parameters?.[name] ?? []].flat();
     return [...value, ...SPRITE_DEFAULTS[name].slice(value.length)];
@@ -163,10 +164,10 @@ function lookOf(draw) {
   };
 }
 
-const systemOf = (emitter, row) =>
+export const systemOf = (emitter, row) =>
   row.systems.find(({ name }) => name && name === emitter.particleSystem) ?? row.systems[0];
 
-function spriteEmitter(emitter, row, look) {
+export function spriteEmitter(emitter, row, look, fluid = false) {
   const generators = (emitter.generators ?? []).map(withDefaults);
   const system = systemOf(emitter, row) ?? {};
   const uniform = (elementType, name) =>
@@ -189,13 +190,14 @@ function spriteEmitter(emitter, row, look) {
   const lives = [life.minRange[1], life.maxRange[1]];
   if (!(Math.max(...lives) > 0)) return null;
   const forces = system.forces ?? [];
-  if (forces.some(({ class: name }) => name !== DRAG && name !== ATTRACTOR && !DIRECT.test(name)))
+  if (forces.some(({ class: name }) => name !== DRAG && name !== ATTRACTOR && !DIRECT.test(name) && !(fluid && name === FLUID)))
     return { why: 'a system with a force other than drag, attraction and a push' };
   const push = forces
     .filter((force) => DIRECT.test(force.class))
     .reduce((sum, { force = [1, 1, 1] }) => sum.map((value, axis) => value + force[axis]), [0, 0, 0]);
   const attractor = forces.find((force) => force.class === ATTRACTOR);
-  const drag = forces.find((force) => force.class === DRAG)?.drag ?? 0;
+  const thick = fluid && forces.find((force) => force.class === FLUID);
+  const drag = (thick || forces.find((force) => force.class === DRAG))?.drag ?? 0;
   const placed = compose([1, 1, 1], sphere.rotation, sphere.position);
   const range = (g, axis = 0) => [g?.minRange[axis] ?? 0, g?.maxRange[axis] ?? 0];
   const reach = look.worldScaled ? reachOf(row.frame) : 1;
@@ -218,6 +220,7 @@ function spriteEmitter(emitter, row, look) {
       cell: rounded(range(custom(CELL))),
       mass: rounded(mass ? [mass.minRange[0], mass.maxRange[0]] : [1, 1]),
       drag: round4(drag),
+      ...(thick ? { fluid: true } : {}),
       ...(push.some((value) => value !== 0) ? { push: rounded(push) } : {}),
       ...(attractor
         ? { attractor: rounded([...attractor.position, attractor.magnitude]) }

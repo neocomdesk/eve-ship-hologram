@@ -7,6 +7,7 @@ import { createGhost, GHOST_SHADERS } from "./ghost.js";
 import { compileAhead } from "./gl.js";
 import { trackResources } from "./renew.js";
 import { moduleShaders } from "./moduleLayer.js";
+import { sparkShaders } from "./emitterShaders.js";
 import { MISSILE_SHADERS } from "./missileShaders.js";
 import { STRETCH_SHADERS } from "./stretchShaders.js";
 import { skinBitmaps } from "./skin.js";
@@ -218,6 +219,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 await compileAhead(gl, MISSILE_SHADERS, signal);
             else if (kind !== 'beam')
                 await compileAhead(gl, [STRETCH_SHADERS[kind]], signal);
+            if (loaded.sparks?.length)
+                await compileAhead(gl, [sparkShaders], signal);
             if (signal.aborted || gl.isContextLost() || fitted !== placedTurrets)
                 return;
             full.arm(turret, loaded);

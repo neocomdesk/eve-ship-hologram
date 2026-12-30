@@ -47,6 +47,13 @@ export function armsLoader(base, signal) {
         for (const loading of maps.values())
             loading.then((map) => map.close(), () => undefined);
     });
+    const sparksOf = async (sparks) => {
+        const loaded = await Promise.all(sparks.map(async (spark) => {
+            const maps = await Promise.all(spark.maps.map(mapOf)).catch(() => null);
+            return maps ? [{ ...spark, maps }] : [];
+        }));
+        return loaded.flat();
+    };
     return (file) => {
         let loading = arms.get(file);
         if (!loading) {
@@ -55,12 +62,15 @@ export function armsLoader(base, signal) {
                 if (!weapon)
                     return null;
                 const { maps: named, beam } = weapon.look;
-                const maps = await Promise.all(named.map((map) => (typeof map === 'string' ? mapOf(map) : map)));
+                const [maps, sparks] = await Promise.all([
+                    Promise.all(named.map((map) => (typeof map === 'string' ? mapOf(map) : map))),
+                    sparksOf(weapon.look.sparks ?? []),
+                ]);
                 if (!beam)
-                    return { weapon, maps };
+                    return { weapon, maps, sparks };
                 const files = [...new Set(texturesOf(beam.draws))];
                 const loaded = await Promise.all(files.map(async (map) => [map, await mapOf(map)]));
-                return { weapon, maps, draws: withTextures(beam.draws, new Map(loaded)) };
+                return { weapon, maps, sparks, draws: withTextures(beam.draws, new Map(loaded)) };
             });
             loading.catch(() => arms.delete(file));
             arms.set(file, loading);

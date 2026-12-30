@@ -1,5 +1,6 @@
 import { type Beam } from './beam.js';
 import { type Missile } from './missile.js';
+import { type Spark } from './sparks.js';
 import { type WeaponKind } from './weaponKinds.js';
 export type Keys = number[][];
 export interface GunClip {
@@ -38,6 +39,7 @@ export interface WeaponLook {
     stretches: Stretch[];
     beam?: Beam;
     missile?: Missile;
+    sparks?: Spark[];
 }
 export interface GunRigData {
     bones: number[][];
@@ -78,4 +80,4 @@ export declare const loopEnds: ({ beam }: WeaponLook) => {
     opens: number;
     closes: number;
 };
-export declare function lookSeconds({ kind, stretches, duration }: WeaponLook): number;
+export declare function lookSeconds({ kind, stretches, duration, sparks }: WeaponLook): number;

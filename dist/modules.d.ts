@@ -2,6 +2,7 @@ import { type EffectDraws } from './effects.js';
 import { type BeamKind, type ShipKind, type ToolKind } from './moduleKinds.js';
 import type { SkinSource } from './skin.js';
 import type { HighSlots } from './turrets.js';
+import type { Spark } from './sparks.js';
 import { type Weapon } from './weapon.js';
 export type ModuleKind = 'guns' | ToolKind | BeamKind | ShipKind;
 export interface ActiveModules {
@@ -23,5 +24,6 @@ export interface Arms {
     weapon: Weapon;
     maps: (ImageBitmap | number[])[];
     draws?: EffectDraws<ImageBitmap>;
+    sparks?: Spark<ImageBitmap>[];
 }
 export declare function armsLoader(base: string, signal: AbortSignal): (file: string) => Promise<Arms | null>;

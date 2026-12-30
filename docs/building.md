@@ -493,6 +493,11 @@ light's glow and noise, the particle atlas and the particle noise volume), a del
 and `trails` (one a particle emitter). Bomb and festival launchers have none. See
 `decisions/20261229-288000-missiles-fly-the-games-own-flight.md`.
 
+Any of these weapon files may have `look.sparks`: the particle emitters of its firing effect, with the entries an emitter in
+`skins.json` has and `place`, `rate`, `rates`, `slots`, `most`, `inherit`, `fluid`, `tints` and `maps` (files in `effects/`).
+`firing particles left out` in the build's log names the shaders the viewer has no drawing for. See
+`decisions/20261230-085000-firing-effects-send-out-their-particles.md`.
+
 `modules/tank.<hash>.json` holds the shield and armour looks: `races.<race>` has a `shield` and an `armor` part from the
 race's `damage` data, each its shader `constants` and two `maps` in `effects/` (a noise volume and a gradient), `ships.<type>`
 is `[hull, race]`, and `shapes.<hull>` is the shield's centre, its three radii and the hull's bounding radius. `damageControl`

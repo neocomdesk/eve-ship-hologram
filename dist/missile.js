@@ -70,6 +70,8 @@ export function turnedFrom(forward, arm) {
     const across = (-y * b - x * a) / (1 + z);
     return [a + x * c + x * across, b + y * c + y * across, z * c - x * a - y * b];
 }
+const SEEDS = 256;
+const SEED_STEP = 16;
 const SHORT = 1.6;
 const LEAST = 0.5;
 const SLACK = 0.1;
@@ -79,7 +81,7 @@ export function launchMissile({ speed, eject, acceleration, burst, wander: [reac
     const nominal = lengthOf(minus(target, BALL)) / speed;
     const pacing = 1.04 - random() * 0.08;
     const near = burst * (1 - random() / 2);
-    const seed = random() * 4096;
+    const seed = Math.floor(random() * SEEDS) * SEED_STEP;
     const rises = nominal >= SHORT;
     const power = 1 + acceleration;
     let ball = BALL;
@@ -94,11 +96,13 @@ export function launchMissile({ speed, eject, acceleration, burst, wander: [reac
         at: from,
         from,
         forward: outward,
+        wake: { at: from, from, forward: outward },
         done: false,
         step(elapsed, aimed) {
             if (flight.done || elapsed <= 0)
                 return;
             time += elapsed;
+            flight.wake = { at: flight.at, from: flight.from, forward: flight.forward };
             const away = minus(aimed, ball);
             const left = lengthOf(away);
             let drift = [0, 0, 0];
@@ -161,7 +165,7 @@ export function puffsAlong(trail, { at, from, forward }, { now, elapsed, carried
         const along = random();
         const way = thrown(trail, forward, random);
         const speed = trail.speed[0] + random() * (trail.speed[1] - trail.speed[0]);
-        puffs.push(...plus(mixed(from, at, along), way, trail.radius), now - elapsed * (1 - along), ...times(way, speed), random());
+        puffs.push(...plus(mixed(from, at, along), way, trail.radius), now - elapsed, ...times(way, speed), random());
     }
     return { puffs, carried: total - Math.floor(total) };
 }

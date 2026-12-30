@@ -103,13 +103,13 @@ function partsOf(root) {
   return [...seen];
 }
 
-const setsOf = (root) =>
+export const setsOf = (root) =>
   partsOf(root).filter(
     ({ class: kind, name, playOnLoad }) =>
       kind === 'TriCurveSet' && (playOnLoad !== false || name in PLAYED)
   );
 
-function applied(sets, { time, distance }) {
+export function applied(sets, { time, distance }) {
   for (let pass = 0; pass < MOST_PASSES; pass++) {
     let changed = false;
     for (const set of sets)
@@ -213,7 +213,7 @@ const holding = (object, placing) => ({
   objects: [{ class: 'EveChildContainer', ...placing, objects: [object] }],
 });
 
-const TURRET_PLACINGS = {
+export const TURRET_PLACINGS = {
   muzzle: { rotation: [-QUARTER, 0, 0, QUARTER] },
   span: { rotation: [0, 1, 0, 0], translation: [0, 0, 0.5] },
   end: { rotation: [QUARTER, 0, 0, QUARTER] },
@@ -240,7 +240,7 @@ const firesOnce = (stretches) =>
       kind === 'Tr2ActionSetValue' && path === 'IsFiring' && value === '0'
   );
 
-function phasesOf(stretches, sets) {
+export function phasesOf(stretches, sets) {
   const firing = sets.find(({ name }) => name === 'Firing_CS');
   if (firing) {
     const range = (wanted) => {

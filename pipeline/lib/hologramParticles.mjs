@@ -539,7 +539,7 @@ export function particleKind(system, names) {
   return { kind: "other", why: maps[0] ?? "no texture or telling name" };
 }
 
-function systemSettings(system, inherited) {
+export function systemSettings(system, inherited) {
   return {
     systems: (system.particleSystems ?? []).map((ps) => ({
       name: ps.name ?? null,
