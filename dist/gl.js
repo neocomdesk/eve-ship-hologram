@@ -7,6 +7,19 @@ function programsOf(gl) {
         programs.set(gl, (known = { begun: new Map(), made: new Map() }));
     return known;
 }
+export const madePrograms = (gl) => [
+    ...programsOf(gl).made.values(),
+];
+const kept = new WeakMap();
+export function keptBy(gl, make) {
+    let own = kept.get(gl);
+    if (!own)
+        kept.set(gl, (own = new Map()));
+    if (!own.has(make))
+        own.set(make, make(gl));
+    return own.get(make);
+}
+export const forgetKept = (gl) => void kept.delete(gl);
 function startProgram(gl, [vertex, fragment]) {
     const program = gl.createProgram();
     const attach = (type, source) => {
@@ -153,13 +166,7 @@ function createDepthCopy(gl) {
     };
     return { take, spoil: () => void (stale = true) };
 }
-const depthCopies = new WeakMap();
-export function depthCopy(gl) {
-    let copy = depthCopies.get(gl);
-    if (!copy)
-        depthCopies.set(gl, (copy = createDepthCopy(gl)));
-    return copy;
-}
+export const depthCopy = (gl) => keptBy(gl, createDepthCopy);
 export function addingLight(gl, on) {
     if (on) {
         gl.enable(gl.BLEND);

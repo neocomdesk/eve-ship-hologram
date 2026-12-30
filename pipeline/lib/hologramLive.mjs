@@ -23,15 +23,22 @@ const centred = (values) => {
   return { mean, from, power: Math.hypot(...from) };
 };
 
-export function tabled(signals) {
-  const known = new Map(signals.map((signal) => [JSON.stringify(signal), signal]));
-  return [...known.values()].flatMap((signal) => {
+const signalRows = new Map();
+
+export function signalRow(signal) {
+  const key = JSON.stringify(signal);
+  let row = signalRows.get(key);
+  if (!row) {
     const at = signalAt(signal);
-    const values = SAMPLE_TIMES.map(at);
-    const row = { signal, values, ...centred(values) };
-    return row.power > STEADY ? [row] : [];
-  });
+    const values = SAMPLE_TIMES.map((time) => at(time));
+    row = { signal, values, ...centred(values) };
+    signalRows.set(key, row);
+  }
+  return row;
 }
+
+export const tabled = (signals) =>
+  [...new Set(signals.map(signalRow))].filter((row) => row.power > STEADY);
 
 const likeness = (a, b) =>
   Math.abs(a.from.reduce((sum, value, i) => sum + value * b.from[i], 0)) / (a.power * b.power);

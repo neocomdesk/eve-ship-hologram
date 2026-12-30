@@ -6,7 +6,7 @@ import {
   type PackedFog,
   type Particles,
 } from './fog.ts';
-import { addingLight, createProgram, createTextureMemo, drawOver, type Program } from './gl.ts';
+import { addingLight, createProgram, createTextureMemo, drawOver, keptBy, type Program } from './gl.ts';
 import { fogShaders, maskShaders } from './shaders.ts';
 
 const FLOAT_BYTES = 4;
@@ -17,11 +17,7 @@ const NO_GLOW = [0, 1, 0];
 
 type Bound<Draw> = PackedFog<Draw>['groups'][number] & { textures: WebGLTexture[] };
 
-const shared = new WeakMap<WebGL2RenderingContext, { motion: Program; masked: Program }>();
-
-function programsOf(gl: WebGL2RenderingContext) {
-  const known = shared.get(gl);
-  if (known) return known;
+function createFogPrograms(gl: WebGL2RenderingContext) {
   const motion = createProgram(gl, fogShaders);
   const masked = createProgram(gl, maskShaders);
   gl.useProgram(motion.program);
@@ -30,13 +26,11 @@ function programsOf(gl: WebGL2RenderingContext) {
   );
   gl.useProgram(masked.program);
   ['layer1', 'layer2', 'mask'].forEach((name, unit) => gl.uniform1i(masked.uniform(name), unit));
-  const made = { motion, masked };
-  shared.set(gl, made);
-  return made;
+  return { motion, masked };
 }
 
 export function createFogLayer(gl: WebGL2RenderingContext) {
-  const { motion, masked } = programsOf(gl);
+  const { motion, masked } = keptBy(gl, createFogPrograms);
   const array = gl.createVertexArray();
   const buffer = gl.createBuffer();
   gl.bindVertexArray(array);

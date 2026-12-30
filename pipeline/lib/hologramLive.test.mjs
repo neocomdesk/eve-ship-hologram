@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { signalAt } from '../../src/signals.ts';
 import { effectEntry } from './hologramEffectEntry.mjs';
-import { enliven, fitAt, fitted, SAMPLE_TIMES, sampled, steadyRate, tabled } from './hologramLive.mjs';
+import { enliven, fitAt, fitted, SAMPLE_TIMES, sampled, signalRow, steadyRate, tabled } from './hologramLive.mjs';
 
 const wave = ['noise', 't', 1, 1, 1];
 const blink = ['loop', [0, 0, 5, 0, 5, 1, 9, 1], 't'];
@@ -24,6 +24,17 @@ describe('fitted', () => {
 
   it('gives nothing for a value that follows none of them', () => {
     expect(fitted(read(['sin', 't']), tabled([wave, blink]))).toBeNull();
+  });
+});
+
+describe('signalRow', () => {
+  it('samples a signal once, however many lights repeat it', () => {
+    const blink = () => ['+', ['sin', ['*', 't', 2]], 1];
+    const row = signalRow(blink());
+    expect(signalRow(blink())).toBe(row);
+    expect(row.values).toEqual(SAMPLE_TIMES.map(signalAt(blink())));
+    expect(tabled([blink(), blink()])).toEqual([row]);
+    expect(tabled([1])).toEqual([]);
   });
 });
 

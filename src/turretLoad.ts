@@ -46,7 +46,8 @@ export async function bitmap(url: string, signal: AbortSignal): Promise<ImageBit
   });
 }
 
-export function turretIndex(source: SkinSource): Promise<TurretIndex | null> {
+export function turretIndex(asked: SkinSource): Promise<TurretIndex | null> {
+  const source = asked.root ?? asked;
   let loading = indexes.get(source);
   if (!loading) {
     loading = source.index().then(async (skins) => {

@@ -25,6 +25,14 @@ import { hullEffects } from './lib/hologramHullEffects.mjs';
 import { finishesOf, GENERIC_FILE, shaderDefaults } from './lib/hologramFinishes.mjs';
 import { averageColor } from './lib/hologramAverageColor.mjs';
 import { lightsPlanes } from './lib/hologramPointLights.mjs';
+import {
+  bodyGeometry,
+  bodyParts,
+  boxFrame,
+  drawnSubsystems,
+  joinedBanners,
+  joinedHull,
+} from './lib/hologramSubsystems.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
 import { unpackOodle1 } from './vendor/oodle1.mjs';
 import { packHull } from './lib/hologramHull.mjs';
@@ -154,14 +162,50 @@ async function planeLightSets(hull, problems, hullName) {
   return planes;
 }
 
+const hullBytesOf = (name) => open(`res:/dx9/model/spaceobjectfactory/hulls/${name}.black`);
+
+async function bannerSets(hullName, hull, problems) {
+  const names = drawnSubsystems(hullName, hullAreasOf(hull));
+  try {
+    const subsystems = await Promise.all(
+      names.map(async (name) =>
+        parseHull(await hullBytesOf(name))
+      )
+    );
+    return [...readBannerSets(hull), ...joinedBanners(subsystems)];
+  } catch (error) {
+    problems.push(`${hullName}: its subsystems' logo banners could not be read (${error.message})`);
+    return readBannerSets(hull);
+  }
+}
+
+async function openHull(hullName) {
+  const names = bodyParts(hullName);
+  if (!names) {
+    const bytes = await hullBytesOf(hullName);
+    const hull = parseHull(bytes);
+    const geometry = await open(hull.geometryResFilePath);
+    return { hull, file: once(() => readGr2(geometry)), hazeOf: () => readHazeSets(bytes) };
+  }
+  const parts = (await Promise.all(names.map(hullBytesOf))).map((bytes) => ({
+    ...parseHull(bytes),
+    hazeSets: readHazeSets(bytes),
+  }));
+  const geometry = await open(bodyGeometry(parts, names));
+  const file = once(() => readGr2(geometry));
+  const vertices = detailedMesh(file().get('Meshes')).get('PrimaryVertexData').get('Vertices');
+  const hull = {
+    ...joinedHull(parts),
+    frame: boxFrame(vertices.map((vertex) => vertex.get('Position'))),
+  };
+  return { hull, file, hazeOf: () => hull.hazeSets };
+}
+
 async function readHull(hullName) {
   const problems = [];
   const found = { problems };
   try {
-    const hullBytes = await open(`res:/dx9/model/spaceobjectfactory/hulls/${hullName}.black`);
-    const hull = parseHull(hullBytes);
-    const geometry = await open(hull.geometryResFilePath);
-    const file = once(() => readGr2(geometry));
+    const { hull, file, hazeOf } = await openHull(hullName);
     const mesh = readMesh(file(), hull);
     const packed = packHull(mesh);
     const shown = once(() => shownHull(packed));
@@ -175,7 +219,7 @@ async function readHull(hullName) {
     if (veil) found.veil = veil;
     found.engines = readEngines(file, hull);
     const { centre, size } = hullFrame(hull);
-    const banners = readBannerSets(hull);
+    const banners = await bannerSets(hullName, hull, problems);
     if (banners.length > 0) found.banners = { sets: banners, centre, size };
     const boosters = boosterRows(hull.booster?.items, centre, size, found.engines);
     if (boosters.length > 0)
@@ -276,7 +320,7 @@ async function readHull(hullName) {
         found.pointLights = {
           planes: await planeLightSets(hull, problems, hullName),
           sets: readChildSets(hull),
-          haze: readHazeSets(hullBytes),
+          haze: hazeOf(),
           lamps: readLightSets(hull),
           sprites: hull.sof6 === true ? readSpriteSets(hull) : [],
           spots: hull.sof6 === true ? readSpotlightSets(hull) : [],
@@ -389,7 +433,7 @@ async function readHull(hullName) {
     }
     let hazeSets = [];
     try {
-      hazeSets = readHazeSets(hullBytes);
+      hazeSets = hazeOf();
       const picked = pickHaze(
         hazeSets,
         centre,

@@ -19,7 +19,12 @@ export async function loadFaces(urls, signal) {
     }
     return faces;
 }
-export async function loadFiles(hologram, typeId, signal) {
+export function closeFiles({ normalMaps, grid, nebula }) {
+    for (const bitmap of [...normalMaps, grid])
+        bitmap.close();
+    void nebula.then((faces) => faces.forEach((face) => face.close()), () => undefined);
+}
+export async function loadFiles(hologram, typeId, signal, sky = true) {
     const ship = hologram.ship(typeId);
     if (ship === undefined)
         throw new Error(`No hologram for type ${typeId}`);
@@ -52,7 +57,7 @@ export async function loadFiles(hologram, typeId, signal) {
             Promise.all(ship.normalMaps.map(loadImage)),
             loadImage(hologram.backdrop.grid),
         ]);
-        const nebula = loadFaces(hologram.backdrop.nebula, signal);
+        const nebula = sky ? loadFaces(hologram.backdrop.nebula, signal) : Promise.resolve([]);
         return { hull: dropFloatingPieces(whole), whole, normalMaps, nebula, grid };
     }
     catch (error) {

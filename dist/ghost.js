@@ -17,7 +17,7 @@ function blankCube(gl) {
     gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
     return texture;
 }
-export function createGhost(gl, { hull, normalMaps, grid }, clear) {
+export function createGhost(gl, { hull, normalMaps, grid }, clear, sky = null) {
     const programs = {
         nebula: createProgram(gl, nebulaShaders),
         hull: createProgram(gl, hullShaders),
@@ -26,7 +26,7 @@ export function createGhost(gl, { hull, normalMaps, grid }, clear) {
     };
     const light = createLightBuffer(gl);
     const textures = {
-        nebula: blankCube(gl),
+        nebula: sky?.nebula ?? blankCube(gl),
         normalMaps: normalMaps.map((image) => createTexture(gl, [image])),
         grid: createTexture(gl, [grid]),
     };
@@ -54,11 +54,11 @@ export function createGhost(gl, { hull, normalMaps, grid }, clear) {
     let pieces = hull;
     let partTriangles = pieces.parts.map(({ triangles }) => triangles);
     let triangleCount = partTriangles.reduce((sum, triangles) => sum + triangles, 0);
-    let backdrop = { sky: null, clear };
+    let backdrop = sky?.backdrop ?? { sky: null, clear };
     let backdropBefore = null;
     let backdropFadeStart = null;
-    let skyReady = false;
-    let padding = 0;
+    let skyReady = sky?.ready ?? false;
+    let padding = sky?.padding ?? 0;
     const dropSky = (old) => {
         if (old?.sky)
             gl.deleteTexture(old.sky);
@@ -175,6 +175,9 @@ export function createGhost(gl, { hull, normalMaps, grid }, clear) {
         },
         shifting() {
             return backdropBefore !== null;
+        },
+        get sky() {
+            return { nebula: textures.nebula, ready: skyReady, backdrop, padding };
         },
         setSky(faces) {
             createTexture(gl, faces, textures.nebula);

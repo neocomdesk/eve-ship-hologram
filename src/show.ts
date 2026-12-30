@@ -2,11 +2,12 @@ import type { ShipSet } from './ships.ts';
 import { Camera } from './camera.ts';
 import type { Logos } from './banners.ts';
 import { addControls } from './controls.ts';
-import { loadFiles } from './load.ts';
+import { closeFiles, loadFiles, type Files } from './load.ts';
 import { slowFrames } from './fog.ts';
 import { createScene, SCENE_SHADERS } from './scene.ts';
 import { createGhost, GHOST_SHADERS, type Ghost } from './ghost.ts';
 import { compileAhead } from './gl.ts';
+import { trackResources } from './renew.ts';
 import type { ActiveModules, Arms } from './modules.ts';
 import { moduleShaders } from './moduleLayer.ts';
 import type { ActiveModule } from './moduleLooks.ts';
@@ -27,18 +28,23 @@ import type { SunPosition } from './sun.ts';
 import type { PlacedTurrets } from './turretLoad.ts';
 import type { HighSlots } from './turrets.ts';
 
-export interface ShowOptions {
+export interface BodyLoaders {
+  pose?: Promise<IdlePose | null>;
+  stances?: Promise<StanceEntry | null>;
+  warps?: Promise<StanceEntry | null>;
+  sieges?: Promise<StanceEntry | null>;
+  turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
+  modules?: (ids: ReadonlyArray<number>) => Promise<ActiveModule[]>;
+}
+
+export interface ShowOptions extends BodyLoaders {
   signal: AbortSignal;
   controls?: HTMLElement | null;
   glide?: boolean;
   onLost?: () => void;
   compact?: boolean;
-  pose?: Promise<IdlePose | null>;
-  stances?: Promise<StanceEntry | null>;
   stance?: string;
-  warps?: Promise<StanceEntry | null>;
   warp?: boolean;
-  sieges?: Promise<StanceEntry | null>;
   siege?: boolean;
   highSlots?: HighSlots;
   subsystems?: ReadonlyArray<number>;
@@ -47,14 +53,20 @@ export interface ShowOptions {
   sun?: SunPosition | null;
   dirt?: number | null;
   skinTransition?: SkinTransition;
-  turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
   active?: ActiveModules;
   arms?: (file: string) => Promise<Arms | null>;
-  modules?: (ids: ReadonlyArray<number>) => Promise<ActiveModule[]>;
 }
 
 export interface ShownShip {
   applySkin: (skin: Skin, animate: boolean, quiet?: boolean, sweeps?: boolean) => Promise<void> | void;
+  setBody: (
+    files: Files,
+    loaders: BodyLoaders,
+    skin: Skin,
+    logos: Logos,
+    subsystems: ReadonlyArray<number>,
+    animate: boolean
+  ) => Promise<void>;
   setStance: (kind: string, animate: boolean) => void;
   setWarp: (warp: boolean, animate: boolean) => void;
   setSiege: (siege: boolean, animate: boolean) => void;
@@ -128,17 +140,17 @@ export async function showShip(
     compact = false,
     pose,
     stances,
-    stance,
+    stance: firstStance,
     warps,
-    warp = false,
+    warp: firstWarp = false,
     sieges,
-    siege = false,
+    siege: firstSiege = false,
     highSlots,
     subsystems,
     transparent = false,
     padding = 0,
-    sun = null,
-    dirt = null,
+    sun: firstSun = null,
+    dirt: firstDirt = null,
     skinTransition = 'blocks',
     turrets,
     active = {},
@@ -148,22 +160,13 @@ export async function showShip(
 ): Promise<ShownShip> {
   signal.throwIfAborted();
   const loading = loadFiles(hologram, typeId, signal);
-  const closeFiles = () =>
-    void loading.then(
-      ({ normalMaps, grid, nebula }) => {
-        for (const bitmap of [...normalMaps, grid]) bitmap.close();
-        void nebula.then(
-          (faces) => faces.forEach((face) => face.close()),
-          () => undefined
-        );
-      },
-      () => undefined
-    );
+  const dropFiles = () => void loading.then(closeFiles, () => undefined);
   const gl = canvas.getContext('webgl2', { alpha: true, depth: false, antialias: false });
   if (gl === null) {
-    closeFiles();
+    dropFiles();
     throw new Error('This browser has no WebGL 2');
   }
+  const renew = trackResources(gl);
   const free = () => gl.getExtension('WEBGL_lose_context')?.loseContext();
   signal.addEventListener('abort', free, { once: true });
   canvas.addEventListener('webglcontextlost', (event) => {
@@ -172,7 +175,7 @@ export async function showShip(
   });
 
   let ghost: Ghost;
-  let files: Awaited<typeof loading>;
+  let files: Files;
   try {
     const compiled = compileAhead(gl, GHOST_SHADERS, signal);
     [files] = await Promise.all([loading, compiled]);
@@ -180,11 +183,13 @@ export async function showShip(
     ghost = createGhost(gl, files, transparent);
     for (const bitmap of [...files.normalMaps, files.grid]) bitmap.close();
   } catch (error) {
-    closeFiles();
+    dropFiles();
     free();
     throw error;
   }
   ghost.setPadding(padding);
+  let loaders: BodyLoaders = { pose, stances, warps, sieges, turrets, modules };
+  let [stance, warp, siege, sun, dirt] = [firstStance, firstWarp, firstSiege, firstSun, firstDirt];
   let scene: ReturnType<typeof createScene> | null = null;
   const camera = new Camera(files.hull.radius / files.hull.size, glide);
   let frame: number | undefined;
@@ -294,8 +299,8 @@ export async function showShip(
     if (sun) full.setSun(sun);
     if (dirt !== null) full.setDirt(dirt);
     if (isStanceKind(stance)) full.setStance(stance, false, performance.now() / 1000);
-    const posed = pose
-      ? poseBeforeSkin(pose, signal, full, (reach) => {
+    const posed = loaders.pose
+      ? poseBeforeSkin(loaders.pose, signal, full, (reach) => {
           camera.refit(reach);
           wake();
         })
@@ -309,7 +314,7 @@ export async function showShip(
       if (!clips) return;
       void Promise.all([clips, posed]).then(
         ([entry]) => {
-          if (entry === null || signal.aborted) return;
+          if (entry === null || signal.aborted || full !== scene) return;
           const reach = set(entry);
           if (reach !== null) camera.refit(reach);
           wake();
@@ -317,9 +322,9 @@ export async function showShip(
         () => undefined
       );
     };
-    clipsFrom(stances, full.setStances);
-    clipsFrom(warps, full.setWarps);
-    clipsFrom(sieges, full.setSiegeEntry);
+    clipsFrom(loaders.stances, full.setStances);
+    clipsFrom(loaders.warps, full.setWarps);
+    clipsFrom(loaders.sieges, full.setSiegeEntry);
     wake();
   };
   let turretRequest = 0;
@@ -355,10 +360,10 @@ export async function showShip(
     });
   const runModules = (animate: boolean) => {
     runGuns();
-    if (!modules) return;
+    if (!loaders.modules) return;
     const request = ++moduleRequest;
     const current = () => !signal.aborted && request === moduleRequest && !gl.isContextLost();
-    void modules(running.modules ?? []).then(async (active) => {
+    void loaders.modules(running.modules ?? []).then(async (active) => {
       if (!current()) return;
       await compileAhead(gl, moduleShaders(active), signal);
       if (!current()) return;
@@ -371,17 +376,19 @@ export async function showShip(
       });
     }, console.error);
   };
+  const mountTurrets = (placed: PlacedTurrets[]) =>
+    withScene((full) => {
+      full.setTurrets(placed);
+      placedTurrets = placed;
+      runGuns();
+    });
   const placeTurrets = () => {
-    if (!turrets) return;
+    if (!loaders.turrets) return;
     const request = ++turretRequest;
-    void turrets(fitSlots, fitSubsystems).then(
+    void loaders.turrets(fitSlots, fitSubsystems).then(
       (placed) => {
         if (signal.aborted || request !== turretRequest) return;
-        withScene((full) => {
-          full.setTurrets(placed);
-          placedTurrets = placed;
-          runGuns();
-        });
+        mountTurrets(placed);
       },
       () => undefined
     );
@@ -470,7 +477,41 @@ export async function showShip(
     wake();
   };
   return {
-    partCount: files.hull.parts.length,
+    get partCount() {
+      return files.hull.parts.length;
+    },
+    async setBody(next, nextLoaders, skin, logos, fitted, animate) {
+      fitSubsystems = fitted;
+      const slots = fitSlots;
+      const [placed] = await Promise.all([
+        nextLoaders.turrets?.(slots, fitted).catch(() => []) ?? [],
+        built,
+      ]);
+      const close = () => {
+        closeFiles(next);
+        for (const logo of logos) logo?.close();
+      };
+      if (signal.aborted || scene === null || gl.isContextLost()) {
+        close();
+        closeSkin(skin);
+        return;
+      }
+      if (switching?.pending) closeSkin(switching.pending);
+      switching = null;
+      const { sky: kept } = ghost;
+      renew(new Set([kept.nebula, kept.backdrop.sky]));
+      files = next;
+      loaders = nextLoaders;
+      ghost = createGhost(gl, files, transparent, kept);
+      build(createScene(gl, files, ghost));
+      wear(scene, skin, animate, false, false);
+      scene.setEmblems(logos);
+      close();
+      turretRequest += 1;
+      if (slots === fitSlots && fitted === fitSubsystems) mountTurrets(placed);
+      else placeTurrets();
+      runModules(false);
+    },
     setExpanded(on) {
       if (signal.aborted) return;
       expanded = on;
@@ -482,6 +523,7 @@ export async function showShip(
     setStance(kind, animate) {
       if (signal.aborted || !isStanceKind(kind)) return;
       withScene((full) => {
+        stance = kind;
         full.setStance(kind, animate, performance.now() / 1000);
         wake();
       });
@@ -503,6 +545,7 @@ export async function showShip(
     setSun(next) {
       if (signal.aborted) return;
       withScene((full) => {
+        sun = next;
         full.setSun(next);
         wake();
       });
@@ -510,6 +553,7 @@ export async function showShip(
     setDirt(level) {
       if (signal.aborted) return;
       withScene((full) => {
+        dirt = level;
         full.setDirt(level);
         wake();
       });
@@ -560,6 +604,8 @@ export async function showShip(
     setWarp(on, animate) {
       if (signal.aborted) return;
       withScene((full) => {
+        warp = on;
+        siege &&= !on;
         full.setWarp(on ? 'warp' : 'rest', animate, performance.now() / 1000);
         wake();
       });
@@ -567,6 +613,7 @@ export async function showShip(
     setSiege(on, animate) {
       if (signal.aborted) return;
       withScene((full) => {
+        siege = on;
         full.setSiege(on, animate, performance.now() / 1000);
         wake();
       });

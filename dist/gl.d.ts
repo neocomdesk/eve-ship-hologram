@@ -4,6 +4,9 @@ export interface Program {
     uniform: (name: string) => WebGLUniformLocation | null;
 }
 export type Shaders = readonly [vertex: string, fragment: string];
+export declare const madePrograms: (gl: WebGL2RenderingContext) => Program[];
+export declare function keptBy<Made>(gl: WebGL2RenderingContext, make: (gl: WebGL2RenderingContext) => Made): Made;
+export declare const forgetKept: (gl: WebGL2RenderingContext) => undefined;
 export declare function createProgram(gl: WebGL2RenderingContext, shaders: Shaders): Program;
 export declare function compileAhead(gl: WebGL2RenderingContext, list: readonly Shaders[], signal: AbortSignal): Promise<void>;
 export declare function createTexture(gl: WebGL2RenderingContext, images: ImageBitmap[], texture?: WebGLTexture): WebGLTexture;
@@ -14,7 +17,7 @@ export declare function createTextureMemo(gl: WebGL2RenderingContext): {
     cube(faces: ImageBitmap[]): WebGLTexture;
     volume(slices: ImageBitmap): WebGLTexture;
 };
-export declare function depthCopy(gl: WebGL2RenderingContext): {
+export declare const depthCopy: (gl: WebGL2RenderingContext) => {
     take: () => {
         texture: WebGLTexture;
         width: number;
