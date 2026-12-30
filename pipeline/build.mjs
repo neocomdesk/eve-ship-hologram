@@ -164,6 +164,7 @@ const engines = {};
 const hullBoosters = {};
 const lights = {};
 const hullLightTones = {};
+const hullLightSizes = {};
 const cones = {};
 const hullSpotlights = {};
 const factionSpots = {};
@@ -241,6 +242,7 @@ const gathered = {
   spotlights: hullSpotlights,
   lights,
   lightTones: hullLightTones,
+  lightSizes: hullLightSizes,
   planes: planePicks,
   haze: hazePicks,
   decals: hullDecals,
@@ -1517,6 +1519,7 @@ await writeFile(
     ...(boosterLooks ? { boosterLooks } : {}),
     lights,
     lightTones: hullLightTones,
+    lightSizes: hullLightSizes,
     cones,
     spotlights,
     normals,

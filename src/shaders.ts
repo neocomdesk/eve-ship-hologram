@@ -233,6 +233,13 @@ void main() {
   colour = vec4(0.0);
 }`,
 ];
+const depthOf = `
+uniform highp sampler2D sceneDepth;
+float depthAt(ivec2 pixel) {
+  float stored = texelFetch(sceneDepth, clamp(pixel, ivec2(0), textureSize(sceneDepth, 0) - 1), 0).r;
+  return 0.05 / max(1.0 - stored, 1e-7);
+}
+`;
 export const lightShaders: Shaders = [
   `${common}
 layout(location = 0) in vec4 place;
@@ -246,35 +253,43 @@ ${spinOf(MAX_LIGHT_BONES)}
 out vec2 at;
 out vec3 hue;
 out float level;
+out float ahead;
+out float near;
 void main() {
-  vec4 spot = place;
-  vec3 look = shine.xyz;
+  vec3 spot = place.xyz;
   int follows = int(shine.w);
-  if (follows > 0) spot.xyz = (placedBy(spot.xyz * size + centre, follows) - centre) / size;
-  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
-  vec3 toEye = normalize(eye - spot.xyz);
-  vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));
-  vec3 up = cross(toEye, side);
+  if (follows > 0) spot = (placedBy(spot * size + centre, follows) - centre) / size;
   float lit = max(tint.r, max(tint.g, tint.b));
   hue = mix(tint.rgb, ${warpLightGlsl} * lit, warp);
-  float reach = lit > 0.0 ? min(spot.w, 0.08) * 0.14 : 0.0;
-  vec3 point = spot.xyz + toEye * reach + (side * corner.x + up * corner.y) * reach;
-  float rate = look.y;
+  float rate = shine.y;
   float peak = rate < 0.002 ? 1.0 : rate * 0.05;
-  float cycle = fract(time * rate + look.z);
-  level = 1.0 + (cycle < peak ? cycle / peak : cycle < rate * 0.2 ? 1.0 - (cycle - peak) / (rate * 0.2 - peak) : 0.0);
-  at = corner;
-  gl_Position = project(point);
+  float cycle = fract(time * rate + shine.z);
+  float flash = cycle < peak ? cycle / peak : cycle < rate * 0.2 ? 1.0 - (cycle - peak) / (rate * 0.2 - peak) : 0.0;
+  level = 1.0 + flash;
+  vec3 seen = view * (spot - eye);
+  float reach = lit > 0.0 ? 0.5 * mix(place.w, shine.x, flash) * pow(abs(seen.z) * size, tint.w) : 0.0;
+  at = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  ahead = seen.z;
+  near = max(seen.z - reach, seen.z * 1e-4);
+  gl_Position = vec4((seen.xy + at * reach) * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }`,
   `${common}
+${depthOf}
 in vec2 at;
 in vec3 hue;
 in float level;
+in float ahead;
+in float near;
 uniform float fill;
 out vec4 colour;
 void main() {
-  float amount = pow(max(0.0, 1.0 - length(at)), 2.6) * 4.5;
-  colour = vec4(hue * amount * level * fill, 1.0);
+  float surface = depthAt(ivec2(gl_FragCoord.xy));
+  float sunk = clamp((1.0 / surface - 1.0 / ahead) / (1.0 / near - 1.0 / ahead), 0.0, 1.0);
+  float across = length(at);
+  float off = length(vec2(across, sunk));
+  float amount = off < 1.0 ? 4.5 * pow(1.1 / (1.0 + 10.0 * off) - 0.1, 1.5) : 0.0;
+  float drawn = max(1.0 - fwidth(across), 0.0);
+  colour = vec4(hue * amount * drawn * level * fill, 1.0);
 }`,
 ];
 const spotlightInstance = `
@@ -311,13 +326,6 @@ export const LAMP_TAPS = [
   [-0.75893, -5.856537],
 ] as const;
 export const LAMP_RAMP_METRES = 8;
-const depthOf = `
-uniform highp sampler2D sceneDepth;
-float depthAt(ivec2 pixel) {
-  float stored = texelFetch(sceneDepth, clamp(pixel, ivec2(0), textureSize(sceneDepth, 0) - 1), 0).r;
-  return 0.05 / max(1.0 - stored, 1e-7);
-}
-`;
 const spotlightFragment = `${common}
 in vec2 at;
 in vec3 hue;

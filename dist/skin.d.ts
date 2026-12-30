@@ -100,6 +100,7 @@ export interface Skin {
     boosters: Boosters<ImageBitmap> | null;
     lights: Light[];
     lightTones: number[][] | null;
+    lightSizes: number[] | null;
     cones: Cone[];
     spotlights: SpotlightSet<ImageBitmap>[];
     decals: {
@@ -190,6 +191,7 @@ interface SkinIndex {
     boosterLooks?: unknown;
     lights?: Record<string, Light[]>;
     lightTones?: Record<string, number[][]>;
+    lightSizes?: Record<string, number[]>;
     cones?: Record<string, Cone[]>;
     normals?: Record<string, string>;
     surfaces?: Record<string, string>;

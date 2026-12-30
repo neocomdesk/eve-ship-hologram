@@ -15,6 +15,7 @@ export declare const layerDip: (progress: number, changed: boolean) => number;
 export declare function layerLook(skin: {
     lights: unknown;
     lightTones: unknown;
+    lightSizes?: unknown;
     cones: unknown;
     colors: {
         lightColors?: unknown;

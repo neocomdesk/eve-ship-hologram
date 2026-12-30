@@ -860,7 +860,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             engines = skin.engines.slice(0, MAX_ENGINES);
             boosters.set(skin.boosters);
             cones = skin.cones.slice(0, 8);
-            lights.set(skin.lights, lightHues(skin.lights, skin.colors.lightColors, skin.lightTones));
+            lights.set(skin.lights, lightHues(skin.lights, skin.colors.lightColors, skin.lightTones), skin.lightSizes);
             spotlights.set(skin.spotlights);
             lookRiders();
             lights.follow(follows);

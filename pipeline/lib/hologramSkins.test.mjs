@@ -21,6 +21,7 @@ import {
   MAX_LIGHTS,
   pickLights,
   lightBones,
+  lightSizes,
   lightTones,
   lightColorsOf,
   spriteLineSprites,
@@ -672,19 +673,14 @@ describe('pickLights', () => {
     expect(pickLights(sets, [0, 0, 0], 10, 100).map((row) => row[3])).toEqual([0.3, 2]);
   });
 
-  it('drops tiny and duplicate lights', () => {
-    const sets = [{ name: 'primary', items: [light(1, 0.1), light(5, 3), light(5, 3)] }];
-    expect(pickLights(sets, [0, 0, 0], 1)).toHaveLength(1);
-  });
-
   it('names the bone of each picked light of a skinned set, in the order they are picked', () => {
     const skinned = {
       name: 'primary',
       skinned: true,
       items: [light(1, 2, { boneIndex: 3 }), light(2, 0.1, { boneIndex: 4 }), light(5, 6)],
     };
-    expect(lightBones([skinned])).toEqual([0, 3]);
-    expect(lightBones([{ ...skinned, skinned: false }])).toEqual([null, null]);
+    expect(lightBones([skinned])).toEqual([0, 3, 4]);
+    expect(lightBones([{ ...skinned, skinned: false }])).toEqual([null, null, null]);
     expect(
       lightBones([{ name: 'police', skinned: true, visibilityGroup: 'police', items: [light(1, 3)] }])
     ).toEqual([]);
@@ -798,6 +794,32 @@ describe('spriteLineSprites', () => {
         falloff: [0],
       },
     ]);
+  });
+});
+
+describe('lightSizes', () => {
+  it('runs the least and most size and the falloff of the picked lights, in hull units', () => {
+    const sets = [
+      {
+        name: 'primary',
+        items: [
+          { position: [1, 0, 0], minScale: [2], maxScale: [4] },
+          { position: [2, 0, 0], minScale: [2], maxScale: [4] },
+          { position: [3, 0, 0], minScale: [0.2], maxScale: [0.6], falloff: [0.57] },
+        ],
+      },
+    ];
+    expect(lightSizes(sets, 10)).toEqual([0.2, 0.4, 0, 2, 0.02, 0.06, 0.57, 1]);
+  });
+});
+
+describe('pickLights defaults', () => {
+  it("draws a sprite that names neither size nor blink at CCP's defaults, and stacked ones twice", () => {
+    const bare = { position: [1, 0, 0] };
+    const sets = [{ name: 'primary', items: [bare, bare] }];
+    const row = [1, 0, 0, 10, 0, 0.1, 0];
+    expect(pickLights(sets, [0, 0, 0], 1)).toEqual([row, row]);
+    expect(lightSizes(sets, 1)).toEqual([1, 10, 0, 2]);
   });
 });
 

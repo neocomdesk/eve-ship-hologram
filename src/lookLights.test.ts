@@ -17,6 +17,7 @@ describe('wornLights', () => {
   const own: HullLights = {
     lights: [[1]],
     lightTones: [[2]],
+    lightSizes: [1, 2, 0, 1],
     cones: [[3]],
     spins: entry,
     moves: null,
@@ -27,7 +28,12 @@ describe('wornLights', () => {
   it("puts the look's lamps on their parts and forgets the hull's own", () => {
     const worn = wornLights(own, { lamps: { rows: [], parts: [0, 1] } });
     expect(worn.spins).toEqual({ ...entry, lights: [0, 1] });
-    expect([worn.lights, worn.lightTones, worn.moves]).toEqual([[], null, null]);
+    expect([worn.lights, worn.lightTones, worn.lightSizes, worn.moves]).toEqual([
+      [],
+      null,
+      null,
+      null,
+    ]);
     expect(worn.planes).toBe(own.planes);
     const bare = wornLights(own, { lamps: { rows: [] }, cones: [] });
     expect(bare.spins).toEqual({ bones: [[1]], vertices: [] });

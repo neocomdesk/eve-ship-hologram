@@ -3,6 +3,7 @@ import { pickHaze } from './hologramHaze.mjs';
 import { drawnSets, pickPlanes, planeTints } from './hologramPlanes.mjs';
 import {
   lightBones,
+  lightSizes,
   lightTones,
   OWN_GROUPS,
   pickCones,
@@ -29,6 +30,7 @@ function pickShown(hull, groups) {
   return {
     lamps: {
       rows: pickLights(lamps, centre, size, seenFrom, groups),
+      sizes: lightSizes(lamps, size, groups),
       ...(tones ? { tones } : {}),
       ...(rides.some((part) => part > 0) ? { parts: runLengths(rides) } : {}),
     },

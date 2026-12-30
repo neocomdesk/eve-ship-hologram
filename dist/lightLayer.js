@@ -1,3 +1,4 @@
+import { createDepthCopy } from "./gl.js";
 import { LIGHT_VALUES, packLights } from "./lights.js";
 const BYTES = LIGHT_VALUES * 4;
 const FOLLOWS = 7;
@@ -12,6 +13,7 @@ export function createLightLayer(gl, program) {
         gl.vertexAttribDivisor(attribute, 1);
     }
     gl.bindVertexArray(null);
+    const copyDepth = createDepthCopy(gl);
     let packed = new Float32Array(0);
     const count = () => packed.length / LIGHT_VALUES;
     const upload = () => {
@@ -19,8 +21,8 @@ export function createLightLayer(gl, program) {
         gl.bufferData(gl.ARRAY_BUFFER, packed, gl.STATIC_DRAW);
     };
     return {
-        set(lights, hues) {
-            packed = packLights(lights, hues);
+        set(lights, hues, sizes) {
+            packed = packLights(lights, hues, sizes);
             upload();
         },
         follow(slots) {
@@ -31,13 +33,20 @@ export function createLightLayer(gl, program) {
         draw(select, time, fill, warp, most = Infinity) {
             if (count() === 0)
                 return;
+            gl.activeTexture(gl.TEXTURE1);
+            const { texture: depth } = copyDepth();
+            gl.bindTexture(gl.TEXTURE_2D, depth);
+            gl.activeTexture(gl.TEXTURE0);
             select(program);
             gl.uniform1f(program.uniform('time'), time);
             gl.uniform1f(program.uniform('fill'), fill);
             gl.uniform1f(program.uniform('warp'), warp);
+            gl.uniform1i(program.uniform('sceneDepth'), 1);
+            gl.disable(gl.DEPTH_TEST);
             gl.bindVertexArray(vertexArray);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(count(), most));
             gl.bindVertexArray(null);
+            gl.enable(gl.DEPTH_TEST);
         },
     };
 }

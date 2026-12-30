@@ -34,6 +34,7 @@ import {
   coneBones,
   pickLights,
   lightBones,
+  lightSizes,
   lightTones,
   spriteLineSprites,
   triangleAreas,
@@ -188,6 +189,7 @@ async function readHull(hullName) {
     try {
       lamps = lightSets(hull);
       found.lights = pickLights(lamps, centre, size, DISTANCE * hull.boundingSphere[3]);
+      if (found.lights.length > 0) found.lightSizes = lightSizes(lamps, size);
       const tones = lightTones(lamps, hull.sof6 === true);
       if (tones) found.lightTones = tones;
     } catch (error) {

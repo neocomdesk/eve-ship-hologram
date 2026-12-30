@@ -276,6 +276,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     const ownLights = {
         lights: skins?.lights?.[hull ?? ''] ?? [],
         lightTones: skins?.lightTones?.[hull ?? ''] ?? null,
+        lightSizes: skins?.lightSizes?.[hull ?? ''] ?? null,
         cones: skins?.cones?.[hull ?? ''] ?? [],
         spins: skins?.spins?.[hull ?? ''] ?? null,
         moves: skins?.moves?.[hull ?? ''] ?? null,
