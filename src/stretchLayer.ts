@@ -1,10 +1,10 @@
 import type { Shot } from './battery.ts';
 import {
   addingLight,
-  createDepthCopy,
   createProgram,
   createRow,
   createTexture,
+  depthCopy,
   type Program,
 } from './gl.ts';
 import type { Arms } from './modules.ts';
@@ -25,7 +25,7 @@ export function createStretchLayer(
   { centre, size }: { centre: ArrayLike<number>; size: number }
 ) {
   const array = gl.createVertexArray();
-  const copyDepth = createDepthCopy(gl);
+  const sceneDepth = depthCopy(gl);
   const kinds = new Map<WeaponKind, Kind>();
   const textures = new Map<Weapon, WebGLTexture[]>();
   const kindOf = (kind: WeaponKind): Kind => {
@@ -73,7 +73,7 @@ export function createStretchLayer(
     draw(select: (program: Program) => void, all: readonly Shot[], fill: number) {
       const shots = all.filter(({ weapon }) => isWeaponKind(weapon.look.kind));
       if (shots.length === 0 || fill <= 0) return;
-      const { texture: depth, width, height } = copyDepth();
+      const { texture: depth, width, height } = sceneDepth.take();
       addingLight(gl, true);
       gl.bindVertexArray(array);
       gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);

@@ -7,6 +7,7 @@ import {
   createPlainTexture,
   createProgram,
   createTexture,
+  depthCopy,
   type Program,
 } from './gl.ts';
 import { MAX_DECALS, packDecalBoxes } from './decals.ts';
@@ -230,6 +231,7 @@ export const SCENE_SHADERS = [
 ] as const;
 
 export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, ghost: Ghost) {
+  const sceneDepth = depthCopy(gl);
   const programs = {
     skin: createProgram(gl, skinShaders),
     shadow: createProgram(gl, shadowShaders),
@@ -820,6 +822,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     gl.enable(gl.DEPTH_TEST);
     drawPaint(select, look, false);
     if (before !== null) drawPaint(select, before, true);
+    sceneDepth.spoil();
     const scroll = live.animating ? time : 0;
     const { look: hiding } = cloak;
     const veiled = { veil, time: scroll, fill: fill * fill, hull: glowRuns, posed: spins };

@@ -155,12 +155,15 @@ export function createTextureMemo(gl: WebGL2RenderingContext) {
     },
   };
 }
-export function createDepthCopy(gl: WebGL2RenderingContext) {
+function createDepthCopy(gl: WebGL2RenderingContext) {
   const texture = gl.createTexture();
   const framebuffer = gl.createFramebuffer();
   let size = '';
-  return () => {
+  let stale = true;
+  const take = () => {
     const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+    if (!stale && size === `${width}x${height}`) return { texture, width, height };
+    stale = false;
     const drawing = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
     if (size !== `${width}x${height}`) {
       size = `${width}x${height}`;
@@ -189,6 +192,15 @@ export function createDepthCopy(gl: WebGL2RenderingContext) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, drawing);
     return { texture, width, height };
   };
+  return { take, spoil: () => void (stale = true) };
+}
+
+const depthCopies = new WeakMap<WebGL2RenderingContext, ReturnType<typeof createDepthCopy>>();
+
+export function depthCopy(gl: WebGL2RenderingContext) {
+  let copy = depthCopies.get(gl);
+  if (!copy) depthCopies.set(gl, (copy = createDepthCopy(gl)));
+  return copy;
 }
 
 export function addingLight(gl: WebGL2RenderingContext, on: boolean) {

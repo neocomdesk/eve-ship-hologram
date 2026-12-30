@@ -1,5 +1,5 @@
 import type { Shot, Vec } from './battery.ts';
-import { addingLight, createProgram, createTexture, createVolume, type Program } from './gl.ts';
+import { addingLight, createProgram, createTexture, createVolume, depthCopy, type Program } from './gl.ts';
 import {
   launchMissile,
   MISSILE_MAPS,
@@ -49,6 +49,7 @@ export function createMissileLayer(
   { centre, size }: MissileHull,
   random: () => number = Math.random
 ) {
+  const sceneDepth = depthCopy(gl);
   const stocks = new Map<Weapon, Stock>();
   let launched = new WeakMap<object, Set<number>>();
   let flying: Flying[] = [];
@@ -261,7 +262,10 @@ export function createMissileLayer(
     draw(select: (program: Program) => void, fill: number) {
       if (fill <= 0 || (flying.length === 0 && !smoking())) return;
       const ready = made();
-      if (flying.length > 0) drawBodies(select, ready, fill);
+      if (flying.length > 0) {
+        drawBodies(select, ready, fill);
+        sceneDepth.spoil();
+      }
       gl.enable(gl.BLEND);
       gl.depthMask(false);
       drawTrails(select, ready, fill);

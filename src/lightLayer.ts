@@ -1,4 +1,4 @@
-import { createDepthCopy, type Program } from './gl.ts';
+import { depthCopy, type Program } from './gl.ts';
 import { LIGHT_VALUES, packLights } from './lights.ts';
 import type { Light } from './skin.ts';
 
@@ -18,7 +18,7 @@ export function createLightLayer(gl: WebGL2RenderingContext, program: Program) {
     gl.vertexAttribDivisor(attribute, 1);
   }
   gl.bindVertexArray(null);
-  const copyDepth = createDepthCopy(gl);
+  const sceneDepth = depthCopy(gl);
   let packed: Float32Array = new Float32Array(0);
   const count = () => packed.length / LIGHT_VALUES;
   const upload = () => {
@@ -43,7 +43,7 @@ export function createLightLayer(gl: WebGL2RenderingContext, program: Program) {
     ) {
       if (count() === 0) return;
       gl.activeTexture(gl.TEXTURE1);
-      const { texture: depth } = copyDepth();
+      const { texture: depth } = sceneDepth.take();
       gl.bindTexture(gl.TEXTURE_2D, depth);
       gl.activeTexture(gl.TEXTURE0);
       select(program);

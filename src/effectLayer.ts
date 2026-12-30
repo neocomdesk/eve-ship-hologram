@@ -15,9 +15,9 @@ import {
 } from './effects.ts';
 import {
   addingLight,
-  createDepthCopy,
   createProgram,
   createTextureMemo,
+  depthCopy,
   type Program,
 } from './gl.ts';
 import { createLive, flareWrites, layerWrites } from './live.ts';
@@ -410,7 +410,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
     gl.uniform4fv(at.transforms2, half.transforms);
     gl.uniform2fv(at.offsets2, layerOffsets({ ...half, clamp: false }, time));
   };
-  const copyDepth = createDepthCopy(gl);
+  const sceneDepth = depthCopy(gl);
   const batch = (flying: boolean) => {
     const meshArray = gl.createVertexArray();
     const flareArray = gl.createVertexArray();
@@ -585,7 +585,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
             gl.depthMask(layer.solid);
             if (depth === null && layer.soft.some((value) => value !== 0)) {
               gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
-              depth = copyDepth().texture;
+              depth = sceneDepth.take().texture;
               gl.bindTexture(gl.TEXTURE_2D, depth);
             }
             gl.uniform4fv(at.soft, layer.soft);
@@ -619,6 +619,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
             }
             gl.uniform1f(at.darken, 0);
             triangles();
+            if (layer.solid) sceneDepth.spoil();
           }
           gl.enable(gl.BLEND);
           gl.depthMask(false);
@@ -639,7 +640,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
         }
         if (flaring > 0) {
           gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
-          gl.bindTexture(gl.TEXTURE_2D, copyDepth().texture);
+          gl.bindTexture(gl.TEXTURE_2D, sceneDepth.take().texture);
           gl.disable(gl.DEPTH_TEST);
           select(flare);
           gl.bindVertexArray(flareArray);

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { compileAhead, createProgram } from './gl.ts';
+import { compileAhead, createProgram, depthCopy } from './gl.ts';
 
 const shaders = ['vertex', 'fragment'] as const;
 
@@ -75,5 +75,39 @@ describe('compileAhead', () => {
     await ahead;
     expect(createProgram(gl, shaders)).toBe(made);
     expect(linkProgram).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('depthCopy', () => {
+  const drawn = () => {
+    const blitFramebuffer = vi.fn();
+    const createTexture = vi.fn(() => ({}));
+    const own = { drawingBufferWidth: 4, drawingBufferHeight: 4, blitFramebuffer, createTexture };
+    const gl = new Proxy(own as object, {
+      get: (_, name) => (name in own ? own[name as keyof typeof own] : () => ({})),
+    }) as WebGL2RenderingContext;
+    return { gl, own, blitFramebuffer, createTexture };
+  };
+
+  it('is one texture for every layer, copied once until something is drawn into the depth', () => {
+    const { gl, blitFramebuffer, createTexture } = drawn();
+    const [one, other] = [depthCopy(gl), depthCopy(gl)];
+    const { texture } = one.take();
+    expect(other.take().texture).toBe(texture);
+    expect(createTexture).toHaveBeenCalledTimes(1);
+    expect(blitFramebuffer).toHaveBeenCalledTimes(1);
+    other.spoil();
+    one.take();
+    other.take();
+    expect(blitFramebuffer).toHaveBeenCalledTimes(2);
+  });
+
+  it('is copied anew once the canvas has another size', () => {
+    const { gl, own, blitFramebuffer } = drawn();
+    const depth = depthCopy(gl);
+    depth.take();
+    own.drawingBufferWidth = 8;
+    expect(depth.take().width).toBe(8);
+    expect(blitFramebuffer).toHaveBeenCalledTimes(2);
   });
 });

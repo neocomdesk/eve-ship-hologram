@@ -5,7 +5,7 @@ import {
   packBoosters,
   type Boosters,
 } from './boosters.ts';
-import { createDepthCopy, createProgram, createTexture, createVolume, type Program } from './gl.ts';
+import { createProgram, createTexture, createVolume, depthCopy, type Program } from './gl.ts';
 import { boosterFlameShaders, boosterSpriteShaders, closeFlameShaders } from './shaders.ts';
 
 const FLOAT_BYTES = 4;
@@ -56,7 +56,7 @@ export function createBoosterLayer(
   gl.uniform1i(closeFlame.uniform('closeNoise'), 3);
   const sprites = instanced(gl, SPRITE_FLOATS);
   const boxes = instanced(gl, PACKED_FLOATS);
-  const copyDepth = createDepthCopy(gl);
+  const sceneDepth = depthCopy(gl);
   let shown: Boosters<WebGLTexture> | null = null;
   let spriteCount = 0;
   let boxCount = 0;
@@ -139,7 +139,7 @@ export function createBoosterLayer(
       throttle: number
     ) {
       if (shown === null) return;
-      const { texture: depth, width, height } = copyDepth();
+      const { texture: depth, width, height } = sceneDepth.take();
       gl.enable(gl.CULL_FACE);
       const drawn = shown.close ? closeFlame : flame;
       select(drawn);
