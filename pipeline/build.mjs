@@ -119,6 +119,7 @@ import { planPaints, writePaints } from './paints.mjs';
 import { planDesigns, writeDesigns } from './designs.mjs';
 import { hazeEntries } from './lib/hologramHaze.mjs';
 import { lookLightsEntry, lookLightsProblems, pickLookLights } from './lib/hologramLookLights.mjs';
+import { missingFiles } from './lib/missingFiles.mjs';
 import { recordName, wornLooks } from './lib/hologramPaints.mjs';
 
 const USAGE = `Usage: node pipeline/build.mjs [options]
@@ -1573,6 +1574,7 @@ const paintIndex = await writePaints({
   maskFiles: planeFiles,
   normals,
   surfaces: surfaceFiles,
+  named: new Set([...opaqueBuilt.values()].flatMap(({ normal, surface }) => [normal, surface])),
   problems,
 });
 const designIndex = await writeDesigns({
@@ -1686,4 +1688,6 @@ console.log(
 console.log(
   `${Object.keys(hullSpins).length} hulls with turning parts, ${Object.keys(hullMoves).length} hulls with an idle pose or keyed parts (${loopedHulls} of them moving), ${otherwiseMoving} more whose parts move another way and stay still, ${heldBones} turning bones held still for what is attached to them, ${derivedCount} parts derived for what sits on a moving part off the ship's frame`
 );
-for (const problem of problems) console.warn(problem);
+const missing = await missingFiles(out);
+for (const problem of [...problems, ...missing]) console.warn(problem);
+if (missing.length > 0) process.exitCode = 1;

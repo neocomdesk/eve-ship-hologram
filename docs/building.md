@@ -145,7 +145,8 @@ colours, and whether the lights and engine glows are there.
 ## Problem lines
 
 The build prints a summary and then a list of problems at the end. Each describes what the viewer does about
-it; none stops the build.
+it; none stops the build. Only `<file> names <name>, which was not written` makes it end with exit code 1: a file
+the build wrote points at one it did not, so do not upload that folder.
 
 - `SKIN faction <name>: ...`, `SKIN pattern <name>: ..., so it is not drawn` or `SKIN material set <id>: ...`: a SKIN
   the build lists without that part (a pattern, a material slot, a mask), or does not list at all (no faction file).
