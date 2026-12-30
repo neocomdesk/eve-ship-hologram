@@ -2,7 +2,7 @@ import { ramp, warpMix, warpRampLength, warpSequence } from "./warpMix.js";
 import { createFlatTexture, createPlainTexture, createProgram, createTexture, } from "./gl.js";
 import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
-import { areaDraws, shownRuns } from "./areaDraws.js";
+import { areaDraws, groupedDraws, shownRuns } from "./areaDraws.js";
 import { PLAIN_LOOK } from "./areaLooks.js";
 import { createHazeLayer } from "./hazeLayer.js";
 import { createBoosterLayer } from "./boosterLayer.js";
@@ -755,9 +755,9 @@ export function createScene(gl, { hull, whole }, ghost) {
             lightBones = followed.bones;
             follows = followed.slots;
             gl.bindBuffer(gl.ARRAY_BUFFER, boneBuffer);
-            gl.bufferData(gl.ARRAY_BUFFER, spins.bones, gl.STATIC_DRAW);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(spins.bones), gl.STATIC_DRAW);
             gl.enableVertexAttribArray(3);
-            gl.vertexAttribPointer(3, 1, gl.UNSIGNED_BYTE, false, 1, 0);
+            gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 4, 0);
             poseSpins(spins, null);
         }
         if (siegeLayer.kind === 'warp' && siegeLeavesWarp())
@@ -837,6 +837,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             live = liveness(turns, spins);
             draws = areaDraws(ghost.partTriangles, skin.areaRuns, ghost.pieces.source, skin.areaLooks?.runs ?? null, skin.finishes?.runs);
             glowRuns = shownRuns(draws, look.sets.map((texture) => texture !== null));
+            draws = draws.map(groupedDraws);
             renderShadow();
             return reach;
         },

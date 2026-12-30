@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaDraws, fillRuns, shownRuns } from './areaDraws.ts';
+import { areaDraws, fillRuns, groupedDraws, shownRuns } from './areaDraws.ts';
 
 describe('fillRuns', () => {
   it('splits a draw where the area finish changes', () => {
@@ -106,5 +106,27 @@ describe('shownRuns', () => {
       { first: 9, count: 1 },
     ]);
     expect(shownRuns(draws, [false, false, false, false])).toEqual([]);
+  });
+});
+
+describe('groupedDraws', () => {
+  it('draws the runs of one paint after each other, keeping every run', () => {
+    const [draws] = areaDraws([6], [[0, 1, 2, 1, 0, 2, 2, 2]]);
+    expect(groupedDraws(draws!).map(({ type, first, count }) => [type, first, count])).toEqual([
+      [0, 0, 1],
+      [0, 2, 2],
+      [2, 1, 1],
+      [2, 4, 2],
+    ]);
+  });
+
+  it('keeps runs of another look or finish apart', () => {
+    const draws = areaDraws([3], null, undefined, [[0, 1, 1, 1, 0, 1]], [[0, 2, 1, 1]])[0]!;
+    expect(groupedDraws(draws)).toEqual(draws);
+    expect(groupedDraws(areaDraws([3], null, undefined, [[0, 1, 1, 1, 0, 1]])[0]!)).toEqual([
+      { type: 0, first: 0, count: 1 },
+      { type: 0, first: 2, count: 1 },
+      { type: 0, look: 1, first: 1, count: 1 },
+    ]);
   });
 });

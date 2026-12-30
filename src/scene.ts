@@ -11,7 +11,7 @@ import {
 } from './gl.ts';
 import { MAX_DECALS, packDecalBoxes } from './decals.ts';
 import { MAX_ENGINES } from './engines.ts';
-import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
+import { areaDraws, groupedDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
 import { PLAIN_LOOK, type AreaLook } from './areaLooks.ts';
 import { createHazeLayer } from './hazeLayer.ts';
 import { createBoosterLayer } from './boosterLayer.ts';
@@ -882,9 +882,9 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       lightBones = followed.bones;
       follows = followed.slots;
       gl.bindBuffer(gl.ARRAY_BUFFER, boneBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, spins.bones, gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(spins.bones), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(3);
-      gl.vertexAttribPointer(3, 1, gl.UNSIGNED_BYTE, false, 1, 0);
+      gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 4, 0);
       poseSpins(spins, null);
     }
     if (siegeLayer.kind === 'warp' && siegeLeavesWarp()) moveToWarp('rest', false, time);
@@ -967,6 +967,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         draws,
         look.sets.map((texture) => texture !== null)
       );
+      draws = draws.map(groupedDraws);
       renderShadow();
       return reach;
     },
