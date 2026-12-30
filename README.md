@@ -252,9 +252,10 @@ reveal from the hologram always uses `'blocks'`.
   - `{ result: 'drawn' }`
   - `{ result: 'partial', missing }`: drawn without some of it. `missing` holds `unknown-material` or
     `unknown-pattern` (newer than the build) or `mask-unavailable` (a pattern's mask did not load).
-  - `{ result: 'refused', reason }`: the type's own paint stays. `malformed`; `other-hull`; `hull-takes-no-design`;
-    `no-designs` (the build has no design file); `unavailable` (it did not load, so trying again may help);
-    `hull-unpainted` (the hull could not be painted at all).
+  - `{ result: 'refused', reason }`: the ship wears the type's own paint. `malformed`; `other-hull`;
+    `hull-takes-no-design`; `no-designs` (the build has no design file); `unavailable` (a file did not load, so trying
+    again may help; when it was one of the ship's own files, the ship keeps what it wore before); `hull-unpainted`
+    (the build has no paint for the hull).
 
 - `designReport()`: the same answer for the design worn now, once it is on, for one given to `show`; `null`
   without a design.

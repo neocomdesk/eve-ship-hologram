@@ -350,6 +350,88 @@ describe('createHologram', () => {
     expect(await view.designReport()).toEqual({ result: 'refused', reason: 'unavailable' });
   });
 
+  describe('when a load fails', () => {
+    const own = { diffuse: [0, 0, 0], fresnel: [0, 0, 0], dust: [0, 0, 0], gloss: 1 };
+    const design = {
+      ship_type_id: 587,
+      layout: { slots: [{ id: 1, configuration: { nanocoating: { id: 10 } } }] },
+    };
+    const serve = () => {
+      answer({
+        ...SKINS,
+        factions: { minmatarbase: { glow: [1, 0, 0], materials: [own, own, own, own] } },
+        pointLightsInSiege: { mf4_t1: { minmatarbase: [] } },
+        designs: 'designs.ab12',
+      });
+      const others = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (url: string) => {
+        if (!url.includes('designs.')) return others(url);
+        const file = {
+          types: { 587: 500002 },
+          slots: { 500002: [4, 3, 2, 1] },
+          materials: { 10: { ...own, gloss: 7 } },
+          patterns: {},
+        };
+        return { ok: true, status: 200, json: async () => file };
+      });
+    };
+    const showing = async (options = {}) => {
+      const loadSkin = vi.spyOn(await import('./skin.ts'), 'loadSkin');
+      const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, options);
+      return { view, loadSkin };
+    };
+
+    it('says the design is unavailable, not that the hull has no paint', async () => {
+      serve();
+      const { view, loadSkin } = await showing();
+      await view.designReport();
+      applySkin.mockClear();
+      loadSkin.mockRejectedValueOnce(new TypeError('offline'));
+      expect(await view.setDesign(design)).toEqual({ result: 'refused', reason: 'unavailable' });
+      expect(applySkin).not.toHaveBeenCalled();
+      loadSkin.mockResolvedValueOnce(null);
+      expect(await view.setDesign(design)).toEqual({ result: 'refused', reason: 'hull-unpainted' });
+    });
+
+    it('keeps the design and its report when the rest of a compact view does not load', async () => {
+      serve();
+      const { view, loadSkin } = await showing({ compact: true, design });
+      expect(await view.designReport()).toEqual({ result: 'drawn' });
+      applySkin.mockClear();
+      loadSkin.mockRejectedValueOnce(new TypeError('offline'));
+      view.setSiege(true);
+      await vi.waitFor(() => expect(loadSkin.mock.lastCall![6]).toMatchObject({ siege: true }));
+      expect(await view.designReport()).toEqual({ result: 'drawn' });
+      expect(applySkin).not.toHaveBeenCalled();
+      view.setSiege(true);
+      await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
+      expect(await view.designReport()).toEqual({ result: 'drawn' });
+    });
+
+    it('fetches the paint of a SKIN once, so the rest of a compact view cannot lose it', async () => {
+      serve();
+      const others = fetchMock.getMockImplementation()!;
+      const coat = Array.from({ length: 4 }, () => ({ ...own, gloss: 7 }));
+      const files: Record<string, unknown> = {
+        'paints/index.1.json': { types: { 587: [[1, 'Red', 5]] }, files: { 5: 'red.1' } },
+        'paints/red.1.json': { materials: coat },
+      };
+      fetchMock.mockImplementation(async (url: string) => {
+        const file = files[url.slice(BASE.length)];
+        if (file) return { ok: true, status: 200, json: async () => file };
+        const answered = await others(url);
+        if (!url.endsWith('skins.json')) return answered;
+        return { ...answered, json: async () => ({ ...(await answered.json()), paints: 'index.1' }) };
+      });
+      const { view } = await showing({ compact: true, skin: 5 });
+      await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
+      delete files['paints/red.1.json'];
+      view.setSiege(true);
+      await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(2));
+      expect(applySkin.mock.lastCall![0].colors.materials[0].gloss).toBe(7);
+    });
+  });
+
   it('fills in at once when not animated, and keeps the bare hull without a skin', async () => {
     answer();
     await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {

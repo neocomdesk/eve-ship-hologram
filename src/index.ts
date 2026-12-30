@@ -10,7 +10,7 @@ import {
   type DesignReport,
   type SkinDesign,
 } from './designs.ts';
-import { paintSource, type SkinChoice } from './paints.ts';
+import { paintSource, type Paint, type SkinChoice } from './paints.ts';
 import {
   hasClips,
   hasDirtMap,
@@ -178,10 +178,15 @@ export function createHologram(urls: HologramUrls): Hologram {
         return skin == null ? Promise.resolve(null) : paints.paint(typeId, skin, loading);
       };
       let chosen: Choice = { skin, design };
+      let painted: { choice: Choice; paint: Paint | null } | null = null;
       let latest: Promise<DesignReport | null> = Promise.resolve(null);
       let wearing = new AbortController();
       signal.addEventListener('abort', () => wearing.abort(), { once: true });
-      const wear = (choice: Choice, animateIt = animate, quiet = false) => {
+      const wear = (
+        choice: Choice,
+        animateIt = animate,
+        standing: { report: DesignReport | null } | null = null
+      ) => {
         chosen = choice;
         wearing.abort();
         const request = (wearing = new AbortController());
@@ -191,7 +196,13 @@ export function createHologram(urls: HologramUrls): Hologram {
           choice.design == null || loading.aborted
             ? null
             : designReport(worn?.design ?? null, refusal);
-        return paintOf(choice, loading)
+        const paint =
+          painted?.choice === choice ? Promise.resolve(painted.paint) : paintOf(choice, loading);
+        return paint
+          .then((found) => {
+            painted = { choice, paint: found };
+            return found;
+          })
           .catch((error: unknown) => {
             if (choice.design != null)
               refusal = error instanceof DesignRefused ? error.reason : 'unavailable';
@@ -208,20 +219,24 @@ export function createHologram(urls: HologramUrls): Hologram {
                 return null;
               }
               omitted = loaded.omitted;
-              await shown.applySkin(loaded, animate, quiet, animateIt);
+              await shown.applySkin(loaded, animate, standing !== null, animateIt);
               return report(loaded);
             },
-            () => report(null)
+            () => {
+              if (standing) return standing.report;
+              refusal = 'unavailable';
+              return report(null);
+            }
           );
       };
       latest = wear(chosen);
       const load = (more: Partial<typeof detail>) => {
         Object.assign(detail, more);
         const awaited = latest;
-        void awaited.then(() => {
+        void awaited.then((report) => {
           if (awaited !== latest || signal.aborted) return;
           if ((detail.siege && omitted.siege) || (detail.bends && omitted.bends))
-            latest = wear(chosen, animate, true);
+            latest = wear(chosen, animate, { report });
         });
       };
       let logos = new AbortController();
