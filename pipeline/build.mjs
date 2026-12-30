@@ -1304,8 +1304,12 @@ async function warpTiming(key) {
   for (const set of pick.sets) {
     if (!factionGroups[faction]?.includes(set.visibilityGroup) || set.unreadable) continue;
     for (const item of set.items) {
-      const timing = await effectReader.warpTiming(pick.controllers, item, factionColors[faction]);
-      if (timing) return timing;
+      try {
+        const timing = await effectReader.warpTiming(pick.controllers, item, factionColors[faction]);
+        if (timing) return timing;
+      } catch (error) {
+        problems.push(`warp timing ${key}: ${error.message}`);
+      }
     }
   }
   return {};
