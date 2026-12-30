@@ -217,7 +217,8 @@ reveal from the hologram always uses `'blocks'`.
     that point, holds for as long as the slot is on, and closes over a second when it is switched off.
   - A missile launcher looses its missiles at that point. Each leaves its tube, turns and flies there with its flame and
     smoke, at the speed most missiles of its size have, and is gone when it arrives: no explosion is drawn. Missiles
-    already flying finish after the launcher is switched off, but a jump to warp takes them away.
+    already flying finish after the launcher is switched off, but a jump to warp takes them
+    away; a cloak does not, as in the game.
   - An afterburner or microwarpdrive: the engines burn at full and light the hull around them more.
   - A shield booster lights bands in the ship's shield in its race's colours at the start of each cycle, and a shield
     hardener arcs. A damage control sweeps the hull with its overlay. They

@@ -8,8 +8,8 @@ _Recorded 2026-12-29._
   gun's firing effect and played on the shot's own clock.
 - **Falloff maps are numbers, not images.** The game's `laser.dds` and `blast.dds` are rows of floats up to 100 and
   4000 times white, which is what makes the thin white core. The weapon file carries them.
-- **The light at the muzzle** goes into the free places of the hull's 64 lights, with noise at its mean, as the other
-  lights are read.
+- **The light at the muzzle** goes into 64 places kept free after all the hull's lights (`SPARE_LIGHTS`), with noise at
+  its mean, as the other lights are read.
 - **The colour is the gun file's own.** In the game the loaded charge recolours the shot; the viewer is not told the
   charge.
 - **Left out:** what is drawn at the target (there is none), and the smoke and sparks at the muzzle, which are GPU
