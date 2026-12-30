@@ -36,6 +36,10 @@ export declare function createGhost(gl: WebGL2RenderingContext, { hull, normalMa
     readonly triangleCount: number;
     showPieces(next: ShownHull): void;
     draw(eye: Eye, seconds?: number): void;
+    mirrored(seconds: number): {
+        sky: WebGLTexture | null;
+        mix: number;
+    };
     shifting(): boolean;
     readonly sky: KeptSky;
     setSky(faces: ImageBitmap[]): void;

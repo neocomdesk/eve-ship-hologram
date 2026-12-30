@@ -93,6 +93,12 @@ export function createGhost(
   let backdropFadeStart: number | null = null;
   let skyReady = sky?.ready ?? false;
   let padding = sky?.padding ?? 0;
+  const backdropMixAt = (seconds: number) => {
+    if (backdropBefore === null) return 1;
+    backdropFadeStart ??= seconds;
+    const raw = Math.min(1, (seconds - backdropFadeStart) / BACKDROP_FADE_SECONDS);
+    return raw * raw * (3 - 2 * raw);
+  };
   const dropSky = (old: Backdrop | null) => {
     if (old?.sky) gl.deleteTexture(old.sky);
   };
@@ -131,12 +137,7 @@ export function createGhost(
     gl.enable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);
-    let backdropMix = 1;
-    if (backdropBefore !== null) {
-      backdropFadeStart ??= seconds;
-      const raw = Math.min(1, (seconds - backdropFadeStart) / BACKDROP_FADE_SECONDS);
-      backdropMix = raw * raw * (3 - 2 * raw);
-    }
+    const backdropMix = backdropMixAt(seconds);
     const backdrops: [Backdrop, number][] =
       backdropBefore === null
         ? [[backdrop, 1]]
@@ -213,6 +214,10 @@ export function createGhost(
     },
     draw(eye: Eye, seconds = 0) {
       ground(select(eye), seconds, 0, true);
+    },
+    mirrored(seconds: number) {
+      const sky = backdrop.sky ?? (skyReady ? textures.nebula : null);
+      return { sky, mix: backdropMixAt(seconds) };
     },
     shifting() {
       return backdropBefore !== null;

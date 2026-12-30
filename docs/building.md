@@ -87,6 +87,7 @@ out/
   bodies/         <hull>.<hash>.json       the bodies a strategic cruiser's subsystems make
                   <hull>_<abcd>.<hash>.json    what is worn by one of them
   backdrop/       nebula-0..5.webp, sky-<race>-0..5.webp, grid.webp   the scene behind and below the ship
+                  studio-0..5.webp         what a ship on a transparent background mirrors
 ```
 
 Every file under a folder carries a hash of its content in its name, except `backdrop/`; `ships.json` and

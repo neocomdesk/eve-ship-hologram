@@ -95,7 +95,11 @@ vec3 placed(vec3 position) {
   return placedBy(position, int(bone));
 }
 `;
+export const BACKDROP_EXPOSURE = 1.5;
 export const storedLight = `
+vec3 toLinear(vec3 value) {
+  return pow(value, vec3(2.2));
+}
 vec3 encoded(vec3 linear) {
   linear = max(linear, vec3(1e-35));
   return mix(pow(linear, vec3(1.0 / 2.4)) * 1.055 - 0.055, linear * 12.92, lessThan(linear, vec3(0.0031308)));
@@ -505,10 +509,21 @@ void main() {
 }`,
 ];
 const reflecting = `const float PI = 3.14159265;
-const float BACKDROP_EXPOSURE = 1.5;
-const float MIRROR_LODS = 6.0;
-const float BACKDROP_LODS = 1.585;
+const float MIRROR_LEVELS = 7.0;
 const vec3 SUN_LIGHT = vec3(2.0);
+
+const float LEVEL_TILT = 127.0 / 255.0;
+const float BAKED_TILT = 126.0 / 255.0;
+const float BAKED_BLUE = 128.0 / 255.0;
+
+vec2 clientTilt(vec2 at, vec2 dx, vec2 dy) {
+  vec3 here = texture(normalMap, at).xyz;
+  if (abs(here.z - BAKED_BLUE) > 0.01) return (here.xy - LEVEL_TILT) * 2.0;
+  vec2 grid = vec2(textureSize(normalMap, 0));
+  float shrunk = 0.5 * log2(max(max(dot(dx * grid, dx * grid), dot(dy * grid, dy * grid)), 1e-8));
+  vec2 blurred = texture(normalMap, at, 1.0).xy;
+  return here.xy - BAKED_TILT + (here.xy - blurred) * clamp(1.0 - shrunk, 0.0, 1.0);
+}
 
 vec3 detailedNormal(vec3 smoothed, vec2 at, vec4 relief) {
   vec3 normal = normalize(smoothed);
@@ -518,19 +533,14 @@ vec3 detailedNormal(vec3 smoothed, vec2 at, vec4 relief) {
   vec3 u = across * dx.x + down * dy.x;
   vec3 v = across * dx.y + down * dy.y;
   float size = inversesqrt(max(max(dot(u, u), dot(v, v)), 1e-20));
-  vec2 tilt = texture(normalMap, at).xy * 2.0 - 1.0;
-  float rise = mix(sqrt(max(0.0, 1.0 - min(dot(tilt, tilt), 0.95))), 1.0 + relief.z, relief.w);
-  tilt += relief.xy;
-  return normalize((u * tilt.x - v * tilt.y) * size + normal * rise);
-}
-
-vec3 toLinear(vec3 value) {
-  return pow(value, vec3(2.2));
+  vec2 tilt = clientTilt(at, dx, dy) + relief.xy;
+  return normalize((u * tilt.x - v * tilt.y) * size + normal * (1.0 + relief.z * relief.w));
 }
 
 vec3 surroundings(vec3 direction, float roughness) {
-  float lod = roughness * MIRROR_LODS + BACKDROP_LODS;
-  return toLinear(unshoulder(textureLod(nebula, direction, lod).rgb)) / BACKDROP_EXPOSURE;
+  float narrow = pow(roughness, 8.0);
+  float level = MIRROR_LEVELS * (1.0 - log2(2.0 / narrow - 1.0) / 28.0);
+  return textureLod(mirrorSky, direction, max(level, 0.0)).rgb;
 }
 
 vec3 mirrored(vec3 fresnel, float roughness, float facing) {
@@ -622,7 +632,7 @@ uniform float patternGloss[2];
 uniform float patterned;
 uniform int patternBlend;
 uniform float flatMaterial;
-uniform samplerCube nebula;
+uniform samplerCube mirrorSky;
 uniform sampler2D normalMap;
 uniform sampler2D skin;
 uniform sampler2D surface;
@@ -791,14 +801,16 @@ vec3 pointLit(vec3 normal, vec3 toEye, vec3 diffuse, vec3 fresnel, float gloss, 
   return lit;
 }
 
-vec3 shaded(vec3 diffuse, vec3 fresnel, float gloss, float minified, vec3 normal, vec3 toEye, vec3 keyDirection, float key, vec3 ambient) {
-  float roughness = clamp(1.0 - gloss + minified * 0.06, 0.12, 1.0);
+vec3 shaded(vec3 diffuse, vec3 fresnel, float gloss, vec3 normal, vec3 toEye, vec3 keyDirection, float key, vec3 ambient) {
+  float roughness = clamp(1.0 - gloss, 0.12, 1.0);
   vec3 around = mirrored(fresnel, roughness, max(dot(normal, toEye), 0.0));
   float towards = max(dot(keyDirection, normalize(keyDirection + toEye)), 0.0);
   vec3 scattered = 1.0 - schlick(fresnel, towards);
   vec3 light = diffuse * (scattered * SUN_LIGHT * key + (1.0 - around) * ambient);
   light += sheen(fresnel, roughness, normal, toEye, keyDirection) * SUN_LIGHT * key;
-  return light + surroundings(reflect(-toEye, normal), roughness) * around;
+  vec3 mirror = reflect(-toEye, normal);
+  float open = clamp(10.0 * (1.0 - roughness * roughness) * dot(normalize(smoothNormal), mirror) + 1.0, 0.0, 1.0);
+  return light + surroundings(mirror, roughness) * around * open;
 }
 
 float patternCover(sampler2D mask, vec2 at, vec2 border) {
@@ -931,9 +943,6 @@ void main() {
 
   vec3 toEye = normalize(eye - point);
   float facing = max(dot(normal, toEye), 0.0);
-  vec2 grid = vec2(textureSize(normalMap, 0));
-  vec2 ddx = dFdx(at) * grid, ddy = dFdy(at) * grid;
-  float minified = max(0.0, 0.5 * log2(max(max(dot(ddx, ddx), dot(ddy, ddy)), 1e-8)) + 1.0);
 
   vec3 offset = point + normal * 0.004;
   vec3 lp = vec3(dot(offset, shadowRight), dot(offset, shadowUp), dot(offset, keyDirection)) / (shadowReach * 1.05);
@@ -949,8 +958,8 @@ void main() {
   float spun = 1.0 - lampLit;
   float key = mix(max((dot(normal, keyDirection) + WRAP) / (1.0 + WRAP), 0.0) * mix(SHADOWED_SUN, 1.0, lit), SPUN_SUN, spun);
   vec3 ambient = (surroundings(mix(normal, SPUN_SKY, spun), 1.0) + AMBIENT_FLOOR) / PI * AMBIENT_GAIN;
-  vec3 light = shaded(diffuse, fresnel, gloss, minified, normal, toEye, keyDirection, key, ambient) * clean;
-  if (dirt > 0.0) light += shaded(dustyDiffuse, dustyFresnel, dustyGloss, minified, normal, toEye, keyDirection, key, ambient) * dirt;
+  vec3 light = shaded(diffuse, fresnel, gloss, normal, toEye, keyDirection, key, ambient) * clean;
+  if (dirt > 0.0) light += shaded(dustyDiffuse, dustyFresnel, dustyGloss, normal, toEye, keyDirection, key, ambient) * dirt;
   light *= mix(open, max(open, SPUN_OPEN), spun);
   if (pointCount > 0) light += powered * pointLit(normal, toEye, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
 
@@ -1258,7 +1267,7 @@ export const glassShaders = [
 in vec3 point;
 in vec3 outward;
 in vec4 layerAt;
-uniform samplerCube nebula;
+uniform samplerCube mirrorSky;
 uniform sampler2D normalMap;
 uniform sampler2D materialMap;
 uniform sampler2D paintMap;

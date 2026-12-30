@@ -13,5 +13,5 @@ _Recorded 2026-12-30. Closes "Not explained" in `20261230-010000-lights-dim-arou
   0.05% to 0.8% of the pixels move by more than 8 of 255.
 - **The lamps were right.** Their two spotlights a side, colour, reach, cone and glowing core match their file and the
   engine. The dirt level matters little: at Show Info's -1.5 the pool gains 10%.
-- **The sun and the sky keep the term.** They were fitted with it in (`20261230-020000`), and taking it out turns panel
-  edges blue. It is a known departure from the game.
+- **The sun and the sky lost the term too,** once the panel edges it hid were read at the client's tilt
+  (`20261230-120000-the-hull-mirrors-a-filtered-sky.md`).

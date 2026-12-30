@@ -210,19 +210,21 @@ export function createHologram(urls) {
             const back = async (next, fade) => {
                 backing.abort();
                 const request = (backing = new AbortController());
-                if (next === 'default' || next === 'transparent') {
-                    shown.setBackground(null, next === 'transparent', fade);
+                if (next === 'default') {
+                    shown.setBackground(null, false, fade);
                     return;
                 }
-                const faces = await loadFaces(set.backdrop.sky(next), request.signal).catch(() => null);
+                const clear = next === 'transparent';
+                const files = clear ? set.backdrop.studio : set.backdrop.sky(next);
+                const faces = await loadFaces(files, request.signal).catch(() => null);
                 if (request.signal.aborted) {
                     for (const bitmap of faces ?? [])
                         bitmap.close();
                     return;
                 }
-                shown.setBackground(faces, false, fade);
+                shown.setBackground(faces, clear, fade);
             };
-            if (background !== 'default' && background !== 'transparent')
+            if (background !== 'default')
                 void back(background, animate);
             return {
                 setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),

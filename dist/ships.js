@@ -8,6 +8,7 @@ function backdropOf({ backdropUrl }) {
     return {
         nebula: Array.from({ length: NEBULA_FACES }, (_, i) => `${backdropUrl}nebula-${i}.webp`),
         grid: `${backdropUrl}grid.webp`,
+        studio: Array.from({ length: NEBULA_FACES }, (_, i) => `${backdropUrl}studio-${i}.webp`),
         sky: (name) => Array.from({ length: NEBULA_FACES }, (_, i) => `${backdropUrl}sky-${name}-${i}.webp`),
     };
 }

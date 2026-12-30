@@ -203,8 +203,8 @@ reveal from the hologram always uses `'blocks'`.
   `direction` is 0 ahead of the bow, 90 to starboard, 180 astern and 270 to port, and goes round; `height` runs from
   -90 (straight below) to 90 (straight above) and stops there. The exported `DEFAULT_SUN` (about 320 and 33) is where
   the sun rests, for a control's starting values. Call it on every pointer move of a drag: only the last call before a
-  frame is drawn. Sunlight, its highlights and the shadows move; the sky's light and reflections stay with the scene,
-  as no background lights the ship.
+  frame is drawn. Sunlight, its highlights and the shadows move; the sky's light and reflections come from the
+  background, which the ship mirrors.
 - `setDirt(level)`: show the hull dirtier or cleaner, at once; `setDirt(null)` puts it back. The levels are the
   game's: `DIRT.cleanest` (-2, just cleaned; the game leaves a third of the grime on), `DIRT.usual` (0, the fitting
   window) and `DIRT.dirtiest` (0.7, where a ship never cleaned ends up). A level beyond them stops at the nearest.
