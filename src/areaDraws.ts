@@ -75,6 +75,17 @@ export function areaDraws(
   });
 }
 
+export function groupedDraws(draws: readonly AreaDraw[]): AreaDraw[] {
+  const groups = new Map<string, AreaDraw[]>();
+  for (const draw of draws) {
+    const key = `${draw.type}:${draw.look ?? 0}:${draw.finish ?? 0}`;
+    const group = groups.get(key);
+    if (group) group.push(draw);
+    else groups.set(key, [draw]);
+  }
+  return [...groups.values()].flat();
+}
+
 export type TriangleRun = Pick<AreaDraw, 'first' | 'count'>;
 
 export function shownRuns(draws: readonly AreaDraw[][], shown: readonly boolean[]): TriangleRun[] {

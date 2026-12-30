@@ -68,6 +68,15 @@ describe('createScene setPose', () => {
     expect(called('uniform4fv').length).toBeGreaterThan(posed);
   });
 
+  it('gives the parts as floats, which every driver reads without converting each draw', () => {
+    const { gl, called } = fakeGl();
+    sceneOf(gl, files).setPose(idle);
+    expect(called('vertexAttribPointer').at(-1)).toEqual([3, 1, gl.FLOAT, false, 4, 0]);
+    expect(called('bufferData').some(([, data]) => data instanceof Uint8Array)).toBe(false);
+    const parts = called('bufferData').findLast(([, data]) => data?.length === hull.vertices);
+    expect([...parts![1]]).toEqual([0, 0, 0, 1, 1, 1]);
+  });
+
   it('reaches as far as a carried turn swings a part', () => {
     const { gl } = fakeGl();
     const small = [[2, 0, 0], [2.1, 0, 0], [2, 0.1, 0], ...corners.slice(3)];

@@ -98,7 +98,7 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
     if (poser) {
       bones = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, bones);
-      gl.bufferData(gl.ARRAY_BUFFER, poser.bones, gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(poser.bones), gl.STATIC_DRAW);
     }
     return {
       vertices,
@@ -123,7 +123,7 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
     if (model.bones) {
       gl.bindBuffer(gl.ARRAY_BUFFER, model.bones);
       gl.enableVertexAttribArray(11);
-      gl.vertexAttribPointer(11, 1, gl.UNSIGNED_BYTE, false, 1, 0);
+      gl.vertexAttribPointer(11, 1, gl.FLOAT, false, 4, 0);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, instances);
     const instanced = (location: number, size: number, offset: number) => {
