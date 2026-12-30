@@ -58,6 +58,10 @@ describe('the light buffer', () => {
   it('is read back to light before the film curve', () => {
     expect(shaders.toneShaders[1]).toContain('film(decoded(here.rgb))');
   });
+
+  it('is encoded to sRGB after the film curve', () => {
+    expect(shaders.toneShaders[1]).toContain('encoded(film(decoded(here.rgb)))');
+  });
 });
 
 describe('skinShaders', () => {

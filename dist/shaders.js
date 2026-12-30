@@ -103,38 +103,23 @@ vec3 decoded(vec3 stored) {
 }
 `;
 const film = `
-const float DISPLAY_GAMMA = 2.2;
-const float FILM_SEEN_SATURATION = 0.96;
-const float FILM_TONED_SATURATION = 0.93;
-const float FILM_SLOPE = 0.95;
-const float FILM_TOE = 0.285;
-const float FILM_SHOULDER = 0.99;
-const float FILM_WHITE_CLIP = 0.985;
-const float FILM_MATCH = 0.18;
-const mat3 TO_AP1 = mat3(0.6131, 0.0702, 0.0206, 0.3395, 0.9164, 0.1096, 0.0474, 0.0134, 0.8698);
-const mat3 FROM_AP1 = mat3(1.7051, -0.1303, -0.024, -0.6218, 1.1408, -0.129, -0.0833, -0.0105, 1.153);
-const vec3 AP1_LUMA = vec3(0.2722, 0.6741, 0.0537);
+const float FILM_EXPOSURE = 1.1309;
+const float FILM_WHITE = 2.5;
+const float FILM_SHOULDER = 0.125;
+const float FILM_LINEAR = 0.25;
+const float FILM_LINEAR_ANGLE = 0.1;
+const float FILM_TOE = 0.15;
+const float FILM_TOE_TOP = 0.021;
+const float FILM_TOE_BOTTOM = 0.3;
+
+vec3 filmic(vec3 light) {
+  vec3 top = light * (FILM_SHOULDER * light + FILM_LINEAR_ANGLE * FILM_LINEAR) + FILM_TOE * FILM_TOE_TOP;
+  vec3 bottom = light * (FILM_SHOULDER * light + FILM_LINEAR) + FILM_TOE * FILM_TOE_BOTTOM;
+  return top / bottom - FILM_TOE_TOP / FILM_TOE_BOTTOM;
+}
 
 vec3 film(vec3 light) {
-  vec3 seen = TO_AP1 * light;
-  seen = mix(vec3(dot(seen, AP1_LUMA)), seen, FILM_SEEN_SATURATION);
-  float toeScale = 1.0 - FILM_TOE;
-  float shoulderScale = 1.0 + FILM_WHITE_CLIP - FILM_SHOULDER;
-  float bend = FILM_MATCH / toeScale - 1.0;
-  float toeMatch = log(FILM_MATCH) / log(10.0) - 0.5 * log((1.0 + bend) / (1.0 - bend)) * (toeScale / FILM_SLOPE);
-  float straightMatch = (1.0 - FILM_TOE) / FILM_SLOPE - toeMatch;
-  float shoulderMatch = FILM_SHOULDER / FILM_SLOPE - straightMatch;
-  vec3 stops = log(max(seen, vec3(1e-10))) / log(10.0);
-  vec3 straight = FILM_SLOPE * (stops + straightMatch);
-  vec3 toe = 2.0 * toeScale / (1.0 + exp((-2.0 * FILM_SLOPE / toeScale) * (stops - toeMatch)));
-  vec3 shoulder = 1.0 + FILM_WHITE_CLIP - 2.0 * shoulderScale / (1.0 + exp((2.0 * FILM_SLOPE / shoulderScale) * (stops - shoulderMatch)));
-  toe = mix(straight, toe, lessThan(stops, vec3(toeMatch)));
-  shoulder = mix(straight, shoulder, greaterThan(stops, vec3(shoulderMatch)));
-  vec3 along = clamp((stops - toeMatch) / (shoulderMatch - toeMatch), 0.0, 1.0);
-  along = (3.0 - 2.0 * along) * along * along;
-  vec3 toned = mix(toe, shoulder, along);
-  toned = mix(vec3(dot(toned, AP1_LUMA)), toned, FILM_TONED_SATURATION);
-  return clamp(FROM_AP1 * max(toned, 0.0), 0.0, 1.0);
+  return clamp(filmic(2.0 * FILM_EXPOSURE * light) / filmic(vec3(FILM_WHITE)), 0.0, 1.0);
 }
 `;
 export const fullScreen = `${common}
@@ -1341,7 +1326,7 @@ void main() {
   vec4 here = texelFetch(light, ivec2(gl_FragCoord.xy), 0);
   float hull = floor(here.a * SAMPLES + 0.25) / SAMPLES;
   float sheet = max(here.a - hull, 0.0) / PLANE_COVER;
-  vec3 toned = pow(film(decoded(here.rgb)), vec3(1.0 / DISPLAY_GAMMA));
+  vec3 toned = encoded(film(decoded(here.rgb)));
   colour = vec4(toned, min(hull + sheet * max(toned.r, max(toned.g, toned.b)), 1.0));
 }`,
 ];
