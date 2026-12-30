@@ -323,6 +323,7 @@ problems.push(...turretProblems);
 const moduleLooks = await readModuleLooks({
   open,
   races: new Set(Object.values(shipRaces).map(([, race]) => race)),
+  readMesh: effectReader.mesh,
 });
 problems.push(...moduleLooks.problems);
 

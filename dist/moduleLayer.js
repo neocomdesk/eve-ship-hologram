@@ -1,8 +1,10 @@
 import { addingLight, createProgram, createTexture, createVolume } from "./gl.js";
 import { createRuns } from "./moduleRuns.js";
 import { armorShaders, overlayShaders, SHIELD_RINGS, SHIELD_SIDES, shieldShaders, } from "./moduleShaders.js";
+import { scaledDraws } from "./played.js";
 import { playedLook } from "./weapon.js";
 const NEARER = -1;
+const BURST_REACH = 3;
 const INDEX_BYTES = 4;
 const LOOK_SHADERS = {
     shield: shieldShaders,
@@ -10,10 +12,14 @@ const LOOK_SHADERS = {
     overlay: overlayShaders,
 };
 export const moduleShaders = (modules) => [
-    ...new Set(modules.flatMap(({ look }) => (look ? [LOOK_SHADERS[look.kind]] : []))),
+    ...new Set(modules.flatMap(({ look }) => (look && look.kind !== 'burst' ? [LOOK_SHADERS[look.kind]] : []))),
 ];
-const partsOf = (look) => look.kind === 'overlay' ? look.layers : [look];
-export function createModuleLayer(gl, { centre, size, radius }) {
+const partsOf = (look) => {
+    if (look.kind === 'burst')
+        return [];
+    return look.kind === 'overlay' ? look.layers : [look];
+};
+export function createModuleLayer(gl, batch, { centre, size, radius }) {
     const programs = new Map();
     const shown = new Map();
     const empty = gl.createVertexArray();
@@ -43,7 +49,12 @@ export function createModuleLayer(gl, { centre, size, radius }) {
             played: look.kind === 'overlay'
                 ? playedLook({ stretches: look.layers.map((layer) => ({ ...layer, delay: 0 })) })
                 : null,
+            burst: null,
         };
+        if (look.kind === 'burst') {
+            made.burst = batch();
+            made.burst.set([scaledDraws(look.draws, (BURST_REACH * radius) / size)]);
+        }
         shown.set(look, made);
         return made;
     };
@@ -102,7 +113,7 @@ export function createModuleLayer(gl, { centre, size, radius }) {
                 hardening?.advance(elapsed, moving);
             }
         },
-        draw(select, { time, fill, hull, posed }) {
+        draw(select, { time, fill, away, hull, posed }) {
             if (fill <= 0 || !busy())
                 return;
             addingLight(gl, true);
@@ -113,6 +124,8 @@ export function createModuleLayer(gl, { centre, size, radius }) {
             for (const one of shown.values()) {
                 const { look, textures, runs, hardening, played } = one;
                 if (!runs.busy && !hardening?.busy)
+                    continue;
+                if (look.kind === 'burst')
                     continue;
                 const program = programOf(look.kind);
                 select(program);
@@ -138,6 +151,14 @@ export function createModuleLayer(gl, { centre, size, radius }) {
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_3D, null);
             addingLight(gl, false);
+            for (const { look, runs, burst } of shown.values()) {
+                if (look.kind !== 'burst')
+                    continue;
+                for (const { time: since, strength } of runs.plays(look.length)) {
+                    burst.pose(look.times, since);
+                    burst.draw(select, time, fill * strength * (1 - away));
+                }
+            }
         },
     };
 }

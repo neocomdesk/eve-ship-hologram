@@ -4,6 +4,7 @@ export const SHIP_KINDS = [
     'shieldHardener',
     'armorHardener',
     'damageControl',
+    'commandBurst',
 ];
 const TANK = 'tank';
 const TANK_LOOKS = {

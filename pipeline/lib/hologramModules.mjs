@@ -1,4 +1,4 @@
-import { EFFECT_CLASSES } from './hologramEffectFile.mjs';
+import { EFFECT_CLASSES, PARTICLE_CLASSES } from './hologramEffectFile.mjs';
 import { ALPHA_MAP, VOLUME_MAP } from './hologramEffectLayers.mjs';
 import { curveValue } from './hologramEffects.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
@@ -24,11 +24,50 @@ const EFFECTS = new Map([
   [7012, ['damageControl', 'damageControl']],
   [6484, ['damageControl', 'damageControl']],
   [12916, ['damageControl', 'vanguardControl']],
+  [6732, ['commandBurst', 'burstArmor']],
+  [6733, ['commandBurst', 'burstShield']],
+  [6734, ['commandBurst', 'burstSkirmish']],
+  [6735, ['commandBurst', 'burstInformation']],
+  [6736, ['commandBurst', 'burstMining']],
 ]);
 
 export const OVERLAYS = {
   damageControl: 'res:/fisfx/module/invulnerability_ov_t1a.black',
   vanguardControl: 'res:/fisfx/module/vanguarddamagecontrolmodule_ov_t1a.black',
+};
+
+const sphere = (kind) => `res:/fisfx/module/warfarelinksphere_${kind}_rt_t1a.black`;
+
+export const BURSTS = {
+  burstArmor: sphere('armor'),
+  burstShield: sphere('shield'),
+  burstSkirmish: sphere('skirmish'),
+  burstInformation: sphere('information'),
+  burstMining: sphere('mining'),
+};
+
+export const BURST_CLASSES = {
+  ...PARTICLE_CLASSES,
+  EveEffectRoot2: {
+    name: 'string',
+    display: 'bool',
+    boundingSphereCenter: 3,
+    boundingSphereRadius: 'float',
+    estimatedSize: 'float',
+    duration: 'float',
+    dynamicLOD: 'bool',
+    secondaryLightingEmissiveColor: 4,
+    secondaryLightingSphereRadius: 'float',
+    scaling: 3,
+    rotation: 4,
+    translation: 3,
+    effectChildren: 'list',
+    curveSets: 'list',
+    controllers: 'list',
+    externalParameters: 'list',
+    observers: 'list',
+    lights: 'list',
+  },
 };
 
 export function moduleIndex({ types, dogma }) {

@@ -9,21 +9,28 @@ import {
   SHIELD_SIDES,
   shieldShaders,
 } from './moduleShaders.ts';
+import type { EffectBatch } from './effectLayer.ts';
+import { scaledDraws } from './played.ts';
 import type { Posed } from './pose.ts';
 import type { Shaders } from './shaders.ts';
 import { playedLook, type PlayedStretch } from './weapon.ts';
 
 const NEARER = -1;
+const BURST_REACH = 3;
 const INDEX_BYTES = 4;
+type HullKind = Exclude<ModuleLook['kind'], 'burst'>;
 
-const LOOK_SHADERS: Record<ModuleLook['kind'], Shaders> = {
+
+const LOOK_SHADERS: Record<HullKind, Shaders> = {
   shield: shieldShaders,
   armor: armorShaders,
   overlay: overlayShaders,
 };
 
 export const moduleShaders = (modules: readonly ActiveModule[]): Shaders[] => [
-  ...new Set(modules.flatMap(({ look }) => (look ? [LOOK_SHADERS[look.kind]] : []))),
+  ...new Set(
+    modules.flatMap(({ look }) => (look && look.kind !== 'burst' ? [LOOK_SHADERS[look.kind]] : []))
+  ),
 ];
 
 interface Shown {
@@ -32,26 +39,31 @@ interface Shown {
   runs: Runs;
   hardening: Runs | null;
   played: ((since: number) => PlayedStretch[]) | null;
+  burst: EffectBatch | null;
 }
 
 export interface ModuleDraw {
   time: number;
   fill: number;
+  away: number;
   hull: readonly TriangleRun[];
   posed: Pick<Posed, 'turns' | 'shifts'> | null;
 }
 
-const partsOf = (look: ModuleLook): LookPart[] =>
-  look.kind === 'overlay' ? look.layers : [look];
+const partsOf = (look: ModuleLook): LookPart[] => {
+  if (look.kind === 'burst') return [];
+  return look.kind === 'overlay' ? look.layers : [look];
+};
 
 export function createModuleLayer(
   gl: WebGL2RenderingContext,
+  batch: () => EffectBatch,
   { centre, size, radius }: { centre: ArrayLike<number>; size: number; radius: number }
 ) {
-  const programs = new Map<ModuleLook['kind'], Program>();
+  const programs = new Map<HullKind, Program>();
   const shown = new Map<ModuleLook, Shown>();
   const empty = gl.createVertexArray();
-  const programOf = (kind: ModuleLook['kind']) => {
+  const programOf = (kind: HullKind) => {
     const known = programs.get(kind);
     if (known) return known;
     const program = createProgram(gl, LOOK_SHADERS[kind]);
@@ -76,7 +88,12 @@ export function createModuleLayer(
         look.kind === 'overlay'
           ? playedLook({ stretches: look.layers.map((layer) => ({ ...layer, delay: 0 })) })
           : null,
+      burst: null,
     };
+    if (look.kind === 'burst') {
+      made.burst = batch();
+      made.burst.set([scaledDraws(look.draws, (BURST_REACH * radius) / size)]);
+    }
     shown.set(look, made);
     return made;
   };
@@ -139,7 +156,7 @@ export function createModuleLayer(
         hardening?.advance(elapsed, moving);
       }
     },
-    draw(select: (program: Program) => void, { time, fill, hull, posed }: ModuleDraw) {
+    draw(select: (program: Program) => void, { time, fill, away, hull, posed }: ModuleDraw) {
       if (fill <= 0 || !busy()) return;
       addingLight(gl, true);
       gl.bindVertexArray(null);
@@ -149,6 +166,7 @@ export function createModuleLayer(
       for (const one of shown.values()) {
         const { look, textures, runs, hardening, played } = one;
         if (!runs.busy && !hardening?.busy) continue;
+        if (look.kind === 'burst') continue;
         const program = programOf(look.kind);
         select(program);
         gl.uniform1f(program.uniform('time'), time);
@@ -175,6 +193,13 @@ export function createModuleLayer(
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_3D, null);
       addingLight(gl, false);
+      for (const { look, runs, burst } of shown.values()) {
+        if (look.kind !== 'burst') continue;
+        for (const { time: since, strength } of runs.plays(look.length)) {
+          burst!.pose(look.times, since);
+          burst!.draw(select, time, fill * strength * (1 - away));
+        }
+      }
     },
   };
 }

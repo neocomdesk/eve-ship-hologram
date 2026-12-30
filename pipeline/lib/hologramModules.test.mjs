@@ -18,6 +18,7 @@ describe('moduleIndex', () => {
       [47257, { groupID: 60, published: true }],
       [90000, { groupID: 60, published: true }],
       [2048, { groupID: 60, published: true }],
+      [43555, { groupID: 1770, published: true }],
     ]),
     dogma: new Map([
       [434, dogma([6731], { 73: 10000 })],
@@ -26,6 +27,7 @@ describe('moduleIndex', () => {
       [47257, dogma([7012], { 73: 10800 })],
       [90000, dogma([12916])],
       [2048, dogma([5])],
+      [43555, dogma([6733], { 73: 60000 })],
     ]),
   };
 
@@ -34,13 +36,15 @@ describe('moduleIndex', () => {
     expect(kinds.propulsion).toEqual([434]);
     expect(kinds.shieldBooster).toEqual([10838]);
     expect(kinds.damageControl).toEqual([47257, 90000]);
+    expect(kinds.commandBurst).toEqual([43555]);
     expect(kinds.armorHardener).toBeUndefined();
   });
 
   it('gives each its cycle in seconds and the look it plays', () => {
     const { cycles, looks } = moduleIndex(tables);
-    expect(cycles).toEqual({ 10838: 4, 47257: 10.8 });
+    expect(cycles).toEqual({ 10838: 4, 43555: 60, 47257: 10.8 });
     expect(looks).toEqual({
+      43555: 'burstShield',
       47257: 'damageControl',
       90000: 'vanguardControl',
     });

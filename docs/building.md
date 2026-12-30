@@ -440,7 +440,10 @@ them. See `decisions/20261229-280000-modules-run-from-one-set-of-active-modules.
 race's `damage` data, each its shader `constants` and two `maps` in `effects/` (a noise volume and a gradient), `ships.<type>`
 is `[hull, race]`, and `shapes.<hull>` is the shield's centre, its three radii and the hull's bounding radius. `damageControl`
 and `vanguardControl` are the game's hull overlays: `length` in seconds, and `layers` with `constants`, `maps` and `curves`.
-A volume named `#volume-xyw` in the pipeline keeps those three channels of the texture. See
+The five `burst…` files are the game's command burst spheres: `length`, the `times` they were sampled at, and an effect entry
+as `effects` has them, in the effect's own units, whose layers may carry `moves`: for each field that changes (`frame`, `color`,
+`fresnel`, `transforms`, `scrolls`, `tint`), a row a sample. See
+`decisions/20261229-285000-command-bursts-play-the-games-sphere-near-the-ship.md`. A volume named `#volume-xyw` in the pipeline keeps those three channels of the texture. See
 `decisions/20261229-284000-tank-modules-play-the-engines-impact-looks.md`.
 
 `opaqueParts.<hull>.<faction>` names `turrets/opaque-<hash>.json`: the solid meshes of the hull's child effect files

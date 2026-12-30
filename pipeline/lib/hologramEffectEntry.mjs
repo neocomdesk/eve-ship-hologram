@@ -295,6 +295,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
             ? { soft: layer.soft.map((value) => Number((value / size).toPrecision(5))) }
             : {}),
           ...(layer.pulse ? { pulse: layer.pulse } : {}),
+          ...(layer.moves ? { moves: layer.moves } : {}),
           ...(layer.later ? { perVertex: layer.perVertex ?? layer.twoSided ? 1 : 0 } : {}),
           ...(layer.second ? { second: writtenHalf(layer.second, files) } : {}),
           ...(layer.glass ? { glass: writtenGlass(layer.glass, files) } : {}),

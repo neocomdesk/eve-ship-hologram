@@ -4,6 +4,8 @@ import {
   SHIELD_CONSTANTS,
   VOLUME_CONSTANTS,
 } from './moduleShaderNames.ts';
+import { texturesOf } from './effects.ts';
+import { readPlayed, withTextures, type Played } from './played.ts';
 import type { SkinSource } from './skin.ts';
 import { bitmap, json, turretIndex } from './turretLoad.ts';
 import type { LookCurve } from './weapon.ts';
@@ -15,7 +17,8 @@ export interface LookPart {
 
 export type ModuleLook =
   | ({ kind: 'shield' | 'armor'; shape: number[] } & LookPart)
-  | { kind: 'overlay'; length: number; layers: (LookPart & { curves: LookCurve[] })[] };
+  | { kind: 'overlay'; length: number; layers: (LookPart & { curves: LookCurve[] })[] }
+  | ({ kind: 'burst' } & Played<ImageBitmap>);
 
 export interface ActiveModule {
   id: number;
@@ -94,8 +97,16 @@ export function moduleLoader(source: SkinSource, typeId: number, signal: AbortSi
     if (!isPart(part, PART_CONSTANTS[kind]) || !numbers(shape, SHAPE_NUMBERS)) return null;
     return { kind, shape, ...(await withMaps(part)) };
   };
+  const readBurst = async (stored: StoredOverlay): Promise<ModuleLook | null> => {
+    const burst = readPlayed(stored);
+    if (!burst) return null;
+    const files = [...new Set(texturesOf(burst.draws))];
+    const loaded = await Promise.all(files.map(async (map) => [map, await mapOf(map)] as const));
+    return { kind: 'burst', ...burst, draws: withTextures(burst.draws, new Map(loaded)) };
+  };
   const readOverlay = async (file: string): Promise<ModuleLook | null> => {
     const stored = (await json<StoredOverlay>(`${base}modules/${file}.json`, signal)) ?? {};
+    if ('meshes' in stored) return readBurst(stored);
     const { length, layers } = stored;
     if (typeof length !== 'number' || !Array.isArray(layers)) return null;
     if (!layers.every((one) => isPart(one, VOLUME_CONSTANTS.length) && Array.isArray(one.curves)))

@@ -162,7 +162,7 @@ export function createScene(gl, { hull, whole }, ghost) {
     const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
     const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
     const arsenal = createArsenal(gl, hull, turrets);
-    const fitted = createModuleLayer(gl, hull);
+    const fitted = createModuleLayer(gl, effects.another, hull);
     const throttle = ramp();
     let playing = 0;
     let glowing = false;
@@ -610,6 +610,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         fitted.draw(select, {
             time: live.animating ? time : 0,
             fill: fill * fill,
+            away: warping.body(time),
             hull: glowRuns,
             posed: spins,
         });

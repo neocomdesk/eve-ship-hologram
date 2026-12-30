@@ -2,17 +2,23 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseEffectParts, parseFirst } from './lib/hologramEffectFile.mjs';
+import { effectMeshes, effectTextures } from './lib/hologramEffectEntry.mjs';
 import {
+  BURST_CLASSES,
+  BURSTS,
   DAMAGE_CLASSES,
   impactLook,
   OVERLAY_CLASSES,
   overlayLook,
   OVERLAYS,
 } from './lib/hologramModules.mjs';
+import { playedDraws, playedEntry } from './lib/hologramPlayed.mjs';
 
 const RACES = 'res:/dx9/model/spaceobjectfactory/races/';
 
-export async function readModuleLooks({ open, races }) {
+const shownOf = ({ layers }) => ({ layers: layers.map((samples) => samples.find(Boolean)) });
+
+export async function readModuleLooks({ open, races, readMesh }) {
   const problems = [];
   const impacts = {};
   for (const race of races) {
@@ -33,7 +39,20 @@ export async function readModuleLooks({ open, races }) {
       problems.push(`module look ${name}: ${error.message}, so it is not drawn`);
     }
   }
-  return { impacts, overlays, problems };
+  const played = {};
+  const meshes = new Map();
+  for (const [name, path] of Object.entries(BURSTS)) {
+    try {
+      const draws = playedDraws(parseEffectParts(await open(path), BURST_CLASSES));
+      for (const mesh of effectMeshes([shownOf(draws)]))
+        if (!meshes.has(mesh)) meshes.set(mesh, await readMesh(mesh));
+      problems.push(...draws.skipped.map((what) => `module look ${name}: drawn without ${what}`));
+      played[name] = draws;
+    } catch (error) {
+      problems.push(`module look ${name}: ${error.message}, so it is not drawn`);
+    }
+  }
+  return { impacts, overlays, played, meshes, problems };
 }
 
 const partsOf = ({ impacts, overlays }) => [
@@ -41,7 +60,12 @@ const partsOf = ({ impacts, overlays }) => [
   ...Object.values(overlays).flatMap(({ layers }) => layers),
 ];
 
-export const moduleTextures = (looks) => [...new Set(partsOf(looks).flatMap(({ maps }) => maps))];
+export const moduleTextures = (looks) => [
+  ...new Set([
+    ...partsOf(looks).flatMap(({ maps }) => maps),
+    ...effectTextures(Object.values(looks.played).map(shownOf)),
+  ]),
+];
 
 export async function writeModuleLooks({ looks, ships, shapes, files, out }) {
   const problems = [];
@@ -69,6 +93,13 @@ export async function writeModuleLooks({ looks, ships, shapes, files, out }) {
     const layers = look.layers.map(converted);
     if (layers.includes(null)) problems.push(`module look ${name}: a texture could not be converted`);
     else await save(name, { ...look, layers });
+  }
+  for (const [name, draws] of Object.entries(looks.played)) {
+    try {
+      await save(name, playedEntry(draws, looks.meshes, files));
+    } catch (error) {
+      problems.push(`module look ${name}: ${error.message}, so it is not drawn`);
+    }
   }
   return { files: written, problems };
 }

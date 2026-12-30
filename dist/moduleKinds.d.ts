@@ -1,5 +1,5 @@
 import type { TurretIndex } from './turrets.js';
-export declare const SHIP_KINDS: readonly ["propulsion", "shieldBooster", "shieldHardener", "armorHardener", "damageControl"];
+export declare const SHIP_KINDS: readonly ["propulsion", "shieldBooster", "shieldHardener", "armorHardener", "damageControl", "commandBurst"];
 export type ShipKind = (typeof SHIP_KINDS)[number];
 export interface KnownModule {
     id: number;

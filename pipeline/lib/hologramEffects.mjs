@@ -271,11 +271,12 @@ function evaluated(expression, curve, time) {
       clamp,
       sin: Math.sin,
       cos: Math.cos,
+      radians: (degrees) => (degrees * Math.PI) / 180,
     },
   });
 }
 
-function lastKey(curve) {
+export function lastKey(curve) {
   const channels = curve.keys ? [curve] : [curve.x, curve.y, curve.z, curve.r, curve.g, curve.b];
   return Math.max(0, ...channels.flatMap((channel) => channel?.keys?.at(-1)?.time ?? []));
 }

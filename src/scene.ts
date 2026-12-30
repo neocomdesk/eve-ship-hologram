@@ -280,7 +280,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
   const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
   const arsenal = createArsenal(gl, hull, turrets);
-  const fitted = createModuleLayer(gl, hull);
+  const fitted = createModuleLayer(gl, effects.another, hull);
   const throttle = ramp();
   let playing = 0;
   let glowing = false;
@@ -742,6 +742,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     fitted.draw(select, {
       time: live.animating ? time : 0,
       fill: fill * fill,
+      away: warping.body(time),
       hull: glowRuns,
       posed: spins,
     });

@@ -16,6 +16,15 @@ export interface Pulse {
   rows: number[][];
 }
 
+export interface Moves {
+  frame?: number[][];
+  color?: number[][];
+  fresnel?: number[][];
+  transforms?: number[][];
+  scrolls?: number[][];
+  tint?: number[][];
+}
+
 export interface EffectLayer<Texture> {
   mesh: number;
   first: number;
@@ -34,6 +43,7 @@ export interface EffectLayer<Texture> {
   scrolls: number[];
   part?: number;
   pulse?: Pulse;
+  moves?: Moves;
   soft?: number[];
   perVertex?: number;
   lifted?: number;
@@ -318,6 +328,7 @@ export interface PackedLayer<Texture> {
   rests: Float32Array;
   offsets: Float32Array;
   pulse: Pulse | null;
+  moves: Moves | null;
   soft: Float32Array;
   frameNow: Float32Array;
   perVertex: boolean;
@@ -490,6 +501,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         cube: packedCube(layer.cube),
         volume: packedVolume(layer.volume),
         pulse: layer.pulse ?? null,
+        moves: layer.moves ?? null,
         soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
         frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
       });

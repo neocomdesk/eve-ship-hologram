@@ -1,5 +1,7 @@
 import { knownModules } from "./moduleKinds.js";
 import { ARMOR_CONSTANTS, SHIELD_CONSTANTS, VOLUME_CONSTANTS, } from "./moduleShaderNames.js";
+import { texturesOf } from "./effects.js";
+import { readPlayed, withTextures } from "./played.js";
 import { bitmap, json, turretIndex } from "./turretLoad.js";
 const PART_CONSTANTS = { shield: SHIELD_CONSTANTS.length, armor: ARMOR_CONSTANTS.length };
 const SHAPE_NUMBERS = 7;
@@ -42,8 +44,18 @@ export function moduleLoader(source, typeId, signal) {
             return null;
         return { kind, shape, ...(await withMaps(part)) };
     };
+    const readBurst = async (stored) => {
+        const burst = readPlayed(stored);
+        if (!burst)
+            return null;
+        const files = [...new Set(texturesOf(burst.draws))];
+        const loaded = await Promise.all(files.map(async (map) => [map, await mapOf(map)]));
+        return { kind: 'burst', ...burst, draws: withTextures(burst.draws, new Map(loaded)) };
+    };
     const readOverlay = async (file) => {
         const stored = (await json(`${base}modules/${file}.json`, signal)) ?? {};
+        if ('meshes' in stored)
+            return readBurst(stored);
         const { length, layers } = stored;
         if (typeof length !== 'number' || !Array.isArray(layers))
             return null;

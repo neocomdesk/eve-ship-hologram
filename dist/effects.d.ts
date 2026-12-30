@@ -7,6 +7,14 @@ export interface Pulse {
     length: number;
     rows: number[][];
 }
+export interface Moves {
+    frame?: number[][];
+    color?: number[][];
+    fresnel?: number[][];
+    transforms?: number[][];
+    scrolls?: number[][];
+    tint?: number[][];
+}
 export interface EffectLayer<Texture> {
     mesh: number;
     first: number;
@@ -25,6 +33,7 @@ export interface EffectLayer<Texture> {
     scrolls: number[];
     part?: number;
     pulse?: Pulse;
+    moves?: Moves;
     soft?: number[];
     perVertex?: number;
     lifted?: number;
@@ -119,6 +128,7 @@ export interface PackedLayer<Texture> {
     rests: Float32Array;
     offsets: Float32Array;
     pulse: Pulse | null;
+    moves: Moves | null;
     soft: Float32Array;
     frameNow: Float32Array;
     perVertex: boolean;

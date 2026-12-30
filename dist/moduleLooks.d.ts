@@ -1,4 +1,5 @@
 import { type ShipKind } from './moduleKinds.js';
+import { type Played } from './played.js';
 import type { SkinSource } from './skin.js';
 import type { LookCurve } from './weapon.js';
 export interface LookPart {
@@ -14,7 +15,9 @@ export type ModuleLook = ({
     layers: (LookPart & {
         curves: LookCurve[];
     })[];
-};
+} | ({
+    kind: 'burst';
+} & Played<ImageBitmap>);
 export interface ActiveModule {
     id: number;
     kind: ShipKind;

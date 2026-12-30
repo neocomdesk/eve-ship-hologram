@@ -6,6 +6,7 @@ export const SHIP_KINDS = [
   'shieldHardener',
   'armorHardener',
   'damageControl',
+  'commandBurst',
 ] as const;
 
 export type ShipKind = (typeof SHIP_KINDS)[number];
