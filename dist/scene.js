@@ -607,7 +607,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         const warped = warping.body(time);
         const shown = fill * fill * dip;
         const sieged = sieging.at(time);
-        const flight = { speed: warping.engines(time), colour: warping.colour(time) };
+        const flight = { speed: warping.lamps(time), colour: warping.colour(time) };
         effects.draw(select, scroll, shown, warped, true, sieged, flight);
         glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
         planes.draw(select, scroll, shown, !live.animating);
@@ -853,7 +853,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             haze.set(skin.haze, skin.hazeTints);
             glows.set(skin.glows, skin.glowTints);
             effects.set(skinEffects(skin));
-            warping.tune(skin.speed ?? {});
+            warping.tune({ ...skin.speed, flight: skin.flight });
             distortion.set(skinEffects(skin).flatMap(({ distortion: bend, warp }) => (bend ? [{ ...bend, warp }] : [])));
             fog.set({ draws: skin.fog, masks: [] });
             warpFog.set({ draws: skin.warpFog ?? [], masks: [] });

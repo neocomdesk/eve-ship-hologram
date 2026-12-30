@@ -50,6 +50,7 @@ export async function readHullTables() {
     SDE_CACHE_DIR,
     [
       'types.jsonl',
+      'typeDogma.jsonl',
       'groups.jsonl',
       'graphics.jsonl',
       'skins.jsonl',
@@ -60,6 +61,7 @@ export async function readHullTables() {
   );
   return {
     types: rows(files['types.jsonl']),
+    dogma: rows(files['typeDogma.jsonl']),
     groups: rows(files['groups.jsonl']),
     graphics: rows(files['graphics.jsonl']),
     skins: rows(files['skins.jsonl']),
@@ -77,4 +79,20 @@ export function hullTypes({ types, groups, graphics }) {
     if (published && isHull && hull !== undefined) hulls.set(id, hull);
   }
   return hulls;
+}
+
+const WARP_SPEED = 600;
+const MAX_VELOCITY = 37;
+const AGILITY = 70;
+const FRICTION = 1e6;
+
+export function flightOf({ types, dogma }, typeId) {
+  const values = new Map(
+    (dogma.get(typeId)?.dogmaAttributes ?? []).map(({ attributeID, value }) => [attributeID, value])
+  );
+  const inertia = ((types.get(typeId)?.mass ?? 0) * (values.get(AGILITY) ?? 0)) / FRICTION;
+  const flight = [values.get(WARP_SPEED) ?? 0, values.get(MAX_VELOCITY) ?? 0, inertia];
+  return flight.every((value) => value > 0)
+    ? flight.map((value) => Math.round(value * 1e4) / 1e4)
+    : null;
 }

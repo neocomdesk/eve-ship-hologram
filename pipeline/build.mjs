@@ -29,7 +29,7 @@ import {
 import { hullEffectEntry, hullEffectTextures } from './lib/hologramHullEffects.mjs';
 import { finishesEntry, finishTextures } from './lib/hologramFinishes.mjs';
 import { createGr2Reader } from './gr2.mjs';
-import { hullTypes, openClient, readHullTables } from './client.mjs';
+import { flightOf, hullTypes, openClient, readHullTables } from './client.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
 import { unpackOodle1 } from './vendor/oodle1.mjs';
 import {
@@ -1316,10 +1316,11 @@ for (const key of keysOf(atRest, fast, inWarp)) {
   const warping = setsOf(inWarp, key);
   const colored = JSON.stringify(moving) !== JSON.stringify(warping);
   if (!colored && JSON.stringify(moving) === rested) continue;
-  if (colored && !warpTimings.has(key)) warpTimings.set(key, await warpTiming(key));
+  if (!warpTimings.has(key)) warpTimings.set(key, await warpTiming(key));
   const text = JSON.stringify({
     fast: moving,
-    ...(colored ? { warp: warping, ...warpTimings.get(key) } : {}),
+    ...(colored ? { warp: warping } : {}),
+    ...warpTimings.get(key),
   });
   const name = `speed-${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
   await writeFile(join(out, 'effects', `${name}.json`), text);
@@ -1490,6 +1491,12 @@ await writeFile(
   JSON.stringify({
     build,
     types,
+    flight: Object.fromEntries(
+      Object.keys(types).flatMap((typeId) => {
+        const flight = flightOf(tables, Number(typeId));
+        return flight ? [[typeId, flight]] : [];
+      })
+    ),
     hulls,
     engines,
     boosters,

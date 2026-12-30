@@ -1,3 +1,4 @@
+import { type Flight } from './shipSpeed.js';
 import type { WarpTiming } from './warpMix.js';
 import { type EffectDraws, type EffectSet } from './effects.js';
 import { type AreaLooks } from './areaLooks.js';
@@ -117,6 +118,7 @@ export interface Skin {
     smartLights: EffectDraws<ImageBitmap> | null;
     warpLights: EffectSet<ImageBitmap>[] | null;
     speed: SpeedEffects<ImageBitmap> | null;
+    flight: Flight | null;
     fog: FogDraw<ImageBitmap>[];
     warpFog: FogDraw<ImageBitmap>[] | null;
     flames: Particles<ImageBitmap>;
@@ -160,6 +162,7 @@ export interface SiegeLook {
 }
 export declare function hasSiegeLook(source: SkinSource, typeId: number): Promise<boolean>;
 interface SkinIndex {
+    flight?: Record<string, unknown>;
     effectsInSiege?: Record<string, string>;
     pointLightsInSiege?: Record<string, Record<string, unknown>>;
     pointConesInSiege?: Record<string, Record<string, unknown>>;

@@ -1,3 +1,4 @@
+import { readFlight, type Flight } from './shipSpeed.ts';
 import type { WarpTiming } from './warpMix.ts';
 import { readDistortion, type Distortion } from './distortion.ts';
 import {
@@ -219,6 +220,7 @@ export interface Skin {
   smartLights: EffectDraws<ImageBitmap> | null;
   warpLights: EffectSet<ImageBitmap>[] | null;
   speed: SpeedEffects<ImageBitmap> | null;
+  flight: Flight | null;
   fog: FogDraw<ImageBitmap>[];
   warpFog: FogDraw<ImageBitmap>[] | null;
   flames: Particles<ImageBitmap>;
@@ -292,6 +294,7 @@ export async function hasSiegeLook(source: SkinSource, typeId: number) {
 }
 
 interface SkinIndex {
+  flight?: Record<string, unknown>;
   effectsInSiege?: Record<string, string>;
   pointLightsInSiege?: Record<string, Record<string, unknown>>;
   pointConesInSiege?: Record<string, Record<string, unknown>>;
@@ -1040,6 +1043,7 @@ export async function loadSkin(
     smartLights: smart,
     warpLights,
     speed,
+    flight: readFlight(skins?.flight?.[typeId]),
     fog,
     warpFog,
     flames,

@@ -1,3 +1,4 @@
+import { readFlight } from "./shipSpeed.js";
 import { readDistortion } from "./distortion.js";
 import { texturesOf, readEffectDraws, } from "./effects.js";
 import { readAreaLooks } from "./areaLooks.js";
@@ -672,6 +673,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         smartLights: smart,
         warpLights,
         speed,
+        flight: readFlight(skins?.flight?.[typeId]),
         fog,
         warpFog,
         flames,

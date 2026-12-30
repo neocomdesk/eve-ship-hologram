@@ -177,6 +177,82 @@ describe('eventEmitters', () => {
   });
 });
 
+describe('eventEmitters from a curve set a state plays', () => {
+  const venting = ({ looped = false, points = [[0, 0], [13, 0], [13, 1], [15, 1], [15, 0]] } = {}) => {
+    const emitter = {
+      class: 'Tr2GpuUniqueEmitter',
+      maxLifeTime: 2,
+      sizes: [1, 2, 3],
+      color1: [1, 1, 1, 1],
+    };
+    const controller = {
+      variables: [{ name: 'IsWarping', defaultValue: 0 }],
+      stateMachines: [
+        {
+          states: [
+            {
+              name: 'normal',
+              transitions: [{ name: 'warp', condition: 'IsWarping!=0' }],
+            },
+            {
+              name: 'warp',
+              transitions: [{ name: 'warp2normal', condition: 'IsWarping==0' }],
+            },
+            {
+              name: 'warp2normal',
+              actions: [
+                {
+                  class: 'Tr2ActionPlayCurveSet',
+                  curveSetName: 'ShipStandard',
+                  rangeName: 'Warp2Normal',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const source = {
+      class: 'Tr2CurveScalar',
+      keys: points.map(([time, value]) => ({ time, value, interpolation: 0 })),
+    };
+    const root = {
+      class: 'EveChildContainer',
+      objects: [{ class: 'EveChildParticleSystem', particleEmitters: [emitter] }],
+      curveSets: [
+        {
+          name: 'ShipStandard',
+          playOnLoad: false,
+          ranges: [{ name: 'Warp2Normal', startTime: 9, endTime: 18, looped }],
+          bindings: [
+            {
+              sourceObject: source,
+              sourceAttribute: 'currentValue',
+              destinationObject: emitter,
+              destinationAttribute: 'rate',
+              scale: 10,
+            },
+          ],
+        },
+      ],
+    };
+    return [root, { event: 'warpExit', controllers: [controller], locatorSets: [], radius: 1 }];
+  };
+
+  it('fires a GPU emitter over the part of the range its rate is above zero', () => {
+    const [burst] = firedEntry(eventEmitters(...venting()));
+    expect(burst.start).toBeCloseTo(4, 1);
+    expect(burst.rate).toBe(10);
+    expect(burst.burst[0]).toBe(ONCE);
+    expect(burst.burst[1]).toBeCloseTo(2, 1);
+  });
+
+  it('leaves a looped range and an emitter that stays on to the held looks', () => {
+    expect(eventEmitters(...venting({ looped: true }))).toEqual([]);
+    expect(eventEmitters(...venting({ points: [[0, 1], [18, 1]] }))).toEqual([]);
+  });
+});
+
 describe('revealedEmitters', () => {
   const smoking = () => {
     const hull = ship();

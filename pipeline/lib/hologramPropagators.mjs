@@ -13,6 +13,7 @@ import { round4 } from './hologramSkins.mjs';
 
 const PROPAGATOR = 'EveChildEffectPropagator';
 const PARTICLES = 'EveChildParticleSystem';
+const GPU_EMITTER = /^Tr2Gpu(Unique|Shared)Emitter$/;
 const LOCAL_LOCATORS = 0;
 const LOCATOR_SET = 1;
 const SPHERE_CURVE = 0;
@@ -173,10 +174,21 @@ export function reachedAt(curve, distance, radius) {
   return null;
 }
 
+const rateOf = (binding) => (time) =>
+  [sourceAt(binding, time)].flat()[0] * (binding.scale ?? 1) + (binding.offset?.[0] ?? 0);
+
 function rateWindow(binding, until) {
-  const rate = (age) =>
-    [sourceAt(binding, age)].flat()[0] * (binding.scale ?? 1) + (binding.offset?.[0] ?? 0);
   const end = Math.min(until, binding.sourceObject.keys?.at(-1)?.time ?? 0);
+  return windowOf(rateOf(binding), end);
+}
+
+function burstWindow(binding, from, to) {
+  const rate = rateOf(binding);
+  if (rate(from) > 0 || rate(to) > 0) return null;
+  return windowOf((age) => rate(from + age), to - from);
+}
+
+function windowOf(rate, end) {
   let first = null;
   let last = null;
   for (let age = 0; age <= end; age += TICK)
@@ -334,6 +346,29 @@ function triggersIn(step, owner, sets) {
   return [...set, ...played];
 }
 
+function playedBursts(step, sets, nodes) {
+  const plays = (step.state.actions ?? []).filter((action) => action.class === PLAY);
+  return plays.flatMap((play) =>
+    sets
+      .filter((set) => set.name === play.curveSetName)
+      .flatMap((set) => {
+        const range = play.rangeName ? rangeIn(set, play.rangeName) : wholeOf(set);
+        if (!range || range.looped) return [];
+        const [from, to] = [range.startTime ?? 0, range.endTime ?? 0];
+        return (set.bindings ?? []).flatMap((binding) => {
+          if (binding?.destinationAttribute !== 'rate' || !binding.sourceObject) return [];
+          const emitter = binding.destinationObject;
+          const system = nodes.find(({ node }) => node.particleEmitters?.includes(emitter));
+          if (!system || !GPU_EMITTER.test(emitter.class)) return [];
+          const window = burstWindow(binding, from, to);
+          return window
+            ? [{ emitter, frame: system.frame, fired: step.from, period: ONCE, ...window }]
+            : [];
+        });
+      })
+  );
+}
+
 export function eventEmitters(root, { event, controllers, locatorSets, radius, placement = null }) {
   const nodes = placedNodes(root, placement);
   const sets = nodes.flatMap(({ node }) => node.curveSets ?? []).filter(Boolean);
@@ -343,23 +378,27 @@ export function eventEmitters(root, { event, controllers, locatorSets, radius, p
       (node.controllers ?? []).map((controller) => ({ controller, owner: node }))
     ),
   ];
-  const triggers = run.flatMap(({ controller, owner }) =>
+  const stepped = run.flatMap(({ controller, owner }) =>
     (controller?.stateMachines ?? []).flatMap((machine) =>
-      eventSteps(controller, machine, event, sets).flatMap((step) =>
-        triggersIn(step, owner, sets)
-      )
+      eventSteps(controller, machine, event, sets).map((step) => ({ step, owner }))
     )
   );
+  const triggers = stepped.flatMap(({ step, owner }) => triggersIn(step, owner, sets));
+  const played = new Map();
+  for (const { step } of stepped.toSorted((a, b) => a.step.from - b.step.from))
+    for (const burst of playedBursts(step, sets, nodes))
+      if (!played.has(burst.emitter)) played.set(burst.emitter, burst);
   const first = new Map();
   for (const trigger of triggers.toSorted((a, b) => a.at - b.at))
     if (!first.has(trigger.target)) first.set(trigger.target, trigger);
-  return [...first.values()].flatMap(({ target, at, period }) => {
+  const propagated = [...first.values()].flatMap(({ target, at, period }) => {
     const propagator = nodes.find(({ node }) => node === target);
     if (propagator?.node.class !== PROPAGATOR) return [];
     const schedule = { at, shown: Infinity };
     const bursts = burstsOf(target, propagator.frame, schedule, { locatorSets, radius });
     return bursts.map((burst) => ({ ...burst, period }));
   });
+  return [...propagated, ...played.values()];
 }
 
 function shownIn(root, options, { played, held }) {
