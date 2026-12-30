@@ -1,3 +1,4 @@
+import { readFlight, type Flight } from './shipSpeed.ts';
 import type { WarpTiming } from './warpMix.ts';
 import { readDistortion, type Distortion } from './distortion.ts';
 import {
@@ -219,6 +220,7 @@ export interface Skin {
   smartLights: EffectDraws<ImageBitmap> | null;
   warpLights: EffectSet<ImageBitmap>[] | null;
   speed: SpeedEffects<ImageBitmap> | null;
+  flight: Flight | null;
   fog: FogDraw<ImageBitmap>[];
   warpFog: FogDraw<ImageBitmap>[] | null;
   flames: Particles<ImageBitmap>;
@@ -292,6 +294,7 @@ export async function hasSiegeLook(source: SkinSource, typeId: number) {
 }
 
 interface SkinIndex {
+  flight?: Record<string, unknown>;
   effectsInSiege?: Record<string, string>;
   pointLightsInSiege?: Record<string, Record<string, unknown>>;
   pointConesInSiege?: Record<string, Record<string, unknown>>;
@@ -820,12 +823,14 @@ export async function loadSkin(
     return maps.length === files.length ? maps : null;
   };
   const withMaps = (layers: readonly EffectLayer<string>[]) =>
-    layers.flatMap(({ second, glass, motion, ...layer }) => {
+    layers.flatMap(({ second, glass, motion, cube, volume, ...layer }) => {
       const maps = found(layer.maps);
       const more = second && found(second.maps);
       const shine = glass && found(glass.maps);
       const flow = motion && found(motion.maps);
-      if (!maps || more === null || shine === null || flow === null) return [];
+      const faces = cube && found(cube.maps);
+      const solid = volume && found(volume.maps);
+      if (!maps || [more, shine, flow, faces, solid].includes(null)) return [];
       return [
         {
           ...layer,
@@ -833,6 +838,8 @@ export async function loadSkin(
           ...(second ? { second: { ...second, maps: more! } } : {}),
           ...(glass ? { glass: { ...glass, maps: shine! } } : {}),
           ...(motion ? { motion: { ...motion, maps: flow! } } : {}),
+          ...(cube ? { cube: { ...cube, maps: faces! } } : {}),
+          ...(volume ? { volume: { ...volume, maps: solid! } } : {}),
         },
       ];
     });
@@ -853,6 +860,8 @@ export async function loadSkin(
     moreLayers: withMaps(set.moreLayers ?? []),
     shadedLayers: withMaps(set.shadedLayers ?? []),
     insideLayers: withMaps(set.insideLayers ?? []),
+    cubeLayers: withMaps(set.cubeLayers ?? []),
+    volumeLayers: withMaps(set.volumeLayers ?? []),
     traffic: (set.traffic ?? []).flatMap((flight) => {
       const map = found([flight.map]);
       return map ? [{ ...flight, map: map[0]! }] : [];
@@ -1040,6 +1049,7 @@ export async function loadSkin(
     smartLights: smart,
     warpLights,
     speed,
+    flight: readFlight(skins?.flight?.[typeId]),
     fog,
     warpFog,
     flames,

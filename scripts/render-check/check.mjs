@@ -73,7 +73,13 @@ await mkdir(out, { recursive: true });
 console.log(`browser ${browser.version()}`);
 
 async function shipShare(page, path) {
+  await page.evaluate(() => {
+    window.held = true;
+    const gl = document.getElementById('c').getContext('webgl2');
+    gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  });
   const png = (await page.screenshot({ path })).toString('base64');
+  await page.evaluate(() => (window.held = false));
   return page.evaluate(async (data) => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
     const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
@@ -100,6 +106,12 @@ for (const type of HULLS) {
   page.on('console', (m) => log.push(`${m.type()}: ${m.text()}`));
   page.on('pageerror', (e) => log.push(`pageerror: ${e.message}`));
   await page.addInitScript(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (draw) =>
+      frame(function run(time) {
+        if (window.held) frame(run);
+        else draw(time);
+      });
     const compile = WebGL2RenderingContext.prototype.compileShader;
     window.hlsl = [];
     WebGL2RenderingContext.prototype.compileShader = function (shader) {

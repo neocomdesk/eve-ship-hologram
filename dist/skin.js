@@ -1,3 +1,4 @@
+import { readFlight } from "./shipSpeed.js";
 import { readDistortion } from "./distortion.js";
 import { texturesOf, readEffectDraws, } from "./effects.js";
 import { readAreaLooks } from "./areaLooks.js";
@@ -466,12 +467,14 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         const maps = files.flatMap((file) => effectMaps.get(file) ?? []);
         return maps.length === files.length ? maps : null;
     };
-    const withMaps = (layers) => layers.flatMap(({ second, glass, motion, ...layer }) => {
+    const withMaps = (layers) => layers.flatMap(({ second, glass, motion, cube, volume, ...layer }) => {
         const maps = found(layer.maps);
         const more = second && found(second.maps);
         const shine = glass && found(glass.maps);
         const flow = motion && found(motion.maps);
-        if (!maps || more === null || shine === null || flow === null)
+        const faces = cube && found(cube.maps);
+        const solid = volume && found(volume.maps);
+        if (!maps || [more, shine, flow, faces, solid].includes(null))
             return [];
         return [
             {
@@ -480,6 +483,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
                 ...(second ? { second: { ...second, maps: more } } : {}),
                 ...(glass ? { glass: { ...glass, maps: shine } } : {}),
                 ...(motion ? { motion: { ...motion, maps: flow } } : {}),
+                ...(cube ? { cube: { ...cube, maps: faces } } : {}),
+                ...(volume ? { volume: { ...volume, maps: solid } } : {}),
             },
         ];
     });
@@ -501,6 +506,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         moreLayers: withMaps(set.moreLayers ?? []),
         shadedLayers: withMaps(set.shadedLayers ?? []),
         insideLayers: withMaps(set.insideLayers ?? []),
+        cubeLayers: withMaps(set.cubeLayers ?? []),
+        volumeLayers: withMaps(set.volumeLayers ?? []),
         traffic: (set.traffic ?? []).flatMap((flight) => {
             const map = found([flight.map]);
             return map ? [{ ...flight, map: map[0] }] : [];
@@ -672,6 +679,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         smartLights: smart,
         warpLights,
         speed,
+        flight: readFlight(skins?.flight?.[typeId]),
         fog,
         warpFog,
         flames,

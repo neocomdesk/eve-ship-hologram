@@ -11,8 +11,7 @@ speed 0._
 - **Three looks are built:** stopped (the usual files), at speed, and in warp (the ship controller walked to its
   `warp` state). Where they differ, `effectsInWarp` names a `speed-` file with the last two, and `into` and `outOf`:
   how far the colour has changed every 0.25 s, sampled from the file's own curves.
-- **The viewer blends them.** Its engine ramp stands for the speed. The curve's clock starts when warp is asked for.
+- **The viewer blends them.** Its engine ramp stands for the speed going into warp. The curve's clock starts when warp is asked for,
+  and on the way out when the ship drops out of warp.
   A hull without those ranges changes colour with the engines.
-- **Not drawn:** the point and spot lights these lamps cast on the hull at speed or in warp, the `Warp_Cooling_Jet`
-  particle system, and the in-between brightness of a ship at part speed. Leaving warp, the orange fades with the
-  engines' 1.5 s more quickly than the game's ship slows.
+- **Not drawn:** the point and spot lights these lamps cast on the hull at speed or in warp.

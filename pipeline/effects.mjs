@@ -20,6 +20,8 @@ import { profileSamples, restLights } from './lib/hologramPointLights.mjs';
 import { restSmartLights } from './lib/hologramSmartLights.mjs';
 
 const WARP_STEP = 0.25;
+const RISE_STEP = 0.25;
+const RISE_SAMPLES = 9;
 const LIGHTS = ['flares', 'halos', 'turned'];
 const litBy = (drawn) => [
   ...LIGHTS.flatMap((list) => drawn[list].flatMap((flare) => flare.light)),
@@ -164,8 +166,18 @@ export function createEffectReader(open, readGr2) {
       };
       const into = timed('Normal2Warp');
       const outOf = timed('Warp2Normal');
-      return into || outOf
-        ? { step: WARP_STEP, ...(into ? { into } : {}), ...(outOf ? { outOf } : {}) }
+      const stopped = lit(await playedAtRest(paths), undefined);
+      const rising = Array.from({ length: RISE_SAMPLES }, (_, i) =>
+        progressOf(stopped, from, lit(fast, { speed: i * RISE_STEP }))
+      );
+      const rise = rising.every((value) => value !== null) ? rising : null;
+      return into || outOf || rise
+        ? {
+            ...(into || outOf ? { step: WARP_STEP } : {}),
+            ...(into ? { into } : {}),
+            ...(outOf ? { outOf } : {}),
+            ...(rise ? { rise } : {}),
+          }
         : null;
     },
     async mesh(path) {

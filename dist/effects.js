@@ -9,20 +9,24 @@ const FRAME_FLOATS = 9;
 const PULSE_FLOATS = 7;
 const MAPS = 3;
 const MASK = 2;
-export const layersOf = ({ layers, alphaLayers = [], moreLayers = [], shadedLayers = [], insideLayers = [], }) => [
+export const layersOf = ({ layers, alphaLayers = [], moreLayers = [], shadedLayers = [], insideLayers = [], cubeLayers = [], volumeLayers = [], }) => [
     ...layers,
     ...alphaLayers,
     ...moreLayers,
     ...shadedLayers,
     ...insideLayers,
+    ...cubeLayers,
+    ...volumeLayers,
 ];
 export const texturesOf = (set) => [
     ...layersOf(set).flatMap(layerMaps),
     ...(set.traffic ?? []).map((flight) => flight.map),
     ...(set.distortion?.layers.flatMap(({ maps }) => maps) ?? []),
 ];
-export const layerMaps = ({ maps, second, glass, motion }) => [
+export const layerMaps = ({ maps, second, glass, motion, cube, volume, }) => [
     ...maps,
+    ...(cube?.maps ?? []),
+    ...(volume?.maps ?? []),
     ...(motion?.maps ?? []),
     ...(second?.maps ?? []),
     ...(glass?.maps ?? []),
@@ -74,6 +78,21 @@ function isHalf(value) {
         names(half.maps) &&
         half.maps.length === MAPS);
 }
+function isCube(value) {
+    const cube = value;
+    return numbers(cube?.warp) && cube.warp.length === 3 && names(cube.maps) && cube.maps.length === 6;
+}
+function isVolume(value) {
+    const volume = value;
+    return (numbers(volume?.tint) &&
+        volume.tint.length === 8 &&
+        numbers(volume.scrolls) &&
+        volume.scrolls.length === 12 &&
+        numbers(volume.center) &&
+        typeof volume.size === 'number' &&
+        names(volume.maps) &&
+        volume.maps.length === 1);
+}
 function isLayer(value) {
     if (typeof value !== 'object' || value === null)
         return false;
@@ -88,6 +107,8 @@ function isLayer(value) {
         (layer.motion === undefined || isMotion(layer.motion)) &&
         (layer.twoColor === undefined || (numbers(layer.twoColor) && layer.twoColor.length === 8)) &&
         (layer.haze === undefined || (numbers(layer.haze) && layer.haze.length === 12)) &&
+        (layer.cube === undefined || isCube(layer.cube)) &&
+        (layer.volume === undefined || isVolume(layer.volume)) &&
         (layer.axis === undefined || (numbers(layer.axis) && layer.axis.length === 3)) &&
         (layer.part === undefined || typeof layer.part === 'number') &&
         (layer.soft === undefined || numbers(layer.soft)) &&
@@ -97,19 +118,22 @@ const isBlended = (value) => isLayer(value) && typeof value.alpha === 'number';
 export function readEffectDraws(entry) {
     if (typeof entry !== 'object' || entry === null)
         return null;
-    const { meshes, layers, alphaLayers = [], moreLayers = [], shadedLayers = [], insideLayers = [], traffic = [], flares, halos = [], turned = [], gleams = [], } = entry;
+    const { meshes, layers, alphaLayers = [], moreLayers = [], shadedLayers = [], insideLayers = [], cubeLayers = [], volumeLayers = [], traffic = [], flares, halos = [], turned = [], gleams = [], } = entry;
     if (!listOf(meshes, isMesh) || !listOf(layers, isLayer))
         return null;
     if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer))
         return null;
     if (!listOf(shadedLayers, isLayer) || !listOf(insideLayers, isLayer))
         return null;
+    if (!listOf(cubeLayers, isLayer) || !listOf(volumeLayers, isLayer))
+        return null;
     if (!listOf(traffic, isTraffic))
         return null;
     if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers)))
         return null;
     const rows = { flares, halos, turned, gleams };
-    const later = { alphaLayers, moreLayers, shadedLayers, insideLayers };
+    const added = { cubeLayers, volumeLayers };
+    const later = { alphaLayers, moreLayers, shadedLayers, insideLayers, ...added };
     const lists = { layers, ...later, traffic, ...rows };
     const distortion = readDistortion(entry.distortion);
     return { meshes, ...lists, ...(distortion ? { distortion } : {}) };
@@ -147,6 +171,22 @@ function packedGlass(glass) {
         fresnel: Float32Array.from(glass.fresnel),
         gloss: Float32Array.from(glass.gloss),
         glow: Float32Array.from(glass.glow),
+    };
+}
+function packedCube(cube) {
+    return cube ? { maps: cube.maps, warp: Float32Array.from(cube.warp) } : null;
+}
+function packedVolume(volume) {
+    if (!volume)
+        return null;
+    const { maps, tint, scrolls, center, size } = volume;
+    return {
+        maps,
+        tint: Float32Array.from(tint),
+        scrolls: Float32Array.from(scrolls),
+        center: Float32Array.from({ length: 3 }, (_, i) => center[i] ?? 0),
+        round: center.length === 3,
+        size,
     };
 }
 export function packEffects(given) {
@@ -202,6 +242,8 @@ export function packEffects(given) {
                 twoColor: layer.twoColor ? Float32Array.from(layer.twoColor) : null,
                 axis: Float32Array.from(layer.axis ?? [0, 0, 0]),
                 haze: layer.haze ? Float32Array.from(layer.haze) : null,
+                cube: packedCube(layer.cube),
+                volume: packedVolume(layer.volume),
                 pulse: layer.pulse ?? null,
                 soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
                 frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),

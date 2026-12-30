@@ -72,6 +72,15 @@ export function createTexture(gl, images, texture = gl.createTexture()) {
         gl.texParameteri(target, anisotropic.TEXTURE_MAX_ANISOTROPY_EXT, 8);
     return texture;
 }
+export function createVolume(gl, slices) {
+    const texture = gl.createTexture();
+    const { width } = slices;
+    gl.bindTexture(gl.TEXTURE_3D, texture);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA, width, width, slices.height / width, 0, gl.RGBA, gl.UNSIGNED_BYTE, slices);
+    gl.generateMipmap(gl.TEXTURE_3D);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    return texture;
+}
 export function createTextureMemo(gl) {
     let made = new Map();
     return {
@@ -83,6 +92,16 @@ export function createTextureMemo(gl) {
         of(image) {
             const texture = made.get(image) ?? createTexture(gl, [image]);
             made.set(image, texture);
+            return texture;
+        },
+        cube(faces) {
+            const texture = made.get(faces[0]) ?? createTexture(gl, faces);
+            made.set(faces[0], texture);
+            return texture;
+        },
+        volume(slices) {
+            const texture = made.get(slices) ?? createVolume(gl, slices);
+            made.set(slices, texture);
             return texture;
         },
     };
@@ -125,6 +144,18 @@ export function addingLight(gl, on) {
     gl.depthMask(true);
     gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
+}
+export function drawOver(gl, covers, count) {
+    const quads = () => gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    gl.colorMask(true, true, true, false);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1f(covers, 0);
+    quads();
+    gl.colorMask(false, false, false, true);
+    gl.uniform1f(covers, 1);
+    quads();
+    gl.colorMask(true, true, true, true);
+    gl.blendFunc(gl.ONE, gl.ONE);
 }
 export function createPlainTexture(gl, rgba) {
     const texture = gl.createTexture();

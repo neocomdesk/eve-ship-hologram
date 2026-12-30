@@ -65,3 +65,15 @@ describe('maskShaders', () => {
     expect(shaders.maskShaders[1]).toContain('shine(texel.rgb * tint.rgb * texel.a,');
   });
 });
+
+describe('halos', () => {
+  it('dims a spotlight by the depth around its middle, at 16 points within 6 pixels', () => {
+    expect(shaders.LAMP_TAPS).toHaveLength(16);
+    expect(Math.max(...shaders.LAMP_TAPS.map(([x, y]) => Math.hypot(x, y)))).toBeLessThan(6);
+    expect(shaders.spotlightGlowShaders[0]).toContain('return open * open;');
+  });
+
+  it('fades a flare quad as a sphere against the scene', () => {
+    expect(shaders.flareShaders[1]).toContain('length(2.0 * vec3(at - 0.5, deep))');
+  });
+});

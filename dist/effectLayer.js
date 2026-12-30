@@ -2,6 +2,7 @@ import { applyPulse, EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffec
 import { addingLight, createDepthCopy, createProgram, createTextureMemo, } from "./gl.js";
 import { loopAt } from "./motion.js";
 import { createTraffic } from "./trafficLayer.js";
+import { cubeShaders, volumeShaders } from "./deepShaders.js";
 import { hazeShaders, motionShaders, twoColorShaders } from "./motionShaders.js";
 import { effectShaders, flareShaders, glassShaders, PLANE_COVER } from "./shaders.js";
 const FLOAT_BYTES = 4;
@@ -71,6 +72,38 @@ const HAZE_UNIFORMS = [
     'cover',
     'darken',
 ];
+const CUBE_UNIFORMS = [
+    ...PLACING_UNIFORMS,
+    'tint',
+    'alpha',
+    'warp',
+    'blended',
+    'darken',
+    'fill',
+    'cover',
+];
+const VOLUME_UNIFORMS = [
+    ...PLACING_UNIFORMS,
+    'fresnel',
+    'tint',
+    'scrolls',
+    'center',
+    'around',
+    'size',
+    'clock',
+    'fill',
+    'cover',
+];
+const CUBE_SAMPLERS = [
+    ['layer1', 0],
+    ['layer2', 1],
+    ['mask', 2],
+    ['cube', SECOND_UNIT],
+];
+const VOLUME_SAMPLERS = [
+    ['mask', 2],
+    ['noise', SECOND_UNIT + 1],
+];
 const LAYER_UNIFORMS = [
     ...PLACING_UNIFORMS,
     'fill',
@@ -97,6 +130,8 @@ export function createEffectLayer(gl, sky) {
     const motion = createProgram(gl, motionShaders);
     const twoColor = createProgram(gl, twoColorShaders);
     const hazed = createProgram(gl, hazeShaders);
+    const cubed = createProgram(gl, cubeShaders);
+    const volumed = createProgram(gl, volumeShaders);
     const traffic = createTraffic(gl, ...TRAFFIC_UNITS);
     const located = (program, names) => Object.fromEntries(names.map((name) => [name, program.uniform(name)]));
     const onTwoColor = located(twoColor, TWO_COLOR_UNIFORMS);
@@ -109,12 +144,22 @@ export function createEffectLayer(gl, sky) {
     for (const [name, unit] of MOTION_SAMPLERS)
         gl.uniform1i(motion.uniform(name), unit);
     const onMotion = located(motion, MOTION_UNIFORMS);
+    gl.useProgram(cubed.program);
+    for (const [name, unit] of CUBE_SAMPLERS)
+        gl.uniform1i(cubed.uniform(name), unit);
+    const onCube = located(cubed, CUBE_UNIFORMS);
+    gl.useProgram(volumed.program);
+    for (const [name, unit] of VOLUME_SAMPLERS)
+        gl.uniform1i(volumed.uniform(name), unit);
+    const onVolume = located(volumed, VOLUME_UNIFORMS);
     gl.useProgram(mesh.program);
     ['layer1', 'layer2', 'mask'].forEach((name, unit) => gl.uniform1i(mesh.uniform(name), unit));
     gl.uniform1i(mesh.uniform('sceneDepth'), DEPTH_UNIT);
     ['layer3', 'layer4', 'mask2'].forEach((name, unit) => gl.uniform1i(mesh.uniform(name), SECOND_UNIT + unit));
     const at = located(mesh, LAYER_UNIFORMS);
     const flareFill = flare.uniform('fill');
+    gl.useProgram(flare.program);
+    gl.uniform1i(flare.uniform('sceneDepth'), DEPTH_UNIT);
     const clamped = gl.createSampler();
     gl.samplerParameteri(clamped, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.samplerParameteri(clamped, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -262,6 +307,62 @@ export function createEffectLayer(gl, sky) {
         triangles();
         gl.cullFace(gl.BACK);
     };
+    const drawCube = (layer, cube, time, fill) => {
+        place(onCube, layer, time);
+        gl.bindSampler(MASK_UNIT, null);
+        layer.maps.forEach((map, unit) => {
+            gl.activeTexture(gl.TEXTURE0 + unit);
+            gl.bindTexture(gl.TEXTURE_2D, map);
+        });
+        gl.activeTexture(gl.TEXTURE0 + SECOND_UNIT);
+        gl.bindTexture(gl.TEXTURE_CUBE_MAP, cube.maps[0]);
+        gl.uniform3fv(onCube.tint, layer.color);
+        gl.uniform1f(onCube.alpha, layer.alpha);
+        gl.uniform3fv(onCube.warp, cube.warp);
+        gl.uniform1f(onCube.blended, layer.blended ? 1 : 0);
+        gl.uniform1f(onCube.fill, fill);
+        gl.uniform1f(onCube.cover, PLANE_COVER);
+        gl.enable(gl.BLEND);
+        gl.depthMask(false);
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(gl.BACK);
+        const triangles = () => gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
+        if (layer.blended) {
+            gl.colorMask(true, true, true, false);
+            gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+            gl.uniform1f(onCube.darken, 1);
+            triangles();
+            gl.colorMask(true, true, true, true);
+            gl.blendFunc(gl.ONE, gl.ONE);
+        }
+        gl.uniform1f(onCube.darken, 0);
+        triangles();
+    };
+    const drawVolume = (layer, volume, time, fill) => {
+        place(onVolume, layer, time);
+        gl.bindSampler(MASK_UNIT, null);
+        gl.activeTexture(gl.TEXTURE0 + MASK_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, layer.maps[2]);
+        gl.activeTexture(gl.TEXTURE0 + SECOND_UNIT + 1);
+        gl.bindTexture(gl.TEXTURE_3D, volume.maps[0]);
+        gl.uniform3fv(onVolume.fresnel, layer.fresnel);
+        gl.uniform4fv(onVolume.tint, volume.tint);
+        gl.uniform4fv(onVolume.scrolls, volume.scrolls);
+        gl.uniform3fv(onVolume.center, volume.center);
+        gl.uniform1f(onVolume.around, volume.round ? 1 : 0);
+        gl.uniform1f(onVolume.size, volume.size);
+        gl.uniform1f(onVolume.clock, time);
+        gl.uniform1f(onVolume.fill, fill);
+        gl.uniform1f(onVolume.cover, PLANE_COVER);
+        gl.enable(gl.BLEND);
+        gl.depthMask(false);
+        if (layer.twoSided)
+            gl.disable(gl.CULL_FACE);
+        else
+            gl.enable(gl.CULL_FACE);
+        gl.cullFace(gl.BACK);
+        gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
+    };
     const drawSecond = (half, time) => {
         half.maps.forEach((map, unit) => {
             gl.activeTexture(gl.TEXTURE0 + SECOND_UNIT + unit);
@@ -274,7 +375,7 @@ export function createEffectLayer(gl, sky) {
         gl.uniform2fv(at.offsets2, layerOffsets({ ...half, clamp: false }, time));
     };
     return {
-        programs: [mesh, flare, glass, motion, twoColor, hazed, traffic.program],
+        programs: [mesh, flare, glass, motion, twoColor, hazed, cubed, volumed, traffic.program],
         set(sets) {
             textures.clear();
             const packed = packEffects(sets);
@@ -293,6 +394,11 @@ export function createEffectLayer(gl, sky) {
                 motion: layer.motion && {
                     ...layer.motion,
                     maps: uploaded(layer.motion.maps),
+                },
+                cube: layer.cube && { ...layer.cube, maps: [textures.cube(layer.cube.maps)] },
+                volume: layer.volume && {
+                    ...layer.volume,
+                    maps: [textures.volume(layer.volume.maps[0])],
                 },
                 glass: layer.glass && {
                     ...layer.glass,
@@ -339,6 +445,18 @@ export function createEffectLayer(gl, sky) {
                     if (layer.haze) {
                         select(hazed);
                         drawHaze(layer, layer.haze, time, fill * weight);
+                        select(mesh);
+                        continue;
+                    }
+                    if (layer.cube) {
+                        select(cubed);
+                        drawCube(layer, layer.cube, time, fill * weight);
+                        select(mesh);
+                        continue;
+                    }
+                    if (layer.volume) {
+                        select(volumed);
+                        drawVolume(layer, layer.volume, time, fill * weight);
                         select(mesh);
                         continue;
                     }
@@ -406,6 +524,9 @@ export function createEffectLayer(gl, sky) {
                 traffic.draw(time, (kind) => fill * warpWeight(kind, warp, siege, flight), PLANE_COVER);
             }
             if (flaring > 0) {
+                gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
+                gl.bindTexture(gl.TEXTURE_2D, copyDepth().texture);
+                gl.disable(gl.DEPTH_TEST);
                 select(flare);
                 gl.bindVertexArray(flareArray);
                 let first = 0;
@@ -421,6 +542,8 @@ export function createEffectLayer(gl, sky) {
                     }
                     first += count;
                 });
+                gl.enable(gl.DEPTH_TEST);
+                gl.bindTexture(gl.TEXTURE_2D, null);
             }
             addingLight(gl, false);
         },

@@ -29,7 +29,7 @@ import {
 import { hullEffectEntry, hullEffectTextures } from './lib/hologramHullEffects.mjs';
 import { finishesEntry, finishTextures } from './lib/hologramFinishes.mjs';
 import { createGr2Reader } from './gr2.mjs';
-import { hullTypes, openClient, readHullTables } from './client.mjs';
+import { flightOf, hullTypes, openClient, readHullTables } from './client.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
 import { unpackOodle1 } from './vendor/oodle1.mjs';
 import {
@@ -70,6 +70,7 @@ import {
 } from './lib/hologramPlanes.mjs';
 import {
   ALPHA_MAP,
+  VOLUME_MAP,
   effectEntries,
   effectMeshes,
   effectTextures,
@@ -519,15 +520,19 @@ async function textureManifest(kind, paths, prefix = '') {
   const listed = [];
   for (const resPath of paths) {
     const alpha = resPath.endsWith(ALPHA_MAP);
-    const source = alpha ? resPath.slice(0, -ALPHA_MAP.length) : resPath;
+    const face = resPath.match(/#cube([0-5])$/)?.[1];
+    const volume = resPath.endsWith(VOLUME_MAP);
+    const source = resPath.replace(/#(alpha|cube[0-5]|volume)$/, '');
     try {
       const file = join(raw, `${kind}_${listed.length}.dds`);
       await writeFile(file, await open(source));
       listed.push({
-        name: `${prefix}${planeFileName(source)}${alpha ? '-alpha' : ''}`,
+        name: `${prefix}${planeFileName(source)}${resPath.slice(source.length).replace('#', '-')}`,
         resPath,
         file,
         ...(alpha ? { alpha } : {}),
+        ...(face ? { face: Number(face) } : {}),
+        ...(volume ? { volume } : {}),
       });
     } catch (error) {
       problems.push(`${kind} texture ${resPath}: ${error.message}`);
@@ -1320,10 +1325,11 @@ for (const key of keysOf(atRest, fast, inWarp)) {
   const warping = setsOf(inWarp, key);
   const colored = JSON.stringify(moving) !== JSON.stringify(warping);
   if (!colored && JSON.stringify(moving) === rested) continue;
-  if (colored && !warpTimings.has(key)) warpTimings.set(key, await warpTiming(key));
+  if (!warpTimings.has(key)) warpTimings.set(key, await warpTiming(key));
   const text = JSON.stringify({
     fast: moving,
-    ...(colored ? { warp: warping, ...warpTimings.get(key) } : {}),
+    ...(colored ? { warp: warping } : {}),
+    ...warpTimings.get(key),
   });
   const name = `speed-${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
   await writeFile(join(out, 'effects', `${name}.json`), text);
@@ -1494,6 +1500,12 @@ await writeFile(
   JSON.stringify({
     build,
     types,
+    flight: Object.fromEntries(
+      Object.keys(types).flatMap((typeId) => {
+        const flight = flightOf(tables, Number(typeId));
+        return flight ? [[typeId, flight]] : [];
+      })
+    ),
     hulls,
     engines,
     boosters,

@@ -159,6 +159,18 @@ function maskLook(draw) {
   };
 }
 
+const lifeOf = (emitter) => {
+  const life = (emitter.generators ?? [])
+    .map(withDefaults)
+    .find((g) => g.class === UNIFORM && g.elementType === LIFETIME);
+  return life ? (life.minRange[1] + life.maxRange[1]) / 2 : 0;
+};
+
+function poolShare(emitters, rateOf, capacity) {
+  const wanted = emitters.reduce((sum, emitter, i) => sum + rateOf(i) * lifeOf(emitter), 0);
+  return capacity > 0 && wanted > capacity ? capacity / wanted : 1;
+}
+
 const dragOf = (row) =>
   (row.systems ?? []).flatMap((system) => system.forces ?? []).find((f) => f.class === DRAG)
     ?.drag ?? 0;
@@ -199,10 +211,15 @@ function particleDraw(row, rates, curves, centre, size, masked, legacy, colors) 
   const emitters = [];
   const bursts = [];
   const skipped = [];
+  const rateOf = (i) => {
+    const given = rates[i] ?? 0;
+    return legacy ? (typeof given === 'number' ? given : 0) : Math.max(0, ...[given].flat());
+  };
+  const steady = !curves?.some((curve) => burstOf(curve).length > 0);
+  const share = steady ? poolShare(row.emitters, rateOf, capacity) : 1;
   row.emitters.forEach((emitter, i) => {
     if (emitter.class !== 'Tr2DynamicEmitter') return skipped.push(`a ${emitter.class}`);
-    const given = rates[i] ?? 0;
-    const rate = legacy ? (typeof given === 'number' ? given : 0) : Math.max(0, ...[given].flat());
+    const rate = rateOf(i) * share;
     if (!(rate > 0)) return undefined;
     const scaled = legacy || made.worldScaled;
     const placed = emitterRow(emitter, rate, row.frame, centre, size, customs, scaled, legacy);

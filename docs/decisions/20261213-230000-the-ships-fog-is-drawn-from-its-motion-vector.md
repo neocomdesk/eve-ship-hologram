@@ -14,7 +14,7 @@ _Recorded 2026-12-13 · issue #7461._
 - **An emitter is 32 numbers, in the hull's unit** (`pipeline/lib/hologramFog.mjs`, `src/fog.ts`): origin, the
   3x3 frame of its sphere generator in the hull, radius, phi and theta ranges, speed range, rate, life range,
   birth and death size ranges (`sizeDynamic` x and y), rotation and spin ranges, and its slot count
-  (`ceil(rate x longest life)`, held to the system's `maxParticleCount`). A hull carries at most 256 particles.
+  (`ceil(rate x longest life)`, after the shared pool of `20261229-260000-halos-fade-by-the-depth-map.md`). A hull carries at most 256 particles.
 - **The viewer keeps no particle state.** One instanced quad a slot; the vertex shader works out the slot's age
   from the time, its spawn cycle, and a hash of (emitter, slot, cycle) for its random draws. Fog moves along its
   spawn direction at its speed, slowed by its drag; turbulence and attractors are not applied.

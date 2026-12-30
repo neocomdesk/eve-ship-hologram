@@ -53,10 +53,9 @@ describe("fixedColors", () => {
 });
 
 describe('Triglavian reds', () => {
-  it('turns the salmon glow red and leaves other glows', () => {
+  it('keeps the glow CCP publishes, which the game shows salmon', () => {
     const salmon = { ...colors([grey, grey, grey, grey]), glow: [4, 1.773, 1.192] as [number, number, number] };
-    expect(fixedColors(salmon).glow).toEqual([2.5, 0.06, 0.02]);
-    expect(fixedColors(colors([grey, grey, grey, grey])).glow).toEqual([1, 1, 1]);
+    expect(fixedColors(salmon).glow).toEqual([4, 1.773, 1.192]);
   });
 
   it('reddens only the Triglavian engine flame', () => {

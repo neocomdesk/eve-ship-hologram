@@ -11,6 +11,8 @@ const layerMaps = (layer) => [
   ...(layer.second?.maps ?? []),
   ...(layer.glass?.maps ?? []),
   ...(layer.motion?.maps ?? []),
+  ...(layer.cube?.maps ?? []),
+  ...(layer.volume?.maps ?? []),
 ];
 
 export function effectTextures(draws) {
@@ -74,16 +76,22 @@ export function turnedRows(turned, centre, size) {
 function layersByBlend(layers, written) {
   const known = layers.filter((layer) => !layer.later);
   const blended = known.filter((layer) => layer.alpha !== undefined);
-  const later = layers.filter((layer) => layer.later && !layer.shaded);
+  const later = layers.filter(
+    (layer) => layer.later && !layer.shaded && !layer.cube && !layer.volume
+  );
   const more = later.filter((layer) => !layer.inside);
   const inside = later.filter((layer) => layer.inside);
-  const shaded = layers.filter((layer) => layer.shaded);
+  const shaded = layers.filter((layer) => layer.shaded && !layer.cube && !layer.volume);
+  const cubed = layers.filter((layer) => layer.cube);
+  const volumed = layers.filter((layer) => layer.volume);
   return {
     layers: known.filter((layer) => layer.alpha === undefined).map(written),
     ...(blended.length > 0 ? { alphaLayers: blended.map(written) } : {}),
     ...(more.length > 0 ? { moreLayers: more.map(written) } : {}),
     ...(shaded.length > 0 ? { shadedLayers: shaded.map(written) } : {}),
     ...(inside.length > 0 ? { insideLayers: inside.map(written) } : {}),
+    ...(cubed.length > 0 ? { cubeLayers: cubed.map(written) } : {}),
+    ...(volumed.length > 0 ? { volumeLayers: volumed.map(written) } : {}),
   };
 }
 
@@ -139,6 +147,19 @@ const writtenMotion = ({ maps, atlas, colors, time, clock, flash, ...flags }, fi
   ...flags,
   ...(clock ? { clock } : {}),
   ...(flash ? { flash } : {}),
+});
+
+const writtenCube = ({ maps, warp }, files) => ({
+  maps: maps.map((map) => files.get(map)),
+  warp: warp.map(round4),
+});
+
+const writtenVolume = ({ maps, tint, scrolls, center }, files, size) => ({
+  maps: maps.map((map) => files.get(map)),
+  tint: tint.map(round5),
+  scrolls: scrolls.map(round5),
+  center: center.map(round5),
+  size: round5(size),
 });
 
 const triangleSpan = (groups, { first, count }) => {
@@ -267,7 +288,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           frame: writtenFrame(layer.frame, centre, size),
           color: layer.color.map(round4),
           fresnel: layer.fresnel.map(round4),
-          transforms: layer.transforms.flat().map(round4),
+          transforms: layer.transforms.flat().map(layer.volume ? round5 : round4),
           scrolls: layer.scrolls.flat().map(round4),
           ...(layer.part ? { part: layer.part } : {}),
           ...(layer.soft
@@ -280,6 +301,8 @@ export function effectEntry(draws, meshes, files, centre, size) {
           ...(layer.motion ? { motion: writtenMotion(layer.motion, files) } : {}),
           ...(layer.twoColor ? { twoColor: layer.twoColor.map(round5) } : {}),
           ...(layer.axis ? { axis: layer.axis.map(round4) } : {}),
+          ...(layer.cube ? { cube: writtenCube(layer.cube, files) } : {}),
+          ...(layer.volume ? { volume: writtenVolume(layer.volume, files, size) } : {}),
           ...(layer.haze ? { haze: [...layer.haze.map(round5), round5(size)] } : {}),
       })),
       ...writtenTraffic(draws, files, centre, size),
@@ -295,8 +318,17 @@ export function entryVertices({
   moreLayers = [],
   shadedLayers = [],
   insideLayers = [],
+  cubeLayers = [],
+  volumeLayers = [],
 }) {
-  const later = [...alphaLayers, ...moreLayers, ...shadedLayers, ...insideLayers];
+  const later = [
+    ...alphaLayers,
+    ...moreLayers,
+    ...shadedLayers,
+    ...insideLayers,
+    ...cubeLayers,
+    ...volumeLayers,
+  ];
   const onlyBlended = new Set(later.map((layer) => layer.mesh));
   for (const { mesh } of layers) onlyBlended.delete(mesh);
   const counted = meshes.filter((_, mesh) => !onlyBlended.has(mesh));
@@ -309,6 +341,8 @@ const ENTRY_LISTS = [
   'moreLayers',
   'shadedLayers',
   'insideLayers',
+  'cubeLayers',
+  'volumeLayers',
   'flares',
   'halos',
   'turned',
