@@ -739,12 +739,12 @@ vec3 pointBounce(vec3 diffuse, vec3 fresnel, float roughness, float widened, flo
   return ((1.0 - mirrored) * diffuse + mirrored * (a * a * seen / (spread * spread))) * horizon;
 }
 
-vec3 pointLit(vec3 normal, vec3 toEye, float minified, vec3 diffuse, vec3 fresnel, float gloss, float clean, vec3 dustyDiffuse, vec3 dustyFresnel, float dustyGloss, float dirt) {
+vec3 pointLit(vec3 normal, vec3 toEye, vec3 diffuse, vec3 fresnel, float gloss, float clean, vec3 dustyDiffuse, vec3 dustyFresnel, float dustyGloss, float dirt) {
   vec3 lit = vec3(0.0);
   vec3 face = normalize(smoothNormal);
   float nv = abs(dot(normal, toEye)) + 1e-5;
-  float roughness = clamp(1.0 - gloss + minified * 0.06, 0.12, 1.0);
-  float dustyRoughness = clamp(1.0 - dustyGloss + minified * 0.06, 0.12, 1.0);
+  float roughness = clamp(1.0 - gloss, 0.12, 1.0);
+  float dustyRoughness = clamp(1.0 - dustyGloss, 0.12, 1.0);
   for (int i = 0; i < ${MAX_POINT_LIGHTS}; i++) {
     if (i >= pointCount) break;
     vec4 spot = pointSpots[i];
@@ -920,7 +920,7 @@ void main() {
   vec3 light = shaded(diffuse, fresnel, gloss, minified, normal, toEye, keyDirection, key, ambient) * clean;
   if (dirt > 0.0) light += shaded(dustyDiffuse, dustyFresnel, dustyGloss, minified, normal, toEye, keyDirection, key, ambient) * dirt;
   light *= mix(open, max(open, SPUN_OPEN), spun);
-  if (pointCount > 0) light += pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
+  if (pointCount > 0) light += pointLit(normal, toEye, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
 
   float glowing = finish.a;
   if (heated > 0.5) {

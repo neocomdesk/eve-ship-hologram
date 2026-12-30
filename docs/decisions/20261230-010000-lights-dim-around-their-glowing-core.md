@@ -35,6 +35,5 @@ _Recorded 2026-12-30. Replaces the inner radius exclusion of `20261229-220000` a
   the effect is local.
 - **The Navitas' winglets get brighter, and should.** Their direct light is the same fifth as before; the `glow⁴`
   widening spreads the highlight across them. With only the widening off, the patch measures as before (29.1, against 37.0).
-- **Not explained: the Nidhoggur's two deck pools.** In the footage they peak at 5 to 6 times the plate around them.
-  Ours went from 3 to 6 times down to about 2. The lamps' radii, brightness and cone match their file, and the
-  shader matches the client's, so nothing was tuned to close the gap. The Archon's dome wall moved toward the footage.
+- **The Nidhoggur's two deck pools** went from 3 to 6 times the plate around them down to about 2, against 5 to 6 in
+  the footage. The cause was the viewer's roughness: `20261230-042000`.
