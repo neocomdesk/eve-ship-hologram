@@ -150,6 +150,22 @@ describe('loadSkin', () => {
     expect((await loadSkin(587, 2, new AbortController().signal))?.omitted.siege).toBe(false);
   });
 
+  it.each([
+    ['lightWavesInSiege', { signals: ['t'], looks: { mf4_t1: { minmatarbase: { points: [] } } } }],
+    ['lightInnersInSiege', { mf4_t1: { minmatarbase: { points: [1] } } }],
+  ])('knows a siege look that only %s tells', async (key, table) => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('skins.json')
+        ? json({ ...index, [key]: table })
+        : { ok: true, blob: async () => new Blob() }
+    );
+    const skin = await freshSkin();
+    expect(await skin.hasSiegeLook(skin.skinSource(BASE), 587)).toBe(true);
+    const lite = { siege: false, bends: false };
+    const signal = new AbortController().signal;
+    expect((await skin.loadSkin(587, 2, signal, null, lite))?.omitted.siege).toBe(true);
+  });
+
   it('closes the other maps of a finish set when one fails', async () => {
     const close = vi.fn();
     vi.stubGlobal(
@@ -679,7 +695,9 @@ describe('loadSkin', () => {
         lightWaves: 'waves in siege',
       },
     });
-    expect((await lit('lights-mf4_t1.1', false))?.siege).toBeNull();
+    const compact = await lit('lights-mf4_t1.1', false);
+    expect(compact?.siege).toBeNull();
+    expect(compact?.omitted.siege).toBe(true);
     expect(await lit('lights-mf4_t1.gone')).toMatchObject({
       pointLights: 'short',
       spotLights: undefined,

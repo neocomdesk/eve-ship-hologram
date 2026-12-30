@@ -338,7 +338,20 @@ const SIEGE_KEYS = [
   'emittersInSiege',
   'emittersOnSiege',
   'emittersShownInSiege',
+  'lightInnersInSiege',
+  'lightWavesInSiege',
 ] as const;
+
+function siegeLook(
+  skins: SkinIndex | null,
+  key: (typeof SIEGE_KEYS)[number],
+  hull: string,
+  faction: string
+): unknown {
+  if (key === 'effectsInSiege') return skins?.[key]?.[`${hull}__${faction}`];
+  const table = key === 'lightWavesInSiege' ? skins?.[key]?.looks : skins?.[key];
+  return table?.[hull]?.[faction];
+}
 
 const EMPTY_DIRT_MAP = 'wd1_t1';
 
@@ -353,11 +366,7 @@ export async function hasDirtMap(source: SkinSource, typeId: number) {
 export async function hasSiegeLook(source: SkinSource, typeId: number) {
   const skins = await source.index();
   const [hull = '', faction = ''] = skins?.types[typeId] ?? [];
-  return SIEGE_KEYS.some((key) =>
-    key === 'effectsInSiege'
-      ? skins?.[key]?.[`${hull}__${faction}`] !== undefined
-      : skins?.[key]?.[hull]?.[faction] !== undefined
-  );
+  return SIEGE_KEYS.some((key) => siegeLook(skins, key, hull, faction) !== undefined);
 }
 
 interface SkinIndex {
@@ -1154,13 +1163,10 @@ export async function loadSkin(
   const omitted: SkinDetail = {
     siege:
       !detail.siege &&
-      SIEGE_KEYS.some(
-        (key) =>
-          worn(
-            key,
-            key === 'effectsInSiege' ? skins?.[key]?.[own] : skins?.[key]?.[hull ?? '']?.[faction ?? '']
-          ) !== undefined
-      ),
+      (moreLights?.siege !== undefined ||
+        SIEGE_KEYS.some(
+          (key) => worn(key, siegeLook(skins, key, hull ?? '', faction ?? '')) !== undefined
+        )),
     bends:
       !detail.bends &&
       [
