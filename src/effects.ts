@@ -105,10 +105,32 @@ export const layerMaps = <Texture>({ maps, second, glass, motion }: EffectLayer<
   ...(glass?.maps ?? []),
 ];
 
-const KINDS = [0, 1, 2, 3, 4];
+const KINDS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
-export const warpWeight = (kind: number, warp: number, siege = 0) =>
-  [1, 1 - warp, warp, 1 - siege, siege][kind] ?? 1;
+export interface Flight {
+  speed: number;
+  colour: number;
+}
+
+const STOPPED: Flight = { speed: 0, colour: 0 };
+
+export const warpWeight = (
+  kind: number,
+  warp: number,
+  siege = 0,
+  { speed, colour }: Flight = STOPPED
+) =>
+  [
+    1,
+    1 - warp,
+    warp,
+    1 - siege,
+    siege,
+    (1 - speed) * (1 - siege),
+    speed * (1 - colour),
+    speed * colour,
+    siege * (1 - speed),
+  ][kind] ?? 1;
 
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
   group: string;

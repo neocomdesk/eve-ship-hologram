@@ -303,7 +303,7 @@ export function createEffectLayer(gl, sky) {
             traffic.set(packed.traffic, (image) => textures.of(image));
             flareRuns = packed.flareRuns;
         },
-        draw(select, time, fill, warp = 0, under = false, siege = 0) {
+        draw(select, time, fill, warp = 0, under = false, siege = 0, flight) {
             const chosen = layers.filter(({ solid, blended }) => (solid || blended) === under);
             const flaring = under ? 0 : flareCount;
             const flying = under ? 0 : traffic.sets;
@@ -315,7 +315,7 @@ export function createEffectLayer(gl, sky) {
                 gl.bindVertexArray(meshArray);
                 let depth = null;
                 for (const layer of chosen) {
-                    const weight = warpWeight(layer.warp, warp, siege);
+                    const weight = warpWeight(layer.warp, warp, siege, flight);
                     if (weight <= 0)
                         continue;
                     if (layer.lifted) {
@@ -403,14 +403,14 @@ export function createEffectLayer(gl, sky) {
             }
             if (flying > 0) {
                 select(traffic.program);
-                traffic.draw(time, (kind) => fill * warpWeight(kind, warp, siege), PLANE_COVER);
+                traffic.draw(time, (kind) => fill * warpWeight(kind, warp, siege, flight), PLANE_COVER);
             }
             if (flaring > 0) {
                 select(flare);
                 gl.bindVertexArray(flareArray);
                 let first = 0;
                 flareRuns.forEach((count, kind) => {
-                    const weight = warpWeight(kind, warp, siege);
+                    const weight = warpWeight(kind, warp, siege, flight);
                     if (count > 0 && weight > 0) {
                         if (first > 0)
                             flaresFrom(first);

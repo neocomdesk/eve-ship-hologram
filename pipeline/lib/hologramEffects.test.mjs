@@ -15,6 +15,9 @@ import {
   parseFactionGroups,
   pickEffects,
   playsAt,
+  AT_SPEED,
+  IN_WARP,
+  progressOf,
   quadMesh,
   restActions,
   restEffect,
@@ -2261,5 +2264,47 @@ describe('a distortion area', () => {
       factors: [8, 0, 1, 1.5],
     });
     expect(entryVertices(entry)).toBe(0);
+  });
+});
+
+describe('the ship in flight', () => {
+  const play = (rangeName) => ({
+    class: 'Tr2ActionPlayCurveSet',
+    curveSetName: 'ShipStandard',
+    rangeName,
+  });
+  const controller = {
+    variables: [{ name: 'IsWarping' }],
+    stateMachines: [
+      {
+        startState: {
+          name: 'normal',
+          transitions: [{ name: 'entering', condition: 'IsWarping != 0' }],
+          actions: [play('NormalLoop')],
+        },
+        states: [
+          {
+            name: 'entering',
+            transitions: [
+              { name: 'warp', condition: 'IsAnimationPlaying("") == 0 && StateTime() > 1' },
+            ],
+          },
+          { name: 'warp', actions: [play('Warp')] },
+        ],
+      },
+    ],
+  };
+
+  it('walks on to the warp state, and plays nothing of it at speed alone', () => {
+    const ranges = (held) => restActions(controller, held).map(({ action }) => action.rangeName);
+    expect(ranges(IN_WARP)).toEqual(['Warp', 'NormalLoop']);
+    expect(ranges(AT_SPEED)).toEqual(['NormalLoop', 'NormalLoop']);
+    expect(ranges()).toEqual(['NormalLoop']);
+  });
+
+  it('measures how far a sample is from the start state to the end state', () => {
+    expect(progressOf([1, 0], [0, 2], [0.75, 0.5])).toBe(0.25);
+    expect(progressOf([1], [1], [1])).toBeNull();
+    expect(progressOf([1], [2], [1, 2])).toBeNull();
   });
 });

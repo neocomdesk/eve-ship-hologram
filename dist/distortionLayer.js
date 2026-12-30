@@ -103,8 +103,8 @@ export function createDistortionLayer(gl) {
             }, 0);
             gl.bindVertexArray(null);
         },
-        gather(select, time, strength, warp = 0, siege = 0) {
-            const chosen = layers.filter((layer) => warpWeight(layer.warp, warp, siege) > 0);
+        gather(select, time, strength, warp = 0, siege = 0, flight) {
+            const chosen = layers.filter((layer) => warpWeight(layer.warp, warp, siege, flight) > 0);
             if (chosen.length === 0 || strength <= 0)
                 return false;
             const drawing = gl.getParameter(gl.FRAMEBUFFER_BINDING);
@@ -136,7 +136,7 @@ export function createDistortionLayer(gl) {
                 gl.uniform1i(at.part, layer.part);
                 gl.uniform4fv(at.transforms, layer.transforms);
                 gl.uniform2fv(at.offsets, layerOffsets({ ...layer, clamp: false }, time));
-                const weight = strength * warpWeight(layer.warp, warp, siege);
+                const weight = strength * warpWeight(layer.warp, warp, siege, flight);
                 gl.uniform3f(at.factors, amount * weight, chromatic, bumpiness);
                 gl.uniform3fv(at.axis, layer.axis);
                 gl.uniform3fv(at.fresnel, layer.fresnel);

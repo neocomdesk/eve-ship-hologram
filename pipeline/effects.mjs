@@ -2,8 +2,11 @@ import { groupsOf, indicesOf } from './boosters.mjs';
 import { parseEffectParts } from './lib/hologramEffectFile.mjs';
 import {
   assertDriversRead,
+  AT_SPEED,
   effectDraws,
   everyNode,
+  IN_WARP,
+  progressOf,
   PLAYS,
   playsAt,
   REFERENCE,
@@ -16,6 +19,12 @@ import { unpackFrame, unpackNormal } from './mesh.mjs';
 import { profileSamples, restLights } from './lib/hologramPointLights.mjs';
 import { restSmartLights } from './lib/hologramSmartLights.mjs';
 
+const WARP_STEP = 0.25;
+const LIGHTS = ['flares', 'halos', 'turned'];
+const litBy = (drawn) => [
+  ...LIGHTS.flatMap((list) => drawn[list].flatMap((flare) => flare.light)),
+  ...drawn.layers.flatMap((layer) => layer.color ?? []),
+];
 const NO_SMART_LIGHTS = { flares: [], beams: [], lamps: [], skipped: [] };
 function tangentsOf(vertex) {
   if (!vertex.get('Normal')) return unpackFrame(vertex.get('Tangent'));
@@ -125,6 +134,39 @@ export function createEffectReader(open, readGr2) {
       }
       const skipped = [...drawn.skipped, ...uncoloured, ...unread];
       return { ...drawn, traffic, skipped, flickers };
+    },
+    async warpTiming(controllers, item, colors) {
+      const bytes = await open(black(item.redFilePath));
+      const root = () => parseEffectParts(bytes);
+      const first = root();
+      const paths = [...controllers, ...referencesOf(first)];
+      const [fast, warp] = await Promise.all(
+        [AT_SPEED, IN_WARP].map((held) => playedAtRest(paths, held))
+      );
+      const ranges = everyNode(first)
+        .flatMap((node) => node.curveSets ?? [])
+        .flatMap((set) => set.ranges ?? []);
+      const lit = (played, held, moment) => {
+        const read = root();
+        restEffect(read, played, colors, held, moment);
+        return litBy(effectDraws(read, item));
+      };
+      const from = lit(fast, AT_SPEED);
+      const to = lit(warp, IN_WARP);
+      const timed = (name) => {
+        const range = ranges.find((other) => other.name === name);
+        if (!range) return null;
+        const length = (range.endTime ?? 0) - (range.startTime ?? 0);
+        const samples = Array.from({ length: Math.ceil(length / WARP_STEP) + 1 }, (_, i) =>
+          progressOf(from, to, lit(warp, IN_WARP, { range: name, at: i * WARP_STEP }))
+        );
+        return samples.every((value) => value !== null) ? samples : null;
+      };
+      const into = timed('Normal2Warp');
+      const outOf = timed('Warp2Normal');
+      return into || outOf
+        ? { step: WARP_STEP, ...(into ? { into } : {}), ...(outOf ? { outOf } : {}) }
+        : null;
     },
     async mesh(path) {
       if (path === QUAD_MESH) return quadMesh();

@@ -13,9 +13,16 @@ export declare const ramp: () => {
     start(target: number, starts: number, takes: number, now: number): void;
     moving: (seconds: number) => boolean;
 };
+export interface WarpTiming {
+    step?: number;
+    into?: number[];
+    outOf?: number[];
+}
 export declare const warpSequence: () => {
     engines: (seconds: number) => number;
     body: (seconds: number) => number;
+    colour: (seconds: number) => number;
+    tune(next: WarpTiming): void;
     set(inWarp: boolean, animate: boolean, clipLength: number | undefined, seconds: number): number;
     moving: (seconds: number) => boolean;
 };

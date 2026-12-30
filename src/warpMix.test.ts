@@ -88,3 +88,32 @@ describe('warp light colour', () => {
     expect(skinShaders[1]).toContain(`mix(glowColor, ${warpLightGlsl} *`);
   });
 });
+
+describe('warp colour', () => {
+  const tuned = () => {
+    const warp = warpSequence();
+    warp.tune({ step: 1, into: [0, 0, 0.5, 1], outOf: [1, 1, 0] });
+    return warp;
+  };
+
+  it('follows the curve from the moment warp starts, and back after it ends', () => {
+    const warp = tuned();
+    warp.set(true, true, 1, 10);
+    expect([10, 11.5, 12, 12.5, 20].map(warp.colour)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+    warp.set(false, true, 1, 20);
+    expect([20, 21, 21.5, 30].map(warp.colour)).toEqual([1, 1, 0.5, 0]);
+  });
+
+  it('keeps moving until the curve has run', () => {
+    const warp = tuned();
+    warp.set(true, true, 1, 10);
+    expect(warp.moving(12.9)).toBe(true);
+    expect(warp.moving(13)).toBe(false);
+  });
+
+  it('is instant when not animated', () => {
+    const warp = tuned();
+    warp.set(true, false, 1, 10);
+    expect(warp.colour(10)).toBe(1);
+  });
+});

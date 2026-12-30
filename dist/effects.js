@@ -27,8 +27,19 @@ export const layerMaps = ({ maps, second, glass, motion }) => [
     ...(second?.maps ?? []),
     ...(glass?.maps ?? []),
 ];
-const KINDS = [0, 1, 2, 3, 4];
-export const warpWeight = (kind, warp, siege = 0) => [1, 1 - warp, warp, 1 - siege, siege][kind] ?? 1;
+const KINDS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+const STOPPED = { speed: 0, colour: 0 };
+export const warpWeight = (kind, warp, siege = 0, { speed, colour } = STOPPED) => [
+    1,
+    1 - warp,
+    warp,
+    1 - siege,
+    siege,
+    (1 - speed) * (1 - siege),
+    speed * (1 - colour),
+    speed * colour,
+    siege * (1 - speed),
+][kind] ?? 1;
 const numbers = (value) => Array.isArray(value) && value.every((part) => typeof part === 'number');
 const listOf = (value, fits) => Array.isArray(value) && value.every(fits);
 const HALF_LISTS = ['color', 'fresnel', 'transforms', 'scrolls'];

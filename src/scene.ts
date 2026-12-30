@@ -734,12 +734,13 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     const warped = warping.body(time);
     const shown = fill * fill * dip;
     const sieged = sieging.at(time);
-    effects.draw(select, scroll, shown, warped, true, sieged);
+    const flight = { speed: warping.engines(time), colour: warping.colour(time) };
+    effects.draw(select, scroll, shown, warped, true, sieged, flight);
     glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
     planes.draw(select, scroll, shown, !live.animating);
     banners.draw(select, scroll, shown);
     haze.draw(select, shown, warping.engines(time));
-    effects.draw(select, scroll, shown, warped, false, sieged);
+    effects.draw(select, scroll, shown, warped, false, sieged, flight);
     const left = shedding.left(time);
     const fogFill = fill * fill * left.fog;
     const emitterFill = fill * fill * left.emitters;
@@ -763,7 +764,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       events.warpExit.draw(select, scroll, emitterFill, lite);
     }
     drawGlows(select);
-    const bends = !lite && distortion.gather(select, scroll, shown, warped, sieged);
+    const bends = !lite && distortion.gather(select, scroll, shown, warped, sieged, flight);
     light.resolve();
     gl.disable(gl.DEPTH_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -981,6 +982,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       haze.set(skin.haze, skin.hazeTints);
       glows.set(skin.glows, skin.glowTints);
       effects.set(skinEffects(skin));
+      warping.tune(skin.speed ?? {});
       distortion.set(
         skinEffects(skin).flatMap(({ distortion: bend, warp }) => (bend ? [{ ...bend, warp }] : []))
       );
