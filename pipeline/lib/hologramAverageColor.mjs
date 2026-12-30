@@ -89,3 +89,14 @@ export function averageColor(bytes) {
         texel(bytes, format, at, width, x, y).forEach((value, i) => (sum[i] += value));
   return sum.map((value) => value / (columns.length * rows.length) / 255);
 }
+
+export function rowLevels(bytes) {
+  const { format, at } = formatOf(bytes);
+  if (!format) return null;
+  const [height, width] = [bytes.readUInt32LE(12), bytes.readUInt32LE(16)];
+  const columns = sampled(width);
+  return Array.from({ length: height }, (_, y) => {
+    const lit = columns.map((x) => Math.max(...texel(bytes, format, at, width, x, y).slice(0, 3)));
+    return lit.reduce((sum, value) => sum + value, 0) / columns.length / 255;
+  });
+}

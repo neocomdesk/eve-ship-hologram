@@ -1,5 +1,6 @@
 import { parseEffectParts, PARTICLE_CLASSES } from './hologramEffectFile.mjs';
 import { effectEntry, flaresByProfile } from './hologramEffectEntry.mjs';
+import { THIRD_MAP_LEVEL } from './hologramEffectLayers.mjs';
 import { scalarAt, sourceAt, write } from './hologramEffects.mjs';
 import { movesOf, sampledDraws, writtenSamples } from './hologramPlayed.mjs';
 import { round5 } from './hologramSkins.mjs';
@@ -281,6 +282,9 @@ export function beamDraws(effect, arcs = [], { phased, placings } = TURRET) {
   const stretches = [...muzzles, ...arcs];
   if (muzzles.length === 0 || !stretches.every(isStretch)) return null;
   clampedMasks(stretches);
+  const once = firesOnce(stretches);
+  if (once)
+    for (const part of partsOf(stretches)) if (part.class === 'Tr2Effect') part.third = true;
   const sets = setsOf(stretches);
   sets.filter(({ name }) => name === 'play_loop').forEach(steadyScrolls);
   const { times, ...phases } = phased(stretches, sets);
@@ -308,7 +312,11 @@ export function beamDraws(effect, arcs = [], { phased, placings } = TURRET) {
     },
     shownNode
   );
-  const placed = ({ from, samples }) => ({ place: roots[from].place, samples });
+  const over = (at) => once && at % times.length === times.length - 1;
+  const placed = ({ from, samples }) => ({
+    place: roots[from].place,
+    samples: samples.map((sample, at) => (over(at) ? null : sample)),
+  });
   return {
     phases,
     times,
@@ -324,6 +332,31 @@ export const parseBeam = (bytes, arcs = []) =>
     parseEffectParts(bytes, BEAM_CLASSES),
     arcs.map((arc) => parseEffectParts(arc, BEAM_CLASSES))
   );
+
+export const thirdMaps = ({ layers }) => [
+  ...new Set(layers.flatMap(({ samples }) => samples.flatMap((layer) => layer?.third?.map ?? []))),
+];
+
+const GATE_STEPS = 32;
+
+function gateLevel({ from, reach }, rows) {
+  const at = Array.from({ length: GATE_STEPS }, (_, i) => from + (reach * (i + 0.5)) / GATE_STEPS);
+  const lit = at.map((v) => rows[Math.floor((v - Math.floor(v)) * rows.length) % rows.length]);
+  return lit.reduce((sum, level) => sum + level, 0) / GATE_STEPS;
+}
+
+export const gated = (draws, levels) => ({
+  ...draws,
+  layers: draws.layers.map(({ place, samples }) => ({
+    place,
+    samples: samples.map((layer) => {
+      const rows = layer?.third && levels.get(layer.third.map);
+      if (!rows) return layer;
+      const level = gateLevel(layer.third, rows) / THIRD_MAP_LEVEL;
+      return { ...layer, color: layer.color.map((value) => value * level) };
+    }),
+  })),
+});
 
 const SHIP_BOUNDS = { EveStretch: 1.2, EveStretch3: 1 };
 

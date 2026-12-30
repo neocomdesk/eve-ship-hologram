@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beamDraws, brightened, shipBeamDraws } from './hologramBeams.mjs';
+import { beamDraws, brightened, gated, shipBeamDraws, thirdMaps } from './hologramBeams.mjs';
 import { floatPeak } from './hologramFloatTexture.mjs';
 
 const UBER = 'res:/graphics/effect/managed/space/specialfx/ubershadertwosided.fx';
@@ -100,7 +100,7 @@ const parameter = (object, name) => {
   return found;
 };
 const fresnels = (draws, layer = 0) =>
-  draws.layers[layer].samples.slice(0, draws.times.length).map(({ fresnel }) => fresnel[1]);
+  draws.layers[layer].samples.slice(0, draws.times.length - 1).map(({ fresnel }) => fresnel[1]);
 
 describe('a gun whose firing effect ends its own shot', () => {
   const vorton = () => {
@@ -113,6 +113,42 @@ describe('a gun whose firing effect ends its own shot', () => {
 
   it('plays all of it again each cycle', () => {
     expect(beamDraws(vorton()).phases).toEqual({ start: [0, 3], repeats: true });
+  });
+
+  it('is as bright as its third map where the curves have moved it', () => {
+    const shot = vorton();
+    const [stretch] = shot.stretch;
+    const { effect: shader } = stretch.sourceObject.mesh.additiveAreas[0];
+    shader.options = [['DIFFUSE_MAP_COUNT', 'THREE']];
+    shader.resources.push({ name: 'DiffuseMap3', resourcePath: 'res:/gate.dds' });
+    const window = parameter(stretch.sourceObject, 'TextureTransform3');
+    window.value = [0, 0, 1, 0.25];
+    const slid = scalar([[0, 0], [1, 0.5], [2, 1]]);
+    stretch.curveSets.push({
+      class: 'TriCurveSet',
+      name: 'play_start',
+      curves: [slid],
+      bindings: [bind(slid, window, 'value.y')],
+    });
+    const draws = beamDraws(shot);
+    expect(thirdMaps(draws)).toEqual(['res:/gate.dds']);
+    const plain = draws.layers[0].samples.map((layer) => layer?.color[0]);
+    const { layers, times } = gated(draws, new Map([['res:/gate.dds', [0, 0, 0.5, 1]]]));
+    const level = (time) => {
+      const at = times.indexOf(time);
+      return layers[0].samples[at].color[0] / plain[at];
+    };
+    expect([0, 1, 2].map(level)).toEqual([0, 1, 0]);
+  });
+
+  it('is gone when its time is up, whatever its curves leave on', () => {
+    const shown = (shot) => {
+      const { times, layers } = beamDraws(shot);
+      return layers[0].samples.map((layer, i) => [times[i % times.length], layer !== null]);
+    };
+    expect(shown(vorton()).filter(([time]) => time === 3).map(([, on]) => on)).toEqual([false, false, false]);
+    expect(shown(vorton()).filter(([, on]) => !on)).toHaveLength(3);
+    expect(shown(effect()).every(([, on]) => on)).toBe(true);
   });
 
   it('draws its arc from the first muzzle', () => {

@@ -13,6 +13,11 @@ graphics table, the effect files and the engine's public source. All are drawn w
 - **One jump.** The client adds an arc for each further target it hits. We have one target, so only the first is drawn.
 - **One shot, three seconds.** The effect's own state machine takes `IsFiring` back, so it runs once a cycle and is off for
   the other half. Its curves step through a texture atlas, so each step is sampled at its start and just before its end.
+  The last row is dark: the engine stops drawing the effect then, though one of its small arcs never switches off.
+- **The third map is a gate, sampled as brightness.** The bolts' shader multiplies a third diffuse map, a gradient that the
+  curves slide past, black before and after the strike. Each row takes the mean of the part of the map it shows. Ours: the
+  bolt lights along its whole length at once, where the game's runs along it in a quarter of a second. Beams that hold, such
+  as the miners', keep the even half that stands for a third map elsewhere.
 - **Blue.** The arc's `Charge_CS` opens on its range `Blue`. Miners have a range `None`, and keep it.
 
 ## Mutadaptive remote armour repairers (group 2018, kind `remoteRepair`)

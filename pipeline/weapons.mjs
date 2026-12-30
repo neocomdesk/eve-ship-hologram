@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { detailedMesh } from './boosters.mjs';
-import { beamEntry, beamLayers, brightened, parseBeam } from './lib/hologramBeams.mjs';
+import { rowLevels } from './lib/hologramAverageColor.mjs';
+import { beamEntry, beamLayers, brightened, gated, parseBeam, thirdMaps } from './lib/hologramBeams.mjs';
 import { effectMeshes, effectTextures } from './lib/hologramEffectEntry.mjs';
 import { ALPHA_MAP } from './lib/hologramEffectLayers.mjs';
 import { floatPeak } from './lib/hologramFloatTexture.mjs';
@@ -55,7 +56,9 @@ export async function readBeam(draws, open, readMesh) {
   const peaks = new Map();
   for (const map of effectTextures([beamLayers(draws)]))
     peaks.set(map, floatPeak(await open(map.replace(ALPHA_MAP, ''))));
-  return { draws: brightened(draws, peaks), meshes };
+  const levels = new Map();
+  for (const map of thirdMaps(draws)) levels.set(map, rowLevels(await open(map)));
+  return { draws: brightened(gated(draws, levels), peaks), meshes };
 }
 
 export async function readWeapon({ bytes, open, exists, file, mesh, shown, readMesh, missile }) {
