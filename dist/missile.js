@@ -94,11 +94,13 @@ export function launchMissile({ speed, eject, acceleration, burst, wander: [reac
         at: from,
         from,
         forward: outward,
+        wake: { at: from, from, forward: outward },
         done: false,
         step(elapsed, aimed) {
             if (flight.done || elapsed <= 0)
                 return;
             time += elapsed;
+            flight.wake = { at: flight.at, from: flight.from, forward: flight.forward };
             const away = minus(aimed, ball);
             const left = lengthOf(away);
             let drift = [0, 0, 0];
@@ -161,7 +163,7 @@ export function puffsAlong(trail, { at, from, forward }, { now, elapsed, carried
         const along = random();
         const way = thrown(trail, forward, random);
         const speed = trail.speed[0] + random() * (trail.speed[1] - trail.speed[0]);
-        puffs.push(...plus(mixed(from, at, along), way, trail.radius), now - elapsed * (1 - along), ...times(way, speed), random());
+        puffs.push(...plus(mixed(from, at, along), way, trail.radius), now - elapsed, ...times(way, speed), random());
     }
     return { puffs, carried: total - Math.floor(total) };
 }

@@ -126,10 +126,14 @@ const LEAST = 0.5;
 const SLACK = 0.1;
 const BALL: Point = [0, 0, 0];
 
-export interface Flight {
+export interface Wake {
   at: Point;
   from: Point;
   forward: Point;
+}
+
+export interface Flight extends Wake {
+  wake: Wake;
   done: boolean;
   step(elapsed: number, target: ArrayLike<number>): void;
 }
@@ -159,10 +163,12 @@ export function launchMissile(
     at: from,
     from,
     forward: outward,
+    wake: { at: from, from, forward: outward },
     done: false,
     step(elapsed, aimed) {
       if (flight.done || elapsed <= 0) return;
       time += elapsed;
+      flight.wake = { at: flight.at, from: flight.from, forward: flight.forward };
       const away = minus(aimed, ball);
       const left = lengthOf(away);
       let drift: Point = [0, 0, 0];
@@ -224,7 +230,7 @@ export function thrown(
 
 export function puffsAlong(
   trail: Trail,
-  { at, from, forward }: Pick<Flight, 'at' | 'from' | 'forward'>,
+  { at, from, forward }: Wake,
   { now, elapsed, carried }: { now: number; elapsed: number; carried: number },
   random: () => number
 ): { puffs: number[]; carried: number } {
@@ -238,7 +244,7 @@ export function puffsAlong(
     const speed = trail.speed[0]! + random() * (trail.speed[1]! - trail.speed[0]!);
     puffs.push(
       ...plus(mixed(from, at, along), way, trail.radius),
-      now - elapsed * (1 - along),
+      now - elapsed,
       ...times(way, speed),
       random()
     );

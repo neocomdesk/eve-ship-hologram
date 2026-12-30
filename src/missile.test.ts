@@ -112,6 +112,20 @@ describe('turnedFrom', () => {
   });
 });
 
+describe('the wake of a flight', () => {
+  it('is the way it came the frame before, so the flame starts behind the body', () => {
+    const flight = launchMissile(missile(), { from: [0, 0, 0], facing: [0, 1, 0] }, [0, 0, 5000], half);
+    const way = Array.from({ length: 4 }, () => {
+      const { at, from } = flight;
+      flight.step(0.05, [0, 0, 5000]);
+      expect(flight.wake.at).toEqual(at);
+      expect(flight.wake.from).toEqual(from);
+      return Math.hypot(...flight.wake.at.map((value, i) => value - flight.at[i]!));
+    });
+    expect(Math.min(...way)).toBeGreaterThan(0);
+  });
+});
+
 describe('puffsAlong', () => {
   const flight = { from: [0, 0, 0] as const, at: [10, 0, 0] as const, forward: [1, 0, 0] as const };
   const moved = { from: [...flight.from], at: [...flight.at], forward: [...flight.forward] } as never;
@@ -121,7 +135,7 @@ describe('puffsAlong', () => {
     expect(puffs).toHaveLength(2 * PUFF_FLOATS);
     expect(carried).toBeCloseTo(0.5);
     expect(puffs[0]).toBeCloseTo(5);
-    expect(puffs[3]).toBeCloseTo(1.95);
+    expect(puffs[3]).toBeCloseTo(1.9);
   });
 
   it('leaves none on a jump', () => {

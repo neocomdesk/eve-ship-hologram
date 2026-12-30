@@ -38,10 +38,13 @@ export declare const MISSILE_MAPS: readonly ["skin", "glow", "noise", "atlas", "
 export declare function readMissile(value: unknown): Missile | null;
 export declare function wander(at: number): number;
 export declare function turnedFrom(forward: ArrayLike<number>, arm: ArrayLike<number>): Point;
-export interface Flight {
+export interface Wake {
     at: Point;
     from: Point;
     forward: Point;
+}
+export interface Flight extends Wake {
+    wake: Wake;
     done: boolean;
     step(elapsed: number, target: ArrayLike<number>): void;
 }
@@ -51,7 +54,7 @@ export declare function launchMissile({ speed, eject, acceleration, burst, wande
 }, target: ArrayLike<number>, random: () => number): Flight;
 export declare const PUFF_FLOATS = 8;
 export declare function thrown({ toward, angle: [inner, outer] }: Trail, forward: ArrayLike<number>, random: () => number): Point;
-export declare function puffsAlong(trail: Trail, { at, from, forward }: Pick<Flight, 'at' | 'from' | 'forward'>, { now, elapsed, carried }: {
+export declare function puffsAlong(trail: Trail, { at, from, forward }: Wake, { now, elapsed, carried }: {
     now: number;
     elapsed: number;
     carried: number;
