@@ -10,7 +10,7 @@ import {
   type EffectSet,
 } from './effects.ts';
 import { readAreaLooks, type AreaLooks } from './areaLooks.ts';
-import { readBanners, type Banners } from './banners.ts';
+import { logoKinds, readBanners, type Banners } from './banners.ts';
 import { readBoosters, type Boosters } from './boosters.ts';
 import { particleFiles, readFlames, readFog, type FogDraw, type Particles } from './fog.ts';
 import {
@@ -361,6 +361,14 @@ export async function hasDirtMap(source: SkinSource, typeId: number) {
   if (hull === EMPTY_DIRT_MAP) return false;
   const parts = skins?.hulls[`${hull}__${faction}`] ?? skins?.hulls[hull] ?? [];
   return parts.some((part) => part !== null && skins?.surfaces?.[part] !== undefined);
+}
+
+const bannersOf = (skins: SkinIndex | null, hull = '', faction = '') =>
+  readBanners(skins?.bannerLook, skins?.banners?.[hull]?.[faction]);
+
+export async function logosOf(source: SkinSource, typeId: number) {
+  const skins = await source.index();
+  return logoKinds(bannersOf(skins, ...(skins?.types[typeId] ?? [])));
 }
 
 export async function hasSiegeLook(source: SkinSource, typeId: number) {
@@ -811,7 +819,7 @@ export async function loadSkin(
     const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
     return { sets, files, settled };
   });
-  const bannerEntry = readBanners(skins?.bannerLook, skins?.banners?.[hull ?? '']?.[faction ?? '']);
+  const bannerEntry = bannersOf(skins, hull, faction);
   const wantedBanners = (bannerEntry?.maps ?? []).map((file) => orNull(image(file, 'planes')));
   const wantedPattern = (paint?.pattern ?? []).map((layer) => orNull(image(layer.mask, 'planes')));
   const areaLooks = readAreaLooks(skins?.areaLooks?.[hull ?? '']);

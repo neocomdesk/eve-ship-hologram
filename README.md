@@ -291,6 +291,12 @@ Whether the build has a siege pose or a siege look for the type's hull. False wi
 Whether the type's hull has a dirt map, so that `setDirt` changes it. Every ship has one; of the types the build can
 draw, only the mobile warp disruptors have none.
 
+### `hologram.logosFor(typeId) → Promise<{ corporation, alliance }>`
+
+Which of the two logos the type's hull has a banner for, each `true` or `false`, so that a page offers only the logos
+`setEmblems` can show. To show one without the other, leave the other's ID out of `emblems`. Both are false with a
+build that predates banners. It loads no logo.
+
 ### `hologram.hasWarp(typeId) → Promise<boolean>`
 
 Whether the build has a warp pose for the type's hull: only hulls whose parts sit somewhere else in warp. Use it to

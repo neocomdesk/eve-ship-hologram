@@ -152,6 +152,34 @@ describe('createHologram', () => {
     await expect(createHologram({ baseUrl: BASE }).hasDirt(587)).resolves.toBe(false);
   });
 
+  it('tells which logos the hull of a type has a banner for', async () => {
+    const banner = (usage: number) => [usage, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0];
+    const skins = {
+      ...SKINS,
+      types: { 587: ['both', 'a'], 588: ['one', 'a'], 589: ['both', 'other'], 590: ['none', 'a'] },
+      bannerLook: {
+        maps: ['m1', 'm2', 'm3'],
+        layer1: [1, 1, 0, 0],
+        layer2: [1, 1, 0, 0],
+        scroll: [0, 0, 0, 0],
+        color: [1, 1, 1],
+      },
+      banners: {
+        both: { a: { items: [banner(1), banner(0), banner(1)] } },
+        one: { a: { items: [banner(1), [0, 'broken']] } },
+      },
+    };
+    answer(skins);
+    const hologram = createHologram({ baseUrl: BASE });
+    const none = { corporation: false, alliance: false };
+    await expect(hologram.logosFor(587)).resolves.toEqual({ corporation: true, alliance: true });
+    await expect(hologram.logosFor(588)).resolves.toEqual({ corporation: true, alliance: false });
+    for (const typeId of [589, 590, 9])
+      await expect(hologram.logosFor(typeId)).resolves.toEqual(none);
+    answer({ ...skins, bannerLook: undefined });
+    await expect(createHologram({ baseUrl: BASE }).logosFor(587)).resolves.toEqual(none);
+  });
+
   it('switches without a fade when the view is not animated', async () => {
     answer();
     const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {

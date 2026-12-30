@@ -6,6 +6,10 @@ export interface Emblems {
     allianceId?: number | null;
     corporationId?: number | null;
 }
+export interface LogoKinds {
+    corporation: boolean;
+    alliance: boolean;
+}
 export interface BannerLook<Texture> {
     maps: Texture[];
     layer1: number[];
@@ -20,6 +24,7 @@ export interface Banners<Texture> extends BannerLook<Texture> {
 }
 export type Logos = (ImageBitmap | null)[];
 export declare function readBanners(look: unknown, entry: unknown): Banners<string> | null;
+export declare function logoKinds(banners: Banners<string> | null): LogoKinds;
 export declare function logoUrls({ allianceId, corporationId }: Emblems): (string | null)[];
 export declare function loadLogos(emblems: Emblems, signal: AbortSignal): Promise<Logos>;
 export declare function bannerGeometry(items: readonly number[][]): {

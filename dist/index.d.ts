@@ -1,10 +1,10 @@
-import { type Emblems } from './banners.js';
+import { type Emblems, type LogoKinds } from './banners.js';
 import { type HologramUrls } from './ships.js';
 import { type DesignReport, type SkinDesign } from './designs.js';
 import { type SkinChoice } from './paints.js';
 import { type ActiveModules, type ModuleFit, type ModuleGroup } from './modules.js';
 export type { HologramUrls } from './ships.js';
-export type { Emblems } from './banners.js';
+export type { Emblems, LogoKinds } from './banners.js';
 export type { SkinChoice } from './paints.js';
 export type { DesignGap, DesignPattern, DesignRefusal, DesignReport, PatternBlend, SkinDesign, } from './designs.js';
 export type { ActiveModules, ModuleFit, ModuleGroup, ModuleKind } from './modules.js';
@@ -62,6 +62,7 @@ export interface Hologram {
     hasWarpClip(typeId: number): Promise<boolean>;
     hasSiege(typeId: number): Promise<boolean>;
     hasDirt(typeId: number): Promise<boolean>;
+    logosFor(typeId: number): Promise<LogoKinds>;
     skinsFor(typeId: number): Promise<SkinChoice[]>;
     modulesFor(typeId: number, fit: ModuleFit): Promise<ModuleGroup[]>;
     show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;

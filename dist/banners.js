@@ -30,6 +30,10 @@ export function readBanners(look, entry) {
         inners: numbers(inners, lit.length) ? inners : lit.map(() => 0),
     };
 }
+export function logoKinds(banners) {
+    const shows = (usage) => banners?.items.some((item) => item[0] === usage) ?? false;
+    return { corporation: shows(CORPORATION_USAGE), alliance: shows(ALLIANCE_USAGE) };
+}
 export function logoUrls({ allianceId, corporationId }) {
     const url = (kind, id) => Number.isInteger(id) && id > 0
         ? `https://images.evetech.net/${kind}/${id}/logo?size=${LOGO_SIZE}`

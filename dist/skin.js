@@ -2,7 +2,7 @@ import { readFlight } from "./shipSpeed.js";
 import { readDistortion } from "./distortion.js";
 import { texturesOf, readEffectDraws, withSpares, } from "./effects.js";
 import { readAreaLooks } from "./areaLooks.js";
-import { readBanners } from "./banners.js";
+import { logoKinds, readBanners } from "./banners.js";
 import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
 import { emitterFiles, readEmitters, withEmitterMaps, withFired, } from "./emitters.js";
@@ -137,6 +137,11 @@ export async function hasDirtMap(source, typeId) {
         return false;
     const parts = skins?.hulls[`${hull}__${faction}`] ?? skins?.hulls[hull] ?? [];
     return parts.some((part) => part !== null && skins?.surfaces?.[part] !== undefined);
+}
+const bannersOf = (skins, hull = '', faction = '') => readBanners(skins?.bannerLook, skins?.banners?.[hull]?.[faction]);
+export async function logosOf(source, typeId) {
+    const skins = await source.index();
+    return logoKinds(bannersOf(skins, ...(skins?.types[typeId] ?? [])));
 }
 export async function hasSiegeLook(source, typeId) {
     const skins = await source.index();
@@ -423,7 +428,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         const settled = await Promise.allSettled(files.map((file) => orNull(image(file, 'effects'))));
         return { sets, files, settled };
     });
-    const bannerEntry = readBanners(skins?.bannerLook, skins?.banners?.[hull ?? '']?.[faction ?? '']);
+    const bannerEntry = bannersOf(skins, hull, faction);
     const wantedBanners = (bannerEntry?.maps ?? []).map((file) => orNull(image(file, 'planes')));
     const wantedPattern = (paint?.pattern ?? []).map((layer) => orNull(image(layer.mask, 'planes')));
     const areaLooks = readAreaLooks(skins?.areaLooks?.[hull ?? '']);

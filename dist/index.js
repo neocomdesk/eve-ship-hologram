@@ -1,10 +1,10 @@
-import { loadLogos } from "./banners.js";
+import { loadLogos, logoKinds } from "./banners.js";
 import { loadFaces } from "./load.js";
 import { showShip } from "./show.js";
 import { fetchShipIndex, folders, readHologram } from "./ships.js";
 import { DesignRefused, designReport, designSource, } from "./designs.js";
 import { paintSource } from "./paints.js";
-import { hasClips, hasDirtMap, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource, } from "./skin.js";
+import { hasClips, hasDirtMap, logosOf, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource, } from "./skin.js";
 import { armsLoader, moduleGroups, } from "./modules.js";
 import { moduleLoader } from "./moduleLooks.js";
 import { turretLoader } from "./turretLoad.js";
@@ -31,6 +31,7 @@ export function createHologram(urls) {
         },
         hasWarpClip: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
         hasDirt: (typeId) => hasDirtMap(skins, typeId).catch(() => false),
+        logosFor: (typeId) => logosOf(skins, typeId).catch(() => logoKinds(null)),
         hasSiege: (typeId) => Promise.all([hasClips(skins, typeId, 'siege'), hasSiegeLook(skins, typeId)]).then((found) => found.includes(true), () => false),
         skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
         modulesFor: (typeId, fit) => moduleGroups(skins, typeId, fit).catch(() => []),

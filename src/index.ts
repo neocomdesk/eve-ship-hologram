@@ -1,4 +1,4 @@
-import { loadLogos, type Emblems } from './banners.ts';
+import { loadLogos, logoKinds, type Emblems, type LogoKinds } from './banners.ts';
 import { loadFaces } from './load.ts';
 import { showShip, type ShownShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
@@ -14,6 +14,7 @@ import { paintSource, type Paint, type SkinChoice } from './paints.ts';
 import {
   hasClips,
   hasDirtMap,
+  logosOf,
   hasSiegeLook,
   loadClips,
   loadIdlePose,
@@ -33,7 +34,7 @@ import { moduleLoader } from './moduleLooks.ts';
 import { turretLoader } from './turretLoad.ts';
 
 export type { HologramUrls } from './ships.ts';
-export type { Emblems } from './banners.ts';
+export type { Emblems, LogoKinds } from './banners.ts';
 export type { SkinChoice } from './paints.ts';
 export type {
   DesignGap,
@@ -102,6 +103,7 @@ export interface Hologram {
   hasWarpClip(typeId: number): Promise<boolean>;
   hasSiege(typeId: number): Promise<boolean>;
   hasDirt(typeId: number): Promise<boolean>;
+  logosFor(typeId: number): Promise<LogoKinds>;
   skinsFor(typeId: number): Promise<SkinChoice[]>;
   modulesFor(typeId: number, fit: ModuleFit): Promise<ModuleGroup[]>;
   show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
@@ -131,6 +133,7 @@ export function createHologram(urls: HologramUrls): Hologram {
     },
     hasWarpClip: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
     hasDirt: (typeId) => hasDirtMap(skins, typeId).catch(() => false),
+    logosFor: (typeId) => logosOf(skins, typeId).catch(() => logoKinds(null)),
     hasSiege: (typeId) =>
       Promise.all([hasClips(skins, typeId, 'siege'), hasSiegeLook(skins, typeId)]).then(
         (found) => found.includes(true),

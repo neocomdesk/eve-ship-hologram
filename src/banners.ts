@@ -13,6 +13,11 @@ export interface Emblems {
   corporationId?: number | null;
 }
 
+export interface LogoKinds {
+  corporation: boolean;
+  alliance: boolean;
+}
+
 export interface BannerLook<Texture> {
   maps: Texture[];
   layer1: number[];
@@ -55,6 +60,11 @@ export function readBanners(look: unknown, entry: unknown): Banners<string> | nu
     lights: lit,
     inners: numbers(inners, lit.length) ? inners : lit.map(() => 0),
   };
+}
+
+export function logoKinds(banners: Banners<string> | null): LogoKinds {
+  const shows = (usage: number) => banners?.items.some((item) => item[0] === usage) ?? false;
+  return { corporation: shows(CORPORATION_USAGE), alliance: shows(ALLIANCE_USAGE) };
 }
 
 export function logoUrls({ allianceId, corporationId }: Emblems): (string | null)[] {
