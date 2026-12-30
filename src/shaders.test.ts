@@ -70,6 +70,10 @@ describe('skinShaders', () => {
     expect(shaders.skinShaders[1]).toContain('mix(fresnel, PAINT_FRESNEL, painted)');
   });
 
+  it('grows the dirt by one less the level, as the game does', () => {
+    expect(shaders.skinShaders[1]).toContain('clamp(finish.b * noise.w / (1.0 - dirtLevel), 0.0, 1.0)');
+  });
+
   it.each(['skinShaders', 'glassShaders'] as const)(
     '%s fits the mirrored sky by 1 - roughness², as the game does',
     (name) => {

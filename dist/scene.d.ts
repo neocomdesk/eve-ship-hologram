@@ -57,6 +57,7 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole }:
     draw: (eye: Eye, seconds?: number) => void;
     setPose: (idle: IdlePose) => number;
     setSun: (sun: SunPosition | null) => void;
+    setDirt(level: number | null): void;
     setSiegeEntry: (entry: StanceEntry | null) => number | null;
     setSiege(on: boolean, animate: boolean, seconds: number): void;
     setStances: (entry: StanceEntry | null) => number | null;

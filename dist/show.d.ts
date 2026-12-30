@@ -24,6 +24,7 @@ export interface ShowOptions {
     transparent?: boolean;
     padding?: number;
     sun?: SunPosition | null;
+    dirt?: number | null;
     skinTransition?: SkinTransition;
     turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
 }
@@ -39,6 +40,7 @@ export interface ShownShip {
     setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
     setPadding: (padding: number) => void;
     setSun: (sun: SunPosition | null) => void;
+    setDirt: (level: number | null) => void;
     capture: () => Promise<Blob>;
     partCount: number;
 }
@@ -49,5 +51,5 @@ interface PosedScene {
     setPose(idle: IdlePose): number;
 }
 export declare function poseBeforeSkin(pose: Promise<IdlePose | null>, signal: AbortSignal, scene: PosedScene, posed: (reach: number) => void): Promise<void>;
-export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, sieges, siege, highSlots, subsystems, transparent, padding, sun, skinTransition, turrets, }: ShowOptions): Promise<ShownShip>;
+export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, sieges, siege, highSlots, subsystems, transparent, padding, sun, dirt, skinTransition, turrets, }: ShowOptions): Promise<ShownShip>;
 export {};

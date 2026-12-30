@@ -3,7 +3,7 @@ import { loadFaces } from './load.ts';
 import { showShip, type ShownShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
 import { paintSource, type SkinChoice } from './paints.ts';
-import { hasClips, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from './skin.ts';
+import { hasClips, hasDirtMap, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from './skin.ts';
 import { turretLoader } from './turretLoad.ts';
 
 export type { HologramUrls } from './ships.ts';
@@ -13,6 +13,7 @@ export { STANCE_KINDS, type StanceKind } from './stances.ts';
 
 export type { SkinTransition } from './skinSwitch.ts';
 import type { SkinTransition } from './skinSwitch.ts';
+export { DIRT } from './dirt.ts';
 export { DEFAULT_SUN, type SunPosition } from './sun.ts';
 import type { SunPosition } from './sun.ts';
 export type Background = 'default' | 'transparent' | (string & {});
@@ -36,6 +37,7 @@ export interface ShowOptions {
   skinTransition?: SkinTransition;
   emblems?: Emblems | null;
   sun?: SunPosition | null;
+  dirt?: number | null;
 }
 
 export interface ShipView {
@@ -50,6 +52,7 @@ export interface ShipView {
   setBackground(background: Background): Promise<void>;
   setPadding(padding: number): void;
   setSun(sun: SunPosition | null): void;
+  setDirt(level: number | null): void;
   capture(): Promise<Blob>;
 }
 
@@ -58,6 +61,7 @@ export interface Hologram {
   hasWarp(typeId: number): Promise<boolean>;
   hasWarpClip(typeId: number): Promise<boolean>;
   hasSiege(typeId: number): Promise<boolean>;
+  hasDirt(typeId: number): Promise<boolean>;
   skinsFor(typeId: number): Promise<SkinChoice[]>;
   show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }
@@ -84,6 +88,7 @@ export function createHologram(urls: HologramUrls): Hologram {
       return (await loadShips()).ship(typeId) !== undefined;
     },
     hasWarpClip: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
+    hasDirt: (typeId) => hasDirtMap(skins, typeId).catch(() => false),
     hasSiege: (typeId) =>
       Promise.all([hasClips(skins, typeId, 'siege'), hasSiegeLook(skins, typeId)]).then(
         (found) => found.includes(true),
@@ -209,6 +214,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
         setPadding: (padding) => shown.setPadding(padding),
         setSun: (sun) => shown.setSun(sun),
+        setDirt: (level) => shown.setDirt(level),
         capture: () => shown.capture(),
       };
     },

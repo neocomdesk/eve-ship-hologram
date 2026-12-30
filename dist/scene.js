@@ -28,6 +28,7 @@ import { copyBones, lightSlots, liveness, loopTimes, MAX_LIGHT_BONES, placedVert
 import { createPatterns } from "./patterns.js";
 import { withSiege } from "./siege.js";
 import { unpackSpins } from "./spins.js";
+import { dirtLevel } from "./dirt.js";
 import { sunAxes } from "./sun.js";
 import { isShift, overlayParts, STANCE_CLIPS, StanceDirector, unpackClips, WARP_CLIPS, } from "./stances.js";
 const clipLayer = (names, kind) => ({
@@ -786,6 +787,10 @@ export function createScene(gl, { hull, whole }, ghost) {
         draw,
         setPose,
         setSun,
+        setDirt(level) {
+            gl.useProgram(programs.skin.program);
+            gl.uniform1f(programs.skin.uniform('dirtLevel'), dirtLevel(level));
+        },
         setSiegeEntry: (entry) => setClips(siegeLayer, entry),
         setSiege(on, animate, seconds) {
             let starts = seconds;

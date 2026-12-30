@@ -15,6 +15,7 @@ const { scene, ghost, createScene } = vi.hoisted(() => {
     setWarp: vi.fn(),
     setSiege: vi.fn(),
     setSun: vi.fn(),
+    setDirt: vi.fn(),
   };
   const ghost = {
     draw: vi.fn(),
@@ -73,6 +74,7 @@ describe('showShip before the full scene exists', () => {
     view.setSiege(true, false);
     view.setPadding(4);
     view.setSun({ direction: 90, height: 10 });
+    view.setDirt(0.7);
     view.setBackground(null, true, false);
     await view.capture();
     expect(scene.setLite).toHaveBeenLastCalledWith(false);
@@ -80,6 +82,7 @@ describe('showShip before the full scene exists', () => {
     expect(scene.setWarp).toHaveBeenCalledWith('warp', false, expect.any(Number));
     expect(scene.setSiege).toHaveBeenCalledWith(true, false, expect.any(Number));
     expect(scene.setSun).toHaveBeenLastCalledWith({ direction: 90, height: 10 });
+    expect(scene.setDirt).toHaveBeenLastCalledWith(0.7);
     expect(ghost.setPadding).toHaveBeenLastCalledWith(4);
     expect(ghost.setBackground).toHaveBeenCalledWith(null, true, false);
   });

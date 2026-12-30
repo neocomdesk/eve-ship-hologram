@@ -160,6 +160,7 @@ export interface SiegeLook {
     spotLights: unknown;
     riderLamps: unknown;
 }
+export declare function hasDirtMap(source: SkinSource, typeId: number): Promise<boolean>;
 export declare function hasSiegeLook(source: SkinSource, typeId: number): Promise<boolean>;
 interface SkinIndex {
     flight?: Record<string, unknown>;

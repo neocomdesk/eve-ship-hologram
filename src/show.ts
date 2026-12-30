@@ -39,6 +39,7 @@ export interface ShowOptions {
   transparent?: boolean;
   padding?: number;
   sun?: SunPosition | null;
+  dirt?: number | null;
   skinTransition?: SkinTransition;
   turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
 }
@@ -55,6 +56,7 @@ export interface ShownShip {
   setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
   setPadding: (padding: number) => void;
   setSun: (sun: SunPosition | null) => void;
+  setDirt: (level: number | null) => void;
   capture: () => Promise<Blob>;
   partCount: number;
 }
@@ -126,6 +128,7 @@ export async function showShip(
     transparent = false,
     padding = 0,
     sun = null,
+    dirt = null,
     skinTransition = 'blocks',
     turrets,
   }: ShowOptions
@@ -276,6 +279,7 @@ export async function showShip(
     full.setTransition(skinTransition);
     full.setLite(lite());
     if (sun) full.setSun(sun);
+    if (dirt !== null) full.setDirt(dirt);
     if (isStanceKind(stance)) full.setStance(stance, false, performance.now() / 1000);
     const posed = pose
       ? poseBeforeSkin(pose, signal, full, (reach) => {
@@ -438,6 +442,13 @@ export async function showShip(
       if (signal.aborted) return;
       withScene((full) => {
         full.setSun(next);
+        wake();
+      });
+    },
+    setDirt(level) {
+      if (signal.aborted) return;
+      withScene((full) => {
+        full.setDirt(level);
         wake();
       });
     },

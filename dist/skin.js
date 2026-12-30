@@ -107,6 +107,15 @@ const SIEGE_KEYS = [
     'emittersOnSiege',
     'emittersShownInSiege',
 ];
+const EMPTY_DIRT_MAP = 'wd1_t1';
+export async function hasDirtMap(source, typeId) {
+    const skins = await source.index();
+    const [hull = '', faction = ''] = skins?.types[typeId] ?? [];
+    if (hull === EMPTY_DIRT_MAP)
+        return false;
+    const parts = skins?.hulls[`${hull}__${faction}`] ?? skins?.hulls[hull] ?? [];
+    return parts.some((part) => part !== null && skins?.surfaces?.[part] !== undefined);
+}
 export async function hasSiegeLook(source, typeId) {
     const skins = await source.index();
     const [hull = '', faction = ''] = skins?.types[typeId] ?? [];

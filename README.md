@@ -154,6 +154,7 @@ file cannot be loaded. Options:
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
 | `emblems`  | none      | `{ allianceId, corporationId }` whose logos the hull's banners show, read from `images.evetech.net`; without an ID that logo is not drawn (see `setEmblems`) |
 | `sun`      | `null`    | `{ direction, height }` in degrees: where the sun stands; `null` is the game's fitting scene (see `setSun`) |
+| `dirt`     | `null`    | How dirty the hull is, from -2 (just cleaned) to 0.7 (the game's most); `null` is 0, as the fitting window shows it (see `setDirt`) |
 | `skinTransition` | `'blocks'` | how `setSkin` replaces one paint with another: see [SKIN transitions](#skin-transitions) |
 
 ### SKIN transitions
@@ -199,6 +200,10 @@ reveal from the hologram always uses `'blocks'`.
   the sun rests, for a control's starting values. Call it on every pointer move of a drag: only the last call before a
   frame is drawn. Sunlight, its highlights and the shadows move; the sky's light and reflections stay with the scene,
   as no background lights the ship.
+- `setDirt(level)`: show the hull dirtier or cleaner, at once; `setDirt(null)` puts it back. The levels are the
+  game's: `DIRT.cleanest` (-2, just cleaned; the game leaves a third of the grime on), `DIRT.usual` (0, the fitting
+  window) and `DIRT.dirtiest` (0.7, where a ship never cleaned ends up). A level beyond them stops at the nearest.
+  Loads nothing. A hull without dirt stays as it is (see `hasDirt`).
 - `setEmblems(emblems)`: show other logos on the hull's banners, or `null` for none. Each banner also lights the
   hull around it in its logo's average colour. A logo that cannot be loaded is left out.
 
@@ -217,6 +222,11 @@ the same between builds, so keep that to remember a choice. SKINR player designs
 ### `hologram.hasSiege(typeId) → Promise<boolean>`
 
 Whether the build has a siege pose or a siege look for the type's hull. False with a build that predates both.
+
+### `hologram.hasDirt(typeId) → Promise<boolean>`
+
+Whether the type's hull has a dirt map, so that `setDirt` changes it. Every ship has one; of the types the build can
+draw, only the mobile warp disruptors have none.
 
 ### `hologram.hasWarp(typeId) → Promise<boolean>`
 

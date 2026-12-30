@@ -7,6 +7,7 @@ export type { SkinChoice } from './paints.js';
 export { STANCE_KINDS, type StanceKind } from './stances.js';
 export type { SkinTransition } from './skinSwitch.js';
 import type { SkinTransition } from './skinSwitch.js';
+export { DIRT } from './dirt.js';
 export { DEFAULT_SUN, type SunPosition } from './sun.js';
 import type { SunPosition } from './sun.js';
 export type Background = 'default' | 'transparent' | (string & {});
@@ -29,6 +30,7 @@ export interface ShowOptions {
     skinTransition?: SkinTransition;
     emblems?: Emblems | null;
     sun?: SunPosition | null;
+    dirt?: number | null;
 }
 export interface ShipView {
     setStance(stance: string, animate?: boolean): void;
@@ -42,6 +44,7 @@ export interface ShipView {
     setBackground(background: Background): Promise<void>;
     setPadding(padding: number): void;
     setSun(sun: SunPosition | null): void;
+    setDirt(level: number | null): void;
     capture(): Promise<Blob>;
 }
 export interface Hologram {
@@ -49,6 +52,7 @@ export interface Hologram {
     hasWarp(typeId: number): Promise<boolean>;
     hasWarpClip(typeId: number): Promise<boolean>;
     hasSiege(typeId: number): Promise<boolean>;
+    hasDirt(typeId: number): Promise<boolean>;
     skinsFor(typeId: number): Promise<SkinChoice[]>;
     show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }

@@ -3,9 +3,10 @@ import { loadFaces } from "./load.js";
 import { showShip } from "./show.js";
 import { fetchShipIndex, folders, readHologram } from "./ships.js";
 import { paintSource } from "./paints.js";
-import { hasClips, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from "./skin.js";
+import { hasClips, hasDirtMap, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from "./skin.js";
 import { turretLoader } from "./turretLoad.js";
 export { STANCE_KINDS } from "./stances.js";
+export { DIRT } from "./dirt.js";
 export { DEFAULT_SUN } from "./sun.js";
 export function createHologram(urls) {
     const resolved = folders(urls);
@@ -25,6 +26,7 @@ export function createHologram(urls) {
             return (await loadShips()).ship(typeId) !== undefined;
         },
         hasWarpClip: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
+        hasDirt: (typeId) => hasDirtMap(skins, typeId).catch(() => false),
         hasSiege: (typeId) => Promise.all([hasClips(skins, typeId, 'siege'), hasSiegeLook(skins, typeId)]).then((found) => found.includes(true), () => false),
         skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
         async show(canvas, typeId, options = {}) {
@@ -141,6 +143,7 @@ export function createHologram(urls) {
                 setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
                 setPadding: (padding) => shown.setPadding(padding),
                 setSun: (sun) => shown.setSun(sun),
+                setDirt: (level) => shown.setDirt(level),
                 capture: () => shown.capture(),
             };
         },

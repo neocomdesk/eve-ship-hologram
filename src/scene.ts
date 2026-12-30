@@ -63,6 +63,7 @@ import {
 import { createPatterns } from './patterns.ts';
 import { withSiege, type SiegeEntry } from './siege.ts';
 import { unpackSpins } from './spins.ts';
+import { dirtLevel } from './dirt.ts';
 import { sunAxes, type SunPosition } from './sun.ts';
 import {
   isShift,
@@ -910,6 +911,10 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     draw,
     setPose,
     setSun,
+    setDirt(level: number | null) {
+      gl.useProgram(programs.skin.program);
+      gl.uniform1f(programs.skin.uniform('dirtLevel'), dirtLevel(level));
+    },
     setSiegeEntry: (entry: StanceEntry | null) => setClips(siegeLayer, entry),
     setSiege(on: boolean, animate: boolean, seconds: number) {
       let starts = seconds;

@@ -631,6 +631,7 @@ uniform vec3 slotDust[4];
 uniform float slotGloss[4];
 uniform vec3 glowColor;
 uniform sampler2D dustNoise;
+uniform float dirtLevel;
 uniform sampler2D heatNoise;
 uniform vec3 heatData[4];
 uniform float heated;
@@ -835,7 +836,7 @@ void main() {
   diffuse = mix(diffuse, vec3(1.0), painted) * tone;
 
   vec4 noise = texture(dustNoise, at * DUST_REPEATS) + 0.5;
-  float dirt = clamp(finish.b * noise.w, 0.0, 1.0);
+  float dirt = clamp(finish.b * noise.w / (1.0 - dirtLevel), 0.0, 1.0);
   float clean = pow(1.0 - dirt, 3.0);
   vec3 dustyDiffuse = tone * dust * noise.x;
   vec3 dustyFresnel = DUST_FRESNEL * noise.y;

@@ -24,6 +24,7 @@ const setWarp = vi.fn();
 const setSiege = vi.fn();
 const setBackground = vi.fn();
 const setSun = vi.fn();
+const setDirt = vi.fn();
 const capture = vi.fn();
 
 function answer(skins: unknown = SKINS, shipsOk = true) {
@@ -60,6 +61,7 @@ beforeEach(() => {
     setExpanded: vi.fn(),
     setBackground,
     setSun,
+    setDirt,
     capture,
   });
 });
@@ -126,6 +128,28 @@ describe('createHologram', () => {
     expect(setSun).toHaveBeenLastCalledWith({ direction: 180, height: 45 });
     view.setSun(null);
     expect(setSun).toHaveBeenLastCalledWith(null);
+  });
+
+  it('offers dirt for a hull with a dirt map, and passes the level on', async () => {
+    const known = (hull: string) => ({
+      ...SKINS,
+      types: { 587: [hull, 'minmatarbase'], 588: ['bare', 'minmatarbase'] },
+      hulls: { [hull]: ['plain', 'mapped'], bare: ['plain', null] },
+      surfaces: { mapped: 'mapped.s' },
+    });
+    answer(known('mf4_t1'));
+    const hologram = createHologram({ baseUrl: BASE });
+    await expect(hologram.hasDirt(587)).resolves.toBe(true);
+    await expect(hologram.hasDirt(588)).resolves.toBe(false);
+    await expect(hologram.hasDirt(9)).resolves.toBe(false);
+    const view = await hologram.show({} as HTMLCanvasElement, 587, { dirt: -2 });
+    expect(showShip.mock.calls[0]?.[3]).toMatchObject({ dirt: -2 });
+    view.setDirt(0.5);
+    expect(setDirt).toHaveBeenLastCalledWith(0.5);
+    view.setDirt(null);
+    expect(setDirt).toHaveBeenLastCalledWith(null);
+    answer(known('wd1_t1'));
+    await expect(createHologram({ baseUrl: BASE }).hasDirt(587)).resolves.toBe(false);
   });
 
   it('switches without a fade when the view is not animated', async () => {
