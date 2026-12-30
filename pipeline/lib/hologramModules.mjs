@@ -88,6 +88,8 @@ export function moduleIndex({ types, dogma }) {
 
 export const DAMAGE_CLASSES = {
   EveSOFDataRaceDamage: {
+    armorImpactParameters: 'list',
+    armorImpactTextures: 'list',
     shieldImpactParameters: 'list',
     shieldImpactTextures: 'list',
   },

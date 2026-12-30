@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hullShape, moduleIndex, overlayLook, shieldLook } from './hologramModules.mjs';
+import { DAMAGE_CLASSES, hullShape, moduleIndex, overlayLook, shieldLook } from './hologramModules.mjs';
 
 const dogma = (effects, attributes = {}) => ({
   dogmaEffects: effects.map((effectID) => ({ effectID, isDefault: true })),
@@ -87,6 +87,12 @@ describe('shieldLook', () => {
     expect(shield.constants).toHaveLength(10);
     expect(shield.constants[1]).toEqual([0.5, 0.25, 1, 1]);
     expect(shield.maps).toEqual(['res:/shield.dds#volume-xyw', 'res:/rad.dds']);
+  });
+
+  it('names the armour fields too, as the strict reader stops at one it does not know', () => {
+    expect(Object.keys(DAMAGE_CLASSES.EveSOFDataRaceDamage)).toEqual(
+      expect.arrayContaining(['armorImpactParameters', 'armorImpactTextures'])
+    );
   });
 
   it('gives nothing for a race whose damage lacks a map', () => {
