@@ -1,7 +1,22 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { trailShaders } from './missileShaders.ts';
 import * as shaders from './shaders.ts';
 
+const sources = readdirSync(new URL('.', import.meta.url)).filter((file) => /haders\.ts$/.test(file));
+const modules = await Promise.all(
+  sources.map(async (file) => [file, (await import(`./${file}`)) as Record<string, unknown>] as const)
+);
+const written = modules.flatMap(([file, made]) =>
+  Object.entries(made).flatMap(([name, value]) =>
+    [value, ...(typeof value === 'object' && value !== null ? Object.values(value) : [])].flatMap(
+      (pair) =>
+        Array.isArray(pair) && pair.length === 2 && pair.every((source) => typeof source === 'string')
+          ? [[`${file} ${name}`, pair[1] as string] as const]
+          : []
+    )
+  )
+);
 const stages = Object.entries(shaders).flatMap(([name, value]) =>
   Array.isArray(value) && value.every((source) => typeof source === 'string')
     ? (value as string[]).map((source, i) => [`${name}[${i}]`, source] as const)
@@ -12,6 +27,13 @@ describe('shader sources', () => {
   it('finds the stages', () => {
     expect(stages.length).toBeGreaterThan(10);
   });
+
+  it.each(written.filter(([, source]) => /\b(?:u?int|[iu]vec\d)\b/.test(source)))(
+    '%s counts in 32 bits where a phone would take 16',
+    (_, source) => {
+      expect(source).toMatch(/^precision highp int;$/m);
+    }
+  );
 
   it.each(stages)('%s declares each global name once', (_, source) => {
     const names = [
