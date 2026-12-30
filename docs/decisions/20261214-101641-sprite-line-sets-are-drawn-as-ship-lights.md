@@ -14,14 +14,8 @@ _Recorded 2026-12-14._
   saturation 1, falloff 0, bone 0. A line set is picked by visibility group like a sprite set (`primary`; so the
   Upwell `crisis` and the `cny_2026` hangar lines are left out), comes after the sprite sets, and is held to the same
   1,024 lights a hull.
-- **A light's size now takes CCP's `falloff`**, as seen from where the camera rests: `maxScale × d^falloff`, with
-  `d` the camera's rest distance (`DISTANCE` in `src/camera.ts`) times the hull's bounding radius, in metres. CCP
-  grows a sprite by `viewZ^falloff` every frame; without it the line lights of a 4 km hull (2 m, falloff 0.45) were
-  under a pixel. It applies to sprite set items with a `falloff` too. The size is fixed at that distance: zooming
-  does not grow them.
 - **The data is the `lights` key it was**: more rows, each the same 7 numbers, and `lightTones` and the light
   riders in `moves` stay row for row. A client from before draws them as they are.
-- **Not done.** The light a line item casts on the hull (sof6 `item.light`, `EveSpriteLight`) is not cast. `minScale`
-  is not used (as for sprite sets, the size is `maxScale`). A line item that names no colour type takes colour
+- **Not done.** The light a line item casts on the hull (sof6 `item.light`, `EveSpriteLight`) is not cast. A line item that names no colour type takes colour
   type 0, the faction's primary colour, as the class default says; not checked pixel for pixel against
   CarbonEngineJS.

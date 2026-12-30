@@ -22,4 +22,5 @@ falloff distance, the unused `minScale` and the size threshold of `20261214-1016
 - **Measured on the Archon**, red above the other channels, of 255: at rest 58 in the footage and 60 here; in the
   flash 95 and 115 (the video is compressed). In the footage the flash moves one light per 3 frames of 30 a second.
   Thanatos, Chimera, Nidhoggur, Aeon and Nyx have no sprite lines; their pictures barely change.
-- **Cost.** One more copy of the depth buffer a frame, as spotlights, haze and engines each make.
+- **Cost.** One more copy of the depth buffer a frame, as spotlights, haze and engines each make. No change in frame
+  time was measured (Archon 36 ms before, 34 after; Chimera 54 and 55).
