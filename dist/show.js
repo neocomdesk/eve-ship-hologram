@@ -34,7 +34,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance: firstStance, warps, warp: firstWarp = false, sieges, siege: firstSiege = false, highSlots, subsystems, transparent = false, padding = 0, sun: firstSun = null, dirt: firstDirt = null, skinTransition = 'blocks', turrets, active = {}, arms, modules, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance: firstStance, warps, warp: firstWarp = false, sieges, siege: firstSiege = false, highSlots, transparent = false, padding = 0, sun: firstSun = null, dirt: firstDirt = null, skinTransition = 'blocks', turrets, active = {}, arms, modules, }) {
     signal.throwIfAborted();
     const loading = loadFiles(hologram, typeId, signal);
     const dropFiles = () => void loading.then(closeFiles, () => undefined);
@@ -200,7 +200,6 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     };
     let turretRequest = 0;
     let fitSlots = highSlots ?? [];
-    let fitSubsystems = subsystems ?? [];
     let placedTurrets = [];
     let running = active;
     let moduleRequest = 0;
@@ -264,7 +263,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         if (!loaders.turrets)
             return;
         const request = ++turretRequest;
-        void loaders.turrets(fitSlots, fitSubsystems).then((placed) => {
+        void loaders.turrets(fitSlots).then((placed) => {
             if (signal.aborted || request !== turretRequest)
                 return;
             mountTurrets(placed);
@@ -362,11 +361,10 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         get partCount() {
             return files.hull.parts.length;
         },
-        async setBody(next, nextLoaders, skin, logos, fitted, animate) {
-            fitSubsystems = fitted;
+        async setBody(next, nextLoaders, skin, logos, animate) {
             const slots = fitSlots;
             const [placed] = await Promise.all([
-                nextLoaders.turrets?.(slots, fitted).catch(() => []) ?? [],
+                nextLoaders.turrets?.(slots).catch(() => []) ?? [],
                 built,
             ]);
             const close = () => {
@@ -392,7 +390,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             scene.setEmblems(logos);
             close();
             turretRequest += 1;
-            if (slots === fitSlots && fitted === fitSubsystems)
+            if (slots === fitSlots)
                 mountTurrets(placed);
             else
                 placeTurrets();
@@ -481,12 +479,6 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             if (signal.aborted)
                 return;
             fitSlots = slots;
-            placeTurrets();
-        },
-        setSubsystems(ids) {
-            if (signal.aborted)
-                return;
-            fitSubsystems = ids;
             placeTurrets();
         },
         setActive(next, animate) {

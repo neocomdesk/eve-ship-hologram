@@ -157,7 +157,7 @@ describe('showShip before the full scene exists', () => {
 
   it('draws another body in the same context, with all that was asked for', async () => {
     const { guns, options } = fitted();
-    const view = await show(undefined, { ...options, subsystems: [1] });
+    const view = await show(undefined, options);
     await view.capture();
     view.setStance('sharpshooter', false);
     view.setWarp(true, false);
@@ -178,11 +178,11 @@ describe('showShip before the full scene exists', () => {
     const turrets = vi.fn(async () => guns.slice(1));
     const logos = [null, null] as never;
     const skin = { colors: {} } as never;
-    await view.setBody(files, { turrets }, skin, logos, [1, 2, 3, 4], true);
+    await view.setBody(files, { turrets }, skin, logos, true);
     expect(renew).toHaveBeenCalledWith(new Set(['sky', 'own']));
     expect(createScene).toHaveBeenCalledTimes(1);
     expect(view.partCount).toBe(3);
-    expect(turrets).toHaveBeenCalledWith([486, 486], [1, 2, 3, 4]);
+    expect(turrets).toHaveBeenCalledWith([486, 486]);
     expect(scene.setTurrets).toHaveBeenCalledWith(guns.slice(1));
     expect(scene.setStance).toHaveBeenLastCalledWith('sharpshooter', false, expect.any(Number));
     expect(scene.setWarp).toHaveBeenLastCalledWith('warp', false, expect.any(Number));
@@ -196,7 +196,7 @@ describe('showShip before the full scene exists', () => {
     const view = await show(stopped.signal);
     stopped.abort();
     const files = {} as never;
-    await view.setBody(files, {}, {} as never, [] as never, [], true);
+    await view.setBody(files, {}, {} as never, [] as never, true);
     expect(closeFiles).toHaveBeenCalledWith(files);
     expect(renew).not.toHaveBeenCalled();
   });

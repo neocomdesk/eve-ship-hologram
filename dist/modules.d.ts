@@ -21,7 +21,7 @@ export interface ModuleFit {
     modules?: ReadonlyArray<number>;
     subsystems?: ReadonlyArray<number>;
 }
-export declare function moduleGroups(source: SkinSource, typeId: number, { highSlots, modules, subsystems }: ModuleFit): Promise<ModuleGroup[]>;
+export declare function moduleGroups(source: SkinSource, typeId: number, { highSlots, modules }: ModuleFit): Promise<ModuleGroup[]>;
 export interface Arms {
     weapon: Weapon;
     maps: (ImageBitmap | number[])[];

@@ -149,7 +149,14 @@ export function createHologram(urls: HologramUrls): Hologram {
         () => false
       ),
     skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
-    modulesFor: (typeId, fit) => moduleGroups(skins, typeId, fit).catch(() => []),
+    modulesFor: async (typeId, fit) => {
+      try {
+        const body = await bodyOf(await loadShips(), typeId, fit.subsystems ?? []);
+        return await moduleGroups(body.skins, typeId, fit);
+      } catch {
+        return [];
+      }
+    },
     async show(canvas, typeId, options = {}) {
       const {
         signal = new AbortController().signal,
@@ -159,6 +166,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         design = null,
         background = 'default',
         emblems,
+        subsystems = [],
         ...rest
       } = options;
       const loadersOf = ({ skins: source }: Body, loading: AbortSignal): BodyLoaders => ({
@@ -177,7 +185,7 @@ export function createHologram(urls: HologramUrls): Hologram {
       let standing = childOf(signal);
       try {
         set = await loadShips();
-        wanted = body = await bodyOf(set, typeId, rest.subsystems ?? []);
+        wanted = body = await bodyOf(set, typeId, subsystems);
         const draw = () =>
           showShip(canvas, body.ships, typeId, {
             ...rest,
@@ -206,7 +214,6 @@ export function createHologram(urls: HologramUrls): Hologram {
       let chosen: Choice = { skin, design };
       let painted: { choice: Choice; body: Body; paint: Paint | null } | null = null;
       let worn = emblems ?? null;
-      let fitted = rest.subsystems ?? [];
       let fitting = 0;
       let drawing: Promise<void> = Promise.resolve();
       let latest: Promise<DesignReport | null> = Promise.resolve(null);
@@ -277,7 +284,7 @@ export function createHologram(urls: HologramUrls): Hologram {
             standing = childOf(signal);
             const loaders = loadersOf(target, standing.signal);
             drawing = drawing
-              .then(() => shown.setBody(next, loaders, loaded, emblazoned, fitted, animate))
+              .then(() => shown.setBody(next, loaders, loaded, emblazoned, animate))
               .finally(() => before.abort());
             await drawing;
             return report(loaded);
@@ -351,13 +358,11 @@ export function createHologram(urls: HologramUrls): Hologram {
           const request = ++fitting;
           const next = await bodyOf(set, typeId, ids);
           if (signal.aborted || request !== fitting) return;
-          fitted = ids;
           if (next !== wanted) {
             wanted = next;
-            await (latest = wear(chosen));
-            if (signal.aborted || request !== fitting) return;
+            latest = wear(chosen);
           }
-          if (body === wanted) shown.setSubsystems(ids);
+          await latest;
         },
         setActive: (active, animateIt = animate) => shown.setActive(active, animateIt),
         setSkin: async (materialSetId) => {
