@@ -5,7 +5,6 @@ import {
   firingLook,
   floatRow,
   isGun,
-  moduleKinds,
   rigPlacings,
   weaponRig,
 } from './hologramWeapons.mjs';
@@ -178,10 +177,9 @@ describe('module tables', () => {
     [4, rate(1000)],
   ]);
 
-  it('lists the cycle of each gun in seconds, and the published propulsion modules', () => {
+  it('lists the cycle of each gun in seconds', () => {
     expect(isGun({ types }, 1)).toBe(true);
     expect(isGun({ types }, 4)).toBe(false);
     expect(firingCycles({ types, dogma }, [1, 4])).toEqual({ 1: 3.5 });
-    expect(moduleKinds({ types })).toEqual({ propulsion: [2] });
   });
 });

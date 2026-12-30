@@ -13,6 +13,8 @@ import { MAX_DECALS, packDecalBoxes } from './decals.ts';
 import { MAX_ENGINES } from './engines.ts';
 import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
 import { PLAIN_LOOK, type AreaLook } from './areaLooks.ts';
+import { createModuleLayer } from './moduleLayer.ts';
+import type { ActiveModule } from './moduleLooks.ts';
 import { createHazeLayer } from './hazeLayer.ts';
 import { createBoosterLayer } from './boosterLayer.ts';
 import { createDistortionLayer } from './distortionLayer.ts';
@@ -278,6 +280,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
   const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
   const arsenal = createArsenal(gl, hull, turrets);
+  const fitted = createModuleLayer(gl, hull);
   const throttle = ramp();
   let playing = 0;
   let glowing = false;
@@ -736,6 +739,12 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
     arsenal.draw(select, fill * fill);
+    fitted.draw(select, {
+      time: live.animating ? time : 0,
+      fill: fill * fill,
+      hull: glowRuns,
+      posed: spins,
+    });
   };
   const drawSkin = (select: (program: Program) => void) => {
     if (look === null || fill <= 0) return;
@@ -824,6 +833,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     const looping = live.posing || (live.animating && siegeLoops());
     const hullPosed = spins !== null && (looping || shifting || clipsPending);
     if (hullPosed && spins !== null) poseSpins(spins, looping ? seconds : null, seconds);
+    fitted.advance(elapsed, live.animating);
     const gunsMoved = runGuns(elapsed, turretsShifting);
     shineGuns();
     if (colors !== null && (hullPosed || turretsShifting || turretsPending || gunsMoved))
@@ -1090,6 +1100,9 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     },
     setGuns(slots: ReadonlySet<number>) {
       arsenal.want(slots);
+    },
+    setModules(modules: readonly ActiveModule[]) {
+      fitted.run(modules, live.animating);
     },
     setThrottle(on: boolean, animate: boolean, seconds: number) {
       throttle.start(on ? 1 : 0, seconds, animate ? THROTTLE_SECONDS : 0, seconds);

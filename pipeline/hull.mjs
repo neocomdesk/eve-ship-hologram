@@ -27,6 +27,7 @@ import { lightsPlanes } from './lib/hologramPointLights.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
 import { unpackOodle1 } from './vendor/oodle1.mjs';
 import { packHull } from './lib/hologramHull.mjs';
+import { hullShape } from './lib/hologramModules.mjs';
 import { unpackHull } from '../src/hull.ts';
 import { createLoopReader, readSpins } from './spins.mjs';
 import {
@@ -165,6 +166,8 @@ async function readHull(hullName) {
       mesh: await savedFile('hulls', hullName, packed.bytes, 'hull'),
       normalMaps: packed.normalMaps,
     };
+    const shape = hullShape(hull, mesh.vertices.map((vertex) => vertex.position));
+    if (shape) found.shape = shape;
     found.engines = readEngines(file, hull);
     const { centre, size } = hullFrame(hull);
     const banners = readBannerSets(hull);

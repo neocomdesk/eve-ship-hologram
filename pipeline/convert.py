@@ -203,7 +203,7 @@ VOLUME_ROWS = 8192
 BLOCK_BYTES = {b"DXT5": 16}
 
 
-def volume_slices(data):
+def volume_slices(data, channels=(0, 1, 2)):
     height, width = header(data)
     depth = struct.unpack_from("<I", data, 24)[0]
     block = BLOCK_BYTES[data[84:88]]
@@ -215,7 +215,7 @@ def volume_slices(data):
         raise ValueError("a volume that is not a cube")
     step = width // 4 * height // 4 * block
     slices = [decoder.decode_bc3(data[offset + i * step:offset + (i + 1) * step], width, height) for i in range(depth)]
-    return np.vstack([np.frombuffer(one, dtype=np.uint8).reshape(height, width, 4)[:, :, [2, 1, 0]] for one in slices])
+    return np.vstack([np.frombuffer(one, dtype=np.uint8).reshape(height, width, 4)[:, :, [(2, 1, 0, 3)[i] for i in channels]] for one in slices])
 
 
 def plane(entry, out):
@@ -224,7 +224,7 @@ def plane(entry, out):
         saved(Image.fromarray(np.ascontiguousarray(face), "RGB"), out, lossless=True, quality=80, method=4)
         return
     if entry.get("volume"):
-        saved(Image.fromarray(volume_slices(Path(entry["file"]).read_bytes()), "RGB"), out, lossless=True, quality=80, method=4)
+        saved(Image.fromarray(volume_slices(Path(entry["file"]).read_bytes(), entry.get("channels", (0, 1, 2))), "RGB"), out, lossless=True, quality=80, method=4)
         return
     size = sizeof(entry["file"])
     layer = colour(entry["file"], size)

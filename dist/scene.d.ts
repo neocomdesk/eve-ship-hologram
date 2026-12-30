@@ -1,6 +1,7 @@
 import type { Ghost } from './ghost.js';
 import type { SkinTransition } from './skinSwitch.js';
 import type { Eye } from './camera.js';
+import type { ActiveModule } from './moduleLooks.js';
 import type { Files } from './load.js';
 import type { Logos } from './banners.js';
 import type { Arms } from './modules.js';
@@ -70,6 +71,7 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole }:
     setTurrets(placed: PlacedTurrets[]): void;
     arm(turret: LoadedTurret, arms: Arms): void;
     setGuns(slots: ReadonlySet<number>): void;
+    setModules(modules: readonly ActiveModule[]): void;
     setThrottle(on: boolean, animate: boolean, seconds: number): void;
     setEmblems(logos: Logos): void;
     setOpaques(placed: PlacedTurrets[]): void;

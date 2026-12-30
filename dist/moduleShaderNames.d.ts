@@ -1,0 +1,3 @@
+export declare const VOLUME_CONSTANTS: readonly ["FresnelFactors", "Layer1Transform", "Layer2Transform", "Layer3Transform", "Layer1Scroll", "Layer2Scroll", "Layer3Scroll", "Layer3Center", "BaseColor", "FxColor"];
+export declare const SHIELD_CONSTANTS: readonly ["ShieldFresnel", "FullShieldColor", "ShieldColorIntensity", "ShieldLayer1Transform3D", "ShieldLayer2Transform3D", "ShieldLayer3Transform3D", "ShieldHardeningCenter", "ShieldHardeningTransform", "ShieldBoostingCenter", "ShieldBoostingTransform"];
+export declare const ARMOR_CONSTANTS: readonly ["FresnelFactors", "ArmorHardenerTransform", "ArmorHardenerGradientTransform", "ArmorHardenerColor"];

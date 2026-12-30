@@ -1,0 +1,74 @@
+import { createHash } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parseEffectParts, parseFirst } from './lib/hologramEffectFile.mjs';
+import {
+  DAMAGE_CLASSES,
+  impactLook,
+  OVERLAY_CLASSES,
+  overlayLook,
+  OVERLAYS,
+} from './lib/hologramModules.mjs';
+
+const RACES = 'res:/dx9/model/spaceobjectfactory/races/';
+
+export async function readModuleLooks({ open, races }) {
+  const problems = [];
+  const impacts = {};
+  for (const race of races) {
+    try {
+      const bytes = await open(`${RACES}${race}.black`);
+      const look = impactLook(parseFirst(bytes, 'EveSOFDataRaceDamage', DAMAGE_CLASSES));
+      if (look) impacts[race] = look;
+      else problems.push(`race ${race}: it names no shield or armour hardener look`);
+    } catch (error) {
+      problems.push(`race ${race}: ${error.message}, so its shield and armour modules show nothing`);
+    }
+  }
+  const overlays = {};
+  for (const [name, path] of Object.entries(OVERLAYS)) {
+    try {
+      overlays[name] = overlayLook(parseEffectParts(await open(path), OVERLAY_CLASSES));
+    } catch (error) {
+      problems.push(`module look ${name}: ${error.message}, so it is not drawn`);
+    }
+  }
+  return { impacts, overlays, problems };
+}
+
+const partsOf = ({ impacts, overlays }) => [
+  ...Object.values(impacts).flatMap(({ shield, armor }) => [shield, armor]),
+  ...Object.values(overlays).flatMap(({ layers }) => layers),
+];
+
+export const moduleTextures = (looks) => [...new Set(partsOf(looks).flatMap(({ maps }) => maps))];
+
+export async function writeModuleLooks({ looks, ships, shapes, files, out }) {
+  const problems = [];
+  const written = {};
+  const converted = (part) => {
+    const maps = part.maps.map((map) => files.get(map));
+    return maps.includes(undefined) ? null : { ...part, maps };
+  };
+  const save = async (name, value) => {
+    const text = JSON.stringify(value);
+    const file = `${name}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+    await mkdir(join(out, 'modules'), { recursive: true });
+    await writeFile(join(out, 'modules', `${file}.json`), text);
+    written[name] = file;
+  };
+  const races = {};
+  for (const [race, { shield, armor }] of Object.entries(looks.impacts)) {
+    const found = { shield: converted(shield), armor: converted(armor) };
+    if (found.shield && found.armor) races[race] = found;
+    else problems.push(`race ${race}: a shield or armour texture could not be converted`);
+  }
+  const known = Object.entries(ships).filter(([, [hull, race]]) => shapes[hull] && races[race]);
+  await save('tank', { races, shapes, ships: Object.fromEntries(known) });
+  for (const [name, look] of Object.entries(looks.overlays)) {
+    const layers = look.layers.map(converted);
+    if (layers.includes(null)) problems.push(`module look ${name}: a texture could not be converted`);
+    else await save(name, { ...look, layers });
+  }
+  return { files: written, problems };
+}

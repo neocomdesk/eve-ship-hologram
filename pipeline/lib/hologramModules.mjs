@@ -1,0 +1,179 @@
+import { EFFECT_CLASSES } from './hologramEffectFile.mjs';
+import { ALPHA_MAP, VOLUME_MAP } from './hologramEffectLayers.mjs';
+import { curveValue } from './hologramEffects.mjs';
+import { round4, round5 } from './hologramSkins.mjs';
+import { attribute, bindingsOf, four } from './hologramWeapons.mjs';
+import {
+  ARMOR_CONSTANTS,
+  SHIELD_CONSTANTS,
+  VOLUME_CONSTANTS,
+} from '../../src/moduleShaderNames.ts';
+
+const PROPULSION_GROUP = 46;
+const DURATION = 73;
+const ELLIPSOID_SHIELD = 1;
+const VOLUME_SHADER = 'spaceobject/v5/fx/fx3dv5.fx';
+
+const EFFECTS = new Map([
+  [4, ['shieldBooster']],
+  [4936, ['shieldBooster']],
+  [5230, ['shieldHardener']],
+  [13096, ['shieldHardener']],
+  [5231, ['armorHardener']],
+  [4928, ['armorHardener']],
+  [7012, ['damageControl', 'damageControl']],
+  [6484, ['damageControl', 'damageControl']],
+  [12916, ['damageControl', 'vanguardControl']],
+]);
+
+export const OVERLAYS = {
+  damageControl: 'res:/fisfx/module/invulnerability_ov_t1a.black',
+  vanguardControl: 'res:/fisfx/module/vanguarddamagecontrolmodule_ov_t1a.black',
+};
+
+export function moduleIndex({ types, dogma }) {
+  const kinds = {};
+  const cycles = {};
+  const looks = {};
+  for (const [id, { groupID, published }] of types) {
+    if (!published) continue;
+    if (groupID === PROPULSION_GROUP) (kinds.propulsion ??= []).push(id);
+    const run = (dogma.get(id)?.dogmaEffects ?? []).find(({ effectID }) => EFFECTS.has(effectID));
+    if (!run) continue;
+    const [kind, look] = EFFECTS.get(run.effectID);
+    (kinds[kind] ??= []).push(id);
+    const cycle = attribute(dogma, id, DURATION);
+    if (cycle > 0) cycles[id] = round4(cycle / 1000);
+    if (look) looks[id] = look;
+  }
+  for (const ids of Object.values(kinds)) ids.sort((a, b) => a - b);
+  return { kinds, cycles, looks };
+}
+
+export const DAMAGE_CLASSES = {
+  EveSOFDataRaceDamage: {
+    armorImpactParameters: 'list',
+    armorImpactTextures: 'list',
+    shieldImpactParameters: 'list',
+    shieldImpactTextures: 'list',
+  },
+  EveSOFDataTexture: { name: 'string', resFilePath: 'string' },
+  EveSOFDataParameter: { name: 'string', value: 4 },
+};
+
+const channels = (path, picked) => path && `${path}${VOLUME_MAP}-${picked}`;
+
+function part(parameters = [], textures = [], names, mapsOf) {
+  const values = new Map(parameters.map(({ name, value }) => [name, value]));
+  const files = new Map(
+    textures.map(({ name, resFilePath }) => [name, resFilePath?.toLowerCase()])
+  );
+  const maps = mapsOf((name) => files.get(name));
+  if (maps.includes(undefined) || names.some((name) => !values.has(name))) return null;
+  return { constants: names.map((name) => four(values.get(name))), maps };
+}
+
+export function impactLook(damage) {
+  const shield = part(
+    damage?.shieldImpactParameters,
+    damage?.shieldImpactTextures,
+    SHIELD_CONSTANTS,
+    (map) => [channels(map('Layer3DMap'), 'xyw'), map('LayerRadMap')]
+  );
+  const armor = part(
+    damage?.armorImpactParameters,
+    damage?.armorImpactTextures,
+    ARMOR_CONSTANTS,
+    (map) => [channels(map('LayerAllMap'), 'www'), map('ArmorHardeningGradientMap')]
+  );
+  return shield && armor ? { shield, armor } : null;
+}
+
+export const OVERLAY_CLASSES = {
+  ...EFFECT_CLASSES,
+  EveMeshOverlayEffect: {
+    name: 'string',
+    display: 'bool',
+    update: 'bool',
+    opaqueEffects: 'list',
+    decalEffects: 'list',
+    transparentEffects: 'list',
+    additiveEffects: 'list',
+    distortionEffects: 'list',
+    controllers: 'list',
+    curveSet: 'object',
+  },
+};
+
+const keyTimes = (curve) => [
+  ...(curve?.keys ?? []).map(({ time }) => time),
+  ...(curve?.inputs ?? []).flatMap(keyTimes),
+];
+
+const settled = (curve) => {
+  if (curve?.class !== 'Tr2CurveScalarExpression') return curve;
+  const times = [...new Set(keyTimes(curve))].sort((a, b) => a - b);
+  return {
+    class: 'Tr2CurveScalar',
+    keys: times.map((time) => ({ time, value: curveValue(curve, time), interpolation: 1 })),
+  };
+};
+
+export function overlayLook({ additiveEffects = [], curveSet }) {
+  const loop = {
+    bindings: (curveSet?.bindings ?? []).map((binding) => ({
+      ...binding,
+      sourceObject: settled(binding.sourceObject),
+    })),
+  };
+  const drawn = additiveEffects.map((effect) => ({ effect }));
+  const curves = bindingsOf(loop, drawn, VOLUME_CONSTANTS);
+  const layers = additiveEffects.map((effect, i) => {
+    if (!effect.effectFilePath?.toLowerCase().endsWith(VOLUME_SHADER))
+      throw new Error(`the shader ${effect.effectFilePath}`);
+    const values = new Map(
+      [...(effect.constParameters ?? []), ...(effect.parameters ?? [])].map(({ name, value }) => [
+        name,
+        value,
+      ])
+    );
+    const files = new Map(
+      (effect.resources ?? []).map(({ name, resourcePath }) => [name, resourcePath.toLowerCase()])
+    );
+    return {
+      maps: [
+        `${files.get('LayerAllMap')}${VOLUME_MAP}`,
+        `${files.get('LayerMaskMap')}${ALPHA_MAP}`,
+      ],
+      constants: VOLUME_CONSTANTS.map((name) => four(values.get(name))),
+      curves: curves.filter(({ at }) => at === i).map(({ at, ...curve }) => curve),
+    };
+  });
+  const last = Math.max(
+    0,
+    ...(curveSet?.curves ?? []).flatMap((curve) => [
+      ...keyTimes(curve),
+      ...['r', 'g', 'b', 'a'].flatMap((channel) => keyTimes(curve[channel])),
+    ])
+  );
+  return { length: round4(last), layers };
+}
+
+export function hullShape(hull, positions = []) {
+  if (hull.impactEffectType !== ELLIPSOID_SHIELD || !hull.boundingSphere) return null;
+  let centre = hull.shapeEllipsoidCenter;
+  let radii = hull.shapeEllipsoidRadius;
+  if (!(radii?.[0] > 0)) {
+    if (positions.length === 0) return null;
+    const least = [Infinity, Infinity, Infinity];
+    const most = [-Infinity, -Infinity, -Infinity];
+    for (const position of positions)
+      for (let axis = 0; axis < 3; axis++) {
+        least[axis] = Math.min(least[axis], position[axis]);
+        most[axis] = Math.max(most[axis], position[axis]);
+      }
+    centre = least.map((value, axis) => (value + most[axis]) / 2);
+    radii = least.map((value, axis) => (Math.sqrt(3) / 2) * (most[axis] - value));
+  }
+  return [...(centre ?? [0, 0, 0]), ...radii, hull.boundingSphere[3]].map(round4);
+}

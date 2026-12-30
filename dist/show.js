@@ -5,6 +5,7 @@ import { slowFrames } from "./fog.js";
 import { createScene, SCENE_SHADERS } from "./scene.js";
 import { createGhost, GHOST_SHADERS } from "./ghost.js";
 import { compileAhead } from "./gl.js";
+import { moduleShaders } from "./moduleLayer.js";
 import { STRETCH_SHADERS } from "./stretchShaders.js";
 import { skinBitmaps } from "./skin.js";
 import { layerDip, layerLook, layersDue, nextSkinStep, SWITCH_MS, } from "./skinSwitch.js";
@@ -30,7 +31,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, sieges, siege = false, highSlots, subsystems, transparent = false, padding = 0, skinTransition = 'blocks', turrets, active = {}, animateActive = true, arms, driven, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, sieges, siege = false, highSlots, subsystems, transparent = false, padding = 0, skinTransition = 'blocks', turrets, active = {}, animateActive = true, arms, modules, }) {
     signal.throwIfAborted();
     const loading = loadFiles(hologram, typeId, signal);
     const closeFiles = () => void loading.then(({ normalMaps, grid, nebula }) => {
@@ -196,7 +197,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     let fitSubsystems = subsystems ?? [];
     let placedTurrets = [];
     let running = active;
-    let driveRequest = 0;
+    let moduleRequest = 0;
     const armGuns = async (full, firing) => {
         if (!arms)
             return;
@@ -222,17 +223,25 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     });
     const runModules = (animate) => {
         runGuns();
-        if (!driven)
+        if (!modules)
             return;
-        const request = ++driveRequest;
-        void driven(running.modules ?? []).then((on) => {
-            if (signal.aborted || request !== driveRequest)
+        const request = ++moduleRequest;
+        const current = () => !signal.aborted && request === moduleRequest && !gl.isContextLost();
+        void modules(running.modules ?? []).then(async (active) => {
+            if (!current())
+                return;
+            await compileAhead(gl, moduleShaders(active), signal);
+            if (!current())
                 return;
             withScene((full) => {
-                full.setThrottle(on, animate, performance.now() / 1000);
+                if (!current())
+                    return;
+                const driven = active.some(({ kind }) => kind === 'propulsion');
+                full.setThrottle(driven, animate, performance.now() / 1000);
+                full.setModules(active);
                 wake();
             });
-        }, () => undefined);
+        }, console.error);
     };
     const placeTurrets = () => {
         if (!turrets)

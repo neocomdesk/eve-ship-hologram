@@ -22,8 +22,10 @@ export interface TurretIndex {
     types: Record<string, number>;
     models: TurretModel[];
     modules?: {
-        propulsion?: number[];
+        kinds?: Record<string, number[]>;
         cycles?: Record<string, number>;
+        looks?: Record<string, string>;
+        files?: Record<string, string>;
     };
 }
 export interface Placement {

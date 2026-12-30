@@ -88,7 +88,7 @@ vec3 mounting(vec3 position) {
   return mounted ? (mount * vec4(turretPlaced(position), 1.0)).xyz : position;
 }
 `;
-const spin = `
+export const spin = `
 layout(location = 3) in float bone;
 ${spinOf(MAX_BONES)}
 vec3 turned(vec3 arm) {

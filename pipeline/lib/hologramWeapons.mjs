@@ -12,7 +12,6 @@ import {
 } from '../../src/weaponKinds.ts';
 
 const GUN_GROUPS = [53, 55, 74, 1986];
-const PROPULSION_GROUP = 46;
 const RATE_OF_FIRE = 51;
 const MOST_MUZZLES = 12;
 export const MOST_PARTS = 20;
@@ -127,7 +126,7 @@ export function parseWeaponSet(bytes) {
 
 export const parseFiringEffect = (bytes) => parseEffectParts(bytes, FIRING_CLASSES);
 
-const four = (value) => {
+export const four = (value) => {
   const row = [value ?? 0].flat();
   return [0, 1, 2, 3].map((i) => round5(row[i] ?? 0));
 };
@@ -153,7 +152,7 @@ function curveOf(source) {
 
 const COLUMNS = ['x', 'y', 'z', 'w'];
 
-function bindingsOf(loop, stretches, names) {
+export function bindingsOf(loop, stretches, names) {
   const bound = [];
   for (const { sourceObject, sourceAttribute, destinationObject, ...rest } of loop?.bindings ?? []) {
     const curve = sourceObject && curveOf(sourceObject);
@@ -345,7 +344,7 @@ export function rigPlacings(rig, clip, step) {
   );
 }
 
-const attribute = (dogma, typeId, wanted) =>
+export const attribute = (dogma, typeId, wanted) =>
   (dogma.get(typeId)?.dogmaAttributes ?? []).find(({ attributeID }) => attributeID === wanted)
     ?.value;
 
@@ -358,11 +357,4 @@ export function firingCycles({ types, dogma }, typeIds) {
     if (isGun({ types }, id) && cycle > 0) cycles[id] = round4(cycle / 1000);
   }
   return cycles;
-}
-
-export function moduleKinds({ types }) {
-  const propulsion = [];
-  for (const [id, { groupID, published }] of types)
-    if (published && groupID === PROPULSION_GROUP) propulsion.push(id);
-  return { propulsion: propulsion.sort((a, b) => a - b) };
 }

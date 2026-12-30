@@ -66,5 +66,7 @@ export interface PlayedStretch {
         color: number[];
     } | null;
 }
-export declare function playedLook({ stretches }: WeaponLook): (since: number) => PlayedStretch[];
+export declare function playedLook({ stretches, }: {
+    stretches: Pick<Stretch, 'constants' | 'light' | 'curves' | 'delay'>[];
+}): (since: number) => PlayedStretch[];
 export declare function lookSeconds({ kind, stretches, duration }: WeaponLook): number;

@@ -1,7 +1,8 @@
+import { type ShipKind } from './moduleKinds.js';
 import type { SkinSource } from './skin.js';
 import type { HighSlots } from './turrets.js';
 import { type Weapon } from './weapon.js';
-export type ModuleKind = 'guns' | 'propulsion';
+export type ModuleKind = 'guns' | ShipKind;
 export interface ActiveModules {
     highSlots?: ReadonlyArray<number>;
     modules?: ReadonlyArray<number>;
@@ -16,7 +17,6 @@ export interface ModuleFit {
     modules?: ReadonlyArray<number>;
     subsystems?: ReadonlyArray<number>;
 }
-export declare const isDriven: (source: SkinSource, modules?: ReadonlyArray<number>) => Promise<boolean>;
 export declare function moduleGroups(source: SkinSource, typeId: number, { highSlots, modules, subsystems }: ModuleFit): Promise<ModuleGroup[]>;
 export interface Arms {
     weapon: Weapon;

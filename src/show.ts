@@ -8,6 +8,8 @@ import { createScene, SCENE_SHADERS } from './scene.ts';
 import { createGhost, GHOST_SHADERS, type Ghost } from './ghost.ts';
 import { compileAhead } from './gl.ts';
 import type { ActiveModules, Arms } from './modules.ts';
+import { moduleShaders } from './moduleLayer.ts';
+import type { ActiveModule } from './moduleLooks.ts';
 import { STRETCH_SHADERS } from './stretchShaders.ts';
 import { skinBitmaps, type IdlePose, type Skin } from './skin.ts';
 import {
@@ -44,7 +46,7 @@ export interface ShowOptions {
   active?: ActiveModules;
   animateActive?: boolean;
   arms?: (file: string) => Promise<Arms | null>;
-  driven?: (modules: ReadonlyArray<number>) => Promise<boolean>;
+  modules?: (ids: ReadonlyArray<number>) => Promise<ActiveModule[]>;
 }
 
 export interface ShownShip {
@@ -134,7 +136,7 @@ export async function showShip(
     active = {},
     animateActive = true,
     arms,
-    driven,
+    modules,
   }: ShowOptions
 ): Promise<ShownShip> {
   signal.throwIfAborted();
@@ -316,7 +318,7 @@ export async function showShip(
   let fitSubsystems: ReadonlyArray<number> = subsystems ?? [];
   let placedTurrets: PlacedTurrets[] = [];
   let running = active;
-  let driveRequest = 0;
+  let moduleRequest = 0;
   const armGuns = async (full: ReturnType<typeof createScene>, firing: ReadonlySet<number>) => {
     if (!arms) return;
     const fitted = placedTurrets;
@@ -341,18 +343,21 @@ export async function showShip(
     });
   const runModules = (animate: boolean) => {
     runGuns();
-    if (!driven) return;
-    const request = ++driveRequest;
-    void driven(running.modules ?? []).then(
-      (on) => {
-        if (signal.aborted || request !== driveRequest) return;
-        withScene((full) => {
-          full.setThrottle(on, animate, performance.now() / 1000);
-          wake();
-        });
-      },
-      () => undefined
-    );
+    if (!modules) return;
+    const request = ++moduleRequest;
+    const current = () => !signal.aborted && request === moduleRequest && !gl.isContextLost();
+    void modules(running.modules ?? []).then(async (active) => {
+      if (!current()) return;
+      await compileAhead(gl, moduleShaders(active), signal);
+      if (!current()) return;
+      withScene((full) => {
+        if (!current()) return;
+        const driven = active.some(({ kind }) => kind === 'propulsion');
+        full.setThrottle(driven, animate, performance.now() / 1000);
+        full.setModules(active);
+        wake();
+      });
+    }, console.error);
   };
   const placeTurrets = () => {
     if (!turrets) return;

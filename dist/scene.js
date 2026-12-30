@@ -4,6 +4,7 @@ import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
 import { areaDraws, shownRuns } from "./areaDraws.js";
 import { PLAIN_LOOK } from "./areaLooks.js";
+import { createModuleLayer } from "./moduleLayer.js";
 import { createHazeLayer } from "./hazeLayer.js";
 import { createBoosterLayer } from "./boosterLayer.js";
 import { createDistortionLayer } from "./distortionLayer.js";
@@ -161,6 +162,7 @@ export function createScene(gl, { hull, whole }, ghost) {
     const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
     const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
     const arsenal = createArsenal(gl, hull, turrets);
+    const fitted = createModuleLayer(gl, hull);
     const throttle = ramp();
     let playing = 0;
     let glowing = false;
@@ -605,6 +607,12 @@ export function createScene(gl, { hull, whole }, ghost) {
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.disable(gl.BLEND);
         arsenal.draw(select, fill * fill);
+        fitted.draw(select, {
+            time: live.animating ? time : 0,
+            fill: fill * fill,
+            hull: glowRuns,
+            posed: spins,
+        });
     };
     const drawSkin = (select) => {
         if (look === null || fill <= 0)
@@ -713,6 +721,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         const hullPosed = spins !== null && (looping || shifting || clipsPending);
         if (hullPosed && spins !== null)
             poseSpins(spins, looping ? seconds : null, seconds);
+        fitted.advance(elapsed, live.animating);
         const gunsMoved = runGuns(elapsed, turretsShifting);
         shineGuns();
         if (colors !== null && (hullPosed || turretsShifting || turretsPending || gunsMoved))
@@ -960,6 +969,9 @@ export function createScene(gl, { hull, whole }, ghost) {
         },
         setGuns(slots) {
             arsenal.want(slots);
+        },
+        setModules(modules) {
+            fitted.run(modules, live.animating);
         },
         setThrottle(on, animate, seconds) {
             throttle.start(on ? 1 : 0, seconds, animate ? THROTTLE_SECONDS : 0, seconds);

@@ -1,9 +1,10 @@
+import { knownModules, SHIP_KINDS, type ShipKind } from './moduleKinds.ts';
 import type { SkinSource } from './skin.ts';
 import { bitmap, json, turretFitter, turretIndex } from './turretLoad.ts';
 import type { HighSlots } from './turrets.ts';
 import { readWeapon, type Weapon } from './weapon.ts';
 
-export type ModuleKind = 'guns' | 'propulsion';
+export type ModuleKind = 'guns' | ShipKind;
 
 export interface ActiveModules {
   highSlots?: ReadonlyArray<number>;
@@ -22,42 +23,35 @@ export interface ModuleFit {
   subsystems?: ReadonlyArray<number>;
 }
 
-const propulsionOf = async (source: SkinSource, modules: ReadonlyArray<number>) => {
-  if (modules.length === 0) return [];
-  const known = new Set((await turretIndex(source))?.modules?.propulsion);
-  return [...new Set(modules)].filter((id) => known.has(id));
-};
-
-export const isDriven = (source: SkinSource, modules: ReadonlyArray<number> = []) =>
-  propulsionOf(source, modules).then(({ length }) => length > 0);
-
 export async function moduleGroups(
   source: SkinSource,
   typeId: number,
   { highSlots = [], modules = [], subsystems = [] }: ModuleFit
 ): Promise<ModuleGroup[]> {
-  const [fit, propulsion] = await Promise.all([
+  const fitted = [...highSlots, ...modules].filter((id) => typeof id === 'number');
+  if (fitted.length === 0) return [];
+  const [fit, index] = await Promise.all([
     turretFitter(source, typeId)(highSlots, subsystems),
-    propulsionOf(source, modules),
+    turretIndex(source),
   ]);
-  const guns = [...(fit?.placed ?? [])]
+  const slots = [...(fit?.placed ?? [])]
     .filter(([model]) => typeof fit!.index.models[model]!.weapon === 'string')
     .flatMap(([, { slots }]) => slots);
-  const armed = [...new Set(guns)].sort((a, b) => a - b);
-  return [
-    ...(armed.length > 0
-      ? [
-          {
-            kind: 'guns' as const,
-            highSlots: armed,
-            modules: [...new Set(armed.map((slot) => highSlots[slot]!))],
-          },
-        ]
-      : []),
-    ...(propulsion.length > 0
-      ? [{ kind: 'propulsion' as const, highSlots: [], modules: propulsion }]
-      : []),
+  const armed = [...new Set(slots)].sort((a, b) => a - b);
+  const known = knownModules(index, fitted);
+  const groups: ModuleGroup[] = [
+    {
+      kind: 'guns',
+      highSlots: armed,
+      modules: [...new Set(armed.map((slot) => highSlots[slot]!))],
+    },
+    ...SHIP_KINDS.map((kind) => ({
+      kind,
+      highSlots: [],
+      modules: known.filter((module) => module.kind === kind).map(({ id }) => id),
+    })),
   ];
+  return groups.filter(({ modules }) => modules.length > 0);
 }
 
 export interface Arms {

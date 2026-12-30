@@ -165,7 +165,11 @@ export interface PlayedStretch {
 
 const EVERY = -1;
 
-export function playedLook({ stretches }: WeaponLook) {
+export function playedLook({
+  stretches,
+}: {
+  stretches: Pick<Stretch, 'constants' | 'light' | 'curves' | 'delay'>[];
+}) {
   const played = stretches.map(
     ({ constants, light }): PlayedStretch => ({
       time: 0,

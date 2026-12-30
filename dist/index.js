@@ -4,7 +4,8 @@ import { showShip } from "./show.js";
 import { fetchShipIndex, folders, readHologram } from "./ships.js";
 import { paintSource } from "./paints.js";
 import { hasClips, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from "./skin.js";
-import { armsLoader, isDriven, moduleGroups, } from "./modules.js";
+import { armsLoader, moduleGroups, } from "./modules.js";
+import { moduleLoader } from "./moduleLooks.js";
 import { turretLoader } from "./turretLoad.js";
 export { STANCE_KINDS } from "./stances.js";
 export function createHologram(urls) {
@@ -45,7 +46,7 @@ export function createHologram(urls) {
                     sieges: loadClips(skins, typeId, signal, 'siege').catch(() => null),
                     turrets: turretLoader(skins, typeId, signal),
                     arms: armsLoader(skins.base, signal),
-                    driven: (modules) => isDriven(skins, modules),
+                    modules: moduleLoader(skins, typeId, signal),
                     animateActive: animate,
                 });
             }

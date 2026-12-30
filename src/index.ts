@@ -6,12 +6,12 @@ import { paintSource, type SkinChoice } from './paints.ts';
 import { hasClips, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from './skin.ts';
 import {
   armsLoader,
-  isDriven,
   moduleGroups,
   type ActiveModules,
   type ModuleFit,
   type ModuleGroup,
 } from './modules.ts';
+import { moduleLoader } from './moduleLooks.ts';
 import { turretLoader } from './turretLoad.ts';
 
 export type { HologramUrls } from './ships.ts';
@@ -124,7 +124,7 @@ export function createHologram(urls: HologramUrls): Hologram {
           sieges: loadClips(skins, typeId, signal, 'siege').catch(() => null),
           turrets: turretLoader(skins, typeId, signal),
           arms: armsLoader(skins.base, signal),
-          driven: (modules) => isDriven(skins, modules),
+          modules: moduleLoader(skins, typeId, signal),
           animateActive: animate,
         });
       } finally {

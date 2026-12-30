@@ -201,9 +201,13 @@ reveal from the hologram always uses `'blocks'`.
     slot none of whose turrets can bear waits, still tracking. Switched off, a shot under way finishes and the
     turrets settle back over a second.
   - An afterburner or microwarpdrive: the engines burn at full.
+  - A shield booster lights bands in the ship's shield in its race's colours at the start of each cycle, and a shield
+    hardener arcs. An armour hardener glints over the hull, and a damage control sweeps it with its overlay. They
+    play through warp and siege. With `animate: false` each shows one still moment.
   - The turrets hold fire in warp and resume after it. They keep firing through a change of SKIN, siege or tactical
     mode, and in a `compact` view. With `animate: false` in `show` they aim but do not fire.
-  - A gun's files are loaded the first time it is switched on. Other modules are ignored.
+  - A module's files are loaded the first time it is switched on. Modules the viewer cannot draw are ignored, armour
+    and hull repairers among them: the game shows those only where the ship is damaged.
 
 - `setEmblems(emblems)`: show other logos on the hull's banners, or `null` for none. Each banner also lights the
   hull around it in its logo's average colour. A logo that cannot be loaded is left out.
@@ -222,10 +226,11 @@ the same between builds, so keep that to remember a choice. SKINR player designs
 
 ### `hologram.modulesFor(typeId, { highSlots?, modules?, subsystems? }) → Promise<ModuleGroup[]>`
 
-What this ship and fit can show running: one `{ kind, highSlots, modules }` for each kind, `'guns'` or
-`'propulsion'`, and none for a kind it cannot show, so a page offers only the controls that do something. Pass the
+What this ship and fit can show running: one `{ kind, highSlots, modules }` for each kind (`'guns'`, `'propulsion'`,
+`'shieldBooster'`, `'shieldHardener'`, `'armorHardener'`, `'damageControl'`), and none for a kind it cannot show, so a
+page offers only the controls that do something. Pass the
 fit's high slots as in `highSlots`, and every fitted type ID as `modules`. Give a group to `setActive` to run it; to
-run two, join their lists. Empty with a build that predates it. It loads no weapon files.
+run two, join their lists. Empty with a build that predates it. It loads no weapon or module files.
 
 ### `hologram.hasSiege(typeId) → Promise<boolean>`
 

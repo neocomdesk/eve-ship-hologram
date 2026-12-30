@@ -79,7 +79,7 @@ export function keyedValue(keys, time) {
         (cube - square) * to[2] * length);
 }
 const EVERY = -1;
-export function playedLook({ stretches }) {
+export function playedLook({ stretches, }) {
     const played = stretches.map(({ constants, light }) => ({
         time: 0,
         constants: new Float32Array(constants.flat()),

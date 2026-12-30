@@ -19,6 +19,7 @@ const { scene, ghost, createScene } = vi.hoisted(() => {
     setTurrets: vi.fn(),
     setGuns: vi.fn(),
     setThrottle: vi.fn(),
+    setModules: vi.fn(),
     arm: vi.fn(),
   };
   const ghost = {
@@ -106,8 +107,9 @@ describe('showShip before the full scene exists', () => {
       { turret: {}, mounts: { slots: [0] } },
     ] as unknown as PlacedTurrets[];
     const arms = vi.fn(async () => ({ weapon: gun(), maps: [] }));
-    const driven = vi.fn(async (modules: ReadonlyArray<number>) => modules.length > 0);
-    return { guns, arms, options: { turrets: async () => guns, highSlots: [486, 486], arms, driven } };
+    const modules = async (ids: ReadonlyArray<number>) =>
+      ids.map((id) => ({ id, kind: 'propulsion' as const, cycle: 0, look: null }));
+    return { guns, arms, options: { turrets: async () => guns, highSlots: [486, 486], arms, modules } };
   };
 
   it('loads the files of a gun only once its slot is switched on', async () => {
@@ -123,6 +125,7 @@ describe('showShip before the full scene exists', () => {
     expect(scene.arm).toHaveBeenCalledWith(guns[0]!.turret, expect.anything());
     expect(scene.setGuns).toHaveBeenLastCalledWith(new Set([0]));
     expect(scene.setThrottle).toHaveBeenLastCalledWith(true, true, expect.any(Number));
+    expect(scene.setModules).toHaveBeenLastCalledWith([expect.objectContaining({ id: 440 })]);
     view.setActive({}, false);
     await vi.waitFor(() =>
       expect(scene.setThrottle).toHaveBeenLastCalledWith(false, false, expect.any(Number))

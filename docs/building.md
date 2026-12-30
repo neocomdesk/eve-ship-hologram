@@ -79,7 +79,8 @@ out/
   turrets/        <hull>.<hash>.json       the hull's turret mounts
                   <model>.<hash>.hull      a turret's mesh, as a hull file
                   <model>-pose.<hash>.json a turret's rest pose and the way it packs for warp
-                  index.<hash>.json        module type to turret model
+                  index.<hash>.json        module type to turret model, and what each module plays
+  modules/        <look>.<hash>.json       what a running module plays on the ship
   paints/         index.<hash>.json        every type's CCP SKINs
                   <material set>.<hash>.json   one SKIN's look
   backdrop/       nebula-0..5.webp, sky-<race>-0..5.webp, grid.webp   the scene behind and below the ship
@@ -428,10 +429,19 @@ gun is switched on: `aim` (the turret file's `sysBone` factors, offsets and rang
 `cycle` (`maxCyclingFirePos`, `cyclingFireGroupCount`), `look` (the firing effect: its shader `kind`, its `maps`, and per
 muzzle its delay, quads, constants, muzzle light and curves; a map is a file in `effects/`, or the numbers themselves
 where the game's texture is a row of floats brighter than white) and `rig` (the bones that carry the mesh or a
-muzzle, each with its part in aiming, and the `Active` and `Fire` clips). `modules.propulsion` in the turret index lists
-the afterburners and microwarpdrives, and `modules.cycles` each gun's seconds between shots. `turret <n>: its firing
+muzzle, each with its part in aiming, and the `Active` and `Fire` clips). `modules.kinds` in the turret index lists
+the type IDs of each kind of module, `modules.cycles` the seconds of each one's cycle (a gun's between shots),
+`modules.looks` the look a module plays where its kind has more than one, and `modules.files` the file in `modules/` of
+each look. `turret <n>: its firing
 effect is not one the viewer draws` is expected for the four Jove turrets. A client from before these keys ignores
 them. See `decisions/20261229-280000-modules-run-from-one-set-of-active-modules.md`.
+
+`modules/tank.<hash>.json` holds the shield and armour looks: `races.<race>` has a `shield` and an `armor` part from the
+race's `damage` data, each its shader `constants` and two `maps` in `effects/` (a noise volume and a gradient), `ships.<type>`
+is `[hull, race]`, and `shapes.<hull>` is the shield's centre, its three radii and the hull's bounding radius. `damageControl`
+and `vanguardControl` are the game's hull overlays: `length` in seconds, and `layers` with `constants`, `maps` and `curves`.
+A volume named `#volume-xyw` in the pipeline keeps those three channels of the texture. See
+`decisions/20261229-284000-tank-modules-play-the-engines-impact-looks.md`.
 
 `opaqueParts.<hull>.<faction>` names `turrets/opaque-<hash>.json`: the solid meshes of the hull's child effect files
 that its faction shows (`opaqueAreas` of an `EveChildMesh`, drawn with the quad shader). A list of

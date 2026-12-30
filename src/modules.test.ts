@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { armsLoader, isDriven, moduleGroups } from './modules.ts';
+import { armsLoader, moduleGroups } from './modules.ts';
 import { skinSource } from './skin.ts';
 import { gun } from './testGuns.ts';
 
@@ -12,7 +12,12 @@ const INDEX = {
     { ...MODEL, weapon: 'auto-weapon.1' },
     { ...MODEL, locator: 'locator_launcher_' },
   ],
-  modules: { propulsion: [434, 440], cycles: { 486: 3 } },
+  modules: {
+    kinds: { propulsion: [434, 440], shieldBooster: [400], armorHardener: [11644], damageControl: [3, 4] },
+    cycles: { 486: 3 },
+    looks: { 3: 'damageControl', 4: 'vanguardControl' },
+    files: { tank: 'tank.1', damageControl: 'damageControl.1' },
+  },
 };
 const fetchMock = vi.fn();
 let files: Record<string, unknown>;
@@ -70,12 +75,21 @@ describe('moduleGroups', () => {
     expect(await moduleGroups(source, 587, {})).toEqual([]);
   });
 
+  it('names what runs on the ship itself, in one order', async () => {
+    const fit = { highSlots: [null], modules: [3, 11644, 400, 440, 400, 4] };
+    expect(await moduleGroups(source, 587, fit)).toEqual([
+      { kind: 'propulsion', highSlots: [], modules: [440] },
+      { kind: 'shieldBooster', highSlots: [], modules: [400] },
+      { kind: 'armorHardener', highSlots: [], modules: [11644] },
+      { kind: 'damageControl', highSlots: [], modules: [3] },
+    ]);
+  });
+
   it('names nothing on files built before modules could run', async () => {
     const { modules: _, ...old } = INDEX;
     files['turrets/index.json'] = { ...old, models: [MODEL, MODEL] };
     const fit = { highSlots: [486], modules: [440] };
     expect(await moduleGroups(source, 587, fit)).toEqual([]);
-    expect(await isDriven(source, [440])).toBe(false);
   });
 });
 
