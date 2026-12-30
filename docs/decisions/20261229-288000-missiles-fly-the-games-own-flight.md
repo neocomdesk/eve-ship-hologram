@@ -30,6 +30,7 @@ _Recorded 2026-12-30._
 - **No impact.** There is no ship to hit, so a missile goes out at the target with no explosion.
 - **The wander starts on a whole step of its noise,** a multiple of 16, as the engine seeds it with the low bits of an aligned
   address. **Ours: the noise** uses its own gradients, and all smoke is drawn before the flames, not sorted by depth.
-- **Not drawn:** the launcher's own muzzle particles, and shadows on the smoke.
+- **The flash and jet at the tube** come from the launcher's firing effect: see
+  `20261230-085000-firing-effects-send-out-their-particles.md`. **Not drawn:** shadows on the smoke.
 - **Not a kind:** bomb launchers (862) fly unaimed and need another flight; festival (501) and defender (512) launchers do
   not fire at a ship.

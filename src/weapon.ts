@@ -2,6 +2,7 @@ import { fillRuns } from './areaDraws.ts';
 import { beamSeconds, readBeam, type Beam } from './beam.ts';
 import { MISSILE_MAPS, readMissile, type Missile } from './missile.ts';
 import { MAX_TURRET_BONES } from './pose.ts';
+import { readSparks, sparksEnd, type Spark } from './sparks.ts';
 import { isWeaponKind, WEAPON_CONSTANTS, weaponMaps, type WeaponKind } from './weaponKinds.ts';
 
 export type Keys = number[][];
@@ -46,6 +47,7 @@ export interface WeaponLook {
   stretches: Stretch[];
   beam?: Beam;
   missile?: Missile;
+  sparks?: Spark[];
 }
 
 export interface GunRigData {
@@ -181,11 +183,16 @@ function lookOf(look: WeaponLook | undefined): WeaponLook | null {
   return look && isLook(look) ? look : null;
 }
 
+function sparkling(look: WeaponLook | null, stored: unknown): WeaponLook | null {
+  if (!look || stored === undefined) return look;
+  return { ...look, sparks: readSparks(stored, look.stretches.length) };
+}
+
 export function readWeapon(value: unknown): Weapon | null {
   const weapon = value as Weapon | null;
   if (typeof weapon !== 'object' || weapon === null) return null;
   const { aim, cycle, tracking } = weapon;
-  const look = lookOf(weapon.look);
+  const look = sparkling(lookOf(weapon.look), weapon.look?.sparks);
   return look &&
     isRig(weapon.rig) &&
     numbers(aim?.pitch, 4) &&
@@ -279,9 +286,10 @@ export const loopEnds = ({ beam }: WeaponLook) =>
 
 const TAKE_OFF = 0.1;
 
-export function lookSeconds({ kind, stretches, duration }: WeaponLook): number {
+export function lookSeconds({ kind, stretches, duration, sparks = [] }: WeaponLook): number {
   if (kind === 'beam') return 0;
-  if (kind === 'missile') return Math.max(...stretches.map(({ delay }) => delay)) + TAKE_OFF;
+  if (kind === 'missile')
+    return Math.max(...stretches.map(({ delay }, i) => delay + Math.max(TAKE_OFF, sparksEnd(sparks, i))));
   if (duration !== undefined) return duration;
   const names = WEAPON_CONSTANTS[kind];
   const longest = stretches.map(({ constants, curves, delay }) => {

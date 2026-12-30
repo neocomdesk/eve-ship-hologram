@@ -53,6 +53,7 @@ export interface EmitterSet<Texture> {
     size: number;
     emitters: Emitter<Texture>[];
 }
+export declare function isEmitter(value: unknown): value is Emitter<string>;
 export declare function readEmitters(entry: unknown): EmitterSet<string>;
 export declare function withFired<Texture>(rest: EmitterSet<Texture>, fired: EmitterSet<Texture>): EmitterSet<Texture>;
 export declare function firedClock(emitter: Emitter<unknown>, since: number): number | null;

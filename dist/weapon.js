@@ -2,6 +2,7 @@ import { fillRuns } from "./areaDraws.js";
 import { beamSeconds, readBeam } from "./beam.js";
 import { MISSILE_MAPS, readMissile } from "./missile.js";
 import { MAX_TURRET_BONES } from "./pose.js";
+import { readSparks, sparksEnd } from "./sparks.js";
 import { isWeaponKind, WEAPON_CONSTANTS, weaponMaps } from "./weaponKinds.js";
 const numbers = (value, least = 0) => Array.isArray(value) && value.length >= least && value.every(Number.isFinite);
 const rows = (value, least) => Array.isArray(value) && value.length > 0 && value.every((row) => numbers(row, least));
@@ -89,12 +90,17 @@ function lookOf(look) {
         return missileLook(look);
     return look && isLook(look) ? look : null;
 }
+function sparkling(look, stored) {
+    if (!look || stored === undefined)
+        return look;
+    return { ...look, sparks: readSparks(stored, look.stretches.length) };
+}
 export function readWeapon(value) {
     const weapon = value;
     if (typeof weapon !== 'object' || weapon === null)
         return null;
     const { aim, cycle, tracking } = weapon;
-    const look = lookOf(weapon.look);
+    const look = sparkling(lookOf(weapon.look), weapon.look?.sparks);
     return look &&
         isRig(weapon.rig) &&
         numbers(aim?.pitch, 4) &&
@@ -179,11 +185,11 @@ export function playedLook({ stretches, }) {
 const lastKey = (keys) => Math.max(0, ...(keys ?? []).map((channel) => channel[channel.length - 1]?.[0] ?? 0));
 export const loopEnds = ({ beam }) => beam ? beamSeconds(beam) : { opens: 0, closes: 0 };
 const TAKE_OFF = 0.1;
-export function lookSeconds({ kind, stretches, duration }) {
+export function lookSeconds({ kind, stretches, duration, sparks = [] }) {
     if (kind === 'beam')
         return 0;
     if (kind === 'missile')
-        return Math.max(...stretches.map(({ delay }) => delay)) + TAKE_OFF;
+        return Math.max(...stretches.map(({ delay }, i) => delay + Math.max(TAKE_OFF, sparksEnd(sparks, i))));
     if (duration !== undefined)
         return duration;
     const names = WEAPON_CONSTANTS[kind];

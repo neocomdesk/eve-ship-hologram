@@ -19,7 +19,7 @@ export declare function createArsenal(gl: WebGL2RenderingContext, hull: ArsenalH
     run(modules: readonly ActiveModule[], moving: boolean): void;
     hold(on: boolean): void;
     stow(): void;
-    recall: () => void;
+    recall(): void;
     setSun: (towards: ArrayLike<number>) => void;
     readonly aiming: boolean;
     readonly busy: boolean;
