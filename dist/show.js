@@ -32,7 +32,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, sieges, siege = false, highSlots, subsystems, transparent = false, padding = 0, sun = null, dirt = null, skinTransition = 'blocks', turrets, active = {}, animateActive = true, arms, modules, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, sieges, siege = false, highSlots, subsystems, transparent = false, padding = 0, sun = null, dirt = null, skinTransition = 'blocks', turrets, active = {}, arms, modules, }) {
     signal.throwIfAborted();
     const loading = loadFiles(hologram, typeId, signal);
     const closeFiles = () => void loading.then(({ normalMaps, grid, nebula }) => {
@@ -225,7 +225,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         }));
     };
     const runGuns = () => withScene((full) => {
-        const firing = new Set(running.highSlots);
+        const firing = new Set(running.slots);
         full.setGuns(firing);
         wake();
         armGuns(full, firing).catch(console.error);
@@ -290,8 +290,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     };
     if (highSlots)
         placeTurrets();
-    if (active.highSlots?.length || active.modules?.length)
-        runModules(animateActive);
+    if (active.slots?.length || active.modules?.length)
+        runModules(false);
     const liven = () => {
         alive = animated;
         if (scene?.skinned)

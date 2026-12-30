@@ -12,6 +12,7 @@ export const BOOSTER_WARP = 2;
 export const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
 export const common = `#version 300 es
 precision highp float;
+precision highp int;
 
 uniform vec3 eye;
 uniform mat3 view;

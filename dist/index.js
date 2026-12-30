@@ -52,7 +52,6 @@ export function createHologram(urls) {
                     turrets: turretLoader(skins, typeId, signal),
                     arms: armsLoader(skins.base, signal),
                     modules: moduleLoader(skins, typeId, signal),
-                    animateActive: animate,
                 });
             }
             finally {
@@ -66,10 +65,11 @@ export function createHologram(urls) {
                 return skin == null ? Promise.resolve(null) : paints.paint(typeId, skin, loading);
             };
             let chosen = { skin, design };
+            let painted = null;
             let latest = Promise.resolve(null);
             let wearing = new AbortController();
             signal.addEventListener('abort', () => wearing.abort(), { once: true });
-            const wear = (choice, animateIt = animate, quiet = false) => {
+            const wear = (choice, animateIt = animate, standing = null) => {
                 chosen = choice;
                 wearing.abort();
                 const request = (wearing = new AbortController());
@@ -78,7 +78,12 @@ export function createHologram(urls) {
                 const report = (worn) => choice.design == null || loading.aborted
                     ? null
                     : designReport(worn?.design ?? null, refusal);
-                return paintOf(choice, loading)
+                const paint = painted?.choice === choice ? Promise.resolve(painted.paint) : paintOf(choice, loading);
+                return paint
+                    .then((found) => {
+                    painted = { choice, paint: found };
+                    return found;
+                })
                     .catch((error) => {
                     if (choice.design != null)
                         refusal = error instanceof DesignRefused ? error.reason : 'unavailable';
@@ -94,19 +99,24 @@ export function createHologram(urls) {
                         return null;
                     }
                     omitted = loaded.omitted;
-                    await shown.applySkin(loaded, animate, quiet, animateIt);
+                    await shown.applySkin(loaded, animate, standing !== null, animateIt);
                     return report(loaded);
-                }, () => report(null));
+                }, () => {
+                    if (standing)
+                        return standing.report;
+                    refusal = 'unavailable';
+                    return report(null);
+                });
             };
             latest = wear(chosen);
             const load = (more) => {
                 Object.assign(detail, more);
                 const awaited = latest;
-                void awaited.then(() => {
+                void awaited.then((report) => {
                     if (awaited !== latest || signal.aborted)
                         return;
                     if ((detail.siege && omitted.siege) || (detail.bends && omitted.bends))
-                        latest = wear(chosen, animate, true);
+                        latest = wear(chosen, animate, { report });
                 });
             };
             let logos = new AbortController();

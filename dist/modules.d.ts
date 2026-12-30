@@ -5,12 +5,12 @@ import type { HighSlots } from './turrets.js';
 import { type Weapon } from './weapon.js';
 export type ModuleKind = 'guns' | ToolKind | ShipKind;
 export interface ActiveModules {
-    highSlots?: ReadonlyArray<number>;
+    slots?: ReadonlyArray<number>;
     modules?: ReadonlyArray<number>;
 }
 export interface ModuleGroup {
     kind: ModuleKind;
-    highSlots: number[];
+    slots: number[];
     modules: number[];
 }
 export interface ModuleFit {

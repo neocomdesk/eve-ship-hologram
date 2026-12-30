@@ -2,11 +2,21 @@ const STRIDE = 8;
 const LEAST_REACH = 0.5;
 const CLUSTER = 64 * 3;
 const BALL = 4;
-function ballsOf({ vertexData, indices }) {
-    const balls = new Float32Array(Math.ceil(indices.length / CLUSTER) * BALL);
-    for (let ball = 0; ball < balls.length; ball += BALL) {
-        const first = (ball / BALL) * CLUSTER;
-        const last = Math.min(indices.length, first + CLUSTER);
+function clustersOf(indices, bones) {
+    const clusters = [];
+    let open = null;
+    for (let i = 0; i < indices.length; i += 3) {
+        const bone = bones?.[indices[i]] ?? 0;
+        if (!open || open.bone !== bone || i - open.first >= CLUSTER)
+            clusters.push((open = { bone, first: i, last: i }));
+        open.last = i + 3;
+    }
+    return clusters;
+}
+function ballsOf({ vertexData, indices }, clusters) {
+    const balls = new Float32Array(clusters.length * BALL);
+    clusters.forEach(({ first, last }, n) => {
+        const ball = n * BALL;
         let reach = 0;
         for (let axis = 0; axis < 3; axis++) {
             let least = Infinity;
@@ -22,30 +32,43 @@ function ballsOf({ vertexData, indices }) {
             reach += ((most - least) / 2) ** 2;
         }
         balls[ball + 3] = reach;
-    }
+    });
     return balls;
 }
-export function lineOfFire(solid) {
-    const { indices } = solid;
+function beforeBone({ turns, shifts }, bone, point) {
+    const x = -turns[bone * 4];
+    const y = -turns[bone * 4 + 1];
+    const z = -turns[bone * 4 + 2];
+    const w = turns[bone * 4 + 3];
+    const px = point[0] - shifts[bone * 3];
+    const py = point[1] - shifts[bone * 3 + 1];
+    const pz = point[2] - shifts[bone * 3 + 2];
+    const cx = y * pz - z * py + w * px;
+    const cy = z * px - x * pz + w * py;
+    const cz = x * py - y * px + w * pz;
+    return [px + 2 * (y * cz - z * cy), py + 2 * (z * cx - x * cz), pz + 2 * (x * cy - y * cx)];
+}
+function rayOf(from, to) {
+    const [dx, dy, dz] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    const length = Math.hypot(dx, dy, dz) || 1;
+    return [from[0], from[1], from[2], dx / length, dy / length, dz / length, length];
+}
+export function lineOfFire({ vertexData, indices }) {
+    let clusters = [];
     let balls = new Float32Array(0);
-    let measured = null;
-    return function clear(from, to) {
-        const { vertexData } = solid;
-        if (measured !== vertexData) {
-            balls = ballsOf(solid);
-            measured = vertexData;
+    let grouped;
+    return function clear(from, to, pose = null) {
+        const bones = pose?.bones ?? null;
+        if (grouped !== bones) {
+            clusters = clustersOf(indices, bones);
+            balls = ballsOf({ vertexData, indices }, clusters);
+            grouped = bones;
         }
-        const ox = from[0];
-        const oy = from[1];
-        const oz = from[2];
-        let dx = to[0] - ox;
-        let dy = to[1] - oy;
-        let dz = to[2] - oz;
-        const length = Math.hypot(dx, dy, dz) || 1;
-        dx /= length;
-        dy /= length;
-        dz /= length;
-        for (let ball = 0; ball < balls.length; ball += BALL) {
+        const rays = [rayOf(from, to)];
+        for (let n = 0; n < clusters.length; n++) {
+            const { bone, first, last } = clusters[n];
+            const [ox, oy, oz, dx, dy, dz, length] = (rays[bone] ??= rayOf(beforeBone(pose, bone, from), beforeBone(pose, bone, to)));
+            const ball = n * BALL;
             const bx = balls[ball] - ox;
             const by = balls[ball + 1] - oy;
             const bz = balls[ball + 2] - oz;
@@ -54,8 +77,6 @@ export function lineOfFire(solid) {
             const apart = bx * bx + by * by + bz * bz;
             if (apart - along * along > square || (along < 0 && apart > square))
                 continue;
-            const first = (ball / BALL) * CLUSTER;
-            const last = Math.min(indices.length, first + CLUSTER);
             for (let i = first; i < last; i += 3) {
                 const a = indices[i] * STRIDE;
                 const b = indices[i + 1] * STRIDE;

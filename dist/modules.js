@@ -20,11 +20,11 @@ export async function moduleGroups(source, typeId, { highSlots = [], modules = [
     const groups = [
         ...['guns', ...TOOL_KINDS].map((kind) => {
             const own = armed.filter((slot) => kindOf(slot) === kind);
-            return { kind, highSlots: own, modules: [...new Set(own.map((slot) => highSlots[slot]))] };
+            return { kind, slots: own, modules: [...new Set(own.map((slot) => highSlots[slot]))] };
         }),
         ...SHIP_KINDS.map((kind) => ({
             kind,
-            highSlots: [],
+            slots: [],
             modules: known.filter((module) => module.kind === kind).map(({ id }) => id),
         })),
     ];

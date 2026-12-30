@@ -30,7 +30,6 @@ export interface ShowOptions {
     skinTransition?: SkinTransition;
     turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
     active?: ActiveModules;
-    animateActive?: boolean;
     arms?: (file: string) => Promise<Arms | null>;
     modules?: (ids: ReadonlyArray<number>) => Promise<ActiveModule[]>;
 }
@@ -58,5 +57,5 @@ interface PosedScene {
     setPose(idle: IdlePose): number;
 }
 export declare function poseBeforeSkin(pose: Promise<IdlePose | null>, signal: AbortSignal, scene: PosedScene, posed: (reach: number) => void): Promise<void>;
-export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, sieges, siege, highSlots, subsystems, transparent, padding, sun, dirt, skinTransition, turrets, active, animateActive, arms, modules, }: ShowOptions): Promise<ShownShip>;
+export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, sieges, siege, highSlots, subsystems, transparent, padding, sun, dirt, skinTransition, turrets, active, arms, modules, }: ShowOptions): Promise<ShownShip>;
 export {};

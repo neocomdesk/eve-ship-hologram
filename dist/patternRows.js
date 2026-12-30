@@ -1,3 +1,5 @@
+const LEAST_SCALE = 1e-6;
+export const isFlat = (scale) => Math.abs(scale) < LEAST_SCALE;
 function rotationRows([x, y, z, w]) {
     const [i, j, k, r] = [x, y, z, w];
     return [
@@ -8,7 +10,7 @@ function rotationRows([x, y, z, w]) {
 }
 export function patternRows(transform) {
     const { position = [0, 0, 0], scaling, rotation = [0, 0, 0, 1], isMirrored } = transform ?? {};
-    if (!scaling || scaling[1] === 0 || scaling[2] === 0)
+    if (!scaling || isFlat(scaling[1]) || isFlat(scaling[2]))
         return null;
     const turned = rotationRows(rotation);
     const row = (k) => {

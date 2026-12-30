@@ -1,4 +1,4 @@
-import { patternRows } from "./patternRows.js";
+import { isFlat, patternRows } from "./patternRows.js";
 export const PATTERN_BLENDS = ['normal', 'subtract', 'exclusion', 'nested', 'nested_inverted'];
 export class DesignRefused extends Error {
     reason;
@@ -47,7 +47,7 @@ function patternOf(value) {
     const placed = fields(transform);
     const rotation = numbersOf(placed.rotation, ['x', 'y', 'z', 'w']);
     const scaling = numbersOf(placed.scaling, ['x', 'y', 'z']);
-    if (Math.abs(Math.hypot(...rotation) - 1) > UNIT_SLACK || scaling.includes(0))
+    if (Math.abs(Math.hypot(...rotation) - 1) > UNIT_SLACK || scaling.some(isFlat))
         throw new TypeError();
     return {
         id: idOf(pattern.id),

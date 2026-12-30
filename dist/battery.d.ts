@@ -44,6 +44,7 @@ export declare function createBattery(sets: GunSet[], { random, clear }?: Batter
     add(set: GunSet): GunRig[];
     want(slots: ReadonlySet<number>): void;
     hold(on: boolean): void;
+    stow(): void;
     readonly busy: boolean;
     advance(elapsed: number, moving: boolean, hull: HullPose, aimAt: (after: number) => Vec, loop?: number): Shot[];
 };

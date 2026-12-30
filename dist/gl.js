@@ -4,7 +4,7 @@ const programs = new WeakMap();
 function programsOf(gl) {
     let known = programs.get(gl);
     if (!known)
-        programs.set(gl, (known = new Map()));
+        programs.set(gl, (known = { begun: new Map(), made: new Map() }));
     return known;
 }
 function startProgram(gl, [vertex, fragment]) {
@@ -38,30 +38,40 @@ function startProgram(gl, [vertex, fragment]) {
         },
     };
 }
+function beginProgram(gl, shaders) {
+    const { begun } = programsOf(gl);
+    let started = begun.get(shaders);
+    if (!started)
+        begun.set(shaders, (started = startProgram(gl, shaders)));
+    return started;
+}
 export function createProgram(gl, shaders) {
-    const known = programsOf(gl);
-    let made = known.get(shaders);
-    if (!made)
-        known.set(shaders, (made = startProgram(gl, shaders).finish()));
-    return made;
+    const { begun, made } = programsOf(gl);
+    let program = made.get(shaders);
+    if (!program) {
+        made.set(shaders, (program = beginProgram(gl, shaders).finish()));
+        begun.delete(shaders);
+    }
+    return program;
 }
 export async function compileAhead(gl, list, signal) {
-    const known = programsOf(gl);
+    const { made } = programsOf(gl);
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const started = list
-        .filter((shaders) => !known.has(shaders))
-        .map((shaders) => [shaders, startProgram(gl, shaders)]);
+        .filter((shaders) => !made.has(shaders))
+        .map((shaders) => [shaders, beginProgram(gl, shaders).program]);
     const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
-    for (const [shaders, { program, finish }] of started) {
+    for (const [shaders, program] of started) {
         do
             await pause();
         while (!signal.aborted &&
             !gl.isContextLost() &&
+            !made.has(shaders) &&
             parallel &&
             !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR));
         if (signal.aborted || gl.isContextLost())
             return;
-        known.set(shaders, finish());
+        createProgram(gl, shaders);
     }
 }
 export function createTexture(gl, images, texture = gl.createTexture()) {

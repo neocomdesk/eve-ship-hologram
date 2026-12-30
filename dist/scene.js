@@ -815,6 +815,8 @@ export function createScene(gl, { hull, whole }, ghost) {
             events.warpExit.restart(kind === 'rest' ? starts : null);
         }
         requestClip(warpLayer, kind, animate, starts, seconds);
+        if (kind === 'warp' && !animate)
+            arsenal.stow();
         turrets.setWarp(kind, animate, starts, seconds);
         turretsPending = true;
     };
@@ -1059,6 +1061,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         },
         setOpaques(placed) {
             opaques.set(placed);
+            opaques.dropUnplaced();
             if (colors !== null)
                 renderShadow();
         },

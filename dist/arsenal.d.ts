@@ -3,7 +3,7 @@ import type { Program } from './gl.js';
 import { type Solid } from './lineOfFire.js';
 import type { Arms } from './modules.js';
 import type { PointGlow } from './pointLights.js';
-import { type Posed } from './pose.js';
+import type { Posed } from './pose.js';
 import type { TurretLayer } from './turretLayer.js';
 import type { LoadedTurret, PlacedTurrets } from './turretLoad.js';
 export interface ArsenalHull extends Solid {
@@ -16,6 +16,7 @@ export declare function createArsenal(gl: WebGL2RenderingContext, hull: ArsenalH
     arm(turret: LoadedTurret, arms: Arms): void;
     want(next: ReadonlySet<number>): void;
     hold: (on: boolean) => void;
+    stow(): void;
     recall: () => void;
     setSun: (towards: ArrayLike<number>) => void;
     readonly busy: boolean;

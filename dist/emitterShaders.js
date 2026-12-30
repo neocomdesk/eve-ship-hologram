@@ -2,7 +2,6 @@ import { common, particleOut, storedLight } from "./shaders.js";
 export const emitterShaders = [
     `${common}
 precision highp sampler3D;
-precision highp int;
 
 uniform float time;
 uniform int kind;
@@ -248,7 +247,6 @@ void main() {
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }`,
     `${common}
-precision highp int;
 in vec2 at0;
 in vec2 cellAt;
 in vec4 tint;

@@ -221,6 +221,15 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
         return [...group(0, plain, false), ...group(plain, mounts.mirrored, true)];
       });
     },
+    dropUnplaced() {
+      const placed = new Set(draws.map(({ turret }) => turret));
+      for (const [turret, { vertices, indices, bones, gunBones, maps }] of models) {
+        if (placed.has(turret)) continue;
+        for (const buffer of [vertices, indices, bones, gunBones]) gl.deleteBuffer(buffer);
+        for (const map of maps) if (map !== flatNormal && map !== plainSurface) gl.deleteTexture(map);
+        models.delete(turret);
+      }
+    },
     arm(turret: LoadedTurret, vertices: Uint8Array) {
       const model = models.get(turret);
       if (!model || model.gunBones) return;
