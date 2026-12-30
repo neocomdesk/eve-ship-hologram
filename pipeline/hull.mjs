@@ -50,7 +50,7 @@ import { restPlaced } from './lib/hologramMoves.mjs';
 import { dropFloatingPieces } from '../src/floatingPieces.ts';
 import { DISTANCE } from '../src/camera.ts';
 import { LOCATOR, turretMounts } from './lib/hologramTurrets.mjs';
-import { boosterRows } from './lib/hologramBoosters.mjs';
+import { boosterRows, closeCells, lampScales } from './lib/hologramBoosters.mjs';
 import { blockedByType } from './lib/hologramPaints.mjs';
 
 const lightSets = (hull) => [
@@ -170,7 +170,12 @@ async function readHull(hullName) {
     const banners = readBannerSets(hull);
     if (banners.length > 0) found.banners = { sets: banners, centre, size };
     const boosters = boosterRows(hull.booster?.items, centre, size, found.engines);
-    if (boosters.length > 0) found.boosters = boosters;
+    if (boosters.length > 0)
+      found.boosters = {
+        items: boosters,
+        closeCells: closeCells(hull.booster?.items),
+        lampScales: lampScales(hull.booster?.items),
+      };
     try {
       const sets = readSpotlightSets(hull);
       const picked = pickCones(sets, centre, size);

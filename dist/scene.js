@@ -6,6 +6,7 @@ import { areaDraws, shownRuns } from "./areaDraws.js";
 import { PLAIN_LOOK } from "./areaLooks.js";
 import { createHazeLayer } from "./hazeLayer.js";
 import { createBoosterLayer } from "./boosterLayer.js";
+import { boosterLamps } from "./boosters.js";
 import { createDistortionLayer } from "./distortionLayer.js";
 import { distortionShaders, warpedShaders } from "./distortionShaders.js";
 import { createEffectLayer } from "./effectLayer.js";
@@ -43,7 +44,7 @@ function unpackLayer(layer, entry, moves, vertices, lights, riders) {
         ? new StanceDirector(layer.director?.kind ?? layer.kind, (clip) => lengths.get(clip) ?? 0)
         : null;
 }
-import { engineShaders, lightShaders, shadowShaders, skinShaders, toneShaders, planeShaders, effectShaders, flareShaders, glassShaders, fogShaders, maskShaders, glowShaders, spotlightConeShaders, spotlightGlowShaders, boosterSpriteShaders, boosterFlameShaders, } from "./shaders.js";
+import { BOOSTER_ALWAYS_ON, engineShaders, lightShaders, shadowShaders, skinShaders, toneShaders, planeShaders, effectShaders, flareShaders, glassShaders, fogShaders, maskShaders, glowShaders, spotlightConeShaders, spotlightGlowShaders, boosterSpriteShaders, boosterFlameShaders, closeFlameShaders, } from "./shaders.js";
 import { emitterShaders } from "./emitterShaders.js";
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
@@ -97,6 +98,7 @@ export const SCENE_SHADERS = [
     spotlightGlowShaders,
     boosterSpriteShaders,
     boosterFlameShaders,
+    closeFlameShaders,
     emitterShaders,
 ];
 export function createScene(gl, { hull, whole }, ghost) {
@@ -371,7 +373,8 @@ export function createScene(gl, { hull, whole }, ghost) {
             ? skin.decals
             : null;
         const { pointLights, pointCones, spotLights, riderLamps, planeLights, siege } = skin;
-        const packed = (extra) => ({
+        const engineLamps = skin.boosters ? boosterLamps(skin.boosters, hull.size, BOOSTER_ALWAYS_ON) : [];
+        const packed = (emblemLamps, extra = [...emblemLamps, ...engineLamps]) => ({
             rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra),
             siege: siege
                 ? packPointLights(siege.pointLights ?? pointLights, siege.pointLights === undefined ? pointCones : siege.pointCones, siege.spotLights ?? spotLights, siege.riderLamps ?? riderLamps, planeLights, extra)

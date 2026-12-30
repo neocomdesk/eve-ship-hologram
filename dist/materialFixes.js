@@ -1,7 +1,6 @@
 const TRIGLAVIAN_RED = [0.0235, 0.0039, 0.0039];
 const TRIGLAVIAN_OLIVE_FRESNEL = [0.0352, 0.0547, 0.0313];
 const TRIGLAVIAN_OLIVE = [0.15, 0.14, 0.068];
-const TRIGLAVIAN_ORANGE_FLAME = [10.5022, 6.3013, 3.8302];
 const near = (a, b) => a.every((value, i) => Math.abs(value - b[i]) < 0.0005);
 const isTriglavianHull = ({ diffuse, fresnel }) => near(diffuse, TRIGLAVIAN_RED) && near(fresnel, TRIGLAVIAN_OLIVE_FRESNEL);
 const fixedArea = (area) => ({
@@ -16,11 +15,6 @@ export function fixedColors(colors) {
             ? { areas: Object.fromEntries(Object.entries(areas).map(([type, area]) => [type, fixedArea(area)])) }
             : {}),
     };
-}
-export function fixedBoosterLook(look) {
-    if (!near(TRIGLAVIAN_ORANGE_FLAME, look.color))
-        return look;
-    return { ...look, color: [12, 2, 1.6, 0], haloColor: [0.03, 0.006, 0.004, 1] };
 }
 const TRIGLAVIAN_EFFECT_REDS = [
     [[1, 0.1412, 0.0471], [1, 0.02, 0.01]],

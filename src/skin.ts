@@ -120,6 +120,8 @@ export function skinBitmaps(skin: Skin): (ImageBitmap | null | undefined)[] {
     skin.boosters?.sprite,
     skin.boosters?.shape,
     skin.boosters?.gradient,
+    skin.boosters?.close?.noise,
+    skin.boosters?.close?.gradient,
     ...skin.spotlights.flatMap((set) => [set.cone, set.glow]),
     ...skin.pattern.map((layer) => layer.mask),
     ...(skin.finishes?.sets.flatMap((set) => set?.maps ?? []) ?? []),
@@ -654,9 +656,12 @@ export async function loadSkin(
   const wantedFog = fogFiles.map((file) => orNull(image(file, 'effects')));
   const boosterEntry = readBoosters(skins?.boosters?.[hull ?? ''], skins?.boosterLooks, faction);
   const wantedBoosters = boosterEntry
-    ? [boosterEntry.sprite, boosterEntry.shape, boosterEntry.gradient].map((file) =>
-        orNull(image(file, 'effects'))
-      )
+    ? [
+        boosterEntry.sprite,
+        boosterEntry.shape,
+        boosterEntry.gradient,
+        ...(boosterEntry.close ? [boosterEntry.close.noise, boosterEntry.close.gradient] : []),
+      ].map((file) => orNull(image(file, 'effects')))
     : [];
   const hullSets = effectFile<EffectSet<string>[]>(worn('effectSets', skins?.effectSets?.[own]));
   const moreSets = effectFile<EffectSet<string>[]>(worn('moreEffects', skins?.moreEffects?.[own]));
@@ -972,12 +977,17 @@ export async function loadSkin(
   ]);
   for (const map of fogMaps.values()) if (map && !foggy.has(map)) map.close();
   const [dustNoise, heatNoise] = settledNoise.map(bitmap);
-  const [sprite, shape, gradient] = settledBoosters.map(bitmap);
+  const [sprite, shape, gradient, closeNoise, closeGradient] = settledBoosters.map(bitmap);
+  const close =
+    boosterEntry?.close && closeNoise && closeGradient
+      ? { ...boosterEntry.close, noise: closeNoise, gradient: closeGradient }
+      : null;
   const boosters =
     boosterEntry && sprite && shape && gradient
-      ? { ...boosterEntry, sprite, shape, gradient }
+      ? { ...boosterEntry, sprite, shape, gradient, close }
       : null;
   if (!boosters) for (const map of [sprite, shape, gradient]) map?.close();
+  if (!boosters?.close) for (const map of [closeNoise, closeGradient]) map?.close();
   const bannerMaps = settledBanners.flatMap((result) => bitmap(result) ?? []);
   const banners =
     bannerEntry && bannerMaps.length === bannerEntry.maps.length

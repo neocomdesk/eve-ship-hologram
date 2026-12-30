@@ -31,3 +31,4 @@ export declare const fogShaders: Shaders;
 export declare const maskShaders: Shaders;
 export declare const boosterSpriteShaders: Shaders;
 export declare const boosterFlameShaders: Shaders;
+export declare const closeFlameShaders: Shaders;

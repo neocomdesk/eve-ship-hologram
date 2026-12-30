@@ -15,6 +15,7 @@ import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
 import { PLAIN_LOOK, type AreaLook } from './areaLooks.ts';
 import { createHazeLayer } from './hazeLayer.ts';
 import { createBoosterLayer } from './boosterLayer.ts';
+import { boosterLamps } from './boosters.ts';
 import { createDistortionLayer } from './distortionLayer.ts';
 import { distortionShaders, warpedShaders } from './distortionShaders.ts';
 import { createEffectLayer } from './effectLayer.ts';
@@ -107,6 +108,7 @@ function unpackLayer<K extends string>(
     : null;
 }
 import {
+  BOOSTER_ALWAYS_ON,
   engineShaders,
   lightShaders,
   shadowShaders,
@@ -123,6 +125,7 @@ import {
   spotlightGlowShaders,
   boosterSpriteShaders,
   boosterFlameShaders,
+  closeFlameShaders,
 } from './shaders.ts';
 import { emitterShaders } from './emitterShaders.ts';
 const SHADOW_SIZE = 2048;
@@ -212,6 +215,7 @@ export const SCENE_SHADERS = [
   spotlightGlowShaders,
   boosterSpriteShaders,
   boosterFlameShaders,
+  closeFlameShaders,
   emitterShaders,
 ] as const;
 
@@ -491,7 +495,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         ? skin.decals
         : null;
     const { pointLights, pointCones, spotLights, riderLamps, planeLights, siege } = skin;
-    const packed = (extra: number[]) => ({
+    const engineLamps = skin.boosters ? boosterLamps(skin.boosters, hull.size, BOOSTER_ALWAYS_ON) : [];
+    const packed = (emblemLamps: number[], extra = [...emblemLamps, ...engineLamps]) => ({
       rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra),
       siege: siege
         ? packPointLights(
