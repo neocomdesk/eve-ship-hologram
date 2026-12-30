@@ -812,6 +812,19 @@ export function moreLightLists(rest, sieged) {
   return more;
 }
 
+export async function curvedLights(reader, lights, note) {
+  const curved = async (light) => {
+    if (!light.profile) return [light];
+    try {
+      return [{ ...light, curve: await reader.profile(light.profile) }];
+    } catch (error) {
+      note(error.message);
+      return [];
+    }
+  };
+  return (await Promise.all(lights.map(curved))).flat();
+}
+
 export async function pickPointLights({
   reader,
   picks,
@@ -854,18 +867,9 @@ export async function pickPointLights({
       const own = hullLights(pick.lamps ?? [], colors, groups, bones[hull], parts[hull]);
       for (const part of [...spots.skipped, ...own.skipped]) note(part, hull);
       const found = still([...haze.lights, ...sprites.lights, ...own.points]);
-      const curved = async (light) => {
-        if (!light.profile) return [light];
-        try {
-          return [{ ...light, curve: await reader.profile(light.profile) }];
-        } catch (error) {
-          note(error.message, hull);
-          return [];
-        }
-      };
       for (const part of [...haze.skipped, ...sprites.skipped]) note(part, hull);
-      const smart = await Promise.all((lamps[hull]?.[faction] ?? []).map(curved));
-      const aimed = [...still([...spots.lights, ...own.spots]), ...smart.flat()];
+      const smart = await curvedLights(reader, lamps[hull]?.[faction] ?? [], (what) => note(what, hull));
+      const aimed = [...still([...spots.lights, ...own.spots]), ...smart];
       for (const set of pick.sets) {
         if (!groups.includes(set.visibilityGroup)) continue;
         if (set.unreadable) {
@@ -882,7 +886,7 @@ export async function pickPointLights({
               parts[hull],
               held
             );
-            for (const light of still((await Promise.all(lights.map(curved))).flat()))
+            for (const light of still(await curvedLights(reader, lights, (what) => note(what, hull))))
               (light.spread ? aimed : found).push(light);
             for (const part of skipped) note(part, hull);
           } catch (error) {

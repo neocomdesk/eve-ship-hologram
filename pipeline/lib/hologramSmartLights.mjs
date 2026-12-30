@@ -17,7 +17,16 @@ import {
   uberLayer,
 } from './hologramEffects.mjs';
 import { evaluate } from './hologramExpression.mjs';
-import { localOf, NOISE_MEAN, onShipFrame, ridden, rideOf, rides, shining } from './hologramPointLights.mjs';
+import {
+  curvedLights,
+  localOf,
+  NOISE_MEAN,
+  onShipFrame,
+  ridden,
+  rideOf,
+  rides,
+  shining,
+} from './hologramPointLights.mjs';
 import { COLOR_TYPE_NAMES, round4 } from './hologramSkins.mjs';
 import { unit } from './hologramSpins.mjs';
 
@@ -476,6 +485,7 @@ export async function pickSmartLights({
         riding[list] = found[list].filter((light) => light.part);
         found[list] = found[list].filter((light) => !light.part);
       }
+      riding.lamps = await curvedLights(reader, riding.lamps, (what) => note(what, hull));
       if (riding.flares.length + riding.beams.length + riding.lamps.length > 0)
         (riders[hull] ??= {})[faction] = riding;
       if (found.lamps.length > 0) (lamps[hull] ??= {})[faction] = found.lamps;
