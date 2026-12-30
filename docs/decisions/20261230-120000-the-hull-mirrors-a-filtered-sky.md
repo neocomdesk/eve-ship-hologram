@@ -19,6 +19,16 @@ game's Show Info. Replaces "the hull takes its normal tilt as baked" (20261214-1
   the viewer's extra 0.06 of roughness a mip is gone.
 - **Every background is mirrored, and is the fill light.** The client's probe renders the scene's own background, so
   the same faces are drawn and filtered and a race sky needs no further file. The mirror fades with the backdrop.
+- **A sky brighter than the fitting nebula is dimmed to it, for the mirror and the fill light alike.** On the Amarr and
+  Gallente skies the Stratios ring turned flat cream or green. Switching each part off alone showed the mirror to be
+  the cause; without the fill light, without the dust, or with the ambient gain at 1 it stayed. The factor is
+  `min(1, 0.131 / brightest)`, `brightest` being the highest luminance in level 5 of the filtered sky (a roughness of
+  about 0.55), and 0.131 that of the fitting nebula (0.1304). Amarr has 0.496, Gallente 0.278 and Caldari 0.193; the
+  neutral studio, Minmatar and Jove lie below and stay as they are. The client has no such limit; its Show Info also
+  mirrors the sky turned through the ship's centre (`wormholefx` samples along the reflected eye ray), so the gold lies
+  underneath there. Matching the mean light instead left Amarr's upper sky at twice the nebula's and turned hulls on
+  the dark Minmatar sky bright red. Where the brightest part of a sky is mirrored a SKIN's pattern stays faint, as it
+  does on the gold underside in the game.
 - **A transparent background mirrors `fitting/previewturrets_cube`,** the grey light band the fitting window's turret
   preview uses: the client's neutral studio. Show Info itself mirrors the universe sky of the hull's faction, which is
   gold for the Sisters of EVE (`a03`, this viewer's Amarr sky). It is `studio-0..5.webp`, 86 KB in all, fetched

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMirrorSky, MIRROR_LEVELS, mirrorLobe } from './mirrorSky.ts';
+import { createMirrorSky, MIRROR_LEVELS, mirrorLobe, mixShaders } from './mirrorSky.ts';
 
 const DRAWS_A_LEVEL = 6;
 
@@ -36,6 +36,14 @@ describe('mirrorLobe', () => {
       expect(mirrorLobe(level)).toBeCloseTo(alpha, 6);
     }
     expect(mirrorLobe(MIRROR_LEVELS)).toBe(1);
+  });
+});
+
+describe('mixShaders', () => {
+  it('dims a sky brighter than the fitting nebula and never brightens one', () => {
+    const [vertex, fragment] = mixShaders;
+    expect(vertex).toContain('exposure = min(1.0, 0.131 / max(brightest, 1e-4));');
+    expect(fragment).toContain('.rgb * exposure, share)');
   });
 });
 
