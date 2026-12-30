@@ -50,7 +50,7 @@ function rawCurve(curve) {
   return raw;
 }
 
-function readLoop(animations, name) {
+export function readLoop(animations, name) {
   const animation = animations.find((candidate) => candidate.get('Name') === name);
   if (!animation) return null;
   const tracks = new Map();
@@ -172,6 +172,26 @@ function readSiege(parts, loops, moves, turning, ownLights, riders) {
   };
 }
 
+export function readBones(file) {
+  return file
+    .get('Skeletons')[0]
+    .get('Bones')
+    .map((bone) => {
+      const { position, orientation, scaleShear } = bone.get('Transform');
+      return {
+        name: bone.get('Name'),
+        parent: bone.get('ParentIndex')[0],
+        position,
+        orientation,
+        scaleShear,
+        layered: (bone.get('ExtendedData')?.get(LAYER_MASK)?.[0] ?? 0) !== 0,
+        stanced: (bone.get('ExtendedData')?.get(STANCE_MASK)?.[0] ?? 0) !== 0,
+        masked: otherMask(bone.get('ExtendedData')),
+        placed: rigidOf(bone.get('InverseWorldTransform') ?? null),
+      };
+    });
+}
+
 export function readSpins({
   file,
   hull,
@@ -199,23 +219,7 @@ export function readSpins({
     : [];
   const sieged = sieges.length > 0 && sieges.every(Boolean);
   if (!base && !layer && !sieged) return unmoving;
-  const bones = file()
-    .get('Skeletons')[0]
-    .get('Bones')
-    .map((bone) => {
-      const { position, orientation, scaleShear } = bone.get('Transform');
-      return {
-        name: bone.get('Name'),
-        parent: bone.get('ParentIndex')[0],
-        position,
-        orientation,
-        scaleShear,
-        layered: (bone.get('ExtendedData')?.get(LAYER_MASK)?.[0] ?? 0) !== 0,
-        stanced: (bone.get('ExtendedData')?.get(STANCE_MASK)?.[0] ?? 0) !== 0,
-        masked: otherMask(bone.get('ExtendedData')),
-        placed: rigidOf(bone.get('InverseWorldTransform') ?? null),
-      };
-    });
+  const bones = readBones(file());
   const detailed = detailedMesh(file().get('Meshes'));
   const stanced = stances.length > 0 && stances.every(Boolean);
   const parts = {

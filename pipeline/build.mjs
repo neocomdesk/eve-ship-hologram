@@ -81,7 +81,14 @@ import {
   pickEffects,
   parseFactionGroups,
 } from './lib/hologramEffects.mjs';
-import { pickPointLights, unflownProblems } from './lib/hologramPointLights.mjs';
+import { eightBit } from './lib/hologramFloatTexture.mjs';
+import {
+  moreLightLists,
+  ownWaves,
+  pickPointLights,
+  unflownProblems,
+  wavesEntry,
+} from './lib/hologramPointLights.mjs';
 import { derivedParts, derivedSpins } from './lib/hologramDerived.mjs';
 import { gatherRiders, riderEntries } from './lib/hologramRiders.mjs';
 import {
@@ -97,15 +104,24 @@ import {
 } from './lib/hologramSpotlights.mjs';
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
+import { CLOAKS } from './lib/hologramCloaks.mjs';
+import { BURSTS, moduleIndex, OVERLAYS, SHIP_BEAMS } from './lib/hologramModules.mjs';
+import { launcherMissiles } from './lib/hologramMissiles.mjs';
+import { firingCycles, isGun, toolKind } from './lib/hologramWeapons.mjs';
 import { subsystemEntry, subsystemHulls } from './lib/hologramSubsystems.mjs';
 import { parseHull } from './blackLights.mjs';
 import { BANNER_SHADER_FILE, bannerShader, pickBanners } from './lib/hologramBanners.mjs';
 import { opaqueEntries, opaqueModels } from './lib/hologramOpaques.mjs';
 import { readOpaqueModels } from './opaques.mjs';
 import { readTurretModels } from './turrets.mjs';
+import { moduleTextures, readModuleLooks, writeModuleLooks } from './modules.mjs';
+import { weaponTextures, writeWeapons } from './weapons.mjs';
 import { planPaints, writePaints } from './paints.mjs';
+import { planDesigns, writeDesigns } from './designs.mjs';
 import { hazeEntries } from './lib/hologramHaze.mjs';
 import { lookLightsEntry, lookLightsProblems, pickLookLights } from './lib/hologramLookLights.mjs';
+import { lostEffects } from './lib/lostEffects.mjs';
+import { missingFiles } from './lib/missingFiles.mjs';
 import { recordName, wornLooks } from './lib/hologramPaints.mjs';
 
 const USAGE = `Usage: node pipeline/build.mjs [options]
@@ -138,7 +154,7 @@ const effectReader = createEffectReader(open, readGr2);
 
 const out = resolve(values.out);
 await Promise.all(
-  ['hulls', 'normals', 'stances', 'warps', 'siege', 'turrets', 'backdrop', 'paints'].map((folder) =>
+  ['hulls', 'normals', 'stances', 'warps', 'siege', 'turrets', 'modules', 'backdrop', 'paints'].map((folder) =>
     rm(join(out, folder), { recursive: true, force: true })
   )
 );
@@ -147,12 +163,14 @@ const only = values.only ? new Set(values.only.split(',')) : null;
 const shipTypes = {};
 const types = {};
 const boosterRaces = {};
+const shipRaces = {};
 for (const [typeId, hullName] of typeHulls) {
   if (only && !only.has(hullName)) continue;
   shipTypes[typeId] = hullName;
   const faction = tables.graphics.get(tables.types.get(typeId).graphicID ?? 0)?.sofFactionName;
   if (faction) types[typeId] = [hullName, faction];
   const race = tables.graphics.get(tables.types.get(typeId).graphicID ?? 0)?.sofRaceName;
+  if (race) shipRaces[typeId] = [hullName, race];
   if (faction && race) (boosterRaces[hullName] ??= {})[faction] ??= race;
 }
 
@@ -164,6 +182,7 @@ const engines = {};
 const hullBoosters = {};
 const lights = {};
 const hullLightTones = {};
+const hullLightSizes = {};
 const cones = {};
 const hullSpotlights = {};
 const factionSpots = {};
@@ -182,6 +201,8 @@ const hullSiegeRows = {};
 const bannerPicks = {};
 const hullTurrets = {};
 const hullBlocked = {};
+const hullShapes = {};
+const hullVeils = {};
 let loopedHulls = 0;
 let otherwiseMoving = 0;
 let heldBones = 0;
@@ -195,7 +216,7 @@ const effectPicks = {};
 const hullFxPicks = {};
 const hullFinishes = {};
 const smartPicks = {};
-const POINT_LIGHTS_OFF = ['angdn1_t1', 'afaux1_t1', 'mfaux1_t1', 'mca1_t1', 'gca1_t1'];
+const POINT_LIGHTS_OFF = [];
 const lightPicks = {};
 const GLOW_DECALS_OFF = [];
 const glowPicks = {};
@@ -241,6 +262,7 @@ const gathered = {
   spotlights: hullSpotlights,
   lights,
   lightTones: hullLightTones,
+  lightSizes: hullLightSizes,
   planes: planePicks,
   haze: hazePicks,
   decals: hullDecals,
@@ -265,6 +287,8 @@ const gathered = {
   boneParts: hullBoneParts,
   occlusion: hullOcclusion,
   blocked: hullBlocked,
+  shape: hullShapes,
+  veil: hullVeils,
 };
 for (const [i, hullName] of read.entries()) {
   const hull = found[i];
@@ -298,14 +322,29 @@ for (const [hullName, parts] of Object.entries(hullBoneParts)) {
 }
 
 const turretFiles = turretGraphics(tables);
-const { built: turretModels, problems: turretProblems } = await readTurretModels({
+const guns = [...turretFiles.keys()].filter((typeId) => isGun(tables, typeId));
+const tools = [...turretFiles.keys()].filter((typeId) => toolKind(tables, typeId));
+const {
+  built: turretModels,
+  weapons,
+  problems: turretProblems,
+} = await readTurretModels({
   files: turretFiles,
+  armed: new Set([...guns, ...tools].map((typeId) => turretFiles.get(typeId))),
+  missiles: launcherMissiles(tables, turretFiles),
   open,
   exists,
   readGr2,
+  readMesh: effectReader.mesh,
   out,
 });
 problems.push(...turretProblems);
+const moduleLooks = await readModuleLooks({
+  open,
+  races: new Set(Object.values(shipRaces).map(([, race]) => race)),
+  readMesh: effectReader.mesh,
+});
+problems.push(...moduleLooks.problems);
 
 const subsystems = { types: {}, hulls: {} };
 for (const [typeId, hullName] of subsystemHulls(tables)) {
@@ -351,15 +390,13 @@ async function factionPaint(faction, bytes, hullNames, notes = problems) {
     notes.push(`faction ${faction}: no ${colors ? 'materials' : 'colours'}`);
     return null;
   }
-  const spotlight = spotlightColors(colors);
-  if (!colors[area.glow]) notes.push(`faction ${faction}: no ${area.glow} colour, so no glow`);
   const turretUsage = parseMaterialUsage(bytes);
   const paint = {
-    ...(spotlight ? { spotlight } : {}),
+    spotlight: spotlightColors(colors),
     ...(turretUsage ? { turretUsage } : {}),
     lightColors: lightColorsOf(colors),
-    ...(colors.Booster && colors.Reactor ? { heat: [colors.Booster, colors.Reactor] } : {}),
-    glow: colors[area.glow] ?? [0, 0, 0],
+    heat: [colors.Booster, colors.Reactor],
+    glow: colors[area.glow],
     materials: await Promise.all(area.materials.map(readSurface)),
   };
   const used = new Set(hullNames.flatMap((hull) => areaTypesOf(hullAreas[hull] ?? [])));
@@ -370,7 +407,7 @@ async function factionPaint(faction, bytes, hullNames, notes = problems) {
     }
     paint.areas ??= {};
     paint.areas[type] = {
-      glow: colors[areas[type].glow] ?? [0, 0, 0],
+      glow: colors[areas[type].glow],
       materials: await Promise.all(areas[type].materials.map(readSurface)),
     };
   }
@@ -413,6 +450,7 @@ const paintPlan = await planPaints({
   readSurface,
   problems,
 });
+const designPlan = await planDesigns({ tables, types, exists, readSurface, problems });
 const typePairs = Object.values(types);
 const typeKeys = new Set(typePairs.map(([hull, faction]) => `${hull}__${faction}`));
 for (const faction of new Set(paintPlan.skinPairs.map(([, name]) => name))) {
@@ -521,11 +559,12 @@ async function textureManifest(kind, paths, prefix = '') {
   for (const resPath of paths) {
     const alpha = resPath.endsWith(ALPHA_MAP);
     const face = resPath.match(/#cube([0-5])$/)?.[1];
-    const volume = resPath.endsWith(VOLUME_MAP);
-    const source = resPath.replace(/#(alpha|cube[0-5]|volume)$/, '');
+    const volume = resPath.includes(VOLUME_MAP);
+    const channels = resPath.match(/#volume-([xyzw]{3})$/)?.[1];
+    const source = resPath.replace(/#(alpha|cube[0-5]|volume(-[xyzw]{3})?)$/, '');
     try {
       const file = join(raw, `${kind}_${listed.length}.dds`);
-      await writeFile(file, await open(source));
+      await writeFile(file, eightBit(await open(source)));
       listed.push({
         name: `${prefix}${planeFileName(source)}${resPath.slice(source.length).replace('#', '-')}`,
         resPath,
@@ -533,6 +572,7 @@ async function textureManifest(kind, paths, prefix = '') {
         ...(alpha ? { alpha } : {}),
         ...(face ? { face: Number(face) } : {}),
         ...(volume ? { volume } : {}),
+        ...(channels ? { channels: [...channels].map((name) => 'xyzw'.indexOf(name)) } : {}),
       });
     } catch (error) {
       problems.push(`${kind} texture ${resPath}: ${error.message}`);
@@ -595,6 +635,7 @@ const planeManifest = await textureManifest('plane', [
     ...(bannerLook?.maps ?? []),
   ]),
 ]);
+const maskManifest = await textureManifest('mask', designPlan.masks, 'mask-');
 const normalMapManifest = await textureManifest('normal', [
   ...new Set(Object.values(shipHulls).flatMap((hull) => hull.normalMaps)),
 ]);
@@ -656,7 +697,11 @@ const {
   pointLights,
   pointCones,
   spotLights,
+  spotCones,
   planeLights,
+  lightInners,
+  lightWaves,
+  everyLights,
   riders: lampRiders,
   problems: pointLightProblems,
 } = await pickPointLights({
@@ -897,7 +942,7 @@ const emitterMaps = emitterTextures([
 ]);
 const volumeManifest = await textureManifest(
   'volume',
-  emitterMaps.filter((map) => map === GPU_NOISE),
+  [GPU_NOISE],
   'volume-'
 );
 const fogManifest = await textureManifest(
@@ -977,6 +1022,8 @@ const effectManifest = await textureManifest('effect', [
     ...hullEffectTextures(hullFxPicks),
     ...smartParts.textures,
     ...spotlightTextures(Object.values(spotlightPicks)),
+    ...weaponTextures(weapons),
+    ...moduleTextures(moduleLooks),
   ]),
 ]);
 const backdropManifest = [];
@@ -1026,6 +1073,8 @@ execFileSync(
     join(out, 'effects'),
     join(raw, 'volumes.json'),
     join(out, 'effects'),
+    join(raw, 'masks.json'),
+    join(out, 'planes'),
   ],
   { stdio: 'inherit' }
 );
@@ -1084,9 +1133,6 @@ for (const [graphic, { set, ...model }] of turretModels) {
     ...(surface ? { surface } : {}),
   });
 }
-const turretText = JSON.stringify(turretIndex(turretFiles, turretModels));
-const turretIndexFile = `index.${createHash('md5').update(turretText).digest('hex').slice(0, 8)}`;
-await writeFile(join(out, 'turrets', `${turretIndexFile}.json`), turretText);
 const decalEntries = {};
 const decalSurfaces = {};
 for (const { name } of decalManifest) {
@@ -1133,6 +1179,29 @@ const {
 } = planeEntries(glowPicks, planeFiles, lookPairs, factionColors, {}, 'glow decal');
 problems.push(...glowProblems);
 const effectFiles = await textureFiles('effect', effectManifest);
+problems.push(
+  ...(await writeWeapons({ weapons, models: turretModels, files: effectFiles, out }))
+);
+const moduleFiles = await writeModuleLooks({
+  looks: moduleLooks,
+  ships: shipRaces,
+  shapes: hullShapes,
+  veils: hullVeils,
+  files: effectFiles,
+  out,
+});
+problems.push(...moduleFiles.problems);
+const modules = moduleIndex(tables);
+const turretText = JSON.stringify({
+  ...turretIndex(turretFiles, turretModels),
+  modules: {
+    ...modules,
+    cycles: { ...modules.cycles, ...firingCycles(tables, [...guns, ...tools]) },
+    files: moduleFiles.files,
+  },
+});
+const turretIndexFile = `index.${createHash('md5').update(turretText).digest('hex').slice(0, 8)}`;
+await writeFile(join(out, 'turrets', `${turretIndexFile}.json`), turretText);
 const {
   effects,
   more: effectsMore,
@@ -1226,15 +1295,16 @@ const { boosterLooks, problems: boosterProblems } = boosterNoise.flame
       files: boosterFiles,
       glow: boosterNoise.glow,
       flame: boosterNoise.flame,
+      closeNoise: emitterFiles.get(FLAME_NOISE),
     })
   : { boosterLooks: null, problems: [] };
 problems.push(...boosterProblems);
 const boosters = {};
-for (const [hull, items] of Object.entries(hullBoosters)) {
+for (const [hull, placed] of Object.entries(hullBoosters)) {
   const races = Object.fromEntries(
     Object.entries(boosterRaces[hull] ?? {}).filter(([, race]) => boosterLooks?.races[race])
   );
-  if (Object.keys(races).length > 0) boosters[hull] = { items, races };
+  if (Object.keys(races).length > 0) boosters[hull] = { ...placed, races };
 }
 const effectSets = {};
 await mkdir(join(out, 'effects'), { recursive: true });
@@ -1356,18 +1426,30 @@ const changed = (sieged, atRest) =>
     })
   );
 const pointLightsInSiege = changed(siegeLit.pointLights, pointLights);
-const pointConesInSiege = Object.fromEntries(
-  Object.entries(pointLightsInSiege).map(([hull, factions]) => [
-    hull,
-    Object.fromEntries(
-      Object.keys(factions).flatMap((faction) => {
-        const cones = siegeLit.pointCones[hull]?.[faction];
-        return cones ? [[faction, cones]] : [];
-      })
-    ),
-  ])
-);
+const conesOf = (lights, cones) =>
+  Object.fromEntries(
+    Object.entries(lights).map(([hull, factions]) => [
+      hull,
+      Object.fromEntries(
+        Object.keys(factions).flatMap((faction) => {
+          const own = cones[hull]?.[faction];
+          return own ? [[faction, own]] : [];
+        })
+      ),
+    ])
+  );
+const pointConesInSiege = conesOf(pointLightsInSiege, siegeLit.pointCones);
 const spotLightsInSiege = changed(siegeLit.spotLights, spotLights);
+const spotConesInSiege = conesOf(spotLightsInSiege, siegeLit.spotCones);
+const lightInnersInSiege = changed(siegeLit.lightInners, lightInners);
+const wavesInSiege = changed(siegeLit.lightWaves, lightWaves);
+const moreLights = {};
+for (const [key, lists] of Object.entries(moreLightLists(everyLights, siegeLit.everyLights))) {
+  const text = JSON.stringify(lists);
+  const name = `lights-${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  await writeFile(join(out, 'effects', `${name}.json`), text);
+  moreLights[key] = name;
+}
 const riderSets = {};
 for (const [key, entry] of Object.entries(riders)) {
   const text = JSON.stringify(entry);
@@ -1438,15 +1520,22 @@ const byKey = {
   effectsInSiege,
   spotlights,
   lookLights,
+  moreLights,
 };
 const byHull = {
   pointLights,
   pointCones,
   spotLights,
+  spotCones,
   pointLightsInSiege,
   pointConesInSiege,
   spotLightsInSiege,
+  spotConesInSiege,
   planeLights,
+  lightInners,
+  lightInnersInSiege,
+  lightWaves,
+  lightWavesInSiege: wavesInSiege,
   smartLights,
   opaqueParts,
 };
@@ -1460,7 +1549,10 @@ const lookOf = (key) => {
       ])
     ),
     ...Object.fromEntries(
-      Object.entries(byHull).map(([field, map]) => [field, map[hull]?.[faction]])
+      Object.entries(byHull).map(([field, map]) => [
+        field,
+        field.startsWith('lightWaves') ? ownWaves(map[hull]?.[faction]) : map[hull]?.[faction],
+      ])
     ),
   };
 };
@@ -1484,7 +1576,13 @@ const paintIndex = await writePaints({
   maskFiles: planeFiles,
   normals,
   surfaces: surfaceFiles,
+  named: new Set([...opaqueBuilt.values()].flatMap(({ normal, surface }) => [normal, surface])),
   problems,
+});
+const designIndex = await writeDesigns({
+  plan: designPlan,
+  maskFiles: await textureFiles('mask', maskManifest, 'planes'),
+  out,
 });
 for (const [hull, parts] of Object.entries(hulls)) {
   hulls[hull] = parts.map((name) => (name === null ? null : (hashed.get(name) ?? null)));
@@ -1512,6 +1610,7 @@ await writeFile(
     ...(boosterLooks ? { boosterLooks } : {}),
     lights,
     lightTones: hullLightTones,
+    lightSizes: hullLightSizes,
     cones,
     spotlights,
     normals,
@@ -1541,6 +1640,7 @@ await writeFile(
     pointLights,
     pointCones,
     spotLights,
+    spotCones,
     planeLights,
     smartLights,
     riderSets,
@@ -1551,6 +1651,12 @@ await writeFile(
     pointLightsInSiege,
     pointConesInSiege,
     spotLightsInSiege,
+    spotConesInSiege,
+    lightInners,
+    lightInnersInSiege,
+    lightWaves: wavesEntry(lightWaves),
+    lightWavesInSiege: wavesEntry(wavesInSiege),
+    moreLights,
     lookLights,
     fog,
     fogInWarp,
@@ -1574,6 +1680,7 @@ await writeFile(
     subsystems,
     opaqueParts,
     paints: paintIndex,
+    designs: designIndex,
     blockedMaterials: hullBlocked,
   })
 );
@@ -1583,4 +1690,17 @@ console.log(
 console.log(
   `${Object.keys(hullSpins).length} hulls with turning parts, ${Object.keys(hullMoves).length} hulls with an idle pose or keyed parts (${loopedHulls} of them moving), ${otherwiseMoving} more whose parts move another way and stay still, ${heldBones} turning bones held still for what is attached to them, ${derivedCount} parts derived for what sits on a moving part off the ship's frame`
 );
+const missing = await missingFiles(out);
+const lost = lostEffects({
+  tables,
+  files: turretFiles,
+  models: turretModels,
+  looks: [OVERLAYS, CLOAKS, BURSTS, SHIP_BEAMS].flatMap(Object.keys),
+  written: Object.keys(moduleFiles.files),
+});
+const blocking = [...missing, ...lost];
 for (const problem of problems) console.warn(problem);
+if (blocking.length > 0) {
+  console.warn(`\nDO NOT UPLOAD THIS FOLDER: ${blocking.length} things are lost\n${blocking.join('\n')}`);
+  process.exitCode = 1;
+}

@@ -40,6 +40,7 @@ const bitmapSize = (_key: string, value: unknown) =>
 export function layerLook(skin: {
   lights: unknown;
   lightTones: unknown;
+  lightSizes?: unknown;
   cones: unknown;
   colors: { lightColors?: unknown; spotlight?: unknown };
   spotlights: unknown;
@@ -56,6 +57,7 @@ export function layerLook(skin: {
     [
       skin.lights,
       skin.lightTones,
+      skin.lightSizes,
       skin.cones,
       skin.colors.lightColors,
       skin.colors.spotlight,

@@ -8,9 +8,11 @@ import { type FogDraw, type Particles } from './fog.js';
 import { type EmitterSet } from './emitters.js';
 import type { GlowSet } from './glows.js';
 import type { MoveEntry } from './moves.js';
+import type { LightInners, LightWaves } from './pointLights.js';
 import type { StanceEntry } from './stances.js';
 import type { SpinEntry } from './spins.js';
 import { type SpotlightSet } from './spotlights.js';
+import type { DesignLook } from './designs.js';
 import { type Paint, type PatternLayer } from './paints.js';
 import { type PlacedTurrets } from './turretLoad.js';
 import type { Subsystems } from './turrets.js';
@@ -99,6 +101,7 @@ export interface Skin {
     boosters: Boosters<ImageBitmap> | null;
     lights: Light[];
     lightTones: number[][] | null;
+    lightSizes: number[] | null;
     cones: Cone[];
     spotlights: SpotlightSet<ImageBitmap>[];
     decals: {
@@ -132,11 +135,17 @@ export interface Skin {
     spotLights: unknown;
     planeLights: unknown;
     riderLamps: unknown;
+    lightInners: LightInners | undefined;
+    lightWaves: LightWaves | undefined;
+    riderLampInners: unknown;
+    spotCones: unknown;
+    riderLampCones: unknown;
     occlusion: {
         map: ImageBitmap;
         vertices: number;
     } | null;
     pattern: PatternLayer<ImageBitmap>[];
+    design?: DesignLook | null;
     opaques: PlacedTurrets[];
     omitted: SkinDetail;
 }
@@ -150,6 +159,10 @@ export declare const PARTICLE_EVENTS: {
     readonly warpExit: "emittersOnWarpExit";
 };
 export type ParticleEvent = keyof typeof PARTICLE_EVENTS;
+interface WaveTable {
+    signals?: unknown;
+    looks?: Record<string, Record<string, LightWaves>>;
+}
 export interface SiegeLook {
     effects: EffectSet<ImageBitmap>[] | null;
     fog: FogDraw<ImageBitmap>[] | null;
@@ -159,7 +172,14 @@ export interface SiegeLook {
     pointCones: unknown;
     spotLights: unknown;
     riderLamps: unknown;
+    lightInners: LightInners | undefined;
+    lightWaves: LightWaves | undefined;
+    riderLampInners: unknown;
+    spotCones: unknown;
+    riderLampCones: unknown;
 }
+export declare function hasDirtMap(source: SkinSource, typeId: number): Promise<boolean>;
+export declare function logosOf(source: SkinSource, typeId: number): Promise<import("./banners.ts").LogoKinds>;
 export declare function hasSiegeLook(source: SkinSource, typeId: number): Promise<boolean>;
 interface SkinIndex {
     flight?: Record<string, unknown>;
@@ -167,6 +187,11 @@ interface SkinIndex {
     pointLightsInSiege?: Record<string, Record<string, unknown>>;
     pointConesInSiege?: Record<string, Record<string, unknown>>;
     spotLightsInSiege?: Record<string, Record<string, unknown>>;
+    spotConesInSiege?: Record<string, Record<string, unknown>>;
+    lightInners?: Record<string, Record<string, LightInners>>;
+    lightInnersInSiege?: Record<string, Record<string, LightInners>>;
+    lightWaves?: WaveTable;
+    lightWavesInSiege?: WaveTable;
     fogInSiege?: Record<string, Record<string, unknown>>;
     flamesInSiege?: Record<string, Record<string, unknown>>;
     emittersInSiege?: Record<string, Record<string, unknown>>;
@@ -182,6 +207,7 @@ interface SkinIndex {
     boosterLooks?: unknown;
     lights?: Record<string, Light[]>;
     lightTones?: Record<string, number[][]>;
+    lightSizes?: Record<string, number[]>;
     cones?: Record<string, Cone[]>;
     normals?: Record<string, string>;
     surfaces?: Record<string, string>;
@@ -221,9 +247,11 @@ interface SkinIndex {
     effectsInWarp?: Record<string, string>;
     spotlights?: Record<string, string>;
     lookLights?: Record<string, string>;
+    moreLights?: Record<string, string>;
     pointLights?: Record<string, Record<string, unknown>>;
     pointCones?: Record<string, Record<string, unknown>>;
     spotLights?: Record<string, Record<string, unknown>>;
+    spotCones?: Record<string, Record<string, unknown>>;
     planeLights?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;
     fog?: Record<string, Record<string, unknown>>;
@@ -243,6 +271,7 @@ interface SkinIndex {
     subsystems?: Subsystems;
     opaqueParts?: Record<string, Record<string, string>>;
     paints?: string;
+    designs?: string;
     blockedMaterials?: Record<string, Record<string, number>>;
 }
 export interface SkinSource {

@@ -6,6 +6,7 @@ import {
   FLARE_FLOATS,
   packEffects,
   readEffectDraws,
+  withSpares,
   warpWeight,
   type EffectLayer,
   type EffectSet,
@@ -97,6 +98,31 @@ describe('packEffects', () => {
     const many = new Array<number>(70000 * EFFECT_VERTEX_FLOATS).fill(0);
     const { indices } = packEffects([set({ meshes: [{ vertices: many, indices: [] }] }), set()]);
     expect([...indices]).toEqual([70000, 70001, 70002]);
+  });
+
+  it('slides a texture at its drift where it has one', () => {
+    const [packed] = packEffects([
+      set({ layers: [layer({ scrolls: Array(12).fill(0), drift: [0.5, ...Array(11).fill(0)] })] }),
+    ]).layers;
+    expect(packed!.rates[0]).toBe(0.5);
+  });
+
+  it('carries the circles of a set with its kind, and refuses a row that is short', () => {
+    const lines = [{ map: 'g', rows: [Array(15).fill(1)] }];
+    const read = readEffectDraws({ meshes: [], layers: [], flares: [], lines });
+    expect(packEffects([{ ...read!, warp: 2 }]).lines).toEqual([{ ...lines[0], warp: 2 }]);
+    const short = [{ map: 'g', rows: [[1]] }];
+    expect(readEffectDraws({ meshes: [], layers: [], flares: [], lines: short })).toBeNull();
+  });
+
+  it('draws what is dark at rest as a set of its own', () => {
+    const spares = { meshes: [], layers: [], flares: [[1, 2]] };
+    const sets = withSpares([{ group: 'a', meshes: [], layers: [], flares: [], spares }]);
+    expect(sets).toEqual([
+      { group: 'a', meshes: [], layers: [], flares: [] },
+      { ...spares, group: 'a' },
+    ]);
+    expect(withSpares([{ group: 'a', meshes: [], layers: [], flares: [] }])).toHaveLength(1);
   });
 
   it('splits the frame into its turn and its place, and keeps the shader values', () => {

@@ -1,6 +1,7 @@
 import { PARTICLE_CLASSES, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
 import { localOf, pastList, ridden, rideOf } from './hologramPointLights.mjs';
+import { lineSetRows } from './hologramLines.mjs';
 import { markClocks, markPulses } from './hologramPulses.mjs';
 import { cross } from './hologramSpins.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
@@ -76,8 +77,6 @@ const QUIET_ACTIONS = [
   'Tr2ActionSetExternalControllerVariable',
 ];
 const MAX_HOPS = 8;
-const SAMPLES = 16;
-const STEADY = 1e-3;
 const MAX_PASSES = 16;
 const INTO_A_HELD_RANGE = 0.25;
 export const AT_REST = { ShipSpeed: () => 0, ShipMaxSpeed: () => 1 };
@@ -173,10 +172,23 @@ function hermite(from, to, length, along) {
   );
 }
 
+const CYCLE = 1;
+const MIRROR = 2;
+
+function repeated({ keys, extrapolationBefore, extrapolationAfter }, at) {
+  const first = keys[0].time;
+  const length = keys.at(-1).time - first;
+  const mode = at < first ? extrapolationBefore : at > first + length ? extrapolationAfter : 0;
+  if (length <= 0 || (mode !== CYCLE && mode !== MIRROR)) return at;
+  const turns = Math.floor((at - first) / length);
+  const along = at - first - turns * length;
+  return first + (mode === MIRROR && turns % 2 !== 0 ? length - along : along);
+}
+
 export function scalarAt(curve, time) {
   const keys = curve?.keys ?? [];
   if (keys.length === 0) return 0;
-  const at = time / (curve.timeScale ?? 1) - (curve.timeOffset ?? 0);
+  const at = repeated(curve, time / (curve.timeScale ?? 1) - (curve.timeOffset ?? 0));
   if (at <= keys[0].time) return keys[0].value;
   if (at >= keys.at(-1).time) return keys.at(-1).value;
   const next = keys.findIndex((key) => key.time > at);
@@ -229,6 +241,7 @@ function turned([yaw, pitch, roll]) {
 export function curveValue(curve, time) {
   if (curve.class === MIXER) return mixed(curve);
   if (curve.class === 'Tr2CurveScalar') return scalarAt(curve, time);
+  if (curve.class === 'Tr2CurveConstant') return curve.value ?? [0, 0, 0, 0];
   if (curve.class === 'Tr2CurveVector3')
     return [curve.x, curve.y, curve.z].map((axis) => scalarAt(axis, time));
   if (curve.class === 'Tr2CurveColor') {
@@ -271,20 +284,14 @@ function evaluated(expression, curve, time) {
       clamp,
       sin: Math.sin,
       cos: Math.cos,
+      radians: (degrees) => (degrees * Math.PI) / 180,
     },
   });
 }
 
-function lastKey(curve) {
+export function lastKey(curve) {
   const channels = curve.keys ? [curve] : [curve.x, curve.y, curve.z, curve.r, curve.g, curve.b];
   return Math.max(0, ...channels.flatMap((channel) => channel?.keys?.at(-1)?.time ?? []));
-}
-
-function moves(curve, from, to) {
-  const first = [curveValue(curve, from)].flat();
-  return Array.from({ length: SAMPLES }, (_, i) => from + ((to - from) * (i + 1)) / SAMPLES).some(
-    (time) => [curveValue(curve, time)].flat().some((part, i) => Math.abs(part - first[i]) > STEADY)
-  );
 }
 
 const NUMBERS = ['float', 'uint', 'bool'];
@@ -343,6 +350,7 @@ function rangeOf(set, plays) {
           from: range.startTime ?? 0,
           to: range.endTime ?? 0,
           looped: Boolean(range.looped),
+          named: true,
           settles: HELD_RANGE.test(range.name),
         }
       );
@@ -355,6 +363,12 @@ function rangeOf(set, plays) {
 export function playedRange(set, plays) {
   const range = rangeOf(set, plays);
   return range && [range.from, range.to];
+}
+
+export function clockOf({ scale }, { from, to, looped, named }) {
+  const along = scale > 0 && scale !== 1 ? ['*', 't', scale] : 't';
+  if (looped) return to > from ? ['+', ['wrap', along, to - from], from] : from;
+  return named ? to : along;
 }
 
 const CAMERA = 'EveCameraFxAttributes';
@@ -411,19 +425,15 @@ export function restEffect(root, played = [], colors = {}, held, moment) {
         throw new Error(`a controller's ${action.class} is not read`);
     }
   }
-  let flickers = 0;
   const loops = [];
+  const clocks = steps.map(({ set, time }) => ({ set, at: time }));
   for (const set of nodes.flatMap((node) => node.curveSets ?? [])) {
     const range = rangeOf(set, plays);
     if (!range) continue;
     const { from, to } = range;
     if (range.looped) loops.push({ set, range });
-    const sources = new Set(bindingsOf(set).map((binding) => binding.sourceObject));
-    for (const curve of sources) {
-      if (!curve || [INHERITS, MIXER, SHIP_FX, VARIABLE].includes(curve.class)) continue;
-      if (curve.class === 'TriPerlinCurve' || moves(curve, from, to)) flickers += 1;
-    }
     const settledIn = held && range.settles ? Math.max(0, Math.min(INTO_A_HELD_RANGE, (to - from) / 2)) : 0;
+    clocks.push({ set, at: held && range.settles ? from + settledIn : clockOf(set, range) });
     const timed = moment && set.ranges?.find((other) => other.name === moment.range);
     steps.push({
       set,
@@ -477,7 +487,7 @@ export function restEffect(root, played = [], colors = {}, held, moment) {
     const range = rangeOf(set, plays);
     if (range) markClocks(set, range, bindingsOf(set), sourceAt);
   }
-  return { flickers, lacking: [...lacking] };
+  return { lacking: [...lacking], clocks };
 }
 
 export function compose(scaling = DEFAULTS.scaling, rotation = DEFAULTS.rotation, translation) {
@@ -600,9 +610,11 @@ export function effectDraws(root, placement = {}, states, parts) {
   const halos = [];
   const turned = [];
   const traffic = [];
+  const lines = [];
   const opaques = [];
   const distortion = [];
   const skipped = [];
+  const visits = [];
   let lights = 0;
   const placed = {
     ...root,
@@ -624,6 +636,7 @@ export function effectDraws(root, placement = {}, states, parts) {
       skipped.push(why);
       return;
     }
+    visits.push([node, layers.length, flares.length, halos.length, turned.length]);
     const riding = part > 0 ? { part } : {};
     const spare = freed || pastList(node, states);
     const modifiers = ridden(node, states).map((modifier) => modifier.class);
@@ -737,6 +750,11 @@ export function effectDraws(root, placement = {}, states, parts) {
         const axes = sides.map((side) => side.map((value) => value * reach));
         turned.push({ at: rowOf(world, 3), axes, light, ...riding, ...gentle });
       }
+    } else if (node.class === 'EveChildLineSet') {
+      const { lines: drawn, skipped: why } = lineSetRows(node, world);
+      skipped.push(...why);
+      if (drawn && (part > 0 || halo || modifiers.length > 0)) skipped.push('lines that move or turn');
+      else if (drawn) lines.push({ ...drawn, later: true });
     } else if (node.class !== 'EveChildContainer') {
       if (node.class !== SMART_LIGHT_SET) skipped.push(`a ${node.class}`);
       return;
@@ -744,8 +762,8 @@ export function effectDraws(root, placement = {}, states, parts) {
     for (const child of node.objects ?? []) walk(child, world, part, loose, fading, spare);
   };
   walk(placed, IDENTITY);
-  const found = { layers, flares, halos, turned, distortion, traffic, opaques };
-  return { ...found, skipped: [...new Set(skipped)], lights };
+  const found = { layers, flares, halos, turned, distortion, traffic, lines, opaques };
+  return { ...found, skipped: [...new Set(skipped)], lights, visits };
 }
 
 const FACTION_GROUPS = {
@@ -760,7 +778,7 @@ export function parseFactionGroups(bytes) {
 
 export const listed = (names) => `${names.length} hulls (${names.slice(0, 3).join(', ')})`;
 
-const DRAWN_LISTS = ['layers', 'flares', 'halos', 'turned', 'distortion', 'traffic'];
+const DRAWN_LISTS = ['layers', 'flares', 'halos', 'turned', 'distortion', 'traffic', 'lines'];
 
 export async function pickEffects({
   reader,
@@ -812,6 +830,10 @@ export async function pickEffects({
                 }))
               );
             const none = () => Object.fromEntries(DRAWN_LISTS.map((list) => [list, []]));
+            for (const list of ['flares', 'halos', 'turned'])
+              found[list] = found[list]?.filter(
+                ({ light, live }) => live || light.some((value) => value > 0)
+              );
             const riding = none();
             const draws = { ...found, ...none() };
             for (const list of DRAWN_LISTS)

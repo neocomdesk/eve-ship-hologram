@@ -216,6 +216,7 @@ export async function writePaints({
   maskFiles,
   normals,
   surfaces,
+  named,
   problems,
 }) {
   const plain = new Set(Object.values(hulls).flat().map((name) => hashed.get(name)));
@@ -228,7 +229,7 @@ export async function writePaints({
     if (!chosen.has(key)) {
       const own = files[name];
       const same = base && files[base] && (await webp(own)).equals(await webp(files[base]));
-      if (same) copies.add(own);
+      if (same && !named.has(own)) copies.add(own);
       chosen.set(key, same ? files[base] : own);
     }
     return chosen.get(key);

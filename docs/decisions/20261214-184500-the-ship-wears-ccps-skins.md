@@ -47,4 +47,3 @@ _Recorded 2026-12-14._
   - SOF6 patterns (none in use), pattern blend modes and per-area switches (SOF6 only).
   - Checked against CEJS with the inserted texture served in place of the plain one, since the spike's resource
     probe finds no file and so applies no `resPathInsert` itself.
-  - SKINR designs.

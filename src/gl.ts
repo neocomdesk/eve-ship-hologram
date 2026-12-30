@@ -6,11 +6,16 @@ export interface Program {
 }
 export type Shaders = readonly [vertex: string, fragment: string];
 
-const programs = new WeakMap<WebGL2RenderingContext, Map<Shaders, Program>>();
+interface Programs {
+  begun: Map<Shaders, ReturnType<typeof startProgram>>;
+  made: Map<Shaders, Program>;
+}
+
+const programs = new WeakMap<WebGL2RenderingContext, Programs>();
 
 function programsOf(gl: WebGL2RenderingContext) {
   let known = programs.get(gl);
-  if (!known) programs.set(gl, (known = new Map()));
+  if (!known) programs.set(gl, (known = { begun: new Map(), made: new Map() }));
   return known;
 }
 
@@ -34,16 +39,32 @@ function startProgram(gl: WebGL2RenderingContext, [vertex, fragment]: Shaders) {
             throw new Error(`Cannot compile a WebGL shader: ${gl.getShaderInfoLog(shader)}`);
         throw new Error(`Cannot link a WebGL program: ${gl.getProgramInfoLog(program)}`);
       }
-      return { program, uniform: (name) => gl.getUniformLocation(program, name) };
+      const found = new Map<string, WebGLUniformLocation | null>();
+      const uniform = (name: string) => {
+        let at = found.get(name);
+        if (at === undefined) found.set(name, (at = gl.getUniformLocation(program, name)));
+        return at;
+      };
+      return { program, uniform };
     },
   };
 }
 
+function beginProgram(gl: WebGL2RenderingContext, shaders: Shaders) {
+  const { begun } = programsOf(gl);
+  let started = begun.get(shaders);
+  if (!started) begun.set(shaders, (started = startProgram(gl, shaders)));
+  return started;
+}
+
 export function createProgram(gl: WebGL2RenderingContext, shaders: Shaders): Program {
-  const known = programsOf(gl);
-  let made = known.get(shaders);
-  if (!made) known.set(shaders, (made = startProgram(gl, shaders).finish()));
-  return made;
+  const { begun, made } = programsOf(gl);
+  let program = made.get(shaders);
+  if (!program) {
+    made.set(shaders, (program = beginProgram(gl, shaders).finish()));
+    begun.delete(shaders);
+  }
+  return program;
 }
 
 export async function compileAhead(
@@ -51,22 +72,23 @@ export async function compileAhead(
   list: readonly Shaders[],
   signal: AbortSignal
 ) {
-  const known = programsOf(gl);
+  const { made } = programsOf(gl);
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
   const started = list
-    .filter((shaders) => !known.has(shaders))
-    .map((shaders) => [shaders, startProgram(gl, shaders)] as const);
+    .filter((shaders) => !made.has(shaders))
+    .map((shaders) => [shaders, beginProgram(gl, shaders).program] as const);
   const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
-  for (const [shaders, { program, finish }] of started) {
+  for (const [shaders, program] of started) {
     do await pause();
     while (
       !signal.aborted &&
       !gl.isContextLost() &&
+      !made.has(shaders) &&
       parallel &&
       !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)
     );
     if (signal.aborted || gl.isContextLost()) return;
-    known.set(shaders, finish());
+    createProgram(gl, shaders);
   }
 }
 
@@ -133,12 +155,15 @@ export function createTextureMemo(gl: WebGL2RenderingContext) {
     },
   };
 }
-export function createDepthCopy(gl: WebGL2RenderingContext) {
+function createDepthCopy(gl: WebGL2RenderingContext) {
   const texture = gl.createTexture();
   const framebuffer = gl.createFramebuffer();
   let size = '';
-  return () => {
+  let stale = true;
+  const take = () => {
     const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+    if (!stale && size === `${width}x${height}`) return { texture, width, height };
+    stale = false;
     const drawing = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
     if (size !== `${width}x${height}`) {
       size = `${width}x${height}`;
@@ -167,6 +192,15 @@ export function createDepthCopy(gl: WebGL2RenderingContext) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, drawing);
     return { texture, width, height };
   };
+  return { take, spoil: () => void (stale = true) };
+}
+
+const depthCopies = new WeakMap<WebGL2RenderingContext, ReturnType<typeof createDepthCopy>>();
+
+export function depthCopy(gl: WebGL2RenderingContext) {
+  let copy = depthCopies.get(gl);
+  if (!copy) depthCopies.set(gl, (copy = createDepthCopy(gl)));
+  return copy;
 }
 
 export function addingLight(gl: WebGL2RenderingContext, on: boolean) {
@@ -211,6 +245,15 @@ export function createPlainTexture(gl: WebGL2RenderingContext, rgba: number[]): 
   );
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  return texture;
+}
+export function createRow(gl: WebGL2RenderingContext, values: number[]): WebGLTexture {
+  const texture = gl.createTexture();
+  const row = new Float32Array(values);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, row.length, 1, 0, gl.RED, gl.FLOAT, row);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   return texture;
 }
 export function createFlatTexture(gl: WebGL2RenderingContext, image: ImageBitmap): WebGLTexture {

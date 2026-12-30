@@ -8,6 +8,7 @@ export interface LookLights {
     lamps?: {
         rows: Light[];
         tones?: number[][];
+        sizes?: number[];
         parts?: number[];
     };
     cones?: Cone[];
@@ -23,6 +24,7 @@ export declare const readLookLights: (file: unknown) => LookLights;
 export interface HullLights {
     lights: Light[];
     lightTones: number[][] | null;
+    lightSizes: number[] | null;
     cones: Cone[];
     spins: Skin['spins'];
     moves: Skin['moves'];

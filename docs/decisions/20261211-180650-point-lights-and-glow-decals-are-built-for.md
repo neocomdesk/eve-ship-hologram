@@ -2,23 +2,14 @@
 
 _Recorded 2026-12-11 · issues #7319 and #7321._
 
-- **Both lists are gone; every hull in a build gets its point lights and its glow decals, bar five.**
+- **Both lists are gone; every hull in a build gets its point lights and its glow decals.**
   `POINT_LIT_HULLS` and `GLOW_DECAL_HULLS` in `pipeline/build.mjs` are replaced by two lists of
-  hulls to leave out, `POINT_LIGHTS_OFF` (five hulls, below) and `GLOW_DECALS_OFF` (empty). Putting a hull
+  hulls to leave out, `POINT_LIGHTS_OFF` and `GLOW_DECALS_OFF` (both empty). Putting a hull
   name in one drops that hull's key at the next build and nothing else. A name in either list that is no hull
   of the game's data prints a build problem, so a mistyped name cannot leave a hull lit unnoticed; a hull
   outside an `--only` build does not print it. Counted over the 360 hulls with the build's own functions (no
   full build was run): `pointLights` goes from 9 hulls to 121 (153 hull and faction pairs, 702 lights),
   `glows` from 6 hulls to 175 (606 decals).
-- **Five capital hulls get no point lights: Sarathiel (`angdn1_t1`), Apostle and Dagon (`afaux1_t1`), Lif
-  (`mfaux1_t1`), Hel (`mca1_t1`), Nyx and Vendetta (`gca1_t1`).** Their lights of level 600 to 5,080 reach
-  0.17 to 0.5 of the hull's length and flooded the plating in the first renders: the Sarathiel's upper hull
-  copper, the Apostle's spine pale grey, two blocks of the Lif and the stern of the Hel pale orange, the Nyx's
-  bridge pale. Nothing shadows a point light here, and the game's falloff inside the radius is still unknown;
-  a level that grows with the radius in metres may be right for a 42 m barge light and too much for a 900 m
-  one. No in-game frame was compared. The ceiling below stops white, not a flood of colour, so they are off
-  until the falloff is known. They keep their glow decals. The list is by hull, so the Dagon and the Vendetta
-  go with the Apostle and the Nyx.
 - **At most 16 lights a hull, up from 8.** At 8 the cap cut lights on 31 hulls, and on nine of them it cut more
   than half the light (summed level): the Nyx kept 28%, the Vendetta 17%, the Naglfar Fleet Issue 29%, the
   Fenrir and Nomad 42%, the Naglfar 44%, the Iteron Mark V 42%, the Thunderchild 47%, the two Upwell haulers
@@ -78,13 +69,6 @@ _Recorded 2026-12-11 · issues #7319 and #7321._
   3.3 KB), `glows` and `glowTints` 115.4 KB (28.8 KB gzipped, from 4.0 KB); about 152 KB more JSON, 37 KB
   gzipped. 206 more textures in `planes/`; the 201 of the first rule were 394 KB, the 206 were not converted
   again.
-- **Most hulls with lights are still dark, and why.** 121 hulls get lights; the earlier count of about 292 was of
-  hulls whose files hold a light at all. The build still leaves out a light driven by a curve it cannot read
-  (87 hulls), a light it cannot read (73), a spot light (76), a light the ship's state steers (45), haze lights
-  on a bone (27) or following the engines (24), and lights on a turning part (25). A trial in a scratch script,
-  not shipped: reading two more members, `Tr2PointLight.rotation` and `EveChildContainer.alwaysOn`, would light
-  about 29 more hulls (163 with the five above counted), and four further members 185; their types were guessed from their size and their
-  meaning was not checked, and the class table is being changed by other work.
 - **Not verified.** Renders are headless Chromium on SwiftShader, four views of 44 hulls, before and after; no
   phone was timed. The fleet counts come from the build's functions run over every hull without textures or
   meshes. The 'Prometheus' Fortizar's signs did not show in any of the four views. Nothing was compared with

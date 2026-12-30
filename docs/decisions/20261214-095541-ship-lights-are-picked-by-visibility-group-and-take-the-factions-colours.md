@@ -21,14 +21,10 @@ _Recorded 2026-12-14._
   viewer's colour when the faction has no `lightColors` (data from before).
 - **Brightness and blink follow CCP's sprite shader** (`blinkinglightspool.fx`, read in its WebGL translation):
   the colour is multiplied by 4.5 at the core and by `1 + blink`, where the blink rises over the first
-  `0.05 × rate` of each cycle and falls until `0.2 × rate`, then rests at 0. A light therefore never goes dark;
-  the old sine took a blinking light to zero for half its cycle and held a steady one at 0.55. The faction's
+  `0.05 × rate` of each cycle and falls until `0.2 × rate`, then rests at 0. Size and
+  fall-off: `20261230-030000`. The old sine took a blinking light to zero for half its cycle and held a steady one at 0.55. The faction's
   colours are darker than the guess (Gallente primary is about 0.26, 0.49, 0.48), so the gain keeps the lights
   about as visible as before.
-- **The sprite's size and fall-off profile are unchanged** (`min(maxScale, 0.08) × 0.14` of the hull, falling off
-  as `(1 − r)^2.6`). CCP's quad is the full `minScale`–`maxScale`, grows with distance (`falloff`) and has a sharp
-  `(1.1 / (10r + 1) − 0.1)^1.5` core; with our smaller quad that core shrank lights to single pixels. Matching it
-  needs `minScale` and `falloff` per light, a further key.
 - **The data is additive.** `lights` keeps seven numbers a light (a client from before packs each into eight
   floats, so a longer row would overrun its buffer); it only gains lights on the hulls above, which a client from
   before draws in its guessed colours. `lightTones` and `lightColors` are new keys.

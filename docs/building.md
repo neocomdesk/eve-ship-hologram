@@ -79,9 +79,11 @@ out/
   turrets/        <hull>.<hash>.json       the hull's turret mounts
                   <model>.<hash>.hull      a turret's mesh, as a hull file
                   <model>-pose.<hash>.json a turret's rest pose and the way it packs for warp
-                  index.<hash>.json        module type to turret model
+                  index.<hash>.json        module type to turret model, and what each module plays
+  modules/        <look>.<hash>.json       what a running module plays on the ship
   paints/         index.<hash>.json        every type's CCP SKINs
                   <material set>.<hash>.json   one SKIN's look
+                  designs.<hash>.json          what SKINR designs are made of
   backdrop/       nebula-0..5.webp, sky-<race>-0..5.webp, grid.webp   the scene behind and below the ship
 ```
 
@@ -90,6 +92,13 @@ Every file under a folder carries a hash of its content in its name, except `bac
 
 The spotlights (`spotlights` in `skins.json`) are `effects/spotlights-<hull>.<hash>.json`, one per hull and faction that
 draw differently, with their cone and glow textures beside them.
+
+`moreLights.<hull>__<faction>` in `skins.json` names `effects/lights-<hull>.<hash>.json`, there only when the hull
+lights itself with more than the 64 lights of a kind, or the 4 light profiles, that `skins.json` lists for released
+viewers. It holds every light, in the shapes of `pointLights`, `pointCones`, `spotLights`, `spotCones`, `planeLights`,
+`lightInners` and `lightWaves` (with its own `signals`), and the same again under `siege` when siege changes them. A riders file does the same with `moreLamps`,
+`moreLampInners` and `moreLampCones`. A released viewer reads neither. See
+`decisions/20261230-060000-every-light-is-drawn-from-a-list-per-cell.md`.
 
 Layers that read a cube map or a 3D texture are `cubeLayers` and `volumeLayers` in an effect set (textures named
 `…-cube0` to `-cube5` and `…-volume`). See `decisions/20261229-270000-cube-map-and-3d-texture-layers.md`.
@@ -115,6 +124,11 @@ numbering. A released viewer does not read the key. See `decisions/20261229-1400
 `banners.<hull>.<faction>` in `skins.json` holds the hull's alliance and corporation logo banners and their lights,
 and `bannerLook` the banner shader's textures (under `planes/`) and parameters. A released viewer reads neither.
 
+`designs` in `skins.json` names `paints/designs.<hash>.json`, what the viewer needs to draw any player-made SKINR design:
+`types` (type to faction, for the types that take designs), `slots` (faction to the hull material each of the four
+paint slots is), `materials` and `patterns` by component ID. A pattern names its mask, `planes/mask-<name>.<hash>.webp`.
+A released viewer does not read the key. See `decisions/20261230-080000-skinr-designs-are-worn-as-the-client-maps-them.md`.
+
 ## When to rebuild
 
 When CCP adds a ship, retextures one, or changes the backdrop: a few times a year. Nothing in this repository
@@ -130,8 +144,17 @@ colours, and whether the lights and engine glows are there.
 
 ## Problem lines
 
-The build prints a summary and then a list of problems at the end. Each describes what the viewer does about
-it; none stops the build.
+The build prints a summary and then a list of problems. Each describes what the viewer does about it; none stops the
+build. Two kinds come last, under `DO NOT UPLOAD THIS FOLDER`, and make it end with exit code 1:
+
+- `<file> names <name>, which was not written`: a file the build wrote points at one it did not.
+- `no <group> fires any more: ...` or `the module look <name> was not written`: a whole module group of guns, launchers,
+  miners, tractor beams, salvagers or mutadaptive repairers lost its firing effect, or a cloak, burst, damage control or
+  remote module lost its look. The
+  problem line of the turret, texture or module look above says why. One turret of a group that others still show is
+  only a problem line.
+
+The rest:
 
 - `SKIN faction <name>: ...`, `SKIN pattern <name>: ..., so it is not drawn` or `SKIN material set <id>: ...`: a SKIN
   the build lists without that part (a pattern, a material slot, a mask), or does not list at all (no faction file).
@@ -183,9 +206,9 @@ it; none stops the build.
   `pipeline/lib/hologramHullEffects.mjs` does not draw. `a plane light ...` in the point light notes is a light on a
   plane set item that could not be placed or coloured.
 - `effects drawn without <part> on N hulls (<three of them>)`: the hulls are drawn, less that part. Expected
-  today for the four SoCT hulls: `their flicker, held at its middle value`. Any other part on one of them
-  is a regression. `the light they cast on the hull` prints only for a hull named in
-  `POINT_LIGHTS_OFF` (today the Sarathiel, Apostle and Dagon, Lif, Hel, Nyx and Vendetta) or one whose
+  today: `their flicker, held still`, for a driver the build could not read or follow. Any other part on one of the
+  four SoCT hulls is a regression. `the light they cast on the hull` prints only for a hull named in
+  `POINT_LIGHTS_OFF` (today none) or one whose
   point lights could not be read; every other hull's child-file lights arrive under `pointLights` instead.
 - `point lights are switched off for <names>, which no ship flies: check the name` (or `glow decals are
 ...`): a name in `POINT_LIGHTS_OFF` or `GLOW_DECALS_OFF` is not a hull of the game's data, so it switches
@@ -251,16 +274,23 @@ it; none stops the build.
   variable. Each entry is seven numbers a light (place and radius in the hull's normalised space, then the
   colour as the game's shader gets it), brightest first, at most 32 lights, none under a level of 1. In the
   ring the trench around a Hulk's generator domes is lit pale blue and a Covetor's orange. Every hull is
-  built unless it is named in `POINT_LIGHTS_OFF` in `pipeline/build.mjs`, which holds five
-  capital hulls whose long-reach lights flood their plating (`angdn1_t1`, `afaux1_t1`, `mfaux1_t1`, `mca1_t1`,
-  `gca1_t1`); the falloff and the
+  built unless it is named in `POINT_LIGHTS_OFF` in `pipeline/build.mjs`, which is empty; the falloff and the
   one tuned gain are in `decisions/20261211-124108-the-ring-ship-is-lit-by-its-own.md`, the cap,
   the floor and the ceiling in
   `decisions/20261211-180650-point-lights-and-glow-decals-are-built-for.md`. Expected build lines:
   `point lights left out on N hulls (<three of them>): <reason>` for parts of a child file that are not read,
-  for the dimmest lights past the cap, for lights `too faint to show` (17 hulls), and for lights
-  the ship's state steers, other than a lamp with a light profile. `a light profile that is not a row of
+  for the dimmest lights past the cap, and for lights `too faint to show`. A light that the ship's state steers
+  is drawn as the rest state leaves it, and named only where the file's drivers cannot be read. `a light profile that is not a row of
   16-bit floats` and `a light of more than the 4 light profiles a hull may carry` should not appear.
+- `lightWaves` (and `lightWavesInSiege`) lists how a hull's `pointLights`, `spotLights` and `planeLights` pulse:
+  `signals`, then per hull and faction rows of a light's index, an offset, and pairs of a signal and a scale. In the
+  viewer the smelters of a Raitaru glow in turn, and their light on the plating with them.
+- An effect set with `signals` flickers: `live` on a layer and `flareLive` on the set say which numbers follow which
+  signal, `drift` replaces a layer's `scrolls`, and `spares` holds what is dark at rest
+  (`decisions/20261230-081000-effects-flicker-as-their-curves-say.md`).
+- An effect set's `lines` are the circles of a line set, drawn as ribbons: the map across them, and fifteen numbers a
+  circle (two spokes, middle, segments, width in pixels, colour, and how much it covers what is behind it). In the viewer
+  a Vexor has thin green rings round its pylons.
 - `pointCones` has an entry for each hull and faction whose kept lights include a lamp with a light profile
   (the Perseverance, `orede1_t2c`, among them): the hull's lamps light a cone on the plating below them.
 - One ship from each faction family still looks right against the in-game render. The colours are CCP's own:
@@ -423,6 +453,55 @@ names. `turret <file>: ..., so it is not drawn` in the problems is a model the b
 clone bay today). A client from before these keys ignores them. See
 `decisions/20261214-090000-the-ring-ship-draws-the-fits-turrets.md`.
 
+A gun's model also has `weapon`, which names `turrets/<mesh>-weapon.<hash>.json` (12 to 28 kB), loaded only when the
+gun is switched on: `aim` (the turret file's `sysBone` factors, offsets and ranges, in degrees), `tracking`, `random`,
+`cycle` (`maxCyclingFirePos`, `cyclingFireGroupCount`), `look` (the firing effect: its shader `kind`, its `maps`, and per
+muzzle its delay, quads, constants, muzzle light and curves; a map is a file in `effects/`, or the numbers themselves
+where the game's texture is a row of floats brighter than white) and `rig` (the bones that carry the mesh or a
+muzzle, each with its part in aiming, and the `Active` and `Fire` clips). `modules.kinds` in the turret index lists
+the type IDs of each kind of module, `modules.cycles` the seconds of each one's cycle (a gun's between shots),
+`modules.looks` the look a module plays where its kind has more than one, and `modules.files` the file in `modules/` of
+each look. `turret <n>: its firing
+effect is not one the viewer draws` is expected for the four Jove turrets. A client from before these keys ignores
+them. See `decisions/20261229-280000-modules-run-from-one-set-of-active-modules.md`.
+
+A mining laser, strip miner, harvester, tractor beam or salvager has a `weapon` file too (100 to 350 kB, about a fifth of that
+gzipped), whose `look.kind` is `beam`: `start` and `stop` (the seconds of its curves in which it opens and closes) or `repeats`
+(it plays `start` again each cycle), the `times` it was sampled at, `count` (one stretch a muzzle), `draws` (an effect entry in
+metres) and `flares`. Each layer and flare has a `place`: its stretch, then 0 for the muzzle, 1 for the way and 2 for the
+target. `moves` or `rows` hold a row a sample, or one row where nothing changes; `far` and `long` hold what to add with the
+camera 2 km away and with the target at 25 km. See `decisions/20261229-286000-mining-tractor-and-salvage-beams-are-sampled.md`.
+A vorton projector has such a file too, whose layers past the muzzle come from the arc file beside its firing effect, and a
+mutadaptive repairer's (470 kB, 100 gzipped) has a `hold`: the seconds that repeat once it is open.
+
+The modules that reach another ship without a turret have the same kind of file in `modules/` (`remoteArmor`, `warpScrambler`
+and so on), with `paced` (one pulse lasts the module's whole cycle, or it repeats at its own pace) and `bounds` (how far out
+the beam starts, in half sizes of the hull). See `decisions/20261230-084000-vorton-arcs-and-remote-modules-are-beams.md`.
+
+A missile launcher has a `weapon` file of 2 to 6 kB, whose `look.kind` is `missile`: five `maps` (the missile's skin, its
+light's glow and noise, the particle atlas and the particle noise volume), a delay a muzzle, and `missile`, with `speed`,
+`length` and `width` in metres, `eject` (seconds and speed), `acceleration`, `burst` (how near it ends), `wander`, `lights`
+and `trails` (one a particle emitter). Bomb and festival launchers have none. See
+`decisions/20261229-288000-missiles-fly-the-games-own-flight.md`.
+
+Any of these weapon files may have `look.sparks`: the particle emitters of its firing effect, with the entries an emitter in
+`skins.json` has and `place`, `rate`, `rates`, `slots`, `most`, `inherit`, `fluid`, `tints` and `maps` (files in `effects/`).
+`firing particles left out` in the build's log names the shaders the viewer has no drawing for. See
+`decisions/20261230-085000-firing-effects-send-out-their-particles.md`.
+
+`modules/tank.<hash>.json` holds the shield and armour looks: `races.<race>` has a `shield` and an `armor` part from the
+race's `damage` data, each its shader `constants` and two `maps` in `effects/` (a noise volume and a gradient), `ships.<type>`
+is `[hull, race]`, and `shapes.<hull>` is the shield's centre, its three radii and the hull's bounding radius. `damageControl`
+and `vanguardControl` are the game's hull overlays: `length` in seconds, and `layers` with `constants`, `maps` and `curves`.
+The five `burst…` files are the game's command burst spheres: `length`, the `times` they were sampled at, and an effect entry
+as `effects` has them, in the effect's own units, whose layers may carry `moves`: for each field that changes (`frame`, `color`,
+`fresnel`, `transforms`, `scrolls`, `tint`), a row a sample. See
+`decisions/20261229-285000-command-bursts-play-the-games-sphere-near-the-ship.md`. `cloak`, `cloakPrototype` and `cloakCovert` are the three cloaks: `length`, the
+curves `hidden`, `lit` and `bent` (`[time, value]` keys), the `noise` volume, and the constants and maps of the `crossings`,
+`shimmers` and `bend`. `cloakStarts` maps a hull to its bounding sphere and up to eight of its damage locators, in the hull's
+units. See `decisions/20261229-287000-a-cloak-eats-the-ship-away-from-a-damage-locator.md`. A volume named `#volume-xyw` in the pipeline keeps those three channels of the texture. See
+`decisions/20261229-284000-tank-modules-play-the-engines-impact-looks.md`.
+
 `opaqueParts.<hull>.<faction>` names `turrets/opaque-<hash>.json`: the solid meshes of the hull's child effect files
 that its faction shows (`opaqueAreas` of an `EveChildMesh`, drawn with the quad shader). A list of
 `{ mesh, set, normal, surface, mounts }`: the mesh (`turrets/<mesh>.hull`, the same format as a turret's) and its
@@ -445,7 +524,7 @@ coordinates), `parts` (per `<hull>__<faction>` of the wearer, the hull's sets wi
 `pattern.hullMaterials` (per hull, a layer's own material where it differs from the layer's), and `looks` (per
 `<hull>__<faction>` of a wearer whose faction the SKIN replaces: what the SKIN faction changes, each key as the index
 keys it for that pair — `decals`, `decalSurfaces`, `planeTints`, `hazeTints`, `glowTints`, `effectSets`, `riderSets`, `spotlights`,
-`pointLights`, `pointCones`, `spotLights`, `smartLights`, `lookLights` — `null` where the SKIN faction has none; a key left out is
+`pointLights`, `pointCones`, `spotLights`, `spotCones`, `smartLights`, `lookLights` — `null` where the SKIN faction has none; a key left out is
 the type's own; `{}` changes nothing). Their decal atlases, effect and spotlight files are in `decals/` and
 `effects/`. `lookLights` names `effects/look-<hull>.<hash>.json`, which replaces the hull's own lights where the wearer's
 visibility groups differ from `primary`: `lamps`, `cones`, `planes` and `glows`, each present only when it changes. The
@@ -462,3 +541,8 @@ hull's space, then the index of its profile in `profiles`, or `0, 0, 0, -1` for 
 round. `profiles` holds at most 4 curves of 32 numbers: the light profile texture read from straight ahead to
 straight behind, evenly in `(1 − cos θ) / 2`. A client that cannot read an aim lights that light all round.
 See `decisions/20261214-060000-lamps-light-a-cone-along-their-profile.md`.
+
+`spotCones.<hull>.<faction>` (`spotConesInSiege` in siege, `lampCones` in a rider file) is `{ profiles, of }`,
+present when a kept spotlight has a light profile. `profiles` holds at most 32 curves like those of
+`pointCones`; `of` is one index into them for each light of `spotLights`, or -1. A client that ignores the key draws the
+cone alone. See `decisions/20261230-070000-spotlights-in-effect-files-light-the-hull.md`.

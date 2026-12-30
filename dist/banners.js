@@ -10,7 +10,7 @@ const numbers = (value, length) => Array.isArray(value) && value.length === leng
 const rows = (value, length) => Array.isArray(value) ? value.filter((row) => numbers(row, length)) : [];
 export function readBanners(look, entry) {
     const { maps, layer1, layer2, scroll, color } = (look ?? {});
-    const { items, lights } = (entry ?? {});
+    const { items, lights, inners } = (entry ?? {});
     if (!Array.isArray(maps) || maps.length !== 3 || !maps.every((map) => typeof map === 'string'))
         return null;
     if (!numbers(layer1, 4) || !numbers(layer2, 4) || !numbers(scroll, 4) || !numbers(color, 3))
@@ -18,7 +18,21 @@ export function readBanners(look, entry) {
     const read = rows(items, ITEM_FLOATS);
     if (read.length === 0)
         return null;
-    return { maps, layer1, layer2, scroll, color, items: read, lights: rows(lights, LIGHT_FLOATS) };
+    const lit = rows(lights, LIGHT_FLOATS);
+    return {
+        maps,
+        layer1,
+        layer2,
+        scroll,
+        color,
+        items: read,
+        lights: lit,
+        inners: numbers(inners, lit.length) ? inners : lit.map(() => 0),
+    };
+}
+export function logoKinds(banners) {
+    const shows = (usage) => banners?.items.some((item) => item[0] === usage) ?? false;
+    return { corporation: shows(CORPORATION_USAGE), alliance: shows(ALLIANCE_USAGE) };
 }
 export function logoUrls({ allianceId, corporationId }) {
     const url = (kind, id) => Number.isInteger(id) && id > 0
@@ -133,13 +147,14 @@ export function bannerGeometry(items) {
     });
     return { data: new Float32Array(out), runs };
 }
-export function bannerLights(lights, averages) {
-    return lights.flatMap(([x, y, z, radius, level, saturation, usage]) => {
+export function bannerLights({ lights, inners }, averages) {
+    const worn = lights.map(([, , , , , , usage]) => (averages[usage]?.[3] ?? 0) !== 0);
+    const shown = lights.filter((_, i) => worn[i]);
+    const lit = shown.map(([x, y, z, radius, level, saturation, usage]) => {
         const average = averages[usage];
-        if (!average || average[3] === 0)
-            return [];
         const grey = LUMA.reduce((sum, weight, i) => sum + weight * average[i], 0);
         const hue = [0, 1, 2].map((i) => Math.max(0, (grey + (average[i] - grey) * saturation) * level));
         return [x, y, z, radius, ...hue];
     });
+    return { lights: lit, inners: inners.filter((_, i) => worn[i]) };
 }

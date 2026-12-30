@@ -23,9 +23,9 @@ _Recorded 2026-12-11 · issue #7319._
   defaults to 1, radius is `outerScaleMultiplier`, default 2, times the item's largest scale). Bindings the
   rest state plays are applied: the barges' trench lights take a faction colour through
   `EveChildInheritProperties`, the faction's `Hull` colour on the Tech 1 hulls (orange) and `Reactor` on the
-  exhumers (blue), scaled 1 or 0.25 by the file. A curve that moves inside the played range is held at its
-  mean over the range (64 samples, colour and radius averaged together), so the corner lights' pulse stands
-  still. Nothing flickers; reduced motion, compact and phone draw the same.
+  exhumers (blue), scaled 1 or 0.25 by the file. A curve that moves inside the played range is written
+  as its mean over the range (64 samples, colour and radius averaged together); how it moves is in
+  `20261230-082000-pulsing-lights-pulse-with-their-lamps.md`.
 - **At most 8 lights a hull, brightest first.** Lights at one place are joined (the Covetor shows two haze sets
   at the same spots). They are ranked by their brightest channel and the first 8 kept; a run of equally bright
   lights that the cap would cut is dropped whole, so a mirrored pair never loses one side. The one exception
@@ -42,8 +42,7 @@ _Recorded 2026-12-11 · issue #7319._
   not read, and a light a binding with no source writes to (either could drive the light, so it is not baked
   as if steady). Lights in a part of a child file the build does not read (particle
   systems and the like are stepped over by a lenient reader, `parseEffectParts`, and whatever they hold is
-  reported, not guessed); spot lights; lights on a bone or under a transform modifier; a light steered by a
-  controller variable; a haze light with a saturation other than 1 (`Saturate()` is not public). Dark lights
+  reported, not guessed); a haze light with a saturation other than 1 (`Saturate()` is not public). Dark lights
   and lights of no radius are dropped silently.
 - **Assumed, not verified.** That a haze light's brightness is scaled by its radius like a child light's. That
   the lenient reader's test for "an object starts here" (a plausible class name within the enclosing object)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { averageColor } from './hologramAverageColor.mjs';
+import { averageColor, rowLevels } from './hologramAverageColor.mjs';
 
 function dds(fourCC, width, height, levels, data) {
   const header = Buffer.alloc(128);
@@ -22,5 +22,17 @@ describe('averageColor', () => {
   it('is nothing for a format the engine does not read', () => {
     expect(averageColor(dds('ATI2', 4, 4, 1, new Array(16).fill(255)))).toEqual([0, 0, 0, 0]);
     expect(averageColor(Buffer.from('not a texture'))).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe('rowLevels', () => {
+  it('is how bright each row is, from the largest mip', () => {
+    const half = [0xff, 0xff, 0, 0, 0, 0, 0x55, 0x55];
+    const file = dds('DXT1', 8, 4, 2, [...half, ...half, ...block(0xffff)]);
+    expect(rowLevels(file)).toEqual([1, 1, 0, 0]);
+  });
+
+  it('is nothing for a format it does not read', () => {
+    expect(rowLevels(dds('ATI2', 4, 4, 1, new Array(16).fill(255)))).toBeNull();
   });
 });

@@ -5,5 +5,7 @@ export declare const LIGHT_VALUES = 12;
 type Rgb = [number, number, number];
 export declare function saturated([r, g, b]: Rgb, saturation: number): Rgb;
 export declare function lightHues(lights: readonly Light[], palette: readonly Rgb[] | undefined, tones: readonly number[][] | null): Rgb[];
-export declare function packLights(lights: readonly Light[], hues: readonly Rgb[]): Float32Array<ArrayBuffer>;
+type Size = readonly [least: number, most: number, falloff: number];
+export declare function lightSizes(lights: readonly Light[], runs: unknown): Size[];
+export declare function packLights(lights: readonly Light[], hues: readonly Rgb[], runs?: unknown): Float32Array<ArrayBuffer>;
 export {};

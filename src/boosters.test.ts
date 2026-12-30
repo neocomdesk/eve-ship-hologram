@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BOOSTER_FLOATS,
   SPRITE_FLOATS,
+  boosterLamps,
   boosterSprites,
   packBoosters,
   readBoosters,
@@ -24,6 +25,17 @@ const look: BoosterLook = {
   atlas: [256, 8],
   shape: 'shape',
   gradient: 'gradient',
+};
+const shape = {
+  colors: [15, 10, 6, 0, 9, 13, 12, 0],
+  speeds: [6, 7],
+  starts: [0, 0, 0, 1, 1, 1],
+  ends: [0.1, 0.7, 0.1, 0, 0, 0],
+};
+const close = {
+  gradient: 'outer',
+  frequencies: [0.1, 0.1, 0, 0, 0, 0],
+  shapes: [shape, shape] as [typeof shape, typeof shape],
 };
 const row = (x: number, half: number, length: number, engine = -1) => [
   x,
@@ -80,6 +92,27 @@ describe('packBoosters', () => {
     expect(packed[13]).toBeGreaterThanOrEqual(0);
     expect(packed[13]).toBeLessThan(1);
     expect(packed[14]).toBe(1);
+    expect(packed[15]).toBe(0);
+    expect(packBoosters([row(0.1, 0.06, 0.2, 1)], undefined, [5])[15]).toBe(5);
+  });
+});
+
+describe('boosterLamps', () => {
+  const lamp = { offset: 0.5, radius: 5, color: [0.4, 0.2, 0] };
+  it("lights the hull from behind each booster, as wide as it is and at half its reach when idle", () => {
+    const lit = boosterLamps(
+      { items: [row(0.1, 0.06, 0.2)], look: { ...look, lamp }, lampScales: [2] },
+      100,
+      0.5
+    );
+    const wanted = [0.1, 0, -0.6, 0.3, 12, 6, 0];
+    expect(lit.map((value) => +value.toFixed(6))).toEqual(wanted);
+  });
+
+  it('is empty for a race with no lamp and for data without the scales', () => {
+    const items = [row(0.1, 0.06, 0.2)];
+    expect(boosterLamps({ items, look, lampScales: [1] }, 100, 0.5)).toEqual([]);
+    expect(boosterLamps({ items, look: { ...look, lamp }, lampScales: [] }, 100, 0.5)).toEqual([]);
   });
 });
 
@@ -100,7 +133,26 @@ describe('readBoosters', () => {
       gradient: 'gradient',
       glowNoise: [0.5],
       flameNoise: [0.25, 0.5, 0.75],
+      close: null,
+      lampScales: [],
     });
+  });
+
+  it('adds the close flame when the look, the noise and the cells are all there', () => {
+    const entry = {
+      items: [row(0, 0.01, 0.1)],
+      closeCells: [3],
+      races: { minmatarbase: 'minmatar' },
+    };
+    const near = { ...looks, closeNoise: 'noise', races: { minmatar: { ...look, close } } };
+    const read = (over: object, from: object = near) =>
+      readBoosters({ ...entry, ...over }, from, 'minmatarbase');
+    expect(read({ lampScales: [2] })!.lampScales).toEqual([2]);
+    expect(read({})!.close).toEqual({ look: close, cells: [3], noise: 'noise', gradient: 'outer' });
+    expect(read({ closeCells: [] })!.close).toBeNull();
+    expect(read({}, { ...near, closeNoise: undefined })!.close).toBeNull();
+    const cut = { ...close, shapes: [shape] };
+    expect(read({}, { ...near, races: { minmatar: { ...look, close: cut } } })!.close).toBeNull();
   });
 
   it('is null when anything it needs is missing or malformed', () => {

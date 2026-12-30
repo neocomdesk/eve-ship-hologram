@@ -14,14 +14,18 @@ export declare function createTextureMemo(gl: WebGL2RenderingContext): {
     cube(faces: ImageBitmap[]): WebGLTexture;
     volume(slices: ImageBitmap): WebGLTexture;
 };
-export declare function createDepthCopy(gl: WebGL2RenderingContext): () => {
-    texture: WebGLTexture;
-    width: number;
-    height: number;
+export declare function depthCopy(gl: WebGL2RenderingContext): {
+    take: () => {
+        texture: WebGLTexture;
+        width: number;
+        height: number;
+    };
+    spoil: () => undefined;
 };
 export declare function addingLight(gl: WebGL2RenderingContext, on: boolean): void;
 export declare function drawOver(gl: WebGL2RenderingContext, covers: WebGLUniformLocation | null, count: number): void;
 export declare function createPlainTexture(gl: WebGL2RenderingContext, rgba: number[]): WebGLTexture;
+export declare function createRow(gl: WebGL2RenderingContext, values: number[]): WebGLTexture;
 export declare function createFlatTexture(gl: WebGL2RenderingContext, image: ImageBitmap): WebGLTexture;
 export declare function createLightBuffer(gl: WebGL2RenderingContext): {
     texture: WebGLTexture;

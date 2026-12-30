@@ -31,5 +31,5 @@ export declare function copyBones(from: Pick<Posed, 'turns' | 'shifts'>, bones: 
 export declare function loopTimes({ period, carry }: Pick<Posed, 'period' | 'carry'>): (number | null)[];
 export declare function posedReach(placings: Float32Array[], stride: number, centre: ArrayLike<number>): number;
 export declare function placeBone({ turns, shifts }: Pick<Posed, 'turns' | 'shifts'>, bone: number, x: number, y: number, z: number, w: number, px: number, py: number, pz: number, sx: number, sy: number, sz: number): void;
-export declare function placedVertices({ bones, turns, shifts }: Posed, vertexData: Float32Array, stride: number): Float32Array<ArrayBuffer>;
+export declare function placedVertices({ bones, turns, shifts }: Pick<Posed, 'bones' | 'turns' | 'shifts'>, vertexData: Float32Array, stride: number): Float32Array<ArrayBuffer>;
 export {};

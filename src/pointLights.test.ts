@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  blendPointLights,
+  addGlows,
+  ENGINE_LAMP,
   MAX_LIGHT_PROFILES,
   MAX_POINT_LIGHTS,
   packPointLights,
   placeRiderLamps,
+  pointLightFade,
   PROFILE_SAMPLES,
+  SPARE_LIGHTS,
 } from './pointLights.ts';
 import { placeBone, stillPose } from './pose.ts';
 import { skinShaders } from './shaders.ts';
@@ -13,11 +16,11 @@ import { skinShaders } from './shaders.ts';
 const light = (x: number, level = 1) => [x, 0.1, 0.2, 0.5, level, level / 2, 0];
 
 describe('packPointLights', () => {
-  it('splits each light into where it reaches and what it sheds, padded to the loop', () => {
+  it('splits each light into where it reaches and what it sheds, with room for those added as it plays', () => {
     const packed = packPointLights([...light(1), ...light(2, 4)]);
     expect(packed.count).toBe(2);
-    expect(packed.spots).toHaveLength(MAX_POINT_LIGHTS * 4);
-    expect(packed.hues).toHaveLength(MAX_POINT_LIGHTS * 4);
+    expect(packed.spots).toHaveLength((2 + SPARE_LIGHTS) * 4);
+    expect(packed.hues).toHaveLength((2 + SPARE_LIGHTS) * 4);
     expect([...packed.spots.slice(0, 8)].map((value) => Math.round(value * 10) / 10)).toEqual([
       1, 0.1, 0.2, 0.5, 2, 0.1, 0.2, 0.5,
     ]);
@@ -44,9 +47,9 @@ describe('packPointLights', () => {
     expect(packed.spots[(MAX_POINT_LIGHTS - 1) * 4]).toBe(MAX_POINT_LIGHTS - 1);
   });
 
-  it('has room for 40 lights', () => {
-    const packed = packPointLights(Array.from({ length: 40 }, (_, i) => light(i)).flat());
-    expect(packed.count).toBe(40);
+  it('has room for every light of a carrier', () => {
+    const packed = packPointLights(Array.from({ length: 736 }, (_, i) => light(i)).flat());
+    expect(packed.count).toBe(736);
   });
 
   it('lights nothing for a hull without the key or with an entry it cannot read', () => {
@@ -81,7 +84,7 @@ describe('packPointLights with cones', () => {
     expect([...packed.aims.slice(0, 8)]).toEqual([0, 1, 0, 0, 1, 0, 0, 1]);
     expect(packed.profiles[0]).toBe(0.5);
     expect(packed.profiles[PROFILE_SAMPLES]).toBe(1);
-    expect(packed.block).toHaveLength(MAX_POINT_LIGHTS * 16 + MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
+    expect(packed.profiles).toHaveLength(MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
   });
 
   it('lights a lamp all round when its cone cannot be read', () => {
@@ -116,10 +119,10 @@ describe('packPointLights with spotlight lights', () => {
 
   it('keeps the brightest of both kinds when they pass the loop', () => {
     const points = Array.from({ length: MAX_POINT_LIGHTS }, (_, i) => light(i, 2)).flat();
-    const packed = packPointLights(points, undefined, [...spot(100, 5), ...spot(101, 1)]);
+    const packed = packPointLights(points, undefined, [...spot(-100, 5), ...spot(-101, 1)]);
     expect(packed.count).toBe(MAX_POINT_LIGHTS);
-    expect(packed.spots[0]).toBe(100);
-    expect([...packed.spots].includes(101)).toBe(false);
+    expect(packed.spots[0]).toBe(-100);
+    expect([...packed.spots].includes(-101)).toBe(false);
   });
 
   it('drops a spot it cannot read', () => {
@@ -137,11 +140,61 @@ describe('the point lights of the hull shader', () => {
     expect(fragment).not.toContain('cappedLight');
   });
 
-  it('lights only the still hull, not the parts that move, as nothing shadows a light', () => {
+  it('dims a light near its glowing core by 1 - min(inner / d, 0.8) and widens its highlight by that to the fourth', () => {
+    const [, fragment] = skinShaders;
+    expect(fragment).toContain('float glow = clamp(hue.w * spot.w / span, 0.0, MOST_GLOW);');
+    expect(fragment).toContain('float widened = glow * glow * glow * glow;');
+    expect(fragment).toContain('fall * (1.0 - glow) * nl');
+    expect(fragment).toContain('min(roughness * roughness + widened, 1.0)');
+  });
+
+  it('keeps the lights fixed to the hull off the parts that move, as nothing shadows them, and lets the lights that ride a part reach them', () => {
     expect(skinShaders[0]).toContain('lampLit = bone < 0.5 ? 1.0 : 0.0;');
-    expect(skinShaders[1]).toContain(
-      'light += lampLit * pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);'
+    expect(skinShaders[1]).toContain('dot(normal, toLight) * max(lampLit, rides)');
+  });
+});
+
+describe('packPointLights with glowing cores', () => {
+  const spot = [0, 0, 0, 1, 3, 3, 3, 0, 0, 1, 0.5, 0.9];
+  const plane = [9, 0, 0, 1, 1, 1, 1, 0];
+  const core = (packed: ReturnType<typeof packPointLights>, slot: number) =>
+    Math.round(packed.spreads[slot * 4 + 3]! * 100) / 100;
+
+  it('gives every kind of light its own, past a light it skipped', () => {
+    const packed = packPointLights(
+      [...light(1, 0), ...light(2, 9)],
+      null,
+      spot,
+      [...spot, 4],
+      plane,
+      light(5),
+      { points: [0.9, 0.1], spots: [0.2], riders: [0.3], planes: [0.4], extra: [0.5] }
     );
+    expect(packed.count).toBe(5);
+    expect([0, 1, 2, 3, 4].map((slot) => core(packed, slot))).toEqual([0.1, 0.2, 0.3, 0.4, 0.5]);
+  });
+
+  it('draws files built before the cores as it did, and ignores a list of another length', () => {
+    const before = packPointLights(light(1), null, spot);
+    expect([core(before, 0), core(before, 1)]).toEqual([0, 0]);
+    const wrong = packPointLights(light(1), null, spot, null, null, null, { points: [0.5, 0.5] });
+    expect(wrong).toEqual(before);
+  });
+
+  it('marks the lights the engines throw, which grow in reach and brightness with their burn', () => {
+    const packed = packPointLights(light(1), null, null, null, null, light(5), { extra: [ENGINE_LAMP] });
+    expect([core(packed, 0), core(packed, 1)]).toEqual([0, ENGINE_LAMP]);
+    expect(core(pointLightFade(packed, packed)(0.5), 1)).toBe(ENGINE_LAMP);
+    const [, fragment] = skinShaders;
+    expect(fragment).toContain('? engineGain : 1.0;');
+    expect(fragment).toContain('spot.w *= gain;');
+    expect(fragment).toContain('bounced * (gain * fall');
+  });
+
+  it('ranks by what the core leaves and keeps the core while siege blends in', () => {
+    const packed = packPointLights(light(1, 4), null, spot, null, null, null, { points: [1] });
+    expect([core(packed, 0), core(packed, 1)]).toEqual([0, 1]);
+    expect(core(pointLightFade(packed, packed)(0.5), 1)).toBe(1);
   });
 });
 
@@ -155,6 +208,7 @@ describe('packPointLights with lamps on moving parts', () => {
     expect(packed.count).toBe(1);
     expect([...packed.spots.slice(0, 4)]).toEqual([1, 0, 0, 0.5]);
     expect(packed.riders).toEqual([{ slot: 0, part: 3, spot: [1, 0, 0], aim: [1, 0, 0] }]);
+    expect(packed.spreads[2]).toBe(1);
   });
 
   it('drops a riding lamp with no part or a part that is not a whole number', () => {
@@ -204,20 +258,118 @@ describe('placeRiderLamps', () => {
   });
 });
 
-describe('blendPointLights', () => {
+describe('spotlights with a light profile', () => {
+  const curve = (value: number) => Array<number>(PROFILE_SAMPLES).fill(value);
+  const spot = (x: number, level: number) => [x, 0, 0, 0.5, level, 0, 0, 0, 0, 1, 0.5, 1];
+  const pack = (cones: unknown, entry = [...spot(1, 9), ...spot(2, 5)]) =>
+    packPointLights(undefined, undefined, entry, undefined, undefined, undefined, {}, { spots: cones });
+  const near = (values: Float32Array, expected: number[]) =>
+    expected.forEach((value, i) => expect(values[i]).toBeCloseTo(value, 5));
+
+  it('gives a spotlight both its cone and its profile', () => {
+    const packed = pack({ profiles: [curve(1), curve(2)], of: [1, -1] });
+    near(packed.aims.subarray(0, 8), [0, 0, 1, 0, 0, 0, 1, -1]);
+    near(packed.spreads.subarray(0, 2), [0.5, 1]);
+    expect([...packed.profiles.subarray(0, PROFILE_SAMPLES)]).toEqual(curve(2));
+  });
+
+  it('holds the point lights\' profiles beside its own, one slot for a curve both use', () => {
+    const packed = packPointLights(
+      [0, 0, 0, 1, 7, 0, 0],
+      { aims: [0, 1, 0, 0], profiles: [curve(3)] },
+      [...spot(1, 9), ...spot(2, 5)],
+      undefined,
+      undefined,
+      undefined,
+      {},
+      { spots: { profiles: [curve(3), curve(4)], of: [1, 0] } }
+    );
+    expect([3, 7, 11].map((at) => packed.aims[at])).toEqual([0, 1, 1]);
+  });
+
+  it('keeps the cone alone when the key is missing or cannot be read', () => {
+    for (const cones of [undefined, null, 'x', { of: [0] }, { profiles: [[1]], of: [0] }]) {
+      expect(pack(cones).aims[3]).toBe(-1);
+    }
+  });
+});
+
+describe('pointLightFade', () => {
   const rest = packPointLights([0, 0, 0, 1, 0.4, 0, 0, 1, 0, 0, 1, 0, 0.2, 0]);
   const siege = packPointLights([0, 0, 0, 1, 0.8, 0, 0, 2, 0, 0, 1, 0, 0, 0.6]);
 
   it('mixes a lamp both lists hold and fades in and out those only one holds', () => {
-    const { count, hues } = blendPointLights(rest, siege, 0.5);
+    const { count, hues } = pointLightFade(rest, siege)(0.5);
     expect(count).toBe(3);
     const shown = Array.from({ length: count }, (_, i) =>
       [...hues.subarray(i * 4, i * 4 + 3)].map((value) => Number(value.toFixed(2)))
     );
     expect(shown).toEqual([
       [0.6, 0, 0],
-      [0, 0, 0.3],
       [0, 0.1, 0],
+      [0, 0, 0.3],
     ]);
+  });
+
+  it('only recolours the lights as it goes, so their places are found once', () => {
+    const fade = pointLightFade(rest, siege);
+    const before = fade(0.25);
+    expect(fade(0.75)).toBe(before);
+    expect(before.hues[0]).toBeCloseTo(0.7, 5);
+  });
+
+  it('keeps the lights pulsing as they fade, each list on its own waves', () => {
+    const swaying = (level: number, rate: number) =>
+      packPointLights([0, 0, 0, 1, level, 0, 0], null, null, null, null, null, {}, {}, {
+        signals: [['*', 't', rate]],
+        points: [[0, 0, 0, 1]],
+      });
+    const [from, to] = [swaying(1, 2), swaying(10, 3)];
+    from.live!.apply(5);
+    const mid = pointLightFade(from, to)(0.25);
+    expect(mid.live!.apply(2)).toBe(true);
+    expect(mid.hues[0]).toBeCloseTo(0.75 * 4 + 0.25 * 60);
+    expect(mid.live!.apply(2)).toBe(false);
+    expect(mid.live!.apply(0)).toBe(true);
+    expect(mid.hues[0]).toBeCloseTo(0.75 + 2.5);
+    expect(pointLightFade(rest, siege)(0.5).live).toBeNull();
+  });
+});
+
+describe('addGlows', () => {
+  it('lights the free places after the ship lights, and no more than there are', () => {
+    const packed = packPointLights([...light(1), ...light(2)]);
+    const glow = { spot: [3, 0, 0, 0.5], hue: [4, 2, 0], inner: 0.5 };
+    expect(addGlows(packed, [glow])).toBe(3);
+    expect([...packed.spots.subarray(8, 12)]).toEqual([3, 0, 0, 0.5]);
+    expect([...packed.hues.subarray(8, 11)]).toEqual([4, 2, 0]);
+    expect([...packed.aims.subarray(8, 12)]).toEqual([0, 0, 0, -1]);
+    expect([...packed.spreads.subarray(8, 12)]).toEqual([0, 0, 0, 0.5]);
+    expect(packed.count).toBe(2);
+    expect(addGlows(packed, Array(99).fill(glow))).toBe(2 + SPARE_LIGHTS);
+    expect(addGlows(packed, [])).toBe(2);
+  });
+});
+
+describe('light waves', () => {
+  const lights = [0, 0, 0, 1, 4, 2, 0, 0, 0, 1, 1, 6, 6, 6];
+  const waves = { signals: ['t', ['*', 't', 2]], points: [[1, 0.5, 0, 0.25, 1, 1]] };
+  const packed = () =>
+    packPointLights(lights, null, null, null, null, null, {}, {}, waves);
+
+  it('sways the light a wave names and leaves the others, their places and their reach', () => {
+    const { live, hues, spots } = packed();
+    const before = [...spots];
+    expect(live?.apply(2)).toBe(true);
+    expect([...hues.subarray(0, 8)]).toEqual([4, 2, 0, 0, 30, 30, 30, 0]);
+    expect([...spots]).toEqual(before);
+    live?.apply(0);
+    expect([...hues.subarray(4, 7)]).toEqual([6, 6, 6]);
+  });
+
+  it('holds every light still without waves it can read', () => {
+    expect(packPointLights(lights).live).toBeNull();
+    const odd = { signals: ['t'], points: ['x', [0], [0, 'a', 0, 1]] };
+    expect(packPointLights(lights, null, null, null, null, null, {}, {}, odd).live).toBeNull();
   });
 });

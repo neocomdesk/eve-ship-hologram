@@ -32,6 +32,7 @@ export function wornLights(own, look) {
     return {
         lights: lamps?.rows ?? own.lights,
         lightTones: lamps ? (lamps.tones ?? null) : own.lightTones,
+        lightSizes: lamps ? (lamps.sizes ?? null) : own.lightSizes,
         cones: cones ?? own.cones,
         spins: withLookParts(own.spins, look),
         moves: withLookParts(own.moves, look),

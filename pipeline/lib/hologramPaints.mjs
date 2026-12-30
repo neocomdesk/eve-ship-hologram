@@ -1,4 +1,7 @@
+import { patternRows } from '../../src/patternRows.ts';
 import { BlackReader, stringTables } from './hologramBlack.mjs';
+
+export { patternRows };
 
 const isNone = (value) => typeof value !== 'string' || value === '' || value.toLowerCase() === 'none';
 const named = (value) => (isNone(value) ? null : value);
@@ -91,27 +94,6 @@ export function parsePattern(bytes) {
   for (const { name, transformLayer1, transformLayer2 } of pattern.projections ?? [])
     if (name) hulls[name.toLowerCase()] = [transformLayer1 ?? null, transformLayer2 ?? null];
   return { layers: [readLayer(pattern.layer1), readLayer(pattern.layer2)], hulls };
-}
-
-function rotationRows([x, y, z, w]) {
-  return [
-    [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-    [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-    [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
-  ];
-}
-
-export function patternRows(transform) {
-  const { position = [0, 0, 0], scaling, rotation = [0, 0, 0, 1], isMirrored } = transform ?? {};
-  if (!scaling || scaling[1] === 0 || scaling[2] === 0) return null;
-  const turned = rotationRows(rotation);
-  const row = (k) => {
-    const axis = [0, 1, 2].map((i) => turned[i][k] / (2 * scaling[k]));
-    return [...axis, 0.5 - axis.reduce((sum, value, i) => sum + value * position[i], 0)].map(
-      (value) => Math.round(value * 1e7) / 1e7 || 0
-    );
-  };
-  return [...row(1), ...row(2), isMirrored ? 1 : 0];
 }
 
 const PATTERN_SOURCE = 4;

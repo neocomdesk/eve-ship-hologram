@@ -9,6 +9,22 @@ const SPOTLIGHT_COLORS = ['PrimarySpotlight', 'SecondarySpotlight', 'TertiarySpo
 const FIRST_SPOTLIGHT_TYPE = 36;
 export const round4 = (value) => Math.round(value * 10000) / 10000 || 0;
 
+const BLACK = [0, 0, 0];
+const UNSET = {
+  PrimaryBillboard: [2.5, 2.5, 2.5],
+  PrimaryWarpFx: [1, 0.388, 0.2],
+  PrimaryAttackFx: [1, 0.094, 0.043],
+  PrimarySiegeFx: [1, 0.369, 0.176],
+  PrimaryDockedFx: [0.298, 0.51, 0.886],
+};
+
+export const factionColorSet = (stored) => ({
+  ...Object.fromEntries(COLOR_TYPE_NAMES.map((name) => [name, UNSET[name] ?? BLACK])),
+  ...Object.fromEntries(
+    Object.entries(stored).map(([name, color]) => [name.replace(/FX$/, 'Fx'), color])
+  ),
+});
+
 export function parseFactionColors(bytes) {
   const { strings, dataStart } = stringTables(bytes);
   const classId = strings.indexOf(COLOR_SET_CLASS);
@@ -27,7 +43,7 @@ export function parseFactionColors(bytes) {
         (channel) => Math.round(bytes.readFloatLE(member + 2 + channel * 4) * 1000) / 1000
       );
     }
-    return colors;
+    return factionColorSet(colors);
   }
   return null;
 }
@@ -53,10 +69,7 @@ export function parseMaterialUsage(bytes) {
   return usage.every((value, i) => value === i) ? null : usage;
 }
 
-export function spotlightColors(colors) {
-  const spotlight = SPOTLIGHT_COLORS.map((name) => colors[name]);
-  return spotlight.every(Boolean) ? spotlight : null;
-}
+export const spotlightColors = (colors) => SPOTLIGHT_COLORS.map((name) => colors[name]);
 
 export function skinSetName(albedoPath) {
   const base = albedoPath
@@ -185,6 +198,10 @@ export const COLOR_TYPE_NAMES = [
   'SecondarySpotlight',
   'TertiarySpotlight',
   'PrimaryBillboard',
+  'PrimaryWarpFx',
+  'PrimaryAttackFx',
+  'PrimarySiegeFx',
+  'PrimaryDockedFx',
 ];
 const GLOW_COLOR_TYPES = COLOR_TYPE_NAMES.slice(0, COLOR_TYPE_NAMES.indexOf('Killmark') + 1);
 
@@ -450,7 +467,11 @@ export function boosterEngines(items, centre, size) {
 }
 
 export const MAX_LIGHTS = 8192;
-const MIN_LIGHT_SCALE = 0.4;
+const BLINK_RATE = 0.1;
+const MIN_SCALE = 1;
+const MAX_SCALE = 10;
+const SIZE_RUN = 4;
+const round7 = (value) => Math.round(value * 1e7) / 1e7;
 
 const MAX_CONES = 8;
 export const OWN_GROUPS = ['primary'];
@@ -481,6 +502,9 @@ export function pickCones(sets, centre, size) {
   ]);
 }
 
+const one = (value, fallback) => value?.[0] ?? fallback;
+const largest = (item) => one(item.maxScale, MAX_SCALE);
+
 function shownLights(sets, groups = OWN_GROUPS) {
   const items = sets.filter(shownIn(groups)).flatMap((set, index) =>
     (set.items ?? []).map((item) => ({
@@ -489,16 +513,9 @@ function shownLights(sets, groups = OWN_GROUPS) {
       bone: set.skinned === true ? (item.boneIndex ?? 0) : null,
     }))
   );
-  const seen = new Set();
   return items
-    .filter((item) => item.position && (item.maxScale?.[0] ?? 0) >= MIN_LIGHT_SCALE)
-    .filter((item) => {
-      const key = item.position.map((value) => Math.round(value * 4)).join();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .sort((a, b) => a.rank - b.rank || b.maxScale[0] - a.maxScale[0])
+    .filter((item) => item.position)
+    .sort((a, b) => a.rank - b.rank || largest(b) - largest(a))
     .slice(0, MAX_LIGHTS);
 }
 
@@ -515,8 +532,6 @@ export function lightTones(sets, sof6, groups) {
     ? tones
     : null;
 }
-
-const one = (value, fallback) => value?.[0] ?? fallback;
 
 function linePoints(item) {
   const rows = rotationRows(item.rotation ?? [0, 0, 0, 1]);
@@ -542,10 +557,10 @@ export function spriteLineSprites(sets) {
     items: (set.items ?? []).flatMap((item) =>
       linePoints(item).map((position, i) => ({
         position,
-        blinkRate: [one(item.blinkRate, 0.1)],
+        blinkRate: [one(item.blinkRate, BLINK_RATE)],
         blinkPhase: [one(item.blinkPhase, 0) + one(item.blinkPhaseShift, 0) * i],
-        minScale: [one(item.minScale, 1)],
-        maxScale: [one(item.maxScale, 10)],
+        minScale: [one(item.minScale, MIN_SCALE)],
+        maxScale: [one(item.maxScale, MAX_SCALE)],
         colorType: item.colorType ?? 0,
         boneIndex: item.boneIndex ?? 0,
         intensity: [one(item.intensity, 1)],
@@ -556,16 +571,31 @@ export function spriteLineSprites(sets) {
   }));
 }
 
-export const lightColorsOf = (colors) => COLOR_TYPE_NAMES.map((name) => colors[name] ?? [0, 0, 0]);
+export const lightColorsOf = (colors) => COLOR_TYPE_NAMES.map((name) => colors[name]);
 
 export function pickLights(sets, centre, size, seenFrom = 1, groups) {
   return shownLights(sets, groups).map((item) => [
     ...item.position.map((value, axis) => round4((value - centre[axis]) / size)),
-    round4((item.maxScale[0] * seenFrom ** (item.falloff?.[0] ?? 0)) / size),
+    round4((largest(item) * seenFrom ** one(item.falloff, 0)) / size),
     item.colorType ?? 0,
-    round4(item.blinkRate?.[0] ?? 0),
-    round4(item.blinkPhase?.[0] ?? 0),
+    round4(one(item.blinkRate, BLINK_RATE)),
+    round4(one(item.blinkPhase, 0)),
   ]);
+}
+
+export function lightSizes(sets, size, groups) {
+  const runs = [];
+  for (const item of shownLights(sets, groups)) {
+    const row = [
+      round7(one(item.minScale, MIN_SCALE) / size),
+      round7(largest(item) / size),
+      round4(one(item.falloff, 0)),
+    ];
+    const last = runs.length - SIZE_RUN;
+    if (last >= 0 && row.every((value, i) => runs[last + i] === value)) runs[last + 3] += 1;
+    else runs.push(...row, 1);
+  }
+  return runs;
 }
 
 export const MAX_DECALS = 48;

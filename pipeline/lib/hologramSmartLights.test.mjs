@@ -11,8 +11,12 @@ import {
   smartLightEntry,
   smartLightMeshes,
 } from './hologramSmartLights.mjs';
+import { factionColorSet } from './hologramSkins.mjs';
 
-const COLORS = { PrimaryLight: [1, 0.5, 0.25], PrimarySpotlight: [0.2, 0.4, 0.8] };
+const COLORS = factionColorSet({
+  PrimaryLight: [1, 0.5, 0.25],
+  PrimarySpotlight: [0.2, 0.4, 0.8],
+});
 const PRIMARY_LIGHT = 18;
 const PRIMARY_SPOTLIGHT = 36;
 const FORWARD = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];
@@ -128,17 +132,15 @@ describe('restSmartLights', () => {
 
   it('falls back to its own colour for a faction colour past the ones a faction has', () => {
     const { flares } = rest([
-      quad({ useFactionColor: true, factionColor: 43, customColor: [0, 1, 0, 1] }),
+      quad({ useFactionColor: true, factionColor: 44, customColor: [0, 1, 0, 1] }),
     ]);
     close(flares[0].light, [0, 0.5, 0]);
   });
 
-  it('leaves out a light whose faction colour the faction lacks, and says so', () => {
+  it('draws nothing, and says nothing, for a faction colour left at black', () => {
     const { flares, skipped } = rest([quad({ useFactionColor: true, factionColor: 19 })]);
     expect(flares).toEqual([]);
-    expect(skipped).toEqual([
-      'a light of the faction colour SecondaryLight, which the faction lacks',
-    ]);
+    expect(skipped).toEqual([]);
   });
 
   it('keeps a light that only goes dark when the ship docks or warps', () => {
@@ -356,7 +358,7 @@ describe('restSmartLights', () => {
       staticOffsetTranslation: [0, 2, 0],
     };
     const { lamps } = rest([
-      { class: 'EveSmartLightPointLight', ...lamp },
+      { class: 'EveSmartLightPointLight', ...lamp, innerRadius: 10 },
       { class: 'EveSmartLightSpotLight', ...lamp, outerAngle: 60, innerAngle: 30 },
       { class: 'EveSmartLightPointLight', ...lamp, radius: 0 },
     ]);
@@ -367,6 +369,8 @@ describe('restSmartLights', () => {
       expect(cast.radius).toBeCloseTo(20);
       close(cast.light, [40, 20, 0]);
     }
+    expect(lamps[0].inner).toBeCloseTo(0.25);
+    expect(lamps[1].inner).toBeUndefined();
     expect(lamps[0].spread).toEqual([0, 0]);
     close(lamps[1].spread, [0.5, Math.cos(Math.PI / 6)]);
   });
@@ -476,6 +480,35 @@ describe('restSmartLights', () => {
       'a light set driven by a curve',
       'a light set whose lights come and go',
     ]);
+  });
+
+  it('holds noise at its mean', () => {
+    const noise = { class: 'EveSmartLightAttributeModifierNoise', noiseAmplitude: 1 };
+    const [plain, noisy] = [[], [noise]].map(
+      (attributeModifiers) =>
+        restSmartLights(file(lightSet([quad({ attributeModifiers })])), {}, SPOTS, COLORS).flares[0]
+    );
+    close(noisy.light, plain.light.map((value) => value / 2));
+  });
+
+  it('draws a set a curve drives as it stands once its file is settled', () => {
+    const lamp = { class: 'EveSmartLightPointLight', radius: 4, lightProfilePath: 'p.dds' };
+    const steered = [quad(), lamp];
+    const root = {
+      class: 'EveChildContainer',
+      curveSets: [
+        {
+          class: 'TriCurveSet',
+          bindings: steered.map((group) => ({ destinationObject: group })),
+        },
+      ],
+      objects: [lightSet(steered)],
+    };
+    const args = [root, {}, SPOTS, COLORS, undefined, undefined, false];
+    const { flares, lamps, skipped } = restSmartLights(...args, true);
+    expect([flares.length, lamps.length]).toEqual([1, 1]);
+    expect(lamps[0].profile).toBe('p.dds');
+    expect(skipped).toEqual([]);
   });
 
   it('refuses every set of a file with a curve set it could not read', () => {
@@ -627,7 +660,7 @@ describe('pickSmartLights', () => {
     { class: 'EveSmartLightSpotLight', radius: 10, outerAngle: 30 },
   ]);
   const reader = {
-    smartLights: async (item) => {
+    smartLights: async (controllers, item) => {
       if (item.redFilePath === 'lost') throw new Error('it is not among the files');
       return item.redFilePath === 'none' ? { flares: [], beams: [], lamps: [], skipped: [] } : part;
     },
@@ -668,11 +701,34 @@ describe('pickSmartLights', () => {
     expect(smartLights.lit.navy.layers).toHaveLength(1);
   });
 
+  it('reads the light profile of a lamp that rides a part, and names one it cannot read', async () => {
+    const riding = (profile) => ({ ...part.lamps[0], part: 2, profile });
+    const { riders, problems } = await pickSmartLights({
+      reader: {
+        smartLights: async () => ({ ...part, lamps: [riding('cone.dds'), riding('gone.dds')] }),
+        profile: async (path) => {
+          if (path === 'gone.dds') throw new Error('a light profile that is not there');
+          return [0.5];
+        },
+      },
+      picks: { lit: pick('file') },
+      types: [['lit', 'navy']],
+      factionGroups: { navy: ['primary'] },
+      factionColors: { navy: COLORS },
+    });
+    expect(riders.lit.navy.lamps.map(({ profile, curve }) => [profile, curve])).toEqual([
+      ['cone.dds', [0.5]],
+    ]);
+    expect(problems).toEqual([
+      'smart lights drawn without a light profile that is not there on 1 hulls (lit)',
+    ]);
+  });
+
   it('keeps the lights of the ship in warp only where warp changes them', async () => {
     const tinted = { ...part, flares: part.flares.map((flare) => ({ ...flare, light: [1, 0, 0] })) };
     const warpReader = {
-      smartLights: async (item) => ({
-        ...(await reader.smartLights(item)),
+      smartLights: async (controllers, item) => ({
+        ...(await reader.smartLights(controllers, item)),
         ...(item.redFilePath === 'file' ? { warp: tinted } : {}),
       }),
     };
@@ -785,6 +841,19 @@ describe('pickSmartLights', () => {
 });
 
 describe('riderEntry', () => {
+  it('lists every lamp beside the released list when there are more than it takes', () => {
+    const lamps = Array.from({ length: 70 }, (_, x) => ({
+      at: [x, 0, 0],
+      radius: 1,
+      light: [100 - x, 1, 1],
+      part: 2,
+    }));
+    const { entry, dimmed } = riderEntry({ lamps }, MESHES, FILES, [0, 0, 0], 1);
+    expect([entry.lamps.length / 13, entry.moreLamps.length / 13, dimmed]).toEqual([64, 70, 0]);
+    const few = riderEntry({ lamps: lamps.slice(0, 3) }, MESHES, FILES, [0, 0, 0], 1);
+    expect(few.entry).not.toHaveProperty('moreLamps');
+  });
+
   const spots = [{ name: 'spots', locators: [{ position: [0, 0, 0], boneIndex: 1 }] }];
   const found = restSmartLights(
     file(

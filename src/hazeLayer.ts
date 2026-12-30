@@ -1,4 +1,4 @@
-import { addingLight, createDepthCopy, createProgram, type Program } from './gl.ts';
+import { addingLight, createProgram, depthCopy, type Program } from './gl.ts';
 import { HAZE_FLOATS, packHaze } from './haze.ts';
 import { hazeShaders } from './hazeShaders.ts';
 import { BOOSTER_ALWAYS_ON, BOOSTER_WARP } from './shaders.ts';
@@ -9,7 +9,7 @@ const BOX_VERTICES = 36;
 
 export function createHazeLayer(gl: WebGL2RenderingContext) {
   const haze = createProgram(gl, hazeShaders);
-  const copyDepth = createDepthCopy(gl);
+  const sceneDepth = depthCopy(gl);
   const buffer = gl.createBuffer();
   const vertexArray = gl.createVertexArray();
   gl.bindVertexArray(vertexArray);
@@ -28,10 +28,10 @@ export function createHazeLayer(gl: WebGL2RenderingContext) {
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, packHaze(items, tints), gl.STATIC_DRAW);
     },
-    draw(select: (program: Program) => void, fill: number, inWarp: number) {
+    draw(select: (program: Program) => void, fill: number, thrust: number) {
       if (count === 0) return;
       gl.activeTexture(gl.TEXTURE0);
-      const { texture } = copyDepth();
+      const { texture } = sceneDepth.take();
       gl.bindTexture(gl.TEXTURE_2D, texture);
       addingLight(gl, true);
       gl.disable(gl.DEPTH_TEST);
@@ -39,7 +39,7 @@ export function createHazeLayer(gl: WebGL2RenderingContext) {
       gl.uniform1f(haze.uniform('fill'), fill);
       gl.uniform1f(
         haze.uniform('gain'),
-        BOOSTER_ALWAYS_ON + (BOOSTER_WARP - BOOSTER_ALWAYS_ON) * inWarp
+        BOOSTER_ALWAYS_ON + (BOOSTER_WARP - BOOSTER_ALWAYS_ON) * thrust
       );
       gl.bindVertexArray(vertexArray);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, BOX_VERTICES, count);

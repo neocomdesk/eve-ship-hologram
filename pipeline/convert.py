@@ -17,6 +17,9 @@ LIMIT = 2048
 DXGI = {71: "bc1", 72: "bc1", 74: "bc2", 75: "bc2", 77: "bc3", 78: "bc3", 80: "bc4", 81: "bc4", 83: "bc5", 84: "bc5", 98: "bc7", 99: "bc7"}
 FOURCC = {b"DXT1": "bc1", b"DXT3": "bc2", b"DXT5": "bc3", b"ATI1": "bc4", b"BC4U": "bc4", b"ATI2": "bc5", b"BC5U": "bc5"}
 BGRA_MASKS = (32, 0xFF0000, 0xFF00, 0xFF)
+BGR_MASKS = (24, 0xFF0000, 0xFF00, 0xFF)
+GREY_MASKS = (16, 0xFF, 0, 0)
+FLOAT_RGBA = struct.pack("<I", 116)
 DECODE = {"bc1": decoder.decode_bc1, "bc3": decoder.decode_bc3, "bc4": decoder.decode_bc4, "bc5": decoder.decode_bc5, "bc7": decoder.decode_bc7}
 
 
@@ -38,6 +41,16 @@ def decode(data):
         if struct.unpack_from("<I", data, 104)[0] == 0:
             bgra[:, :, 3] = 255
         return "bgra", bgra
+    if fourcc == b"\0\0\0\0" and struct.unpack_from("<IIII", data, 88) == BGR_MASKS:
+        bgr = np.frombuffer(data[128:128 + width * height * 3], dtype=np.uint8).reshape(height, width, 3)
+        return "bgra", np.dstack([bgr, np.full((height, width), 255, dtype=np.uint8)])
+    if fourcc == b"\0\0\0\0" and struct.unpack_from("<IIII", data, 88) == GREY_MASKS:
+        grey = np.frombuffer(data[128:128 + width * height * 2], dtype=np.uint8).reshape(height, width, 2)
+        return "bgra", np.ascontiguousarray(grey[:, :, [0, 0, 0, 1]])
+    if fourcc == FLOAT_RGBA:
+        rgba = np.frombuffer(data[128:128 + width * height * 16], dtype="<f4").reshape(height, width, 4).copy()
+        rgba[:, :, :3] /= max(1.0, float(rgba[:, :, :3].max()))
+        return "bgra", np.ascontiguousarray((np.clip(rgba[:, :, [2, 1, 0, 3]], 0, 1) * 255 + 0.5).astype(np.uint8))
     if fourcc == b"DX10":
         kind, offset = DXGI[struct.unpack_from("<I", data, 128)[0]], 148
     else:
@@ -203,7 +216,16 @@ VOLUME_ROWS = 8192
 BLOCK_BYTES = {b"DXT5": 16}
 
 
-def volume_slices(data):
+def plain_volume(data):
+    height, width = header(data)
+    depth = struct.unpack_from("<I", data, 24)[0]
+    bgr = np.frombuffer(data, dtype=np.uint8, count=width * height * depth * 3, offset=128)
+    return np.ascontiguousarray(bgr.reshape(height * depth, width, 3)[:, :, ::-1])
+
+
+def volume_slices(data, channels=(0, 1, 2)):
+    if struct.unpack_from("<IIII", data, 88) == BGR_MASKS:
+        return plain_volume(data)[:, :, list(channels)]
     height, width = header(data)
     depth = struct.unpack_from("<I", data, 24)[0]
     block = BLOCK_BYTES[data[84:88]]
@@ -215,7 +237,7 @@ def volume_slices(data):
         raise ValueError("a volume that is not a cube")
     step = width // 4 * height // 4 * block
     slices = [decoder.decode_bc3(data[offset + i * step:offset + (i + 1) * step], width, height) for i in range(depth)]
-    return np.vstack([np.frombuffer(one, dtype=np.uint8).reshape(height, width, 4)[:, :, [2, 1, 0]] for one in slices])
+    return np.vstack([np.frombuffer(one, dtype=np.uint8).reshape(height, width, 4)[:, :, [(2, 1, 0, 3)[i] for i in channels]] for one in slices])
 
 
 def plane(entry, out):
@@ -224,7 +246,7 @@ def plane(entry, out):
         saved(Image.fromarray(np.ascontiguousarray(face), "RGB"), out, lossless=True, quality=80, method=4)
         return
     if entry.get("volume"):
-        saved(Image.fromarray(volume_slices(Path(entry["file"]).read_bytes()), "RGB"), out, lossless=True, quality=80, method=4)
+        saved(Image.fromarray(volume_slices(Path(entry["file"]).read_bytes(), entry.get("channels", (0, 1, 2))), "RGB"), out, lossless=True, quality=80, method=4)
         return
     size = sizeof(entry["file"])
     layer = colour(entry["file"], size)
@@ -246,13 +268,9 @@ def fog_texture(entry, out):
 
 def volume(entry, out):
     data = Path(entry["file"]).read_bytes()
-    height, width = header(data)
-    depth = struct.unpack_from("<I", data, 24)[0]
     if struct.unpack_from("<I", data, 88)[0] != 24:
         raise ValueError("a volume that is not 24 bit")
-    bgr = np.frombuffer(data, dtype=np.uint8, count=width * height * depth * 3, offset=128)
-    rgb = np.ascontiguousarray(bgr.reshape(height * depth, width, 3)[:, :, ::-1])
-    saved(Image.fromarray(rgb, "RGB"), out, lossless=True, quality=80, method=4)
+    saved(Image.fromarray(plain_volume(data), "RGB"), out, lossless=True, quality=80, method=4)
 
 
 def occlusion(entry, out):
@@ -274,6 +292,11 @@ def backdrop(entry, out):
         saved(image, out, lossless=True)
 
 
+def pattern_mask(entry, out):
+    cover = red_plane(entry["file"], sizeof(entry["file"]))
+    saved(Image.fromarray(np.dstack([cover] * 3), "RGB"), out, quality=60, method=6)
+
+
 KINDS = (
     (texture_set, None),
     (decal_atlas, "decals"),
@@ -284,6 +307,7 @@ KINDS = (
     (backdrop, None),
     (fog_texture, "fog texture"),
     (volume, "volume texture"),
+    (pattern_mask, "pattern mask"),
 )
 
 

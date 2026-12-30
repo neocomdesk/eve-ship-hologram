@@ -131,7 +131,31 @@ const bannerLightMembers = {
   saturation: 'float',
 };
 
+const HULL_LIGHTS = new Set([
+  'EveSOFDataHullLightSetItem',
+  'EveSOFDataHullLightSetSpotLight',
+  'EveSOFDataHullLightSetTexturedPointLight',
+]);
+const hullLightMembers = {
+  name: 'string',
+  flags: 'uint',
+  position: 3,
+  rotation: 4,
+  boneIndex: 'uint',
+  lightColor: 'uint',
+  radius: 'float',
+  innerRadius: 'float',
+  innerAngle: 'float',
+  outerAngle: 'float',
+  brightness: 'float',
+  noiseAmplitude: 'float',
+  noiseFrequency: 'float',
+  noiseOctaves: 'uint',
+  texturePath: 'wstring',
+};
+
 const classes = new Set([
+  'EveSOFDataHullLightSet',
   'EveSOFDataHull',
   'EveSOFDataHullArea',
   'EveSOFDataTexture',
@@ -167,6 +191,7 @@ export function parseHull(bytes) {
       if (name === SPRITE_LIGHT) return spriteLightMembers;
       if (name === SPOT_LIGHT) return spotLightMembers;
       if (name === BANNER_LIGHT) return bannerLightMembers;
+      if (HULL_LIGHTS.has(name)) return hullLightMembers;
       return classes.has(name) ? members : undefined;
     },
   }).object();
@@ -212,6 +237,13 @@ export function readSpriteSets(hull) {
     visibilityGroup: set.visibilityGroup,
     skinned: set.skinned === true,
     items: set.items ?? [],
+  }));
+}
+
+export function readLightSets(hull) {
+  return (hull?.lightSets ?? []).filter(Boolean).map((set) => ({
+    visibilityGroup: set.visibilityGroup,
+    items: (set.items ?? []).filter(Boolean),
   }));
 }
 
@@ -272,6 +304,8 @@ const attached = ({ lightOverride, ...banner }) => ({
   ...banner,
   light: lightOverride && {
     outerScaleMultiplier: lightOverride.radiusMultiplier,
+    innerScaleMultiplier:
+      (lightOverride.radiusMultiplier ?? 1) * (lightOverride.innerRadiusMultiplier ?? 0.3),
     intensity: lightOverride.brightness,
     noiseAmplitude: lightOverride.noiseAmplitude,
     saturation: lightOverride.saturation,

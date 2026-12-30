@@ -30,7 +30,10 @@ export const MOTION = `${SHADERS}motionvectorramp.fx`;
 
 const TWO_COLOR = `${SHADERS}twocolorflare.fx`;
 const UBER_CUBE = `${SHADERS}ubershadercube.fx`;
-const VOLUME = `${SHADERS}fx3dv5.fx`;
+const VOLUMES = [
+  `${SHADERS}fx3dv5.fx`,
+  'res:/graphics/effect/managed/space/spaceobject/v5/fx/fx3dv5.fx',
+];
 const HAZE = `${SHADERS}environment/childhazespherical.fx`;
 const TRAFFIC = 'res:/graphics/effect/managed/space/spaceobject/fx/traffic/traffic.fx';
 
@@ -66,7 +69,7 @@ function trafficOf(area) {
 
 const EVEN_LIGHT = [0, 1, 0];
 
-const THIRD_MAP_LEVEL = 0.5;
+export const THIRD_MAP_LEVEL = 0.5;
 
 export const hidden = (node) =>
   node.display === false || (typeof node.display === 'number' && !(node.display > 0));
@@ -174,6 +177,11 @@ function optionsOf(effect) {
   return options;
 }
 
+const thirdOf = ({ third }, maps, { TextureTransform3 = [0, 0, 1, 1], TextureScroll3 = [0, 0, 0, 0] }) =>
+  third && maps.DiffuseMap3
+    ? { third: { map: maps.DiffuseMap3, from: TextureTransform3[1] + TextureScroll3[3], reach: TextureTransform3[3] } }
+    : {};
+
 export function uberLayer(area, effect) {
   const options = optionsOf(effect);
   const values = valuesOf(effect, UBER_DEFAULTS);
@@ -203,6 +211,7 @@ export function uberLayer(area, effect) {
       single ? UBER_DEFAULTS.TextureScroll2 : values.TextureScroll2,
       moved ? values.MaskScroll : UBER_DEFAULTS.MaskScroll,
     ],
+    ...(options.DIFFUSE_MAP_COUNT === 'THREE' ? thirdOf(effect, maps, values) : {}),
     ...softOf(effect, options),
   };
 }
@@ -667,7 +676,7 @@ function addedLayers(area) {
   if (path === HAZE) return hazeLayer(area, area.effect, false);
   if (path === TRAFFIC) return trafficOf(area);
   if (path === UBER_CUBE) return [cubeLayer(area, area.effect, false)];
-  if (path === VOLUME) return [volumeLayer(area, area.effect)];
+  if (VOLUMES.includes(path)) return [volumeLayer(area, area.effect)];
   if (path === GLASS) return [glassLayer(area, area.effect, true)];
   if (path === FX) return [fxLayer(area, area.effect, true)];
   if (path === FOUR_LAYERS) return halves(area).map((half) => half.layer);

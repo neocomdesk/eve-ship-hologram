@@ -20,6 +20,7 @@ export function layerLook(skin) {
     return JSON.stringify([
         skin.lights,
         skin.lightTones,
+        skin.lightSizes,
         skin.cones,
         skin.colors.lightColors,
         skin.colors.spotlight,

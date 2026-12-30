@@ -23,6 +23,8 @@ const setStance = vi.fn();
 const setWarp = vi.fn();
 const setSiege = vi.fn();
 const setBackground = vi.fn();
+const setSun = vi.fn();
+const setDirt = vi.fn();
 const capture = vi.fn();
 
 function answer(skins: unknown = SKINS, shipsOk = true) {
@@ -58,6 +60,8 @@ beforeEach(() => {
     setSiege,
     setExpanded: vi.fn(),
     setBackground,
+    setSun,
+    setDirt,
     capture,
   });
 });
@@ -111,6 +115,69 @@ describe('createHologram', () => {
     expect(setBackground).toHaveBeenLastCalledWith(null, false, true);
     await view.setBackground('transparent');
     expect(setBackground).toHaveBeenLastCalledWith(null, true, true);
+  });
+
+  it('starts with the sun it is given, moves it, and puts it back', async () => {
+    answer();
+    const low = { direction: 90, height: 5 };
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
+      sun: low,
+    });
+    expect(showShip.mock.calls[0]?.[3]).toMatchObject({ sun: low });
+    view.setSun({ direction: 180, height: 45 });
+    expect(setSun).toHaveBeenLastCalledWith({ direction: 180, height: 45 });
+    view.setSun(null);
+    expect(setSun).toHaveBeenLastCalledWith(null);
+  });
+
+  it('offers dirt for a hull with a dirt map, and passes the level on', async () => {
+    const known = (hull: string) => ({
+      ...SKINS,
+      types: { 587: [hull, 'minmatarbase'], 588: ['bare', 'minmatarbase'] },
+      hulls: { [hull]: ['plain', 'mapped'], bare: ['plain', null] },
+      surfaces: { mapped: 'mapped.s' },
+    });
+    answer(known('mf4_t1'));
+    const hologram = createHologram({ baseUrl: BASE });
+    await expect(hologram.hasDirt(587)).resolves.toBe(true);
+    await expect(hologram.hasDirt(588)).resolves.toBe(false);
+    await expect(hologram.hasDirt(9)).resolves.toBe(false);
+    const view = await hologram.show({} as HTMLCanvasElement, 587, { dirt: -2 });
+    expect(showShip.mock.calls[0]?.[3]).toMatchObject({ dirt: -2 });
+    view.setDirt(0.5);
+    expect(setDirt).toHaveBeenLastCalledWith(0.5);
+    view.setDirt(null);
+    expect(setDirt).toHaveBeenLastCalledWith(null);
+    answer(known('wd1_t1'));
+    await expect(createHologram({ baseUrl: BASE }).hasDirt(587)).resolves.toBe(false);
+  });
+
+  it('tells which logos the hull of a type has a banner for', async () => {
+    const banner = (usage: number) => [usage, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0];
+    const skins = {
+      ...SKINS,
+      types: { 587: ['both', 'a'], 588: ['one', 'a'], 589: ['both', 'other'], 590: ['none', 'a'] },
+      bannerLook: {
+        maps: ['m1', 'm2', 'm3'],
+        layer1: [1, 1, 0, 0],
+        layer2: [1, 1, 0, 0],
+        scroll: [0, 0, 0, 0],
+        color: [1, 1, 1],
+      },
+      banners: {
+        both: { a: { items: [banner(1), banner(0), banner(1)] } },
+        one: { a: { items: [banner(1), [0, 'broken']] } },
+      },
+    };
+    answer(skins);
+    const hologram = createHologram({ baseUrl: BASE });
+    const none = { corporation: false, alliance: false };
+    await expect(hologram.logosFor(587)).resolves.toEqual({ corporation: true, alliance: true });
+    await expect(hologram.logosFor(588)).resolves.toEqual({ corporation: true, alliance: false });
+    for (const typeId of [589, 590, 9])
+      await expect(hologram.logosFor(typeId)).resolves.toEqual(none);
+    answer({ ...skins, bannerLook: undefined });
+    await expect(createHologram({ baseUrl: BASE }).logosFor(587)).resolves.toEqual(none);
   });
 
   it('switches without a fade when the view is not animated', async () => {
@@ -198,7 +265,7 @@ describe('createHologram', () => {
     expect(options).toMatchObject({ signal, stance: 'defense', glide: false });
     await expect(options.pose).resolves.toMatchObject({ spins: null, lights: [] });
     await expect(options.stances).resolves.toBeNull();
-    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), true, false));
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), true, false, true));
     view.setStance('propulsion');
     expect(setStance).toHaveBeenLastCalledWith('propulsion', true);
     await expect(options.warps).resolves.toBeNull();
@@ -228,7 +295,7 @@ describe('createHologram', () => {
     await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
     view.setSiege(true);
     await vi.waitFor(() =>
-      expect(applySkin).toHaveBeenLastCalledWith(expect.any(Object), true, true)
+      expect(applySkin).toHaveBeenLastCalledWith(expect.any(Object), true, true, true)
     );
     view.setExpanded(true);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -248,12 +315,157 @@ describe('createHologram', () => {
     await expect(bare.hasWarp(587)).resolves.toBe(true);
   });
 
+  it('wears a SKINR design, and reads the design file only then', async () => {
+    const own = { diffuse: [0, 0, 0], fresnel: [0, 0, 0], dust: [0, 0, 0], gloss: 1 };
+    const coat = { ...own, gloss: 7 };
+    answer({
+      ...SKINS,
+      factions: { minmatarbase: { glow: [1, 0, 0], materials: [own, own, own, own] } },
+      designs: 'designs.ab12',
+    });
+    const others = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('paints/designs.ab12.json')
+        ? {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              types: { 587: 500002 },
+              slots: { 500002: [4, 3, 2, 1] },
+              materials: { 10: coat },
+              patterns: {},
+            }),
+          }
+        : others(url)
+    );
+    const asked = () => fetchMock.mock.calls.filter(([url]) => url.includes('designs.')).length;
+    const worn = () => applySkin.mock.lastCall![0].colors.materials.map((m: { gloss: number }) => m.gloss);
+    const design = {
+      ship_type_id: 587,
+      layout: { slots: [{ id: 1, configuration: { nanocoating: { id: 10 } } }] },
+    };
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587);
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
+    expect(asked()).toBe(0);
+    expect(await view.designReport()).toBeNull();
+    expect(await view.setDesign(design, false)).toEqual({ result: 'drawn' });
+    expect(await view.designReport()).toEqual({ result: 'drawn' });
+    expect(applySkin).toHaveBeenLastCalledWith(expect.any(Object), true, false, false);
+    expect(worn()).toEqual([1, 1, 1, 7]);
+    expect(await view.setDesign({ ...design, ship_type_id: 1 })).toEqual({
+      result: 'refused',
+      reason: 'other-hull',
+    });
+    expect(worn()).toEqual([1, 1, 1, 1]);
+    const replaced = view.setDesign(design);
+    expect(await view.setDesign({ ...design, layout: { slots: [...design.layout.slots, { id: 2, configuration: { nanocoating: { id: 99 } } }] } })).toEqual({
+      result: 'partial',
+      missing: ['unknown-material'],
+    });
+    expect(await replaced).toBeNull();
+    await view.setSkin(null);
+    expect(await view.designReport()).toBeNull();
+    applySkin.mockClear();
+    await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, { design });
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalled());
+    expect(worn()).toEqual([1, 1, 1, 7]);
+  });
+
+  it('says a design is unavailable when its file cannot be read', async () => {
+    answer({ ...SKINS, designs: 'designs.ab12' });
+    const design = { ship_type_id: 587, layout: { slots: [] } };
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, { design });
+    expect(await view.designReport()).toEqual({ result: 'refused', reason: 'unavailable' });
+  });
+
+  describe('when a load fails', () => {
+    const own = { diffuse: [0, 0, 0], fresnel: [0, 0, 0], dust: [0, 0, 0], gloss: 1 };
+    const design = {
+      ship_type_id: 587,
+      layout: { slots: [{ id: 1, configuration: { nanocoating: { id: 10 } } }] },
+    };
+    const serve = () => {
+      answer({
+        ...SKINS,
+        factions: { minmatarbase: { glow: [1, 0, 0], materials: [own, own, own, own] } },
+        pointLightsInSiege: { mf4_t1: { minmatarbase: [] } },
+        designs: 'designs.ab12',
+      });
+      const others = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (url: string) => {
+        if (!url.includes('designs.')) return others(url);
+        const file = {
+          types: { 587: 500002 },
+          slots: { 500002: [4, 3, 2, 1] },
+          materials: { 10: { ...own, gloss: 7 } },
+          patterns: {},
+        };
+        return { ok: true, status: 200, json: async () => file };
+      });
+    };
+    const showing = async (options = {}) => {
+      const loadSkin = vi.spyOn(await import('./skin.ts'), 'loadSkin');
+      const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, options);
+      return { view, loadSkin };
+    };
+
+    it('says the design is unavailable, not that the hull has no paint', async () => {
+      serve();
+      const { view, loadSkin } = await showing();
+      await view.designReport();
+      applySkin.mockClear();
+      loadSkin.mockRejectedValueOnce(new TypeError('offline'));
+      expect(await view.setDesign(design)).toEqual({ result: 'refused', reason: 'unavailable' });
+      expect(applySkin).not.toHaveBeenCalled();
+      loadSkin.mockResolvedValueOnce(null);
+      expect(await view.setDesign(design)).toEqual({ result: 'refused', reason: 'hull-unpainted' });
+    });
+
+    it('keeps the design and its report when the rest of a compact view does not load', async () => {
+      serve();
+      const { view, loadSkin } = await showing({ compact: true, design });
+      expect(await view.designReport()).toEqual({ result: 'drawn' });
+      applySkin.mockClear();
+      loadSkin.mockRejectedValueOnce(new TypeError('offline'));
+      view.setSiege(true);
+      await vi.waitFor(() => expect(loadSkin.mock.lastCall![6]).toMatchObject({ siege: true }));
+      expect(await view.designReport()).toEqual({ result: 'drawn' });
+      expect(applySkin).not.toHaveBeenCalled();
+      view.setSiege(true);
+      await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
+      expect(await view.designReport()).toEqual({ result: 'drawn' });
+    });
+
+    it('fetches the paint of a SKIN once, so the rest of a compact view cannot lose it', async () => {
+      serve();
+      const others = fetchMock.getMockImplementation()!;
+      const coat = Array.from({ length: 4 }, () => ({ ...own, gloss: 7 }));
+      const files: Record<string, unknown> = {
+        'paints/index.1.json': { types: { 587: [[1, 'Red', 5]] }, files: { 5: 'red.1' } },
+        'paints/red.1.json': { materials: coat },
+      };
+      fetchMock.mockImplementation(async (url: string) => {
+        const file = files[url.slice(BASE.length)];
+        if (file) return { ok: true, status: 200, json: async () => file };
+        const answered = await others(url);
+        if (!url.endsWith('skins.json')) return answered;
+        return { ...answered, json: async () => ({ ...(await answered.json()), paints: 'index.1' }) };
+      });
+      const { view } = await showing({ compact: true, skin: 5 });
+      await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
+      delete files['paints/red.1.json'];
+      view.setSiege(true);
+      await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(2));
+      expect(applySkin.mock.lastCall![0].colors.materials[0].gloss).toBe(7);
+    });
+  });
+
   it('fills in at once when not animated, and keeps the bare hull without a skin', async () => {
     answer();
     await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
       animate: false,
     });
-    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), false, false));
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), false, false, false));
 
     applySkin.mockClear();
     answer({ ...SKINS, types: {} });

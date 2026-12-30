@@ -144,7 +144,7 @@ export function placeBone(
 }
 
 export function placedVertices(
-  { bones, turns, shifts }: Posed,
+  { bones, turns, shifts }: Pick<Posed, 'bones' | 'turns' | 'shifts'>,
   vertexData: Float32Array,
   stride: number
 ): Float32Array<ArrayBuffer> {

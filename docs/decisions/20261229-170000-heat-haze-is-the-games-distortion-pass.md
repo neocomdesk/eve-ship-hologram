@@ -10,6 +10,10 @@ _Recorded 2026-12-29. Read from CCP's compiled `ubershaderdistortion.sm_hi` and 
   written. Each layer is drawn twice, as its two passes do: one adds `(-x, y) / 64`, a count of 1/256 in blue and
   the chromatic factor in alpha, the other takes away `(x, -y) / 64` from red and green. `x, y` is the view space
   normal (normal map over the mesh's tangent frame) by mask, edge factor and amount, over the distance falloff.
+- **The distance falloff takes the size of its factor, not its sign.** `DistortionFactors.z` is a length in metres
+  times the node's scale, and the shader takes the absolute value of that product. The Odysseus's two inner shells
+  carry -11.7. Read as signed they never faded, moved the picture by up to 64 pixels at any distance and showed as
+  blue and green speckle in the rear sphere.
 - **The warp is the game's.** A pixel moves by `(rg - 0.5) * 128` pixels where both it and where it reads from were
   marked, with red, green and blue read at different lengths of that move by the chromatic factor.
 - **A pixel is a CSS pixel of the canvas.** The game's move is in pixels of its render target; the viewer draws at
@@ -21,6 +25,7 @@ _Recorded 2026-12-29. Read from CCP's compiled `ubershaderdistortion.sm_hi` and 
 - **Left out:** distortion areas drawn by `fx3dv5.fx`, `ubershader.fx` and `motionvectorramp.fx` (named in a build
   line), distortion particle systems, and a looped curve's change to a distortion area (it is drawn at rest).
 
-## Not verified
+## Checked against the game
 
-- No recording of the game was compared.
+- The owner's recordings of the Odysseus (2026-12-29, default and Friendship League) show the rear sphere clear and
+  navy, with whole rings inside it. No recording shows heat haze close up.

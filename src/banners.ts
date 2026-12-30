@@ -13,6 +13,11 @@ export interface Emblems {
   corporationId?: number | null;
 }
 
+export interface LogoKinds {
+  corporation: boolean;
+  alliance: boolean;
+}
+
 export interface BannerLook<Texture> {
   maps: Texture[];
   layer1: number[];
@@ -24,6 +29,7 @@ export interface BannerLook<Texture> {
 export interface Banners<Texture> extends BannerLook<Texture> {
   items: number[][];
   lights: number[][];
+  inners: number[];
 }
 
 export type Logos = (ImageBitmap | null)[];
@@ -36,14 +42,29 @@ const rows = (value: unknown, length: number): number[][] =>
 
 export function readBanners(look: unknown, entry: unknown): Banners<string> | null {
   const { maps, layer1, layer2, scroll, color } = (look ?? {}) as Partial<BannerLook<string>>;
-  const { items, lights } = (entry ?? {}) as Partial<Banners<string>>;
+  const { items, lights, inners } = (entry ?? {}) as Partial<Banners<string>>;
   if (!Array.isArray(maps) || maps.length !== 3 || !maps.every((map) => typeof map === 'string'))
     return null;
   if (!numbers(layer1, 4) || !numbers(layer2, 4) || !numbers(scroll, 4) || !numbers(color, 3))
     return null;
   const read = rows(items, ITEM_FLOATS);
   if (read.length === 0) return null;
-  return { maps, layer1, layer2, scroll, color, items: read, lights: rows(lights, LIGHT_FLOATS) };
+  const lit = rows(lights, LIGHT_FLOATS);
+  return {
+    maps,
+    layer1,
+    layer2,
+    scroll,
+    color,
+    items: read,
+    lights: lit,
+    inners: numbers(inners, lit.length) ? inners : lit.map(() => 0),
+  };
+}
+
+export function logoKinds(banners: Banners<string> | null): LogoKinds {
+  const shows = (usage: number) => banners?.items.some((item) => item[0] === usage) ?? false;
+  return { corporation: shows(CORPORATION_USAGE), alliance: shows(ALLIANCE_USAGE) };
 }
 
 export function logoUrls({ allianceId, corporationId }: Emblems): (string | null)[] {
@@ -183,16 +204,18 @@ export function bannerGeometry(items: readonly number[][]) {
 }
 
 export function bannerLights(
-  lights: readonly number[][],
+  { lights, inners }: Pick<Banners<unknown>, 'lights' | 'inners'>,
   averages: readonly (readonly number[] | null)[]
-): number[] {
-  return lights.flatMap(([x, y, z, radius, level, saturation, usage]) => {
-    const average = averages[usage!];
-    if (!average || average[3] === 0) return [];
+): Pick<Banners<unknown>, 'lights' | 'inners'> {
+  const worn = lights.map(([, , , , , , usage]) => (averages[usage!]?.[3] ?? 0) !== 0);
+  const shown = lights.filter((_, i) => worn[i]);
+  const lit = shown.map(([x, y, z, radius, level, saturation, usage]) => {
+    const average = averages[usage!]!;
     const grey = LUMA.reduce((sum, weight, i) => sum + weight * average[i]!, 0);
     const hue = [0, 1, 2].map((i) =>
       Math.max(0, (grey + (average[i]! - grey) * saturation!) * level!)
     );
     return [x!, y!, z!, radius!, ...hue];
   });
+  return { lights: lit, inners: inners.filter((_, i) => worn[i]) };
 }

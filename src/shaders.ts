@@ -4,10 +4,16 @@ import { cardGlowGlsl } from './cardGlow.ts';
 import { LIGHT_SAMPLES } from './gl.ts';
 import { GLOWS_PER_DRAW } from './glows.ts';
 import {
-  MAX_LIGHT_PROFILES,
-  MAX_POINT_LIGHTS,
-  PROFILE_SAMPLES,
-} from './pointLights.ts';
+  COUNT_BITS,
+  DIRECTED,
+  LIGHT_BASE,
+  LIGHT_TEXELS,
+  PROFILE_BASE,
+  POWERED,
+  RIDES,
+  TABLE_WIDTH,
+} from './lightTable.ts';
+import { PROFILE_SAMPLES } from './pointLights.ts';
 import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from './pose.ts';
 import { warpLightGlsl } from './warpMix.ts';
 
@@ -16,6 +22,7 @@ export const BOOSTER_WARP = 2;
 export const PLANE_COVER = 0.5 / LIGHT_SAMPLES;
 export const common = `#version 300 es
 precision highp float;
+precision highp int;
 
 uniform vec3 eye;
 uniform mat3 view;
@@ -88,7 +95,7 @@ vec3 mounting(vec3 position) {
   return mounted ? (mount * vec4(turretPlaced(position), 1.0)).xyz : position;
 }
 `;
-const spin = `
+export const spin = `
 layout(location = 3) in float bone;
 ${spinOf(MAX_BONES)}
 vec3 turned(vec3 arm) {
@@ -109,40 +116,26 @@ vec3 decoded(vec3 stored) {
 }
 `;
 const film = `
-const float DISPLAY_GAMMA = 2.2;
-const float FILM_SEEN_SATURATION = 0.96;
-const float FILM_TONED_SATURATION = 0.93;
-const float FILM_SLOPE = 0.95;
-const float FILM_TOE = 0.285;
-const float FILM_SHOULDER = 0.99;
-const float FILM_WHITE_CLIP = 0.985;
-const float FILM_MATCH = 0.18;
-const mat3 TO_AP1 = mat3(0.6131, 0.0702, 0.0206, 0.3395, 0.9164, 0.1096, 0.0474, 0.0134, 0.8698);
-const mat3 FROM_AP1 = mat3(1.7051, -0.1303, -0.024, -0.6218, 1.1408, -0.129, -0.0833, -0.0105, 1.153);
-const vec3 AP1_LUMA = vec3(0.2722, 0.6741, 0.0537);
+const float FILM_EXPOSURE = 1.1309;
+const float FILM_WHITE = 2.5;
+const float FILM_SHOULDER = 0.125;
+const float FILM_LINEAR = 0.25;
+const float FILM_LINEAR_ANGLE = 0.1;
+const float FILM_TOE = 0.15;
+const float FILM_TOE_TOP = 0.021;
+const float FILM_TOE_BOTTOM = 0.3;
+
+vec3 filmic(vec3 light) {
+  vec3 top = light * (FILM_SHOULDER * light + FILM_LINEAR_ANGLE * FILM_LINEAR) + FILM_TOE * FILM_TOE_TOP;
+  vec3 bottom = light * (FILM_SHOULDER * light + FILM_LINEAR) + FILM_TOE * FILM_TOE_BOTTOM;
+  return top / bottom - FILM_TOE_TOP / FILM_TOE_BOTTOM;
+}
 
 vec3 film(vec3 light) {
-  vec3 seen = TO_AP1 * light;
-  seen = mix(vec3(dot(seen, AP1_LUMA)), seen, FILM_SEEN_SATURATION);
-  float toeScale = 1.0 - FILM_TOE;
-  float shoulderScale = 1.0 + FILM_WHITE_CLIP - FILM_SHOULDER;
-  float bend = FILM_MATCH / toeScale - 1.0;
-  float toeMatch = log(FILM_MATCH) / log(10.0) - 0.5 * log((1.0 + bend) / (1.0 - bend)) * (toeScale / FILM_SLOPE);
-  float straightMatch = (1.0 - FILM_TOE) / FILM_SLOPE - toeMatch;
-  float shoulderMatch = FILM_SHOULDER / FILM_SLOPE - straightMatch;
-  vec3 stops = log(max(seen, vec3(1e-10))) / log(10.0);
-  vec3 straight = FILM_SLOPE * (stops + straightMatch);
-  vec3 toe = 2.0 * toeScale / (1.0 + exp((-2.0 * FILM_SLOPE / toeScale) * (stops - toeMatch)));
-  vec3 shoulder = 1.0 + FILM_WHITE_CLIP - 2.0 * shoulderScale / (1.0 + exp((2.0 * FILM_SLOPE / shoulderScale) * (stops - shoulderMatch)));
-  toe = mix(straight, toe, lessThan(stops, vec3(toeMatch)));
-  shoulder = mix(straight, shoulder, greaterThan(stops, vec3(shoulderMatch)));
-  vec3 along = clamp((stops - toeMatch) / (shoulderMatch - toeMatch), 0.0, 1.0);
-  along = (3.0 - 2.0 * along) * along * along;
-  vec3 toned = mix(toe, shoulder, along);
-  toned = mix(vec3(dot(toned, AP1_LUMA)), toned, FILM_TONED_SATURATION);
-  return clamp(FROM_AP1 * max(toned, 0.0), 0.0, 1.0);
+  return clamp(filmic(2.0 * FILM_EXPOSURE * light) / filmic(vec3(FILM_WHITE)), 0.0, 1.0);
 }
 `;
+
 export const fullScreen = `${common}
 out vec2 at;
 void main() {
@@ -247,6 +240,13 @@ void main() {
   colour = vec4(0.0);
 }`,
 ];
+const depthOf = `
+uniform highp sampler2D sceneDepth;
+float depthAt(ivec2 pixel) {
+  float stored = texelFetch(sceneDepth, clamp(pixel, ivec2(0), textureSize(sceneDepth, 0) - 1), 0).r;
+  return 0.05 / max(1.0 - stored, 1e-7);
+}
+`;
 export const lightShaders: Shaders = [
   `${common}
 layout(location = 0) in vec4 place;
@@ -260,35 +260,43 @@ ${spinOf(MAX_LIGHT_BONES)}
 out vec2 at;
 out vec3 hue;
 out float level;
+out float ahead;
+out float near;
 void main() {
-  vec4 spot = place;
-  vec3 look = shine.xyz;
+  vec3 spot = place.xyz;
   int follows = int(shine.w);
-  if (follows > 0) spot.xyz = (placedBy(spot.xyz * size + centre, follows) - centre) / size;
-  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
-  vec3 toEye = normalize(eye - spot.xyz);
-  vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));
-  vec3 up = cross(toEye, side);
+  if (follows > 0) spot = (placedBy(spot * size + centre, follows) - centre) / size;
   float lit = max(tint.r, max(tint.g, tint.b));
   hue = mix(tint.rgb, ${warpLightGlsl} * lit, warp);
-  float reach = lit > 0.0 ? min(spot.w, 0.08) * 0.14 : 0.0;
-  vec3 point = spot.xyz + toEye * reach + (side * corner.x + up * corner.y) * reach;
-  float rate = look.y;
+  float rate = shine.y;
   float peak = rate < 0.002 ? 1.0 : rate * 0.05;
-  float cycle = fract(time * rate + look.z);
-  level = 1.0 + (cycle < peak ? cycle / peak : cycle < rate * 0.2 ? 1.0 - (cycle - peak) / (rate * 0.2 - peak) : 0.0);
-  at = corner;
-  gl_Position = project(point);
+  float cycle = fract(time * rate + shine.z);
+  float flash = cycle < peak ? cycle / peak : cycle < rate * 0.2 ? 1.0 - (cycle - peak) / (rate * 0.2 - peak) : 0.0;
+  level = 1.0 + flash;
+  vec3 seen = view * (spot - eye);
+  float reach = lit > 0.0 ? 0.5 * mix(place.w, shine.x, flash) * pow(abs(seen.z) * size, tint.w) : 0.0;
+  at = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  ahead = seen.z;
+  near = max(seen.z - reach, seen.z * 1e-4);
+  gl_Position = vec4((seen.xy + at * reach) * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }`,
   `${common}
+${depthOf}
 in vec2 at;
 in vec3 hue;
 in float level;
+in float ahead;
+in float near;
 uniform float fill;
 out vec4 colour;
 void main() {
-  float amount = pow(max(0.0, 1.0 - length(at)), 2.6) * 4.5;
-  colour = vec4(hue * amount * level * fill, 1.0);
+  float surface = depthAt(ivec2(gl_FragCoord.xy));
+  float sunk = clamp((1.0 / surface - 1.0 / ahead) / (1.0 / near - 1.0 / ahead), 0.0, 1.0);
+  float across = length(at);
+  float off = length(vec2(across, sunk));
+  float amount = off < 1.0 ? 4.5 * pow(1.1 / (1.0 + 10.0 * off) - 0.1, 1.5) : 0.0;
+  float drawn = max(1.0 - fwidth(across), 0.0);
+  colour = vec4(hue * amount * drawn * level * fill, 1.0);
 }`,
 ];
 const spotlightInstance = `
@@ -325,13 +333,6 @@ export const LAMP_TAPS = [
   [-0.75893, -5.856537],
 ] as const;
 export const LAMP_RAMP_METRES = 8;
-const depthOf = `
-uniform highp sampler2D sceneDepth;
-float depthAt(ivec2 pixel) {
-  float stored = texelFetch(sceneDepth, clamp(pixel, ivec2(0), textureSize(sceneDepth, 0) - 1), 0).r;
-  return 0.05 / max(1.0 - stored, 1e-7);
-}
-`;
 const spotlightFragment = `${common}
 in vec2 at;
 in vec3 hue;
@@ -547,7 +548,7 @@ vec3 surroundings(vec3 direction, float roughness) {
 }
 
 vec3 mirrored(vec3 fresnel, float roughness, float facing) {
-  vec4 fit = (1.0 - roughness) * vec4(1.0417, 0.475, 0.01823, 0.25) + vec4(0.0, 0.0, -0.015625, 0.75);
+  vec4 fit = (1.0 - roughness * roughness) * vec4(1.0417, 0.475, 0.01823, 0.25) + vec4(0.0, 0.0, -0.015625, 0.75);
   float grazing = min(fit.y, exp2(-9.28 * facing)) * fit.x + fit.z;
   return clamp(mix(vec3(grazing), vec3(fit.w), fresnel), 0.0, 1.0);
 }
@@ -622,6 +623,9 @@ in float open;
 in float lampLit;
 in float aboveBase;
 in vec4 patternAt;
+uniform vec4 veil;
+uniform float powered;
+uniform float engineGain;
 uniform sampler2D patternMask0;
 uniform sampler2D patternMask1;
 uniform vec4 patternBorder;
@@ -631,6 +635,8 @@ uniform vec3 patternDiffuse[2];
 uniform vec3 patternFresnel[2];
 uniform float patternGloss[2];
 uniform float patterned;
+uniform int patternBlend;
+uniform float flatMaterial;
 uniform samplerCube nebula;
 uniform sampler2D normalMap;
 uniform sampler2D skin;
@@ -647,6 +653,7 @@ precision highp sampler2DShadow;
 uniform sampler2DShadow shadowMap;
 uniform vec3 shadowRight;
 uniform vec3 shadowUp;
+uniform vec3 keyDirection;
 uniform float time;
 uniform vec3 slotDiffuse[4];
 uniform vec3 slotFresnel[4];
@@ -654,6 +661,7 @@ uniform vec3 slotDust[4];
 uniform float slotGloss[4];
 uniform vec3 glowColor;
 uniform sampler2D dustNoise;
+uniform float dirtLevel;
 uniform sampler2D heatNoise;
 uniform vec3 heatData[4];
 uniform float heated;
@@ -674,17 +682,15 @@ uniform float grain;
 uniform float shadowReach;
 uniform float size;
 uniform int pointCount;
-layout(std140) uniform PointLights {
-  vec4 pointSpots[${MAX_POINT_LIGHTS}];
-  vec4 pointHues[${MAX_POINT_LIGHTS}];
-  vec4 pointAims[${MAX_POINT_LIGHTS}];
-  vec4 pointProfiles[${(MAX_LIGHT_PROFILES * PROFILE_SAMPLES) / 4}];
-  vec4 pointSpreads[${MAX_POINT_LIGHTS}];
-};
+uniform highp usampler2D lightTable;
+uniform vec3 gridLow;
+uniform vec3 gridScale;
+uniform ivec3 gridCells;
 out vec4 colour;
 ${storedLight}
 
 const float NEAREST_LIGHT = 1000.0;
+const float MOST_GLOW = 0.8;
 const int PROFILE_SAMPLES = ${PROFILE_SAMPLES};
 const float PAINT_GLOSS = 0.4;
 const vec3 PAINT_FRESNEL = vec3(0.039);
@@ -698,6 +704,7 @@ const float AMBIENT_GAIN = 5.0;
 const float SHADOWED_SUN = 0.55;
 const float WRAP = 0.4;
 const float SPUN_SUN = 0.5;
+const vec3 SPUN_SKY = vec3(0.539, 0.539, 0.647);
 const float SPUN_OPEN = 0.6;
 const float SHADOW_BLUR = 3.5;
 const int SHADOW_TAPS = 2;
@@ -712,8 +719,19 @@ vec3 turnedAbout(vec3 v, vec3 axis, float angle) {
   return v * cos(angle) + cross(axis, v) * sin(angle) + axis * dot(axis, v) * (1.0 - cos(angle));
 }
 
+uvec4 tableAt(int texel) {
+  return texelFetch(lightTable, ivec2(texel % ${TABLE_WIDTH}, texel / ${TABLE_WIDTH}), 0);
+}
+
 float profileAt(int index) {
-  return dot(pointProfiles[index / 4], picking(index % 4));
+  return dot(uintBitsToFloat(tableAt(${PROFILE_BASE} + index / 4)), picking(index % 4));
+}
+
+uint cellHead() {
+  ivec3 cell = clamp(ivec3(floor((point - gridLow) * gridScale)), ivec3(0), gridCells - 1);
+  int at = cell.x + gridCells.x * (cell.y + gridCells.y * cell.z);
+  uvec4 heads = tableAt(at / 4) * uvec4(picking(at % 4));
+  return heads.x + heads.y + heads.z + heads.w;
 }
 
 float aimed(vec4 aim, vec3 toLight) {
@@ -725,15 +743,14 @@ float aimed(vec4 aim, vec3 toLight) {
   return mix(profileAt(base + low), next, at - float(low));
 }
 
-float spread(int i, vec3 toLight) {
-  vec2 cone = pointSpreads[i].xy;
+float spread(vec2 cone, vec3 aim, vec3 toLight) {
   if (cone.x <= 0.0) return 1.0;
-  float inside = clamp((-dot(pointAims[i].xyz, toLight) - cone.x) / max(cone.y - cone.x, 1e-4), 0.0, 1.0);
+  float inside = clamp((-dot(aim, toLight) - cone.x) / max(cone.y - cone.x, 1e-4), 0.0, 1.0);
   return inside * inside;
 }
 
-vec3 pointBounce(vec3 diffuse, vec3 fresnel, float roughness, float nl, float nv, float nh, float lh, float grazing) {
-  float a = min(roughness * roughness, 1.0);
+vec3 pointBounce(vec3 diffuse, vec3 fresnel, float roughness, float widened, float nl, float nv, float nh, float lh, float grazing) {
+  float a = min(roughness * roughness + widened, 1.0);
   float spread = nh * nh * (a * a - 1.0) + 1.0;
   float seen = 0.5 / max(nl * (nv * (1.0 - a) + a) + nv * (nl * (1.0 - a) + a), 1e-5);
   vec3 mirrored = schlick(fresnel, lh);
@@ -741,30 +758,50 @@ vec3 pointBounce(vec3 diffuse, vec3 fresnel, float roughness, float nl, float nv
   return ((1.0 - mirrored) * diffuse + mirrored * (a * a * seen / (spread * spread))) * horizon;
 }
 
-vec3 pointLit(vec3 normal, vec3 toEye, float minified, vec3 diffuse, vec3 fresnel, float gloss, float clean, vec3 dustyDiffuse, vec3 dustyFresnel, float dustyGloss, float dirt) {
+vec3 pointLit(vec3 normal, vec3 toEye, vec3 diffuse, vec3 fresnel, float gloss, float clean, vec3 dustyDiffuse, vec3 dustyFresnel, float dustyGloss, float dirt) {
   vec3 lit = vec3(0.0);
   vec3 face = normalize(smoothNormal);
   float nv = abs(dot(normal, toEye)) + 1e-5;
-  float roughness = clamp(1.0 - gloss + minified * 0.06, 0.12, 1.0);
-  float dustyRoughness = clamp(1.0 - dustyGloss + minified * 0.06, 0.12, 1.0);
-  for (int i = 0; i < ${MAX_POINT_LIGHTS}; i++) {
-    if (i >= pointCount) break;
-    vec4 spot = pointSpots[i];
+  float roughness = clamp(1.0 - gloss, 0.12, 1.0);
+  float dustyRoughness = clamp(1.0 - dustyGloss, 0.12, 1.0);
+  uint head = cellHead();
+  int listed = int(head & ${(1 << COUNT_BITS) - 1}u);
+  int list = ${LIGHT_BASE} + pointCount * ${LIGHT_TEXELS} + int(head >> ${COUNT_BITS});
+  uvec4 held = uvec4(0);
+  for (int i = 0; i < listed; i++) {
+    if (i % 8 == 0) held = tableAt(list + i / 8);
+    uint entry = held.x & 0xffffu;
+    held = i % 2 == 1 ? held.yzwx : uvec4(held.x >> 16, held.yzw);
+    int at = ${LIGHT_BASE} + int(entry & ${POWERED - 1}u) * ${LIGHT_TEXELS};
+    float rides = (entry & ${RIDES}u) > 0u ? 1.0 : 0.0;
+    vec4 spot = uintBitsToFloat(tableAt(at));
+    float gain = (entry & ${POWERED}u) > 0u ? engineGain : 1.0;
+    spot.w *= gain;
     vec3 away = spot.xyz - point;
     float span = length(away);
     if (span >= spot.w || span <= 0.0) continue;
     vec3 toLight = away / span;
-    float nl = dot(normal, toLight);
+    float nl = dot(normal, toLight) * max(lampLit, rides);
     if (nl <= 0.0) continue;
+    float along = 1.0;
+    if ((entry & ${DIRECTED}u) > 0u) {
+      vec4 aim = uintBitsToFloat(tableAt(at + 2));
+      vec2 cone = uintBitsToFloat(tableAt(at + 3)).xy;
+      along = aimed(aim, toLight) * spread(cone, aim.xyz, toLight);
+      if (along <= 0.0) continue;
+    }
+    vec4 hue = uintBitsToFloat(tableAt(at + 1));
     float rim = 1.0 / (spot.w * size + 0.001);
     float fall = clamp((1.0 / (span * size + 0.001) - rim) / (NEAREST_LIGHT - rim), 0.0, 1.0) * NEAREST_LIGHT;
+    float glow = clamp(hue.w * spot.w / span, 0.0, MOST_GLOW);
+    float widened = glow * glow * glow * glow;
     vec3 halfway = normalize(toLight + toEye);
     float nh = max(dot(normal, halfway), 0.0);
     float lh = max(dot(toLight, halfway), 0.0);
     float grazing = dot(face, toLight);
-    vec3 bounced = pointBounce(diffuse, fresnel, roughness, nl, nv, nh, lh, grazing) * clean;
-    if (dirt > 0.0) bounced += pointBounce(dustyDiffuse, dustyFresnel, dustyRoughness, nl, nv, nh, lh, grazing) * dirt;
-    lit += pointHues[i].rgb * bounced * (fall * nl * aimed(pointAims[i], toLight) * spread(i, toLight));
+    vec3 bounced = pointBounce(diffuse, fresnel, roughness, widened, nl, nv, nh, lh, grazing) * clean;
+    if (dirt > 0.0) bounced += pointBounce(dustyDiffuse, dustyFresnel, dustyRoughness, widened, nl, nv, nh, lh, grazing) * dirt;
+    lit += hue.rgb * bounced * (gain * fall * (1.0 - glow) * nl * along);
   }
   return lit;
 }
@@ -785,6 +822,15 @@ float patternCover(sampler2D mask, vec2 at, vec2 border) {
   return texture(mask, at).r * kept.x * kept.y * patterned;
 }
 
+vec2 blended(vec2 cover) {
+  float both = cover.x * cover.y;
+  if (patternBlend == 1) return vec2(max(cover.x - cover.y, 0.0), 0.0);
+  if (patternBlend == 2) return vec2(cover.x + cover.y - 2.0 * both, 0.0);
+  if (patternBlend == 3) return vec2(cover.x, both);
+  if (patternBlend == 4) return vec2(cover.x, cover.y - both);
+  return cover;
+}
+
 float woven(float material) {
   if (finishKind != 1) return material;
   float weight = clamp(1.031915 - abs(material * 3.191489), 0.0, 1.0);
@@ -802,6 +848,7 @@ vec4 plating(sampler2D map, vec4 data) {
 
 void main() {
   if (aboveBase < 0.0) discard;
+  if (dot(rest - veil.xyz, rest - veil.xyz) < veil.w) discard;
   float height = clamp((rest.y - span.x) / (span.y - span.x), 0.0, 1.0);
   float local = height * 0.84 + mix(0.08, hash(floor(rest * 24.0)) * 0.16, grain);
   float front = mix(-0.08, 1.16, fill);
@@ -817,10 +864,10 @@ void main() {
   vec3 dust = vec3(0.0);
   float gloss = 0.0;
   vec3 heat = vec3(0.0);
-  vec2 cover = vec2(
+  vec2 cover = blended(vec2(
     patternCover(patternMask0, patternAt.xy, patternBorder.xy),
-    patternCover(patternMask1, patternAt.zw, patternBorder.zw));
-  float material = woven(paint.a);
+    patternCover(patternMask1, patternAt.zw, patternBorder.zw)));
+  float material = woven(flatMaterial < 0.0 ? paint.a : flatMaterial);
   float detailed = 0.0;
   for (int i = 0; i < 4; i++) {
     float share = clamp(1.0319 - 3.1915 * abs(material - float(i) / 3.0), 0.0, 1.0);
@@ -853,11 +900,11 @@ void main() {
   }
   float painted = finish.g * paintScale;
   gloss = mix(gloss * finish.r, PAINT_GLOSS, painted);
-  fresnel = mix(fresnel * finish.r, PAINT_FRESNEL, painted);
+  fresnel = mix(fresnel, PAINT_FRESNEL, painted);
   diffuse = mix(diffuse, vec3(1.0), painted) * tone;
 
   vec4 noise = texture(dustNoise, at * DUST_REPEATS) + 0.5;
-  float dirt = clamp(finish.b * noise.w, 0.0, 1.0);
+  float dirt = clamp(finish.b * noise.w / (1.0 - dirtLevel), 0.0, 1.0);
   float clean = pow(1.0 - dirt, 3.0);
   vec3 dustyDiffuse = tone * dust * noise.x;
   vec3 dustyFresnel = DUST_FRESNEL * noise.y;
@@ -903,7 +950,6 @@ void main() {
   vec2 ddx = dFdx(at) * grid, ddy = dFdy(at) * grid;
   float minified = max(0.0, 0.5 * log2(max(max(dot(ddx, ddx), dot(ddy, ddy)), 1e-8)) + 1.0);
 
-  vec3 keyDirection = normalize(vec3(0.539, 0.539, 0.647));
   vec3 offset = point + normal * 0.004;
   vec3 lp = vec3(dot(offset, shadowRight), dot(offset, shadowUp), dot(offset, keyDirection)) / (shadowReach * 1.05);
   vec2 shadowAt = lp.xy * 0.5 + 0.5;
@@ -917,11 +963,11 @@ void main() {
   lit /= float((2 * SHADOW_TAPS + 1) * (2 * SHADOW_TAPS + 1));
   float spun = 1.0 - lampLit;
   float key = mix(max((dot(normal, keyDirection) + WRAP) / (1.0 + WRAP), 0.0) * mix(SHADOWED_SUN, 1.0, lit), SPUN_SUN, spun);
-  vec3 ambient = (surroundings(mix(normal, keyDirection, spun), 1.0) + AMBIENT_FLOOR) / PI * AMBIENT_GAIN;
+  vec3 ambient = (surroundings(mix(normal, SPUN_SKY, spun), 1.0) + AMBIENT_FLOOR) / PI * AMBIENT_GAIN;
   vec3 light = shaded(diffuse, fresnel, gloss, minified, normal, toEye, keyDirection, key, ambient) * clean;
   if (dirt > 0.0) light += shaded(dustyDiffuse, dustyFresnel, dustyGloss, minified, normal, toEye, keyDirection, key, ambient) * dirt;
   light *= mix(open, max(open, SPUN_OPEN), spun);
-  if (pointCount > 0) light += lampLit * pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
+  if (pointCount > 0) light += powered * pointLit(normal, toEye, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
 
   float glowing = finish.a;
   if (heated > 0.5) {
@@ -929,7 +975,7 @@ void main() {
     vec2 falling = texture(heatNoise, (at - heat.x * time) * heat.y).zw;
     glowing = texture(surface, at + (rising * falling - 0.5) * heat.z).a;
   }
-  light += pow(glowing, HULL_GLOW_POWER) * mix(glowColor, ${warpLightGlsl} * max(glowColor.r, max(glowColor.g, glowColor.b)), warp);
+  light += powered * pow(glowing, HULL_GLOW_POWER) * mix(glowColor, ${warpLightGlsl} * max(glowColor.r, max(glowColor.g, glowColor.b)), warp);
   float rim = pow(1.0 - facing, 3.0);
   float edge = smoothstep(0.035, 0.0, behind) * (1.0 - before);
   light += SCAN * edge * 1.1;
@@ -1243,6 +1289,7 @@ uniform vec3 slotDiffuse[4];
 uniform vec3 slotFresnel[4];
 uniform float slotGloss[4];
 uniform vec3 glowColor;
+uniform vec3 keyDirection;
 uniform float added;
 uniform float fill;
 out vec4 colour;
@@ -1268,9 +1315,8 @@ void main() {
   vec3 normal = detailedNormal(dot(face, toEye) < 0.0 ? -face : face, at, vec4(0.0));
   float facing = max(dot(normal, toEye), 0.0);
   float roughness = clamp(1.0 - texture(roughnessMap, at).r * gloss, 0.12, 1.0);
-  vec3 keyDirection = normalize(vec3(0.539, 0.539, 0.647));
   vec3 light = sheen(fresnel, roughness, normal, toEye, keyDirection) * SUN_LIGHT * max(dot(normal, keyDirection), 0.0);
-  light += surroundings(reflect(-toEye, normal), roughness) * mirrored(fresnel, roughness * roughness, facing);
+  light += surroundings(reflect(-toEye, normal), roughness) * mirrored(fresnel, roughness, facing);
   light += diffuse * painted * (1.0 - 0.75 * facing);
   light += pow(texture(glowMap, at).r, 2.4) * glowColor;
   vec3 shaded = mix(light / (1.01 - painted), light, shares.x);
@@ -1358,7 +1404,7 @@ void main() {
   vec4 here = texelFetch(light, ivec2(gl_FragCoord.xy), 0);
   float hull = floor(here.a * SAMPLES + 0.25) / SAMPLES;
   float sheet = max(here.a - hull, 0.0) / PLANE_COVER;
-  vec3 toned = pow(film(decoded(here.rgb)), vec3(1.0 / DISPLAY_GAMMA));
+  vec3 toned = encoded(film(decoded(here.rgb)));
   colour = vec4(toned, min(hull + sheet * max(toned.r, max(toned.g, toned.b)), 1.0));
 }`,
 ];
@@ -1549,11 +1595,12 @@ const float BOOSTER_WARP = ${BOOSTER_WARP.toFixed(1)};
 uniform vec3 centre;
 uniform float size;
 uniform float warp;
+uniform float throttle;
 uniform float time;
 uniform float fill;
 ${spinOf(MAX_LIGHT_BONES)}
 float boosterIntensity() {
-  return mix(BOOSTER_ALWAYS_ON, BOOSTER_WARP, warp);
+  return mix(BOOSTER_ALWAYS_ON, BOOSTER_WARP, max(warp, throttle));
 }
 vec3 riding(vec3 point, int follows) {
   return follows > 0 ? (placedBy(point * size + centre, follows) - centre) / size : point;
@@ -1625,8 +1672,7 @@ void main() {
 }`,
 ];
 
-export const boosterFlameShaders: Shaders = [
-  `${common}
+const flameVertex = `${common}
 ${boosterLight}
 layout(location = 0) in vec4 a0;
 layout(location = 1) in vec4 a1;
@@ -1644,7 +1690,7 @@ const vec3 CORNERS[24] = vec3[24](
   vec3(-1, 1, 0), vec3(1, 1, 0), vec3(1, 1, -1), vec3(-1, 1, -1));
 out vec3 inBox;
 flat out vec3 eyeInBox;
-flat out vec2 cell;
+flat out vec3 cell;
 void main() {
   int follows = int(a3.z);
   vec3 across = vec3(a0.w, a1.xy) * scale.x;
@@ -1660,22 +1706,55 @@ void main() {
   mat3 frame = mat3(across, up, along);
   inBox = CORNERS[BOX[gl_VertexID]];
   eyeInBox = inverse(frame) * (eye - origin);
-  cell = a3.xy;
+  cell = a3.xyw;
   gl_Position = project(origin + frame * inBox);
-}`,
-  `${common}
-${boosterLight}
+}`;
+
+const flameWalk = `
 in vec3 inBox;
 flat in vec3 eyeInBox;
-flat in vec2 cell;
+flat in vec3 cell;
 uniform sampler2D shape;
 uniform sampler2D gradient;
-uniform vec4 colors[2];
-uniform vec2 noise[2];
 uniform vec3 scale;
 uniform vec2 atlas;
-uniform vec3 flameNoise[32];
 out vec4 colour;
+vec3 walk(out int steps, out vec3 through) {
+  vec3 ray = inBox - eyeInBox;
+  vec3 wall = vec3(ray.x >= 0.0 ? 1.0 : -1.0, ray.y >= 0.0 ? 1.0 : -1.0, ray.z >= 0.0 ? 0.0 : -1.0);
+  vec3 reach = (wall - eyeInBox) / ray;
+  vec3 leaving = eyeInBox + ray * min(reach.x, min(reach.y, reach.z));
+  through = leaving - inBox;
+  steps = max(int(min(length(through * vec3(1.0, 1.0, 2.0)), 1.0) * 16.0), 2);
+  return through / float(steps - 1);
+}
+vec4 flameAt(vec3 at, sampler2D ramps, float index) {
+  float row = (warp > 0.0 ? 0.5625 : 0.0625) + 0.375 * clamp(boosterIntensity() * 0.5, 0.0, 1.0);
+  vec4 ramp = textureLod(ramps, vec2(-at.z, row), 0.0);
+  ramp.rgb = decoded(ramp.rgb);
+  if (ramp.a <= 0.0 || all(lessThanEqual(ramp.rgb, vec3(0.0)))) return vec4(0.0);
+  vec2 uv = at.xy / ramp.a * 0.5 + 0.5;
+  if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);
+  vec2 cellScale = vec2(1.0, (atlas.x / atlas.y - 1.0) / atlas.x);
+  vec2 cellOffset = vec2(0.0, index / atlas.y + 0.5 / atlas.x);
+  vec4 cut = textureLod(shape, uv * cellScale + cellOffset, 0.1 / ramp.a / ramp.a);
+  cut.rgb = decoded(cut.rgb);
+  return ramp * cut;
+}
+vec4 flameLight(vec4 sum, vec3 through, int steps) {
+  float on = clamp((boosterIntensity() - 0.01) * 50.0, 0.0, 1.0);
+  vec4 lit = sum * (length(through * scale) * 0.6666667 / float(steps)) * on * on * (3.0 - 2.0 * on);
+  return vec4(encoded(lit.rgb) * fill, 0.0);
+}`;
+
+export const boosterFlameShaders: Shaders = [
+  flameVertex,
+  `${common}
+${boosterLight}
+${flameWalk}
+uniform vec4 colors[2];
+uniform vec2 noise[2];
+uniform vec3 flameNoise[32];
 vec3 noiseAt(float w) {
   float texel = fract(w) * 32.0 - 0.5;
   int below = int(floor(texel));
@@ -1683,42 +1762,57 @@ vec3 noiseAt(float w) {
   return mix(flameNoise[(below + 32) % 32], flameNoise[(below + 33) % 32], t);
 }
 void main() {
-  float intensity = boosterIntensity();
-  vec3 ray = inBox - eyeInBox;
-  vec3 wall = vec3(ray.x >= 0.0 ? 1.0 : -1.0, ray.y >= 0.0 ? 1.0 : -1.0, ray.z >= 0.0 ? 0.0 : -1.0);
-  vec3 reach = (wall - eyeInBox) / ray;
-  vec3 leaving = eyeInBox + ray * min(reach.x, min(reach.y, reach.z));
-  vec3 through = leaving - inBox;
+  int steps;
+  vec3 through;
+  vec3 stride = walk(steps, through);
   if (dot(through, through) < 0.00001) discard;
-  int steps = max(int(min(length(through * vec3(1.0, 1.0, 2.0)), 1.0) * 16.0), 2);
-  vec3 stride = through / float(steps - 1);
-  float row = (warp > 0.0 ? 0.5625 : 0.0625) + 0.375 * clamp(intensity * 0.5, 0.0, 1.0);
-  vec4 tint = mix(colors[0], colors[1], warp);
-  vec2 cellScale = vec2(1.0, (atlas.x / atlas.y - 1.0) / atlas.x);
-  vec2 cellOffset = vec2(0.0, cell.x / atlas.y + 0.5 / atlas.x);
   vec4 sum = vec4(0.0);
-  vec3 at = inBox;
   for (int i = 0; i < 16; i++) {
     if (i >= steps) break;
-    vec4 ramp = textureLod(gradient, vec2(-at.z, row), 0.0);
-    ramp.rgb = decoded(ramp.rgb);
-    if (ramp.a > 0.0 && (ramp.r > 0.0 || ramp.g > 0.0 || ramp.b > 0.0)) {
-      vec2 uv = at.xy / ramp.a * 0.5 + 0.5;
-      vec4 cut = vec4(0.0);
-      if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) {
-        cut = textureLod(shape, uv * cellScale + cellOffset, 0.1 / ramp.a / ramp.a);
-        cut.rgb = decoded(cut.rgb);
-      }
-      sum += ramp * cut * tint;
-    }
-    at += stride;
+    sum += flameAt(inBox + stride * float(i), gradient, cell.x);
   }
   vec2 drift = mix(noise[0], noise[1], warp);
   float w = drift.x * scale.z * 0.125 + drift.y * time + cell.y;
   vec4 flicker = vec4(noiseAt(w), 1.0) * 1.2 + 0.3;
-  vec4 lit = flicker * sum * 2.0 * (length(through * scale) * 0.6666667 / float(steps));
-  float on = clamp((intensity - 0.01) * 50.0, 0.0, 1.0);
-  lit *= on * on * (3.0 - 2.0 * on);
-  colour = vec4(encoded(lit.rgb) * fill, 0.0);
+  colour = flameLight(flicker * sum * mix(colors[0], colors[1], warp) * 2.0, through, steps);
+}`,
+];
+
+export const closeFlameShaders: Shaders = [
+  flameVertex,
+  `${common}
+${boosterLight}
+${flameWalk}
+uniform sampler2D closeGradient;
+uniform mediump sampler3D closeNoise;
+uniform vec3 frequencies[2];
+uniform vec4 colors[4];
+uniform vec2 speeds[2];
+uniform vec3 starts[4];
+uniform vec3 ends[4];
+vec3 stirred(vec3 at, vec3 frequency, int octave) {
+  float speed = mix(speeds[octave].x, speeds[octave].y, warp);
+  vec3 where = at * scale * frequency;
+  where.z = where.z * at.z * at.z + speed * time + cell.y;
+  vec3 start = mix(starts[octave * 2], starts[octave * 2 + 1], warp);
+  vec3 end = mix(ends[octave * 2], ends[octave * 2 + 1], warp);
+  return at + (textureLod(closeNoise, where, 0.0).rgb - 0.5) * mix(start, end, -at.z);
+}
+void main() {
+  int steps;
+  vec3 through;
+  vec3 stride = walk(steps, through);
+  if (dot(through, through) < 0.00001) discard;
+  vec3 frequency = mix(frequencies[0], frequencies[1], warp);
+  vec4 inner = mix(colors[0], colors[1], warp);
+  vec4 outer = mix(colors[2], colors[3], warp);
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < 16; i++) {
+    if (i >= steps) break;
+    vec3 at = inBox + stride * float(i);
+    sum += flameAt(stirred(at, frequency, 0), gradient, cell.x) * inner;
+    sum += flameAt(stirred(at, frequency, 1), closeGradient, cell.z) * outer;
+  }
+  colour = flameLight(sum, through, steps);
 }`,
 ];

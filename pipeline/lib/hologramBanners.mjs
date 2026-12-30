@@ -1,5 +1,5 @@
 import { BlackReader, stringTables } from './hologramBlack.mjs';
-import { shining } from './hologramPointLights.mjs';
+import { attachedReach, shining } from './hologramPointLights.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 
 export const BANNER_SHADER_FILE = 'res:/dx9/model/spaceobjectfactory/generic.black';
@@ -64,18 +64,20 @@ function bannerLight(item, position, rotation, scaling, centre, size) {
   const { light } = item;
   const lit = shining({
     brightness: light.intensity ?? 1,
-    radius: (light.outerScaleMultiplier ?? 1) * Math.max(...scaling),
+    color: [1, 1, 1],
+    ...attachedReach(light, Math.max(...scaling), 1),
     noiseAmplitude: light.noiseAmplitude ?? 0,
   });
   if (!(lit.radius > 0 && lit.light[0] > 0)) return null;
   const moved = turned(rotation, light.translation ?? [0, 0, 0]);
-  return [
+  const row = [
     ...position.map((value, axis) => round5((value + moved[axis] - centre[axis]) / size)),
     round5(lit.radius / size),
     round4(lit.light[0]),
     round4(light.saturation ?? 1),
     item.usage ?? 0,
   ];
+  return { row, inner: round4(lit.inner ?? 0) };
 }
 
 export function pickBanners({ sets, centre, size }, groups, parts) {
@@ -103,5 +105,7 @@ export function pickBanners({ sets, centre, size }, groups, parts) {
       if (light) lights.push(light);
     }
   }
-  return items.length > 0 ? { items, lights } : null;
+  return items.length > 0
+    ? { items, lights: lights.map(({ row }) => row), inners: lights.map(({ inner }) => inner) }
+    : null;
 }

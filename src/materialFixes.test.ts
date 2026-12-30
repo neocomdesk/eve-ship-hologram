@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BoosterLook } from './boosters.ts';
-import { fixedBoosterLook, fixedColors, fixedEffect } from "./materialFixes.ts";
+import { fixedColors, fixedEffect } from "./materialFixes.ts";
 import type { SkinColors, SkinMaterial } from "./skin.ts";
 
 const grey: SkinMaterial = {
@@ -56,13 +55,6 @@ describe('Triglavian reds', () => {
   it('keeps the glow CCP publishes, which the game shows salmon', () => {
     const salmon = { ...colors([grey, grey, grey, grey]), glow: [4, 1.773, 1.192] as [number, number, number] };
     expect(fixedColors(salmon).glow).toEqual([4, 1.773, 1.192]);
-  });
-
-  it('reddens only the Triglavian engine flame', () => {
-    const triglavian = { color: [10.5022, 6.3013, 3.8302, 0] } as BoosterLook;
-    const caldari = { color: [10.5882, 13.1765, 15, 0] } as BoosterLook;
-    expect(fixedBoosterLook(triglavian).color).toEqual([12, 2, 1.6, 0]);
-    expect(fixedBoosterLook(caldari)).toBe(caldari);
   });
 });
 

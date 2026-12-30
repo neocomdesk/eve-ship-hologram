@@ -7,7 +7,7 @@ interface Painted<Set> {
 }
 
 export interface LookLights {
-  lamps?: { rows: Light[]; tones?: number[][]; parts?: number[] };
+  lamps?: { rows: Light[]; tones?: number[][]; sizes?: number[]; parts?: number[] };
   cones?: Cone[];
   planes?: Painted<PlaneSet<string>>;
   glows?: Painted<GlowSet<string>>;
@@ -64,6 +64,7 @@ function withLookParts<Entry extends Riding>(
 export interface HullLights {
   lights: Light[];
   lightTones: number[][] | null;
+  lightSizes: number[] | null;
   cones: Cone[];
   spins: Skin['spins'];
   moves: Skin['moves'];
@@ -77,6 +78,7 @@ export function wornLights(own: HullLights, look: LookLights): HullLights {
   return {
     lights: lamps?.rows ?? own.lights,
     lightTones: lamps ? (lamps.tones ?? null) : own.lightTones,
+    lightSizes: lamps ? (lamps.sizes ?? null) : own.lightSizes,
     cones: cones ?? own.cones,
     spins: withLookParts(own.spins, look),
     moves: withLookParts(own.moves, look),

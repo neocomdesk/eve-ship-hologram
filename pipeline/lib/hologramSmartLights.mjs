@@ -17,7 +17,16 @@ import {
   uberLayer,
 } from './hologramEffects.mjs';
 import { evaluate } from './hologramExpression.mjs';
-import { localOf, onShipFrame, ridden, rideOf, rides, shining } from './hologramPointLights.mjs';
+import {
+  curvedLights,
+  localOf,
+  NOISE_MEAN,
+  onShipFrame,
+  ridden,
+  rideOf,
+  rides,
+  shining,
+} from './hologramPointLights.mjs';
 import { COLOR_TYPE_NAMES, round4 } from './hologramSkins.mjs';
 import { unit } from './hologramSpins.mjs';
 
@@ -68,8 +77,6 @@ function heard(listener) {
 function colorOf(own, useFaction, index, colors) {
   const name = COLOR_TYPE_NAMES[index ?? 0];
   if (!useFaction || name === undefined) return (own ?? WHITE).slice(0, 3);
-  if (!colors[name])
-    throw new Error(`a light of the faction colour ${name}, which the faction lacks`);
   return colors[name];
 }
 
@@ -143,8 +150,9 @@ function settled(color, modifiers, colors, strength = 1, forced = undefined) {
     if (modifier.class === COLOR)
       now = tinted(now, modifier, strength * levelOf(modifier, forced), colors);
     else if (modifier.class === NOISE) {
-      if ((modifier.noiseAmplitude ?? 0) * strength * levelOf(modifier, forced) > 0)
-        throw new Error('a light that flickers');
+      const level = strength * levelOf(modifier, forced);
+      const noise = level * (modifier.noiseAmplitude ?? 0);
+      if (noise > 0) now = now.map((value) => value * (1 + level * (NOISE_MEAN * noise - 1)));
     } else if (modifier.class === CAMERA) {
       const found = viewFade(modifier, strength, colors);
       if (found && fade) throw unseen();
@@ -225,10 +233,12 @@ function lampOf(group, color, place) {
     place.frame
   );
   const widest = Math.max(...[0, 1, 2].map((row) => lengthOf(rowOf(place.frame, row))));
+  const reach = Math.max(...place.scale) * widest;
   const lit = shining({
     color,
     brightness: group.brightness ?? 1,
-    radius: (group.radius ?? 0) * Math.max(...place.scale) * widest,
+    radius: (group.radius ?? 0) * reach,
+    innerRadius: (group.innerRadius ?? 0) * reach,
   });
   const spread =
     group.class === SPOT_LAMP
@@ -239,6 +249,7 @@ function lampOf(group, color, place) {
     ...lit,
     aim: unit(rowOf(turned, 1)),
     spread,
+    ...(group.lightProfilePath ? { profile: group.lightProfilePath } : {}),
     ...riding(place),
   };
 }
@@ -275,7 +286,6 @@ function drawnGroups(groups, shared, colors, out, places) {
         drawnGroups(group.lightGroups, color, colors, out, places);
       } else if (LAMPS.includes(group.class)) {
         if (fade) throw unseen();
-        if (group.lightProfilePath) out.skipped.add('the light profile of a lamp');
         const lamps = places.map((place) => lampOf(group, color, place));
         if (!dark(color)) out.lamps.push(...lamps.filter((lamp) => lamp.radius > 0));
       } else if (group.class === QUAD) {
@@ -317,17 +327,18 @@ export function restSmartLights(
   colors = {},
   states,
   parts,
-  warping = false
+  warping = false,
+  atRest = false
 ) {
   sent = warping ? IN_WARP : IN_SPACE;
   try {
-    return settledSmartLights(root, placement, locatorSets, colors, states, parts);
+    return settledSmartLights(root, placement, locatorSets, colors, states, parts, atRest);
   } finally {
     sent = IN_SPACE;
   }
 }
 
-function settledSmartLights(root, placement, locatorSets, colors, states, parts) {
+function settledSmartLights(root, placement, locatorSets, colors, states, parts, atRest) {
   const out = { flares: [], beams: [], lamps: [], skipped: new Set() };
   const { blind, steered } = steeredParts(root);
   const placed = {
@@ -347,8 +358,8 @@ function settledSmartLights(root, placement, locatorSets, colors, states, parts)
       try {
         if (turns) throw new Error('a light set on a part that turns');
         if (
-          blind ||
-          modifiersOf({ lightGroups: node.lightGroups }).some((group) => steered.has(group))
+          !atRest &&
+          (blind || modifiersOf({ lightGroups: node.lightGroups }).some((group) => steered.has(group)))
         )
           throw new Error('a light set driven by a curve');
         const { places, onBones } = placements(node, locatorSets, frame, states, parts, part);
@@ -428,7 +439,7 @@ export async function pickSmartLights({
   const refused = new Map();
   const note = (what, hull, notes = left) =>
     notes.set(what, (notes.get(what) ?? new Set()).add(hull));
-  for (const [hull, { sets, locatorSets, centre, size }] of Object.entries(picks)) {
+  for (const [hull, { controllers = [], sets, locatorSets, centre, size }] of Object.entries(picks)) {
     const factions = new Set(types.filter(([name]) => name === hull).map(([, faction]) => faction));
     for (const faction of factions) {
       const colors = factionColors[faction];
@@ -444,6 +455,7 @@ export async function pickSmartLights({
         for (const item of set.items) {
           try {
             const part = await reader.smartLights(
+              controllers,
               item,
               locatorSets,
               colors ?? {},
@@ -473,6 +485,7 @@ export async function pickSmartLights({
         riding[list] = found[list].filter((light) => light.part);
         found[list] = found[list].filter((light) => !light.part);
       }
+      riding.lamps = await curvedLights(reader, riding.lamps, (what) => note(what, hull));
       if (riding.flares.length + riding.beams.length + riding.lamps.length > 0)
         (riders[hull] ??= {})[faction] = riding;
       if (found.lamps.length > 0) (lamps[hull] ??= {})[faction] = found.lamps;

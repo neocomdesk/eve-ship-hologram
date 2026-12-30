@@ -151,8 +151,12 @@ file cannot be loaded. Options:
 | `particles` | `true`   | draw the ship's fog, flames and particle emitters; `false` skips them and their textures. When frames run slow the viewer drops the particle emitters first, then the fog and flames; a `compact` view draws half the emitter particles until `setExpanded(true)` |
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
 | `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. A strategic cruiser draws its high slot modules on its subsystems' mounts, so without them it draws none (see `setSubsystems`) |
+| `active`   | none      | the fitted modules that are already running when the ship appears, with no start: a cloaked ship opens cloaked (see `setActive`) |
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
+| `design`   | `null`    | a player-made SKINR design to wear, as ESI returns it (see `setDesign`); it goes before `skin` |
 | `emblems`  | none      | `{ allianceId, corporationId }` whose logos the hull's banners show, read from `images.evetech.net`; without an ID that logo is not drawn (see `setEmblems`) |
+| `sun`      | `null`    | `{ direction, height }` in degrees: where the sun stands; `null` is the game's fitting scene (see `setSun`) |
+| `dirt`     | `null`    | How dirty the hull is, from -2 (just cleaned) to 0.7 (the game's most); `null` is 0, as the fitting window shows it (see `setDirt`) |
 | `skinTransition` | `'blocks'` | how `setSkin` replaces one paint with another: see [SKIN transitions](#skin-transitions) |
 
 ### SKIN transitions
@@ -192,6 +196,50 @@ reveal from the hologram always uses `'blocks'`.
   of another hull, is ignored; a subsystem left out also leaves out the offset it gives the ones after it.
   Other hulls ignore the call.
 
+- `setSun({ direction, height })`: move the sun around the ship, at once; `setSun(null)` puts it back. Degrees:
+  `direction` is 0 ahead of the bow, 90 to starboard, 180 astern and 270 to port, and goes round; `height` runs from
+  -90 (straight below) to 90 (straight above) and stops there. The exported `DEFAULT_SUN` (about 320 and 33) is where
+  the sun rests, for a control's starting values. Call it on every pointer move of a drag: only the last call before a
+  frame is drawn. Sunlight, its highlights and the shadows move; the sky's light and reflections stay with the scene,
+  as no background lights the ship.
+- `setDirt(level)`: show the hull dirtier or cleaner, at once; `setDirt(null)` puts it back. The levels are the
+  game's: `DIRT.cleanest` (-2, just cleaned; the game leaves a third of the grime on), `DIRT.usual` (0, the fitting
+  window) and `DIRT.dirtiest` (0.7, where a ship never cleaned ends up). A level beyond them stops at the nearest.
+  Loads nothing. A hull without dirt stays as it is (see `hasDirt`).
+- `setActive({ slots?, modules? }, animate = options.animate)`: the fitted modules that are running now.
+  `slots` holds high slot numbers (`0` is the first), `modules` type IDs. Each call replaces the whole set, so
+  `setActive({})` stops everything, and a group from `modulesFor` can be passed as it is.
+  - A slot with a turret: its turrets follow a point that circles the ship far away, and one of the slot's turrets
+    fires at that module's own rate, the one that faces the point best and whose shot does not cross the hull. A
+    slot none of whose turrets can bear waits, still tracking. Switched off, a shot under way finishes and the
+    turrets settle back over a second.
+  - A mining laser, strip miner, ice or gas harvester, tractor beam or salvager works the same way: its beam opens on
+    that point, holds for as long as the slot is on, and closes over a second when it is switched off. So does a
+    mutadaptive remote armour repairer, which takes six seconds to open and none to close. A vorton projector is a gun
+    whose arc jumps to that point at each shot.
+  - A module that works on another ship without a turret (remote repairers, shield, capacitor and tracking or sensor
+    links, neutralisers, warp disruptors, the other electronic warfare, scanners, an entosis link) sends the game's own
+    beam from the edge of the hull to the same point. Two of one type show one beam. Warp, a cloak and
+    `animate: false` hide them, and they fade over half a second when switched off.
+  - A missile launcher looses its missiles at that point. Each leaves its tube in a flash of its launcher, turns and flies
+    there with its flame and smoke, at the speed most missiles of its size have, and is gone when it arrives: no explosion is drawn. Missiles
+    already flying finish after the launcher is switched off, but a jump to warp takes them
+    away; a cloak does not, as in the game.
+  - An afterburner or microwarpdrive: the engines burn at full and light the hull around them more.
+  - A shield booster lights bands in the ship's shield in its race's colours at the start of each cycle, and a shield
+    hardener arcs. A damage control sweeps the hull with its overlay. They
+    play through warp and siege. With `animate: false` each shows one still moment.
+  - The turrets hold fire in warp and resume after it. They keep firing through a change of SKIN, siege or tactical
+    mode, and in a `compact` view. With `animate: false` in `show` they aim but do not fire.
+  - A command burst sends its sphere out from the ship at the start of each cycle (a minute, for most), in the colours
+    of its kind. The viewer shows it at three times the ship's radius, not at its true range. Warp hides it.
+  - A cloak eats the ship away from one spot in six seconds, and leaves the shimmer its own pilot sees. Switched off, it
+    plays back. While it runs, the turrets hold fire and the lights, engines and other modules' effects go dark; whatever
+    else is on comes back with the ship. A `compact` view leaves out the bent background.
+  - A module's files are loaded the first time it is switched on. Modules the viewer cannot draw are ignored, armour
+    and hull repairers among them, as the game shows those only where the ship is damaged, and armour hardeners, whose
+    glint is too faint to see.
+
 - `setEmblems(emblems)`: show other logos on the hull's banners, or `null` for none. Each banner also lights the
   hull around it in its logo's average colour. A logo that cannot be loaded is left out.
 
@@ -201,15 +249,53 @@ reveal from the hologram always uses `'blocks'`.
   overrides, its pattern and its texture variant. Decals and logos, effects, point and smart lights and fog stay
   the type's own.
 
+- `setDesign(design, animate?)`: wear a player-made SKINR design, or `null` for the type's own paint. Pass the answer of
+  ESI's public `GET /cosmetics/skinr/{skinr_id}` as it came; `ship_type_id` in it names the hull to show it on. It
+  replaces the paint with the same transition as `setSkin`; `animate: false` puts it on at once. The viewer
+  checks every field it reads: a malformed design, or one for another hull, leaves the type's own paint, and a
+  material or pattern the build does not know is left out. The first design loads `paints/designs.<hash>.json`, and
+  each its one or two pattern masks; a page that shows none loads neither.
+  Resolves to what became of it, or `null` when a later call replaced it or the design is `null`:
+  - `{ result: 'drawn' }`
+  - `{ result: 'partial', missing }`: drawn without some of it. `missing` holds `unknown-material` or
+    `unknown-pattern` (newer than the build) or `mask-unavailable` (a pattern's mask did not load).
+  - `{ result: 'refused', reason }`: the ship wears the type's own paint. `malformed`; `other-hull`;
+    `hull-takes-no-design`; `no-designs` (the build has no design file); `unavailable` (a file did not load, so trying
+    again may help; when it was one of the ship's own files, the ship keeps what it wore before); `hull-unpainted`
+    (the build has no paint for the hull).
+
+- `designReport()`: the same answer for the design worn now, once it is on, for one given to `show`; `null`
+  without a design.
+
 ### `hologram.skinsFor(typeId) → Promise<SkinChoice[]>`
 
 The type's CCP SKINs, sorted by name: `{ skinId, name, materialSetId }` (`name` in English). Empty for a type with
 none, or a build from before SKINs. Pass `materialSetId` to `show(..., { skin })` or `setSkin`; it is what stays
-the same between builds, so keep that to remember a choice. SKINR player designs are not listed.
+the same between builds, so keep that to remember a choice. SKINR player designs are not listed: see `setDesign`.
+
+### `hologram.modulesFor(typeId, { highSlots?, modules?, subsystems? }) → Promise<ModuleGroup[]>`
+
+What this ship and fit can show running: one `{ kind, slots, modules }` for each kind (`'guns'`, `'mining'`,
+`'tractorBeam'`, `'salvager'`, `'missiles'`, `'remoteRepair'`, `'capacitor'`, `'electronicWarfare'`, `'remoteBooster'`,
+`'scanner'`, `'entosis'`, `'propulsion'`, `'shieldBooster'`, `'shieldHardener'`, `'damageControl'`, `'commandBurst'`, `'cloak'`), and none for a kind it cannot show, so a
+page offers only the controls that do something. Pass the
+fit's high slots as in `highSlots`, and every fitted type ID as `modules`. Give a group to `setActive` to run it; to
+run two, join their lists. Empty with a build that predates it. It loads no weapon or module files.
 
 ### `hologram.hasSiege(typeId) → Promise<boolean>`
 
 Whether the build has a siege pose or a siege look for the type's hull. False with a build that predates both.
+
+### `hologram.hasDirt(typeId) → Promise<boolean>`
+
+Whether the type's hull has a dirt map, so that `setDirt` changes it. Every ship has one; of the types the build can
+draw, only the mobile warp disruptors have none.
+
+### `hologram.logosFor(typeId) → Promise<{ corporation, alliance }>`
+
+Which of the two logos the type's hull has a banner for, each `true` or `false`, so that a page offers only the logos
+`setEmblems` can show. To show one without the other, leave the other's ID out of `emblems`. Both are false with a
+build that predates banners. It loads no logo.
 
 ### `hologram.hasWarp(typeId) → Promise<boolean>`
 
@@ -237,9 +323,12 @@ Each layer degrades on its own:
 | a paint set (`sets/<set>.<hash>.webp`)                       | the whole skin is skipped: the bare hull                       |
 | a surface, normal, decal, plane, effect or recess-shading file | that piece is left out; the rest of the skin is drawn        |
 | the turret index, a hull's mounts, or a turret's mesh or paint | those turrets are left out                                   |
+| a gun's firing file or one of its textures                   | the turret stays at rest when its slot is switched on          |
 | a subsystem's mounts (`subsystems` in `skins.json`)          | that subsystem's slots are left out                            |
 | the SKIN index or a SKIN's file (`paints/`)                 | `skinsFor` is empty, or the type wears its own paint           |
 | a SKIN's pattern mask                                        | the SKIN without that pattern layer                            |
+| the design file (`paints/designs.<hash>.json`)                | a SKINR design is not worn: the type's own paint               |
+| a SKINR design's pattern mask                                | the design without that pattern and the one laid after it      |
 | a hull and skin from different builds                       | the skin is skipped (part counts differ) or painted in one material |
 | the WebGL context, later                                    | `onLost` is called                                             |
 

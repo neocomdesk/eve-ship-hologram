@@ -1,4 +1,4 @@
-import { createDepthCopy, createProgram, createTextureMemo } from "./gl.js";
+import { createProgram, createTextureMemo, depthCopy } from "./gl.js";
 import { spotlightConeShaders, spotlightGlowShaders } from "./shaders.js";
 import { packSpotlights, SPOTLIGHT_FLOATS } from "./spotlights.js";
 const ATTRIBUTES = SPOTLIGHT_FLOATS / 4;
@@ -9,7 +9,7 @@ export function createSpotlightLayer(gl) {
     const cone = createProgram(gl, spotlightConeShaders);
     const glow = createProgram(gl, spotlightGlowShaders);
     const textures = createTextureMemo(gl);
-    const copyDepth = createDepthCopy(gl);
+    const sceneDepth = depthCopy(gl);
     let drawn = [];
     const upload = (set) => {
         gl.bindBuffer(gl.ARRAY_BUFFER, set.buffer);
@@ -60,7 +60,7 @@ export function createSpotlightLayer(gl) {
             if (drawn.length === 0)
                 return;
             gl.activeTexture(gl.TEXTURE1);
-            const { texture: depth } = copyDepth();
+            const { texture: depth } = sceneDepth.take();
             gl.bindTexture(gl.TEXTURE_2D, depth);
             gl.activeTexture(gl.TEXTURE0);
             for (const [program, vertices] of [

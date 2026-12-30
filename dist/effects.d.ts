@@ -1,4 +1,5 @@
 import { type Distortion } from './distortion.js';
+import { type LineDraw } from './lines.js';
 import { type TrafficDraw } from './traffic.js';
 import { type EffectMotion, type PackedMotion } from './motion.js';
 export declare const EFFECT_VERTEX_FLOATS = 8;
@@ -6,6 +7,14 @@ export declare const FLARE_FLOATS = 20;
 export interface Pulse {
     length: number;
     rows: number[][];
+}
+export interface Moves {
+    frame?: number[][];
+    color?: number[][];
+    fresnel?: number[][];
+    transforms?: number[][];
+    scrolls?: number[][];
+    tint?: number[][];
 }
 export interface EffectLayer<Texture> {
     mesh: number;
@@ -23,8 +32,13 @@ export interface EffectLayer<Texture> {
     fresnel: number[];
     transforms: number[];
     scrolls: number[];
+    drift?: number[];
     part?: number;
     pulse?: Pulse;
+    moves?: Moves;
+    far?: Moves;
+    long?: Moves;
+    place?: number[];
     soft?: number[];
     perVertex?: number;
     lifted?: number;
@@ -36,6 +50,7 @@ export interface EffectLayer<Texture> {
     haze?: number[];
     cube?: EffectCube<Texture>;
     volume?: EffectVolume<Texture>;
+    live?: number[];
 }
 export interface EffectGlass<Texture> {
     maps: Texture[];
@@ -51,6 +66,7 @@ export interface EffectHalf<Texture> {
     fresnel: number[];
     transforms: number[];
     scrolls: number[];
+    drift?: number[];
 }
 export interface EffectCube<Texture> {
     maps: Texture[];
@@ -76,11 +92,15 @@ export interface EffectDraws<Texture> {
     cubeLayers?: EffectLayer<Texture>[];
     volumeLayers?: EffectLayer<Texture>[];
     traffic?: TrafficDraw<Texture>[];
+    lines?: LineDraw<Texture>[];
     flares: number[][];
     halos?: number[][];
     turned?: number[][];
     gleams?: number[][];
     distortion?: Distortion<Texture>;
+    signals?: unknown[];
+    flareLive?: number[];
+    spares?: EffectDraws<Texture>;
     warp?: number;
 }
 export declare const layersOf: <Texture>({ layers, alphaLayers, moreLayers, shadedLayers, insideLayers, cubeLayers, volumeLayers, }: EffectDraws<Texture>) => EffectLayer<Texture>[];
@@ -94,6 +114,7 @@ export declare const warpWeight: (kind: number, warp: number, siege?: number, { 
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
     group: string;
 }
+export declare const withSpares: <Set extends EffectSet<string>>(sets: readonly Set[]) => EffectSet<string>[];
 export declare function readEffectDraws(entry: unknown): EffectDraws<string> | null;
 export interface PackedLayer<Texture> {
     first: number;
@@ -119,6 +140,10 @@ export interface PackedLayer<Texture> {
     rests: Float32Array;
     offsets: Float32Array;
     pulse: Pulse | null;
+    moves: Moves | null;
+    far: Moves | null;
+    long: Moves | null;
+    place: number[] | null;
     soft: Float32Array;
     frameNow: Float32Array;
     perVertex: boolean;
@@ -131,6 +156,11 @@ export interface PackedLayer<Texture> {
     haze: Float32Array | null;
     cube: PackedCube<Texture> | null;
     volume: PackedVolume<Texture> | null;
+    live: LiveRuns | null;
+}
+export interface LiveRuns {
+    signals: readonly unknown[];
+    runs: unknown;
 }
 export interface PackedCube<Texture> {
     maps: Texture[];
@@ -167,10 +197,16 @@ export declare function packEffects<Texture>(given: readonly EffectDraws<Texture
     vertices: Float32Array;
     indices: Uint32Array;
     layers: PackedLayer<Texture>[];
-    flares: Float32Array;
+    flares: Float32Array<ArrayBuffer>;
     flareCount: number;
     flareRuns: number[];
+    flareLive: (LiveRuns & {
+        row: number;
+    })[];
     traffic: (TrafficDraw<Texture> & {
+        warp: number;
+    })[];
+    lines: (LineDraw<Texture> & {
         warp: number;
     })[];
 };

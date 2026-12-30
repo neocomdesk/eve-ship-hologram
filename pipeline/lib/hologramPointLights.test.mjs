@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   hazeLights,
+  hullLights,
   spotLightEntry,
   spotlightLights,
   spriteLights,
+  EVERY_LIGHT_CAP,
+  EVERY_PROFILE_CAP,
   MAX_LIGHT_PROFILES,
+  moreLightLists,
   pickPointLights,
   pointLightEntry,
   planeLightEntry,
@@ -17,7 +21,12 @@ import {
   rideOf,
   rides,
   unflownProblems,
+  joinedWave,
+  waveOf,
+  wavesEntry,
 } from './hologramPointLights.mjs';
+import { factionColorSet } from './hologramSkins.mjs';
+import { signalAt } from '../../src/signals.ts';
 import * as viewer from '../../src/pointLights';
 
 const scalar = (name, ...points) => ({
@@ -69,6 +78,13 @@ describe('restLights', () => {
     close(lights[0].at, [11, 6, 3]);
     expect(lights[0].radius).toBeCloseTo(10);
     close(lights[0].light, [20, 10, 5]);
+  });
+
+  it("takes a light's own inner radius, none by default, whatever scales it", () => {
+    const root = (over) => container({ objects: [container({ lights: [point(over)] })] });
+    const inner = (over) => restLights(root(over), { scaling: [3, 3, 3] }).lights[0].inner;
+    expect(inner({ innerRadius: 4 })).toBeCloseTo(0.4);
+    expect(inner({})).toBeUndefined();
   });
 
   it('halves a flickering light by its noise, and widens it with the frame it sits in', () => {
@@ -221,7 +237,7 @@ describe('restLights', () => {
     expect(plain).not.toHaveProperty('aim');
   });
 
-  it('takes a lamp the ship steers as the rest state left it, once that state is settled', () => {
+  it('takes a light the ship steers as the rest state left it, once that state is settled', () => {
     const lamp = point({ lightProfilePath: 'p.dds' });
     const other = point({ position: [5, 0, 0] });
     const steer = (light) => ({
@@ -236,8 +252,42 @@ describe('restLights', () => {
     const driven = 'a light driven by what the ship does';
     expect(restLights(root)).toEqual({ lights: [], skipped: [driven] });
     const settled = restLights(root, {}, [], {}, undefined, true);
-    expect(settled.lights.map(({ profile }) => profile)).toEqual(['p.dds']);
-    expect(settled.skipped).toEqual([driven]);
+    expect(settled.lights.map(({ profile }) => profile)).toEqual(['p.dds', undefined]);
+    expect(settled.skipped).toEqual([]);
+  });
+
+  it('takes a faction light its colour from the faction, thinned, as a point or a spotlight', () => {
+    const lamp = point({ class: 'Tr2FactionLight', factionColor: 1, outerAngle: 60 });
+    delete lamp.color;
+    const colors = factionColorSet({ Secondary: [0.5, 0.25, 0] });
+    const root = container({ lights: [lamp, { ...lamp, isSpotlight: true, saturation: 0 }] });
+    const [round, spot] = restLights(root, {}, [], colors).lights;
+    close(round.light, [10, 5, 0]);
+    expect(round).not.toHaveProperty('spread');
+    expect(spot.spread[0]).toBeCloseTo(0.5, 4);
+    expect(new Set(spot.light.map((value) => value.toFixed(3))).size).toBe(1);
+  });
+
+  it('leaves out a light that has no colour, or that only lights particles', () => {
+    const bare = point();
+    delete bare.color;
+    const root = container({ lights: [bare, point({ flags: 2 }), point({ flags: 3 })] });
+    expect(restLights(root)).toMatchObject({ lights: [{ radius: 10 }], skipped: [] });
+  });
+
+  it('gives a spotlight its aim, its half angles in degrees as cosines, and its profile', () => {
+    const lamp = point({
+      class: 'Tr2SpotLight',
+      rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2],
+      outerAngle: 60,
+      innerAngle: 45,
+      lightProfilePath: 'p.dds',
+    });
+    const { lights, skipped } = restLights(container({ lights: [lamp] }));
+    expect(skipped).toEqual([]);
+    close(lights[0].aim, [1, 0, 0]);
+    close(lights[0].spread, [0.5, Math.SQRT1_2]);
+    expect(lights[0].profile).toBe('p.dds');
   });
 
   it('names what it cannot settle and keeps the lights it can', () => {
@@ -252,7 +302,6 @@ describe('restLights', () => {
         tinted,
         driven,
         odd,
-        { class: 'Tr2SpotLight' },
         { unread: true },
       ],
       objects: [{ class: 'EveChildParticleSystem', unread: true }],
@@ -300,8 +349,7 @@ describe('restLights', () => {
         'a light driven by a part of its file that is not read',
         'a light driven by what the ship does',
         'a light it could not read',
-        'a light of the faction colour Hull, which the faction lacks',
-        'a spot light',
+        'a light of the colour Hull, which no faction has',
         'a light driven by a Tr2CurveScalarExpression',
         'whatever a part of its file that is not read lights',
       ].toSorted()
@@ -324,7 +372,7 @@ const hazeSet = (over = {}) => ({
 });
 
 describe('lights on a moving part', () => {
-  const colors = { Hull: [1, 1, 1], Primary: [1, 1, 1] };
+  const colors = factionColorSet({ Hull: [1, 1, 1], Primary: [1, 1, 1] });
   const states = ['still', 'moving', 'moving'];
   const parts = [0, 6, 0];
 
@@ -443,7 +491,7 @@ describe('lights on a moving part', () => {
 });
 
 describe('hazeLights', () => {
-  const colors = { Hull: [1, 0.5, 0], Primary: [0, 0, 2] };
+  const colors = factionColorSet({ Hull: [1, 0.5, 0], Primary: [0, 0, 2] });
 
   it('places each light of a shown haze set, as wide as its item and coloured by the faction', () => {
     const { lights, skipped } = hazeLights([hazeSet()], colors, ['primary']);
@@ -465,6 +513,34 @@ describe('hazeLights', () => {
     expect(hazeLights([hazeSet({ visibilityGroup: 'fx' })], colors, ['fx']).lights).toHaveLength(2);
   });
 
+  it('dims a light that follows the engines to their idle level', () => {
+    const lit = (over) =>
+      hazeLights([{ items: [{ lights: [{}], ...over }] }], colors, ['primary']).lights[0];
+    close(
+      lit({ boosterGainInfluence: true }).light,
+      lit({}).light.map((value) => value / 2)
+    );
+  });
+
+  it('keeps the brightness whole and hands on the glowing core as a share of the reach', () => {
+    const lit = (light) =>
+      hazeLights([{ items: [{ lights: [light] }] }], colors, ['primary']).lights[0];
+    expect(lit({ innerScaleMultiplier: 0.85, outerScaleMultiplier: 0.9 }).inner).toBeCloseTo(
+      0.85 / 0.9
+    );
+    expect(lit({}).inner).toBe(0.5);
+    close(lit({ innerScaleMultiplier: 2 }).light, lit({}).light);
+  });
+
+  it("thins a light's colour by its own saturation", () => {
+    const [plain, grey] = [{}, { saturation: 0 }].map(
+      (light) =>
+        hazeLights([{ items: [{ colorType: 12, lights: [light] }] }], colors, ['primary']).lights[0]
+    );
+    expect(new Set(plain.light).size).toBe(3);
+    expect(new Set(grey.light.map((value) => value.toFixed(4))).size).toBe(1);
+  });
+
   it('names the lights it leaves out', () => {
     const item = (over, light = {}) => ({ colorType: 12, lights: [light], ...over });
     const { lights, skipped } = hazeLights(
@@ -472,8 +548,6 @@ describe('hazeLights', () => {
         {
           items: [
             item({ boneIndex: 3 }),
-            item({ boosterGainInfluence: true }),
-            item({}, { saturation: 0.5 }),
             item({ colorType: 14 }),
             item({ unreadable: true }),
             item({ boneIndex: 0xffffffff }),
@@ -488,10 +562,7 @@ describe('hazeLights', () => {
     expect(lights).toHaveLength(1);
     expect(skipped.toSorted()).toEqual([
       'a haze light it could not read',
-      'a haze light of the faction colour Reactor, which the faction lacks',
       'a haze light on a moving part',
-      'a haze light that follows the engines',
-      'a haze light whose colour is thinned',
     ]);
   });
 });
@@ -552,6 +623,8 @@ describe('pointLightEntry', () => {
     expect(pointLightEntry([half, half], [0, 0, 0], 1)).toMatchObject({ faint: 0, dropped: 0 });
     expect(pointLightEntry([half], [0, 0, 0], 1)).toEqual({
       entry: [],
+      inners: null,
+      waves: [],
       dropped: 0,
       faint: 1,
       profiled: 0,
@@ -581,8 +654,8 @@ describe('pointLightEntry', () => {
   });
 
   it('caps a hull at what the ring shader takes', () => {
-    expect(POINT_LIGHT_CAP).toBe(viewer.MAX_POINT_LIGHTS);
-    expect(MAX_LIGHT_PROFILES).toBe(viewer.MAX_LIGHT_PROFILES);
+    expect(EVERY_LIGHT_CAP).toBeLessThanOrEqual(viewer.MAX_POINT_LIGHTS);
+    expect(EVERY_PROFILE_CAP).toBe(viewer.MAX_LIGHT_PROFILES);
     expect(PROFILE_SAMPLES).toBe(viewer.PROFILE_SAMPLES);
   });
 
@@ -630,6 +703,23 @@ describe('pointLightEntry', () => {
   });
 });
 
+describe('moreLightLists', () => {
+  const lists = (past, ...pointLights) => ({ archon: { amarr: { past, lights: { pointLights } } } });
+
+  it('names no file for a hull whose lights all fit the released lists', () => {
+    expect(moreLightLists(lists(false, 1), lists(false, 1))).toEqual({});
+  });
+
+  it('gives every light at rest, and in siege only when siege changes them', () => {
+    expect(moreLightLists(lists(true, 1), lists(true, 1))).toEqual({
+      archon__amarr: { pointLights: [1] },
+    });
+    expect(moreLightLists(lists(false, 1), lists(true, 2))).toEqual({
+      archon__amarr: { pointLights: [1], siege: { pointLights: [2] } },
+    });
+  });
+});
+
 describe('pickPointLights', () => {
   const reader = {
     lights: async (controllers, item, colors) => {
@@ -672,6 +762,31 @@ describe('pickPointLights', () => {
       },
     });
     expect(problems).toEqual(['point lights left out on 1 hulls (hulk): a spot light']);
+  });
+
+  it('sorts a spotlight into the spot list, with its profile under a key of its own', async () => {
+    const spot = {
+      at: [1, 0, 0],
+      radius: 5,
+      light: [9, 9, 9],
+      aim: [0, 0, 1],
+      spread: [0.5, 1],
+      profile: 'a.dds',
+    };
+    const { pointLights, spotLights, spotCones, riders } = await pickPointLights({
+      reader: {
+        lights: async () => ({ lights: [spot, { ...spot, part: 2 }], skipped: [] }),
+        profile: async () => [1, 2],
+      },
+      picks: { hulk: pick() },
+      types: [['hulk', 'blue']],
+      factionGroups: { blue: ['primary'] },
+      factionColors: { blue: {} },
+    });
+    expect(pointLights).toEqual({});
+    expect(spotLights.hulk.blue).toEqual([0.1, 0, 0, 0.5, 9, 9, 9, 0, 0, 1, 0.5, 1]);
+    expect(spotCones.hulk.blue).toEqual({ profiles: [[1, 2]], of: [0] });
+    expect(riders.hulk.blue[0]).toMatchObject({ part: 2, curve: [1, 2] });
   });
 
   it('writes the cones of the lamps whose profile it could read, and names the rest', async () => {
@@ -734,6 +849,61 @@ describe('pickPointLights', () => {
     expect(pointLights).toEqual({});
     expect(spotLights.hulk.blue).toHaveLength(12);
     expect(spotLights.hulk.blue.slice(0, 7)).toEqual([0, 0, 0, 0.4, 4, 4, 4]);
+  });
+
+  it('keeps the released lists at their cap and gives every light beside them', async () => {
+    const wave = { offset: 0.5, terms: [['t', 0.25]] };
+    const lights = Array.from({ length: POINT_LIGHT_CAP + 6 }, (_, x) => ({
+      at: [x, 0, 0],
+      radius: 5,
+      light: [100 - x, 1, 1],
+      ...([3, POINT_LIGHT_CAP + 2].includes(x) ? { wave } : {}),
+    }));
+    const { pointLights, lightWaves, everyLights } = await pickPointLights({
+      reader: { lights: async () => ({ lights, skipped: [] }) },
+      picks: { archon: pick({ sets: [pick().sets[0]] }) },
+      types: [['archon', 'blue']],
+      factionGroups: { blue: ['primary'] },
+      factionColors: { blue: {} },
+    });
+    const every = everyLights.archon.blue;
+    expect(pointLights.archon.blue).toHaveLength(POINT_LIGHT_CAP * 7);
+    expect(every.past).toBe(true);
+    expect(every.lights.pointLights).toHaveLength(lights.length * 7);
+    expect(every.lights.pointLights.slice(0, POINT_LIGHT_CAP * 7)).toEqual(pointLights.archon.blue);
+    expect(lightWaves.archon.blue).toEqual({ points: [[3, 0.5, [['t', 0.25]]]] });
+    expect(every.lights.lightWaves).toEqual({
+      signals: ['t'],
+      points: [
+        [3, 0.5, 0, 0.25],
+        [POINT_LIGHT_CAP + 2, 0.5, 0, 0.25],
+      ],
+    });
+  });
+
+  it('gives every spotlight of an effect file, with its light profile and glowing core', async () => {
+    const lights = Array.from({ length: POINT_LIGHT_CAP + 6 }, (_, x) => ({
+      at: [x, 0, 0],
+      radius: 5,
+      light: [100 - x, 1, 1],
+      inner: 0.5,
+      aim: [0, 0, 1],
+      spread: [0, 1],
+      profile: `${x % 2}.dds`,
+    }));
+    const { spotLights, spotCones, everyLights } = await pickPointLights({
+      reader: { lights: async () => ({ lights, skipped: [] }), profile: async (path) => [path] },
+      picks: { archon: pick({ sets: [pick().sets[0]] }) },
+      types: [['archon', 'blue']],
+      factionGroups: { blue: ['primary'] },
+      factionColors: { blue: {} },
+    });
+    const { past, lights: every } = everyLights.archon.blue;
+    expect([spotLights.archon.blue.length / 12, spotCones.archon.blue.of.length]).toEqual([64, 64]);
+    expect([past, every.spotLights.length / 12]).toEqual([true, lights.length]);
+    expect(every.spotCones.profiles).toEqual([['0.dds'], ['1.dds']]);
+    expect(every.spotCones.of).toEqual(lights.map((_, x) => x % 2));
+    expect(every.lightInners.spots).toHaveLength(lights.length);
   });
 
   it("adds a hull's smart light lamps to its spotlight lights", async () => {
@@ -914,7 +1084,7 @@ describe('profileSamples', () => {
 });
 
 describe('spriteLights', () => {
-  const colors = { Hull: [1, 0.5, 0], Primary: [0, 0, 2] };
+  const colors = factionColorSet({ Hull: [1, 0.5, 0], Primary: [0, 0, 2] });
   const item = (over = {}, light = {}) => ({
     position: [10, 20, 30],
     colorType: 12,
@@ -947,6 +1117,14 @@ describe('spriteLights', () => {
     close(lights[0].light, [grey * 6, grey * 6, grey * 6]);
   });
 
+  it('scales the glowing core with the reach, half of it by default', () => {
+    const inner = (light, over = {}) =>
+      spriteLights([{ items: [item(over, light)] }], colors, ['primary']).lights[0].inner;
+    expect(inner({ outerScaleMultiplier: undefined })).toBe(0.5);
+    expect(inner({ outerScaleMultiplier: 4, innerScaleMultiplier: 1 })).toBe(0.25);
+    expect(inner({ outerScaleMultiplier: 4 }, { minScale: [9] })).toBe(0.25);
+  });
+
   it('takes CCP defaults: outer scale 2, rest scale 1, brightness 1, colour type 0', () => {
     const { lights } = spriteLights([{ items: [{ light: {} }] }], colors, ['primary']);
     expect(lights[0].radius).toBe(2);
@@ -966,14 +1144,13 @@ describe('spriteLights', () => {
     expect(lights).toHaveLength(1);
     expect(skipped.toSorted()).toEqual([
       'a sprite light it could not read',
-      'a sprite light of the faction colour Reactor, which the faction lacks',
       'a sprite light on a moving part',
     ]);
   });
 });
 
 describe('spotlightLights', () => {
-  const colors = { Hull: [1, 0.5, 0], PrimarySpotlight: [0, 0, 2] };
+  const colors = factionColorSet({ Hull: [1, 0.5, 0], PrimarySpotlight: [0, 0, 2] });
   const item = (over = {}, light = {}) => ({
     transform: [10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 40, 0, 1, 2, 3, 1],
     colorType: 12,
@@ -996,6 +1173,13 @@ describe('spotlightLights', () => {
     close(lights[0].light, [4 * 0.5 * 80, 2 * 0.5 * 80, 0]);
     const half = Math.atan(10 / 80);
     close(lights[0].spread, [Math.cos(half), Math.cos(half / 2)]);
+  });
+
+  it('gives a spotlight a glowing core as wide as its reach by default', () => {
+    const inner = (light) =>
+      spotlightLights([{ items: [item({}, light)] }], colors, ['primary']).lights[0].inner;
+    expect(inner({ outerScaleMultiplier: undefined })).toBe(1);
+    expect(inner({ outerScaleMultiplier: 4 })).toBe(0.25);
   });
 
   it('turns the cone and the offset with the item, and takes its angle multipliers', () => {
@@ -1034,8 +1218,38 @@ describe('spotlightLights', () => {
     expect(lights).toHaveLength(1);
     expect(skipped.toSorted()).toEqual([
       'a spotlight light it could not read',
-      'a spotlight light of the faction colour Reactor, which the faction lacks',
       'a spotlight light on a moving part',
+    ]);
+  });
+});
+
+describe('hullLights', () => {
+  const colors = factionColorSet({ Primary: [1, 0.5, 0], WhiteSpotlight: [0, 0, 2] });
+  const own = (items, over = {}) => hullLights([{ items, ...over }], colors, ['primary']);
+
+  it("reads the lights a hull lists itself, as the engine's point and spot lights", () => {
+    const { points, spots, skipped } = own([
+      { position: [1, 2, 3], radius: 20, innerRadius: 5, brightness: 0.5, noiseAmplitude: 1 },
+      { radius: 10, brightness: 1, rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], outerAngle: 60 },
+    ]);
+    expect(skipped).toEqual([]);
+    expect(points).toMatchObject([
+      { at: [1, 2, 3], radius: 20, light: [5, 2.5, 0], inner: 0.25 },
+    ]);
+    expect(points[0].wave).toEqual({
+      offset: 0,
+      terms: [[['noise', ['*', 't', 1], 2, 2, 1], 2]],
+    });
+    close(spots[0].aim, [1, 0, 0]);
+    close(spots[0].spread, [0.5, 1]);
+  });
+
+  it('leaves out other groups, dark lights and lights that show a video', () => {
+    const lamp = { radius: 20, brightness: 1 };
+    expect(own([lamp], { visibilityGroup: 'capsuleerday_25' }).points).toEqual([]);
+    expect(own([{ radius: 20 }]).points).toEqual([]);
+    expect(own([{ ...lamp, texturePath: 'dynamic:/inspacevideos' }]).skipped).toEqual([
+      'a light of its own that shows a video',
     ]);
   });
 });
@@ -1065,6 +1279,22 @@ describe('spotLightEntry', () => {
   });
 });
 
+describe('the glowing cores of the kept lights', () => {
+  const lit = (x, level, inner) => ({ at: [x, 0, 0], radius: 1, light: [level, 0, 0], inner });
+
+  it('ranks lights by what their cores leave and lists the cores in the same order', () => {
+    const { entry, inners } = pointLightEntry([lit(1, 10, 1), lit(2, 4)], [0, 0, 0], 1);
+    expect([entry[0], entry[7]]).toEqual([2, 1]);
+    expect(inners).toEqual([0, 1]);
+    expect(pointLightEntry([lit(2, 4)], [0, 0, 0], 1).inners).toBeNull();
+  });
+
+  it('does not join two lights of one place with different cores', () => {
+    const { entry } = pointLightEntry([lit(1, 10, 1), lit(1, 10, 0.5)], [0, 0, 0], 1);
+    expect(entry).toHaveLength(14);
+  });
+});
+
 describe('plane lights', () => {
   const set = {
     average: [0.5, 1, 0],
@@ -1083,13 +1313,60 @@ describe('plane lights', () => {
     const { lights } = planeLights([set], { Primary: [1, 0.5, 1, 1] }, ['primary'], [], []);
     expect(lights).toHaveLength(1);
     expect(lights[0]).toMatchObject({ at: [10, 1, 0], radius: 6 });
-    expect(planeLightEntry(lights, [0, 0, 0], 2)).toEqual([5, 0.5, 0, 3, 6, 6, 0, 0]);
+    expect(planeLightEntry(lights, [0, 0, 0], 2)).toMatchObject({
+      entry: [5, 0.5, 0, 3, 6, 6, 0, 0],
+      inners: [0.5],
+      waves: [],
+    });
   });
 
-  it('leaves a hidden set dark and names a colour the faction lacks', () => {
+  it('leaves a hidden set dark, and one of a black faction colour, without a word', () => {
     expect(planeLights([set], {}, ['other'], [], []).lights).toEqual([]);
-    expect(planeLights([set], {}, ['primary'], [], []).skipped).toEqual([
-      'a plane light of the faction colour Primary, which the faction lacks',
-    ]);
+    const black = planeLights([set], factionColorSet({}), ['primary'], [], []);
+    expect(black).toEqual({ lights: [], skipped: [] });
+  });
+});
+
+describe('waves', () => {
+  const pulse = ['loop', [0, 0, 2, 1, 4, 0], 't'];
+  const driven = (name, signal) => [{ name, axis: null, signal, at: signalAt(signal) }];
+  const light = { color: [2, 1, 0], brightness: 1, radius: 3 };
+  const at = ({ offset, terms }, time) =>
+    terms.reduce((sum, [signal, scale]) => sum + scale * signalAt(signal)(time), offset);
+
+  it('tells how bright a pulsing light is against what it is held at', () => {
+    const wave = waveOf(light, driven('brightness', pulse), 1, 3);
+    expect(at(wave, 2)).toBeCloseTo(2);
+    expect(at(wave, 4)).toBeCloseTo(0);
+  });
+
+  it('follows the noise of a light on top of its pulse', () => {
+    const noisy = { ...light, noiseAmplitude: 2, noiseFrequency: 3 };
+    const wave = waveOf(noisy, driven('brightness', pulse), 1, 6);
+    const noise = signalAt(['noise', 't', 2, 2, 1]);
+    expect(at(wave, 1.3)).toBeCloseTo((6 * 0.65 * 2 * noise(3.9)) / 6, 3);
+  });
+
+  it('gives no wave to a light that hardly moves, and says when it cannot follow one', () => {
+    expect(waveOf(light, driven('brightness', ['*', pulse, 0.01]), 1, 6)).toBeNull();
+    const both = [...driven('brightness', pulse), ...driven('radius', ['+', ['sin', 't'], 2])];
+    expect(waveOf({ ...light, scaleBrightness: false }, both, 1, 6)).not.toBeNull();
+    const odd = [...both, ...driven('noiseAmplitude', ['noise', 't', 1, 1, 1])];
+    expect(waveOf(light, odd, 1, 6)).toEqual({ unread: true });
+  });
+
+  it('adds up the waves of lights at one place by how bright each is', () => {
+    const one = { light: [3, 0, 0], wave: { offset: 0, terms: [[pulse, 1]] } };
+    const { wave } = joinedWave(one, { light: [1, 0, 0] });
+    expect(wave).toEqual({ offset: 0.25, terms: [[pulse, 0.75]] });
+    expect(joinedWave({ light: [1] }, { light: [1] })).toEqual({});
+  });
+
+  it('writes each signal once for every look that uses it', () => {
+    const looks = { a: { x: { points: [[3, 0.5, [[pulse, 0.123456]]]] } }, b: { y: { spots: [[0, 1, [[pulse, 1]]]] } } };
+    expect(wavesEntry(looks)).toEqual({
+      signals: [pulse],
+      looks: { a: { x: { points: [[3, 0.5, 0, 0.12346]] } }, b: { y: { spots: [[0, 1, 0, 1]] } } },
+    });
   });
 });

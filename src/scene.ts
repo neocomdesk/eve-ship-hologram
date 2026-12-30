@@ -7,14 +7,18 @@ import {
   createPlainTexture,
   createProgram,
   createTexture,
+  depthCopy,
   type Program,
 } from './gl.ts';
 import { MAX_DECALS, packDecalBoxes } from './decals.ts';
 import { MAX_ENGINES } from './engines.ts';
-import { areaDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
+import { areaDraws, groupedDraws, shownRuns, type TriangleRun } from './areaDraws.ts';
 import { PLAIN_LOOK, type AreaLook } from './areaLooks.ts';
+import { createModuleLayer } from './moduleLayer.ts';
+import type { ActiveModule } from './moduleLooks.ts';
 import { createHazeLayer } from './hazeLayer.ts';
 import { createBoosterLayer } from './boosterLayer.ts';
+import { boosterLamps } from './boosters.ts';
 import { createDistortionLayer } from './distortionLayer.ts';
 import { distortionShaders, warpedShaders } from './distortionShaders.ts';
 import { createEffectLayer } from './effectLayer.ts';
@@ -28,16 +32,25 @@ import { lightHues, LITE_LIGHTS, MAX_LIGHTS } from './lights.ts';
 import type { Files } from './load.ts';
 import { createBannerLayer } from './bannerLayer.ts';
 import { bannerShaders } from './bannerShaders.ts';
-import type { Logos } from './banners.ts';
+import type { Banners, Logos } from './banners.ts';
 import { createPlaneLayer } from './planeLayer.ts';
+import { createArsenal } from './arsenal.ts';
+import { createCloak, type CloakLook, type Veil } from './cloak.ts';
+import { createCloakLayer } from './cloakLayer.ts';
+import type { Arms } from './modules.ts';
 import { createTurretLayer } from './turretLayer.ts';
-import type { PlacedTurrets } from './turretLoad.ts';
+import type { LoadedTurret, PlacedTurrets } from './turretLoad.ts';
 import {
-  blendPointLights,
+  addGlows,
+  ENGINE_LAMP,
+  MOST_ENGINE_GAIN,
+  LIGHT_FLOATS,
   packPointLights,
   placeRiderLamps,
+  pointLightFade,
   type PackedPointLights,
 } from './pointLights.ts';
+import { createLightTable, gridOver, type LightTable } from './lightTable.ts';
 import {
   recessShading,
   skinEffects,
@@ -47,6 +60,7 @@ import {
   type Skin,
   type Finishes,
 } from './skin.ts';
+import { hullBox } from './hull.ts';
 import { dropFloatingPieces } from './floatingPieces.ts';
 import { unpackMoves, type MoveEntry, type Riders } from './moves.ts';
 import {
@@ -63,6 +77,8 @@ import {
 import { createPatterns } from './patterns.ts';
 import { withSiege, type SiegeEntry } from './siege.ts';
 import { unpackSpins } from './spins.ts';
+import { dirtLevel } from './dirt.ts';
+import { sunAxes, type SunPosition } from './sun.ts';
 import {
   isShift,
   overlayParts,
@@ -107,6 +123,7 @@ function unpackLayer<K extends string>(
     : null;
 }
 import {
+  BOOSTER_ALWAYS_ON,
   engineShaders,
   lightShaders,
   shadowShaders,
@@ -123,30 +140,22 @@ import {
   spotlightGlowShaders,
   boosterSpriteShaders,
   boosterFlameShaders,
+  closeFlameShaders,
 } from './shaders.ts';
 import { emitterShaders } from './emitterShaders.ts';
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
+const DARK_HULL = 4;
 const FINISH_UNIT = 13;
 const FINISH_MAPS = 3;
 const SAILED = 1;
 const DETAILED = 2;
 const FOG_FADE_SECONDS = 1.2;
-const KEY: [number, number, number] = (() => {
-  const raw = [0.539, 0.539, 0.647];
-  const length = Math.hypot(...raw);
-  return raw.map((value) => value / length) as [number, number, number];
-})();
-const SHADOW_RIGHT = (() => {
-  const raw = [KEY[2], 0, -KEY[0]];
-  const length = Math.hypot(...raw);
-  return raw.map((value) => value / length) as [number, number, number];
-})();
-const SHADOW_UP: [number, number, number] = [
-  KEY[1] * SHADOW_RIGHT[2] - KEY[2] * SHADOW_RIGHT[1],
-  KEY[2] * SHADOW_RIGHT[0] - KEY[0] * SHADOW_RIGHT[2],
-  KEY[0] * SHADOW_RIGHT[1] - KEY[1] * SHADOW_RIGHT[0],
-];
+const THROTTLE_SECONDS = 2;
+const LONGEST_STEP = 0.1;
+const GUN_SHADOW_SECONDS = 0.1;
+const CHILDREN_SHOWN = 0.5;
+const engineGain = (throttle: number) => 1 + throttle * (MOST_ENGINE_GAIN - 1);
 const PLAIN_SURFACE = [200, 0, 0, 0];
 const OPEN_EVERYWHERE = [255, 255, 255, 255];
 const PLAIN_DECAL_SURFACE = [128, 128, 102, 255];
@@ -155,6 +164,7 @@ const WHITE_HEAT = 2;
 const WHITE = [1, 1, 1];
 const DUST_UNIT = 11;
 const HEAT_UNIT = 12;
+const LIGHT_UNIT = 1;
 const CONE_LENGTH = 0.65;
 const CONE_WIDTH = 0.6;
 
@@ -179,19 +189,23 @@ interface PaintLook {
   decalBuffer: WebGLBuffer | null;
   occlusion: WebGLTexture | null;
   pattern: ReturnType<typeof createPatterns>;
+  dark: number | null;
   finishes: Finishes<WebGLTexture>['sets'];
   pointCount: number;
-  pointBuffer: WebGLBuffer | null;
+  pointTable: LightTable;
+  pointsStale: boolean;
   points: PackedPointLights;
   restPoints: PackedPointLights;
   siegePoints: PackedPointLights | null;
+  siegeFade: ((along: number) => PackedPointLights) | null;
   pointsAt: number;
   looks: readonly AreaLook[];
   dustNoise: WebGLTexture | null;
   heatNoise: WebGLTexture | null;
-  packed: (banners: number[]) => { rest: PackedPointLights; siege: PackedPointLights | null };
-  bannerLights: number[][];
+  packed: (banners: BannerLamps) => { rest: PackedPointLights; siege: PackedPointLights | null };
+  bannerLights: BannerLamps;
 }
+type BannerLamps = Pick<Banners<unknown>, 'lights' | 'inners'>;
 export const SCENE_SHADERS = [
   skinShaders,
   shadowShaders,
@@ -212,10 +226,12 @@ export const SCENE_SHADERS = [
   spotlightGlowShaders,
   boosterSpriteShaders,
   boosterFlameShaders,
+  closeFlameShaders,
   emitterShaders,
 ] as const;
 
 export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, ghost: Ghost) {
+  const sceneDepth = depthCopy(gl);
   const programs = {
     skin: createProgram(gl, skinShaders),
     shadow: createProgram(gl, shadowShaders),
@@ -271,6 +287,16 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   const spotlights = createSpotlightLayer(gl);
   const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
   const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
+  const arsenal = createArsenal(gl, hull, turrets, effects.another);
+  const fitted = createModuleLayer(gl, effects.another, hull);
+  const cloak = createCloak<CloakLook<ImageBitmap>>();
+  const cloaked = createCloakLayer(gl, hull);
+  let veil: Veil = cloak.veil();
+  const throttle = ramp();
+  let playing = 0;
+  let glowing = false;
+  let gunsAimed = false;
+  let gunShadowAt = 0;
   gl.useProgram(programs.skin.program);
   gl.uniform3fv(programs.skin.uniform('centre'), hull.centre);
   gl.uniform1f(programs.skin.uniform('size'), hull.size);
@@ -285,19 +311,17 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   gl.uniformBlockBinding(programs.skin.program, decalBlock, 0);
   gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, decalBuffer);
   gl.bufferData(gl.UNIFORM_BUFFER, packDecalBoxes([]), gl.STATIC_DRAW);
-  const pointBuffer = gl.createBuffer();
-  const pointBlock = gl.getUniformBlockIndex(programs.skin.program, 'PointLights');
-  gl.uniformBlockBinding(programs.skin.program, pointBlock, 1);
-  gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, pointBuffer);
-  gl.bufferData(gl.UNIFORM_BUFFER, packPointLights(null).block, gl.STATIC_DRAW);
+  const lightGrid = gridOver(hullBox(hull));
+  gl.uniform1i(programs.skin.uniform('lightTable'), LIGHT_UNIT);
+  gl.uniform3fv(programs.skin.uniform('gridLow'), lightGrid.low);
+  gl.uniform3fv(programs.skin.uniform('gridScale'), lightGrid.scale);
+  gl.uniform3iv(programs.skin.uniform('gridCells'), lightGrid.cells);
   gl.uniform1i(programs.skin.uniform('surface'), 6);
   gl.uniform1i(programs.skin.uniform('occlusionMap'), 7);
   gl.uniform1i(programs.skin.uniform('dustNoise'), DUST_UNIT);
   gl.uniform1i(programs.skin.uniform('heatNoise'), HEAT_UNIT);
   for (let i = 0; i < FINISH_MAPS; i++)
     gl.uniform1i(programs.skin.uniform(`finishMap${i}`), FINISH_UNIT + i);
-  gl.uniform3fv(programs.skin.uniform('shadowRight'), SHADOW_RIGHT);
-  gl.uniform3fv(programs.skin.uniform('shadowUp'), SHADOW_UP);
   for (const followed of [
     programs.light,
     programs.engine,
@@ -315,9 +339,20 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   gl.useProgram(programs.shadow.program);
   gl.uniform3fv(programs.shadow.uniform('centre'), hull.centre);
   gl.uniform1f(programs.shadow.uniform('size'), hull.size);
-  gl.uniform3fv(programs.shadow.uniform('shadowRight'), SHADOW_RIGHT);
-  gl.uniform3fv(programs.shadow.uniform('shadowUp'), SHADOW_UP);
-  gl.uniform3fv(programs.shadow.uniform('keyDirection'), KEY);
+  let shadowStale = false;
+  const setSun = (sun: SunPosition | null) => {
+    const { towards, right, up } = sunAxes(sun);
+    for (const lit of [programs.skin, programs.shadow]) {
+      gl.useProgram(lit.program);
+      gl.uniform3fv(lit.uniform('keyDirection'), towards);
+      gl.uniform3fv(lit.uniform('shadowRight'), right);
+      gl.uniform3fv(lit.uniform('shadowUp'), up);
+    }
+    effects.setSun(towards);
+    arsenal.setSun(towards);
+    shadowStale = true;
+  };
+  setSun(null);
   const shadowTexture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, shadowTexture);
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE);
@@ -418,21 +453,25 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         ? restPoints
         : along >= 1
           ? siegePoints
-          : blendPointLights(restPoints, siegePoints, along);
+          : (worn.siegeFade ??= pointLightFade(restPoints, siegePoints))(along);
     worn.pointCount = worn.points.count;
     if (lastPosed !== null) placeRiderLamps(worn.points, lastPosed, hull.centre, hull.size);
-    gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, worn.points.block);
+    worn.pointsStale = true;
+  };
+  const swayLights = (worn: PaintLook, seconds: number) => {
+    if (worn.points.live?.apply(live.animating ? seconds : 0)) worn.pointsStale = true;
+  };
+  const sendLights = (worn: PaintLook) => {
+    if (!worn.pointsStale) return;
+    worn.pointsStale = false;
+    worn.pointTable.write(lightGrid, worn.points, worn.pointCount);
   };
   const placeLamps = (posed: Posed) => {
     lastPosed = posed;
     for (const worn of [look, before]) {
       if (worn === null || worn.points.riders.length === 0) continue;
-      const { spots, aims } = worn.points;
       placeRiderLamps(worn.points, posed, hull.centre, hull.size);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, spots);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, aims.byteOffset, aims);
+      worn.pointsStale = true;
     }
   };
   const poseSpins = (posed: Posed, seconds: number | null, now: number | null = seconds) => {
@@ -461,6 +500,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     }
   };
   const renderShadow = () => {
+    shadowStale = false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFramebuffer);
     gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
     gl.disable(gl.BLEND);
@@ -491,8 +531,21 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         ? skin.decals
         : null;
     const { pointLights, pointCones, spotLights, riderLamps, planeLights, siege } = skin;
-    const packed = (extra: number[]) => ({
-      rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra),
+    const spotCones = { spots: skin.spotCones, riders: skin.riderLampCones };
+    const engineLamps = skin.boosters ? boosterLamps(skin.boosters, hull.size, BOOSTER_ALWAYS_ON) : [];
+    const inners = { ...skin.lightInners, riders: skin.riderLampInners };
+    const packedWith = (extra: number[], extraInners: number[]) => ({
+      rest: packPointLights(
+        pointLights,
+        pointCones,
+        spotLights,
+        riderLamps,
+        planeLights,
+        extra,
+        { ...inners, extra: extraInners },
+        spotCones,
+        skin.lightWaves
+      ),
       siege: siege
         ? packPointLights(
             siege.pointLights ?? pointLights,
@@ -500,14 +553,30 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
             siege.spotLights ?? spotLights,
             siege.riderLamps ?? riderLamps,
             planeLights,
-            extra
+            extra,
+            {
+              points: (siege.pointLights === undefined ? inners : siege.lightInners)?.points,
+              spots: (siege.spotLights === undefined ? inners : siege.lightInners)?.spots,
+              planes: inners.planes,
+              riders: siege.riderLamps ? siege.riderLampInners : inners.riders,
+              extra: extraInners,
+            },
+            {
+              spots: siege.spotLights === undefined ? spotCones.spots : siege.spotCones,
+              riders: siege.riderLamps ? siege.riderLampCones : spotCones.riders,
+            },
+            siege.lightWaves
           )
         : null,
     });
-    const bannerLights = skin.banners?.lights ?? [];
+    const engineInners = Array<number>(engineLamps.length / LIGHT_FLOATS).fill(ENGINE_LAMP);
+    const packed = ({ lights, inners: own }: BannerLamps) =>
+      packedWith([...lights.flat(), ...engineLamps], [...own, ...engineInners]);
+    const bannerLights = skin.banners ?? { lights: [], inners: [] };
     const { rest: points, siege: siegePoints } = packed(banners.lights(bannerLights));
+    const pointTable = createLightTable(gl, LIGHT_UNIT);
     const pattern = createPatterns(gl, programs.skin, openEverywhere);
-    pattern.set(skin.pattern);
+    pattern.set(skin.pattern, skin.design?.blend);
     return {
       sets: skin.sets.map((image) => (image ? createTexture(gl, [image]) : null)),
       normals: skin.normals.map((image) => (image ? createTexture(gl, [image]) : null)),
@@ -520,6 +589,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       decalBuffer: uniformBuffer(packDecalBoxes(decals?.items ?? [], decals?.repeats)),
       occlusion: shading ? createFlatTexture(gl, shading) : null,
       pattern,
+      dark: skin.design?.dark ?? null,
       looks: skin.areaLooks?.looks ?? [PLAIN_LOOK],
       dustNoise: skin.noise?.dust ? createTexture(gl, [skin.noise.dust]) : null,
       heatNoise: skin.noise?.heat ? createTexture(gl, [skin.noise.heat]) : null,
@@ -527,10 +597,12 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         (set) => set && { ...set, maps: set.maps.map((map) => createTexture(gl, [map])) }
       ),
       pointCount: points.count,
-      pointBuffer: uniformBuffer(points.block),
+      pointTable,
+      pointsStale: true,
       points,
       restPoints: points,
       siegePoints,
+      siegeFade: null,
       pointsAt: 0,
       packed,
       bannerLights,
@@ -540,11 +612,11 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     const { rest, siege } = worn.packed(banners.lights(worn.bannerLights));
     worn.restPoints = rest;
     worn.siegePoints = siege;
+    worn.siegeFade = null;
     worn.pointsAt = 0;
     worn.points = rest;
     worn.pointCount = worn.points.count;
-    gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, worn.points.block);
+    worn.pointsStale = true;
   };
   const dropLook = (worn: PaintLook | null) => {
     if (worn === null) return;
@@ -561,7 +633,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     ])
       gl.deleteTexture(texture);
     gl.deleteBuffer(worn.decalBuffer);
-    gl.deleteBuffer(worn.pointBuffer);
+    worn.pointTable.drop();
     worn.pattern.set([]);
   };
   let look: PaintLook | null = null;
@@ -582,7 +654,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   const tall = ghost.heights;
   const around: [number, number] = [-hull.radius / hull.size, hull.radius / hull.size];
   const drawPaint = (select: (program: Program) => void, worn: PaintLook, old: boolean) => {
-    const { colors: hullPaint, paints, pattern } = worn;
+    if (veil.hidden >= 1) return;
+    const { colors: hullPaint, paints, pattern, dark } = worn;
     if (fill < 1 || sweep < 1) gl.enable(gl.CULL_FACE);
     select(programs.skin);
     let painted = '';
@@ -590,7 +663,6 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       const key = `${type}:${index}`;
       if (key === painted) return;
       painted = key;
-      pattern.patterned(type !== TURRET_PAINT);
       const { materials, glow } =
         type === TURRET_PAINT
           ? { ...hullPaint, materials: turretMaterials(hullPaint) }
@@ -608,6 +680,9 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       gl.uniform3fv(programs.skin.uniform('slotDust'), sent.dust);
       gl.uniform1fv(programs.skin.uniform('slotGloss'), sent.gloss);
       const { cut, paint: paintScale, heat, tone } = worn.looks[index] ?? PLAIN_LOOK;
+      pattern.patterned(type !== TURRET_PAINT && !(cut && dark !== null));
+      const flat = dark !== null && type === DARK_HULL ? dark / 3 : -1;
+      gl.uniform1f(programs.skin.uniform('flatMaterial'), flat);
       const heatColour = heat && (tone === WHITE_HEAT ? WHITE : hullPaint.heat?.[tone]);
       gl.uniform3fv(programs.skin.uniform('glowColor'), heatColour || sent.glow);
       gl.uniform1f(programs.skin.uniform('cutout'), cut ? 1 : 0);
@@ -622,8 +697,14 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     gl.uniform1f(programs.skin.uniform('grain'), clean ? 0 : 1);
     gl.uniform1f(programs.skin.uniform('time'), live.animating ? time : 0);
     gl.uniform1f(programs.skin.uniform('warp'), warping.body(time));
+    gl.uniform1f(programs.skin.uniform('powered'), veil.lit);
+    gl.uniform1f(programs.skin.uniform('engineGain'), engineGain(throttle.at(time)));
+    gl.uniform4fv(programs.skin.uniform('veil'), [
+      ...veil.centre.map((value, axis) => (value - hull.centre[axis]!) / hull.size),
+      (veil.reach / hull.size) ** 2,
+    ]);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, worn.decalBuffer);
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, worn.pointBuffer);
+    worn.pointTable.bind();
     gl.uniform1i(programs.skin.uniform('pointCount'), worn.pointCount);
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);
@@ -685,23 +766,27 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       turrets.draw();
       opaques.draw();
     }
+    worn.pointTable.release();
     gl.disable(gl.CULL_FACE);
   };
-  const drawGlows = (select: (program: Program) => void) => {
+  const childrenFill = () => (veil.lit > CHILDREN_SHOWN ? fill * fill : 0);
+  const drawGlows = (select: (program: Program) => void, eye: Eye) => {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     gl.depthMask(false);
-    boosters.draw(select, live.animating ? time : 0, fill * fill, warping.engines(time));
+    const run = childrenFill();
+    const dimmed = fill * fill * dip * veil.lit;
+    boosters.draw(select, live.animating ? time : 0, run, warping.engines(time), throttle.at(time));
     if (engines.length > 0 && !boosters.shown) {
       select(programs.engine);
       gl.uniform4fv(programs.engine.uniform('engines'), engines.flat());
       gl.uniform4fv(programs.engine.uniform('cones'), engineLooks);
       gl.uniform1f(programs.engine.uniform('time'), time);
-      gl.uniform1f(programs.engine.uniform('fill'), fill * fill);
+      gl.uniform1f(programs.engine.uniform('fill'), run);
       gl.uniform1f(programs.engine.uniform('mode'), 1);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, engines.length);
     }
-    if (spotlights.count > 0) spotlights.draw(select, fill * fill * dip);
+    if (spotlights.count > 0) spotlights.draw(select, dimmed);
     else if (cones.length > 0) {
       select(programs.engine);
       gl.uniform4fv(
@@ -714,36 +799,49 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         cones.flatMap(([, , , , , , tone]) => layerColors?.spotlight?.[tone] ?? [0.8, 0.9, 1])
       );
       gl.uniform1f(programs.engine.uniform('time'), time);
-      gl.uniform1f(programs.engine.uniform('fill'), fill * fill * dip);
+      gl.uniform1f(programs.engine.uniform('fill'), dimmed);
       gl.uniform1f(programs.engine.uniform('mode'), 2);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cones.length);
     }
     const most = lite ? LITE_LIGHTS : MAX_LIGHTS;
-    lights.draw(select, time, fill * fill * dip, warping.body(time), most);
+    lights.draw(select, time, dimmed, warping.body(time), most);
     gl.depthMask(true);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
+    arsenal.draw(select, eye.position, live.animating ? time : 0, fill * fill);
+    fitted.draw(select, {
+      time: live.animating ? time : 0,
+      fill: fill * fill * veil.lit,
+      away: warping.body(time),
+      hull: glowRuns,
+      posed: spins,
+    });
   };
-  const drawSkin = (select: (program: Program) => void) => {
+  const drawSkin = (select: (program: Program) => void, eye: Eye) => {
     if (look === null || fill <= 0) return;
     light.bind();
     gl.enable(gl.DEPTH_TEST);
     drawPaint(select, look, false);
     if (before !== null) drawPaint(select, before, true);
+    sceneDepth.spoil();
     const scroll = live.animating ? time : 0;
+    const { look: hiding } = cloak;
+    const veiled = { veil, time: scroll, fill: fill * fill, hull: glowRuns, posed: spins };
+    if (hiding) cloaked.draw(select, hiding, veiled);
     const warped = warping.body(time);
-    const shown = fill * fill * dip;
+    const shown = childrenFill() * dip;
+    const attached = fill * fill * dip * veil.lit;
     const sieged = sieging.at(time);
     const flight = { speed: warping.lamps(time), colour: warping.colour(time) };
     effects.draw(select, scroll, shown, warped, true, sieged, flight);
-    glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
-    planes.draw(select, scroll, shown, !live.animating);
-    banners.draw(select, scroll, shown);
-    haze.draw(select, shown, warping.engines(time));
+    glows.draw(select, live.animating ? glowClock : 0, attached, glowRuns, warped);
+    planes.draw(select, scroll, attached, !live.animating);
+    banners.draw(select, scroll, attached);
+    haze.draw(select, attached, Math.max(warping.engines(time), throttle.at(time)));
     effects.draw(select, scroll, shown, warped, false, sieged, flight);
     const left = shedding.left(time);
-    const fogFill = fill * fill * left.fog;
-    const emitterFill = fill * fill * left.emitters;
+    const fogFill = childrenFill() * left.fog;
+    const emitterFill = childrenFill() * left.emitters;
     const fogMix = warpMix(warped, warpFogged, sieged, siegeLooks.fog);
     if (fogMix.rest > 0) fog.draw(select, scroll, fogFill * fogMix.rest);
     if (fogMix.inWarp > 0) warpFog.draw(select, scroll, fogFill * fogMix.inWarp);
@@ -763,8 +861,9 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       events.siegeExit.draw(select, scroll, emitterFill, lite);
       events.warpExit.draw(select, scroll, emitterFill, lite);
     }
-    drawGlows(select);
-    const bends = !lite && distortion.gather(select, scroll, shown, warped, sieged, flight);
+    drawGlows(select, eye);
+    const bent = hiding && veil.reach > 0 ? () => cloaked.bend(select, hiding, veiled) : null;
+    const bends = !lite && distortion.gather(select, scroll, shown, warped, sieged, flight, bent);
     light.resolve();
     gl.disable(gl.DEPTH_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -775,22 +874,64 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     gl.disable(gl.BLEND);
     if (bends) distortion.apply((gl.canvas as HTMLCanvasElement).clientWidth);
   };
+  const shineGuns = () => {
+    const glows = arsenal.busy ? arsenal.glows() : [];
+    if (glows.length === 0 && !glowing) return;
+    glowing = glows.length > 0;
+    for (const worn of [look, before]) {
+      if (worn === null) continue;
+      worn.pointCount = addGlows(worn.points, glows);
+      worn.pointsStale = true;
+    }
+  };
+  const runGuns = (elapsed: number, unfolding: boolean) => {
+    if (warpLayer.kind === 'warp') arsenal.recall();
+    arsenal.hold(unfolding || warpLayer.kind === 'warp' || cloak.look !== null);
+    const aimed = gunsAimed;
+    gunsAimed = arsenal.busy;
+    if (!gunsAimed && !aimed) return false;
+    const turned = arsenal.aiming;
+    if (live.animating) playing += elapsed;
+    const loop = live.animating ? time : 0;
+    arsenal.advance(elapsed, live.animating, spins, loop, playing);
+    gunsAimed = arsenal.busy;
+    if (!turned && !arsenal.aiming) return false;
+    const due = !lite && time - gunShadowAt >= GUN_SHADOW_SECONDS;
+    if (arsenal.aiming && live.animating && !due) return false;
+    gunShadowAt = time;
+    return true;
+  };
   const draw = (eye: Eye, seconds = 0) => {
+    const elapsed = Math.min(LONGEST_STEP, Math.max(0, seconds - time));
     glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
     time = seconds;
-    for (const worn of [look, before]) if (worn !== null) lightSiege(worn, sieging.at(seconds));
+    for (const worn of [look, before]) {
+      if (worn === null) continue;
+      lightSiege(worn, sieging.at(seconds));
+      swayLights(worn, seconds);
+    }
     const shifting = layersMoving(seconds);
     const turretsShifting = turrets.moving(seconds);
     turrets.pose(seconds, live.animating ? seconds : null);
     const looping = live.posing || (live.animating && siegeLoops());
     const hullPosed = spins !== null && (looping || shifting || clipsPending);
     if (hullPosed && spins !== null) poseSpins(spins, looping ? seconds : null, seconds);
-    if (colors !== null && (hullPosed || turretsShifting || turretsPending)) renderShadow();
+    fitted.advance(elapsed, live.animating);
+    cloak.advance(elapsed, live.animating);
+    veil = cloak.veil();
+    const gunsMoved = runGuns(elapsed, turretsShifting);
+    shineGuns();
+    for (const worn of [look, before]) if (worn !== null) sendLights(worn);
+    if (
+      colors !== null &&
+      (hullPosed || turretsShifting || turretsPending || gunsMoved || shadowStale)
+    )
+      renderShadow();
     clipsPending = shifting;
     turretsPending = turretsShifting;
     const select = ghost.select(eye);
     ghost.ground(select, seconds, space, (fill < 1 && before === null) || colors === null);
-    drawSkin(select);
+    drawSkin(select, eye);
   };
   const requestClip = <K extends string>(
     layer: ClipLayer<K>,
@@ -814,6 +955,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       events.warpExit.restart(kind === 'rest' ? starts : null);
     }
     requestClip(warpLayer, kind, animate, starts, seconds);
+    if (kind === 'warp' && !animate) arsenal.stow();
     turrets.setWarp(kind, animate, starts, seconds);
     turretsPending = true;
   };
@@ -885,9 +1027,9 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       lightBones = followed.bones;
       follows = followed.slots;
       gl.bindBuffer(gl.ARRAY_BUFFER, boneBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, spins.bones, gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(spins.bones), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(3);
-      gl.vertexAttribPointer(3, 1, gl.UNSIGNED_BYTE, false, 1, 0);
+      gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 4, 0);
       poseSpins(spins, null);
     }
     if (siegeLayer.kind === 'warp' && siegeLeavesWarp()) moveToWarp('rest', false, time);
@@ -913,6 +1055,11 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   return {
     draw,
     setPose,
+    setSun,
+    setDirt(level: number | null) {
+      gl.useProgram(programs.skin.program);
+      gl.uniform1f(programs.skin.uniform('dirtLevel'), dirtLevel(level));
+    },
     setSiegeEntry: (entry: StanceEntry | null) => setClips(siegeLayer, entry),
     setSiege(on: boolean, animate: boolean, seconds: number) {
       let starts = seconds;
@@ -942,6 +1089,9 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         layersMoving(seconds) ||
         turrets.moving(seconds) ||
         warping.moving(seconds) ||
+        throttle.moving(seconds) ||
+        cloak.moving ||
+        gunsAimed !== arsenal.busy ||
         sieging.moving(seconds)
       );
     },
@@ -965,6 +1115,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         draws,
         look.sets.map((texture) => texture !== null)
       );
+      draws = draws.map(groupedDraws);
       renderShadow();
       return reach;
     },
@@ -973,7 +1124,11 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       engines = skin.engines.slice(0, MAX_ENGINES);
       boosters.set(skin.boosters);
       cones = skin.cones.slice(0, 8);
-      lights.set(skin.lights, lightHues(skin.lights, skin.colors.lightColors, skin.lightTones));
+      lights.set(
+        skin.lights,
+        lightHues(skin.lights, skin.colors.lightColors, skin.lightTones),
+        skin.lightSizes
+      );
       spotlights.set(skin.spotlights);
       lookRiders();
       lights.follow(follows);
@@ -1038,7 +1193,23 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     setTurrets(placed: PlacedTurrets[]) {
       turrets.set(placed);
       turrets.pose(time, null);
+      arsenal.place(placed);
       if (colors !== null) renderShadow();
+    },
+    arm(turret: LoadedTurret, arms: Arms) {
+      arsenal.arm(turret, arms);
+    },
+    setGuns(slots: ReadonlySet<number>) {
+      arsenal.want(slots);
+    },
+    setModules(modules: readonly ActiveModule[], animate: boolean) {
+      fitted.run(modules, live.animating);
+      arsenal.run(modules, live.animating);
+      const hiding = modules.find(({ kind }) => kind === 'cloak')?.look;
+      cloak.want(hiding?.kind === 'cloak' ? hiding : null, animate && live.animating);
+    },
+    setThrottle(on: boolean, animate: boolean, seconds: number) {
+      throttle.start(on ? 1 : 0, seconds, animate ? THROTTLE_SECONDS : 0, seconds);
     },
     setEmblems(logos: Logos) {
       banners.wear(logos);
@@ -1047,6 +1218,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     },
     setOpaques(placed: PlacedTurrets[]) {
       opaques.set(placed);
+      opaques.dropUnplaced();
       if (colors !== null) renderShadow();
     },
     setAlive(alive: boolean) {

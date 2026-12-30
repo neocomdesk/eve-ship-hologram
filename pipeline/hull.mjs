@@ -8,6 +8,7 @@ import {
   readBannerSets,
   readChildSets,
   readHazeSets,
+  readLightSets,
   readLocatorSets,
   readControllers,
   readDecalSets,
@@ -27,6 +28,8 @@ import { lightsPlanes } from './lib/hologramPointLights.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
 import { unpackOodle1 } from './vendor/oodle1.mjs';
 import { packHull } from './lib/hologramHull.mjs';
+import { cloakStarts } from './lib/hologramCloaks.mjs';
+import { hullShape } from './lib/hologramModules.mjs';
 import { unpackHull } from '../src/hull.ts';
 import { createLoopReader, readSpins } from './spins.mjs';
 import {
@@ -34,6 +37,7 @@ import {
   coneBones,
   pickLights,
   lightBones,
+  lightSizes,
   lightTones,
   spriteLineSprites,
   triangleAreas,
@@ -50,7 +54,7 @@ import { restPlaced } from './lib/hologramMoves.mjs';
 import { dropFloatingPieces } from '../src/floatingPieces.ts';
 import { DISTANCE } from '../src/camera.ts';
 import { LOCATOR, turretMounts } from './lib/hologramTurrets.mjs';
-import { boosterRows } from './lib/hologramBoosters.mjs';
+import { boosterRows, closeCells, lampScales } from './lib/hologramBoosters.mjs';
 import { blockedByType } from './lib/hologramPaints.mjs';
 
 const lightSets = (hull) => [
@@ -165,12 +169,21 @@ async function readHull(hullName) {
       mesh: await savedFile('hulls', hullName, packed.bytes, 'hull'),
       normalMaps: packed.normalMaps,
     };
+    const shape = hullShape(hull, mesh.vertices.map((vertex) => vertex.position));
+    if (shape) found.shape = shape;
+    const veil = cloakStarts(hull.boundingSphere, readLocatorSets(hull));
+    if (veil) found.veil = veil;
     found.engines = readEngines(file, hull);
     const { centre, size } = hullFrame(hull);
     const banners = readBannerSets(hull);
     if (banners.length > 0) found.banners = { sets: banners, centre, size };
     const boosters = boosterRows(hull.booster?.items, centre, size, found.engines);
-    if (boosters.length > 0) found.boosters = boosters;
+    if (boosters.length > 0)
+      found.boosters = {
+        items: boosters,
+        closeCells: closeCells(hull.booster?.items),
+        lampScales: lampScales(hull.booster?.items),
+      };
     try {
       const sets = readSpotlightSets(hull);
       const picked = pickCones(sets, centre, size);
@@ -183,6 +196,7 @@ async function readHull(hullName) {
     try {
       lamps = lightSets(hull);
       found.lights = pickLights(lamps, centre, size, DISTANCE * hull.boundingSphere[3]);
+      if (found.lights.length > 0) found.lightSizes = lightSizes(lamps, size);
       const tones = lightTones(lamps, hull.sof6 === true);
       if (tones) found.lightTones = tones;
     } catch (error) {
@@ -248,6 +262,7 @@ async function readHull(hullName) {
         };
         found.smart = {
           sets,
+          controllers: readControllers(hull),
           locatorSets: readLocatorSets(hull),
           centre,
           size,
@@ -262,6 +277,7 @@ async function readHull(hullName) {
           planes: await planeLightSets(hull, problems, hullName),
           sets: readChildSets(hull),
           haze: readHazeSets(hullBytes),
+          lamps: readLightSets(hull),
           sprites: hull.sof6 === true ? readSpriteSets(hull) : [],
           spots: hull.sof6 === true ? readSpotlightSets(hull) : [],
           controllers: readControllers(hull),

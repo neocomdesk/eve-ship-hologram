@@ -19,6 +19,7 @@ describe('pickBanners', () => {
     expect(pickBanners(hull([banner]), ['primary'], [0, 0, 5])).toEqual({
       items: [[1, 1, 0, 0, 0, 0, 0, 1, 0.4, 0.2, 0.2, 0, 0, 5]],
       lights: [[1, 0, 0, 0.4, 4, 1, 1]],
+      inners: [0.3],
     });
   });
 

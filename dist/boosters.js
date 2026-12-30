@@ -1,4 +1,3 @@
-import { fixedBoosterLook } from "./materialFixes.js";
 export const BOOSTER_FLOATS = 14;
 export const MAX_BOOSTERS = 48;
 export const SPRITE_FLOATS = 8;
@@ -6,6 +5,24 @@ export const PACKED_FLOATS = 16;
 const isNumbers = (value, length) => Array.isArray(value) &&
     (length === undefined || value.length === length) &&
     value.every((item) => typeof item === 'number');
+const isCloseShape = (value) => {
+    const shape = value;
+    return (isNumbers(shape?.colors, 8) &&
+        isNumbers(shape.speeds, 2) &&
+        isNumbers(shape.starts, 6) &&
+        isNumbers(shape.ends, 6));
+};
+function readClose(look, noise, cells, boosters) {
+    if (typeof look?.gradient !== 'string' ||
+        typeof noise !== 'string' ||
+        !isNumbers(cells, boosters) ||
+        !isNumbers(look.frequencies, 6) ||
+        !Array.isArray(look.shapes) ||
+        look.shapes.length !== 2 ||
+        !look.shapes.every(isCloseShape))
+        return null;
+    return { look, cells, noise, gradient: look.gradient };
+}
 export function readBoosters(entry, looks, faction) {
     const hull = entry;
     const all = looks;
@@ -22,12 +39,14 @@ export function readBoosters(entry, looks, faction) {
         return null;
     return {
         items: items,
-        look: fixedBoosterLook(look),
+        look,
         sprite: all.sprite,
         shape: look.shape,
         gradient: look.gradient,
         glowNoise: all.glowNoise,
         flameNoise: all.flameNoise,
+        close: readClose(look.close, all.closeNoise, hull?.closeCells, items.length),
+        lampScales: isNumbers(hull?.lampScales, items.length) ? hull.lampScales : [],
     };
 }
 const seed = (i) => {
@@ -70,13 +89,26 @@ export function boosterSprites(items, look, size) {
     });
     return sprites;
 }
-export function packBoosters(items, follow = (engine) => engine) {
+export function boosterLamps({ items, look: { lamp }, lampScales }, size, intensity) {
+    if (!lamp || lampScales.length !== items.length)
+        return [];
+    return items.flatMap((row, i) => {
+        const radius = Math.max(length(row, 3), length(row, 6)) * lampScales[i] * lamp.radius * intensity;
+        return [
+            ...[0, 1, 2].map((axis) => row[axis] - row[9 + axis] * lamp.offset),
+            radius,
+            ...lamp.color.map((value) => value * radius * size),
+        ];
+    });
+}
+export function packBoosters(items, follow = (engine) => engine, closeCells = []) {
     const packed = new Float32Array(items.length * PACKED_FLOATS);
     items.forEach((row, i) => {
         packed.set(row.slice(0, 12), i * PACKED_FLOATS);
         packed[i * PACKED_FLOATS + 12] = row[12];
         packed[i * PACKED_FLOATS + 13] = seed(i + 101);
         packed[i * PACKED_FLOATS + 14] = follow(row[13]);
+        packed[i * PACKED_FLOATS + 15] = closeCells[i] ?? 0;
     });
     return packed;
 }

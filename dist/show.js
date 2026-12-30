@@ -5,6 +5,10 @@ import { slowFrames } from "./fog.js";
 import { createScene, SCENE_SHADERS } from "./scene.js";
 import { createGhost, GHOST_SHADERS } from "./ghost.js";
 import { compileAhead } from "./gl.js";
+import { moduleShaders } from "./moduleLayer.js";
+import { sparkShaders } from "./emitterShaders.js";
+import { MISSILE_SHADERS } from "./missileShaders.js";
+import { STRETCH_SHADERS } from "./stretchShaders.js";
 import { skinBitmaps } from "./skin.js";
 import { layerDip, layerLook, layersDue, nextSkinStep, SWITCH_MS, } from "./skinSwitch.js";
 import { isStanceKind } from "./stances.js";
@@ -29,7 +33,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, sieges, siege = false, highSlots, subsystems, transparent = false, padding = 0, skinTransition = 'blocks', turrets, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, sieges, siege = false, highSlots, subsystems, transparent = false, padding = 0, sun = null, dirt = null, skinTransition = 'blocks', turrets, active = {}, arms, modules, }) {
     signal.throwIfAborted();
     const loading = loadFiles(hologram, typeId, signal);
     const closeFiles = () => void loading.then(({ normalMaps, grid, nebula }) => {
@@ -161,6 +165,10 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         scene = full;
         full.setTransition(skinTransition);
         full.setLite(lite());
+        if (sun)
+            full.setSun(sun);
+        if (dirt !== null)
+            full.setDirt(dirt);
         if (isStanceKind(stance))
             full.setStance(stance, false, performance.now() / 1000);
         const posed = pose
@@ -193,6 +201,60 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     let turretRequest = 0;
     let fitSlots = highSlots ?? [];
     let fitSubsystems = subsystems ?? [];
+    let placedTurrets = [];
+    let running = active;
+    let moduleRequest = 0;
+    const armGuns = async (full, firing) => {
+        if (!arms)
+            return;
+        const fitted = placedTurrets;
+        await Promise.all(fitted.map(async ({ turret, mounts }) => {
+            if (!turret.weapon || !mounts.slots.some((slot) => firing.has(slot)))
+                return;
+            const loaded = await arms(turret.weapon).catch(() => null);
+            if (!loaded || signal.aborted)
+                return;
+            const { kind } = loaded.weapon.look;
+            if (kind === 'missile')
+                await compileAhead(gl, MISSILE_SHADERS, signal);
+            else if (kind !== 'beam')
+                await compileAhead(gl, [STRETCH_SHADERS[kind]], signal);
+            if (loaded.sparks?.length)
+                await compileAhead(gl, [sparkShaders], signal);
+            if (signal.aborted || gl.isContextLost() || fitted !== placedTurrets)
+                return;
+            full.arm(turret, loaded);
+            wake();
+        }));
+    };
+    const runGuns = () => withScene((full) => {
+        const firing = new Set(running.slots);
+        full.setGuns(firing);
+        wake();
+        armGuns(full, firing).catch(console.error);
+    });
+    const runModules = (animate) => {
+        runGuns();
+        if (!modules)
+            return;
+        const request = ++moduleRequest;
+        const current = () => !signal.aborted && request === moduleRequest && !gl.isContextLost();
+        void modules(running.modules ?? []).then(async (active) => {
+            if (!current())
+                return;
+            await compileAhead(gl, moduleShaders(active), signal);
+            if (!current())
+                return;
+            withScene((full) => {
+                if (!current())
+                    return;
+                const driven = active.some(({ kind }) => kind === 'propulsion');
+                full.setThrottle(driven, animate, performance.now() / 1000);
+                full.setModules(active, animate);
+                wake();
+            });
+        }, console.error);
+    };
     const placeTurrets = () => {
         if (!turrets)
             return;
@@ -202,7 +264,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 return;
             withScene((full) => {
                 full.setTurrets(placed);
-                wake();
+                placedTurrets = placed;
+                runGuns();
             });
         }, () => undefined);
     };
@@ -230,13 +293,15 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     };
     if (highSlots)
         placeTurrets();
+    if (active.slots?.length || active.modules?.length)
+        runModules(false);
     const liven = () => {
         alive = animated;
         if (scene?.skinned)
             scene.setAlive(alive);
         wake();
     };
-    const wear = (full, skin, animate, quiet) => {
+    const wear = (full, skin, animate, quiet, sweeps) => {
         if (signal.aborted) {
             closeSkin(skin);
             return;
@@ -255,7 +320,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         }
         animated = animate;
         alive = animate;
-        const step = nextSkinStep(full.skinned, animate, switching);
+        const step = nextSkinStep(full.skinned, sweeps, switching);
         if (switching?.pending)
             closeSkin(switching.pending);
         camera.refit(full.setSkin(skin, alive, step.keep));
@@ -328,6 +393,22 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             ghost.setPadding(value);
             wake();
         },
+        setSun(next) {
+            if (signal.aborted)
+                return;
+            withScene((full) => {
+                full.setSun(next);
+                wake();
+            });
+        },
+        setDirt(level) {
+            if (signal.aborted)
+                return;
+            withScene((full) => {
+                full.setDirt(level);
+                wake();
+            });
+        },
         async capture() {
             await built;
             return new Promise((resolve, reject) => {
@@ -366,6 +447,12 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             fitSubsystems = ids;
             placeTurrets();
         },
+        setActive(next, animate) {
+            if (signal.aborted)
+                return;
+            running = next;
+            runModules(animate);
+        },
         setWarp(on, animate) {
             if (signal.aborted)
                 return;
@@ -382,14 +469,14 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 wake();
             });
         },
-        applySkin(skin, animate, quiet = false) {
+        applySkin(skin, animate, quiet = false, sweeps = animate) {
             if (scene) {
-                wear(scene, skin, animate, quiet);
+                wear(scene, skin, animate, quiet, sweeps);
                 return;
             }
             return built.then(() => {
                 if (scene)
-                    wear(scene, skin, animate, quiet);
+                    wear(scene, skin, animate, quiet, sweeps);
                 else
                     closeSkin(skin);
             });

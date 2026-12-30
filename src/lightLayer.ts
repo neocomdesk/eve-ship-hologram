@@ -1,4 +1,4 @@
-import type { Program } from './gl.ts';
+import { depthCopy, type Program } from './gl.ts';
 import { LIGHT_VALUES, packLights } from './lights.ts';
 import type { Light } from './skin.ts';
 
@@ -18,6 +18,7 @@ export function createLightLayer(gl: WebGL2RenderingContext, program: Program) {
     gl.vertexAttribDivisor(attribute, 1);
   }
   gl.bindVertexArray(null);
+  const sceneDepth = depthCopy(gl);
   let packed: Float32Array = new Float32Array(0);
   const count = () => packed.length / LIGHT_VALUES;
   const upload = () => {
@@ -25,8 +26,8 @@ export function createLightLayer(gl: WebGL2RenderingContext, program: Program) {
     gl.bufferData(gl.ARRAY_BUFFER, packed, gl.STATIC_DRAW);
   };
   return {
-    set(lights: readonly Light[], hues: readonly Rgb[]) {
-      packed = packLights(lights, hues);
+    set(lights: readonly Light[], hues: readonly Rgb[], sizes: unknown) {
+      packed = packLights(lights, hues, sizes);
       upload();
     },
     follow(slots: Uint8Array) {
@@ -41,13 +42,20 @@ export function createLightLayer(gl: WebGL2RenderingContext, program: Program) {
       most = Infinity
     ) {
       if (count() === 0) return;
+      gl.activeTexture(gl.TEXTURE1);
+      const { texture: depth } = sceneDepth.take();
+      gl.bindTexture(gl.TEXTURE_2D, depth);
+      gl.activeTexture(gl.TEXTURE0);
       select(program);
       gl.uniform1f(program.uniform('time'), time);
       gl.uniform1f(program.uniform('fill'), fill);
       gl.uniform1f(program.uniform('warp'), warp);
+      gl.uniform1i(program.uniform('sceneDepth'), 1);
+      gl.disable(gl.DEPTH_TEST);
       gl.bindVertexArray(vertexArray);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(count(), most));
       gl.bindVertexArray(null);
+      gl.enable(gl.DEPTH_TEST);
     },
   };
 }
