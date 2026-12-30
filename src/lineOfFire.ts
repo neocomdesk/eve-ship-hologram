@@ -1,3 +1,5 @@
+import type { Posed } from './pose.ts';
+
 export interface Solid {
   vertexData: Float32Array;
   indices: Uint32Array;
@@ -8,11 +10,30 @@ const LEAST_REACH = 0.5;
 const CLUSTER = 64 * 3;
 const BALL = 4;
 
-function ballsOf({ vertexData, indices }: Solid): Float32Array {
-  const balls = new Float32Array(Math.ceil(indices.length / CLUSTER) * BALL);
-  for (let ball = 0; ball < balls.length; ball += BALL) {
-    const first = (ball / BALL) * CLUSTER;
-    const last = Math.min(indices.length, first + CLUSTER);
+export type FiringPose = Pick<Posed, 'bones' | 'turns' | 'shifts'>;
+
+interface Cluster {
+  bone: number;
+  first: number;
+  last: number;
+}
+
+function clustersOf(indices: Uint32Array, bones: Uint8Array | null): Cluster[] {
+  const clusters: Cluster[] = [];
+  let open: Cluster | null = null;
+  for (let i = 0; i < indices.length; i += 3) {
+    const bone = bones?.[indices[i]!] ?? 0;
+    if (!open || open.bone !== bone || i - open.first >= CLUSTER)
+      clusters.push((open = { bone, first: i, last: i }));
+    open.last = i + 3;
+  }
+  return clusters;
+}
+
+function ballsOf({ vertexData, indices }: Solid, clusters: Cluster[]): Float32Array {
+  const balls = new Float32Array(clusters.length * BALL);
+  clusters.forEach(({ first, last }, n) => {
+    const ball = n * BALL;
     let reach = 0;
     for (let axis = 0; axis < 3; axis++) {
       let least = Infinity;
@@ -26,31 +47,53 @@ function ballsOf({ vertexData, indices }: Solid): Float32Array {
       reach += ((most - least) / 2) ** 2;
     }
     balls[ball + 3] = reach;
-  }
+  });
   return balls;
 }
 
-export function lineOfFire(solid: Solid) {
-  const { indices } = solid;
+function beforeBone({ turns, shifts }: FiringPose, bone: number, point: ArrayLike<number>) {
+  const x = -turns[bone * 4]!;
+  const y = -turns[bone * 4 + 1]!;
+  const z = -turns[bone * 4 + 2]!;
+  const w = turns[bone * 4 + 3]!;
+  const px = point[0]! - shifts[bone * 3]!;
+  const py = point[1]! - shifts[bone * 3 + 1]!;
+  const pz = point[2]! - shifts[bone * 3 + 2]!;
+  const cx = y * pz - z * py + w * px;
+  const cy = z * px - x * pz + w * py;
+  const cz = x * py - y * px + w * pz;
+  return [px + 2 * (y * cz - z * cy), py + 2 * (z * cx - x * cz), pz + 2 * (x * cy - y * cx)];
+}
+
+function rayOf(from: ArrayLike<number>, to: ArrayLike<number>) {
+  const [dx, dy, dz] = [to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!];
+  const length = Math.hypot(dx, dy, dz) || 1;
+  return [from[0]!, from[1]!, from[2]!, dx / length, dy / length, dz / length, length];
+}
+
+export function lineOfFire({ vertexData, indices }: Solid) {
+  let clusters: Cluster[] = [];
   let balls: Float32Array = new Float32Array(0);
-  let measured: Float32Array | null = null;
-  return function clear(from: ArrayLike<number>, to: ArrayLike<number>): boolean {
-    const { vertexData } = solid;
-    if (measured !== vertexData) {
-      balls = ballsOf(solid);
-      measured = vertexData;
+  let grouped: Uint8Array | null | undefined;
+  return function clear(
+    from: ArrayLike<number>,
+    to: ArrayLike<number>,
+    pose: FiringPose | null = null
+  ): boolean {
+    const bones = pose?.bones ?? null;
+    if (grouped !== bones) {
+      clusters = clustersOf(indices, bones);
+      balls = ballsOf({ vertexData, indices }, clusters);
+      grouped = bones;
     }
-    const ox = from[0]!;
-    const oy = from[1]!;
-    const oz = from[2]!;
-    let dx = to[0]! - ox;
-    let dy = to[1]! - oy;
-    let dz = to[2]! - oz;
-    const length = Math.hypot(dx, dy, dz) || 1;
-    dx /= length;
-    dy /= length;
-    dz /= length;
-    for (let ball = 0; ball < balls.length; ball += BALL) {
+    const rays: number[][] = [rayOf(from, to)];
+    for (let n = 0; n < clusters.length; n++) {
+      const { bone, first, last } = clusters[n]!;
+      const [ox, oy, oz, dx, dy, dz, length] = (rays[bone] ??= rayOf(
+        beforeBone(pose!, bone, from),
+        beforeBone(pose!, bone, to)
+      )) as [number, number, number, number, number, number, number];
+      const ball = n * BALL;
       const bx = balls[ball]! - ox;
       const by = balls[ball + 1]! - oy;
       const bz = balls[ball + 2]! - oz;
@@ -58,8 +101,6 @@ export function lineOfFire(solid: Solid) {
       const square = balls[ball + 3]!;
       const apart = bx * bx + by * by + bz * bz;
       if (apart - along * along > square || (along < 0 && apart > square)) continue;
-      const first = (ball / BALL) * CLUSTER;
-      const last = Math.min(indices.length, first + CLUSTER);
       for (let i = first; i < last; i += 3) {
         const a = indices[i]! * STRIDE;
         const b = indices[i + 1]! * STRIDE;

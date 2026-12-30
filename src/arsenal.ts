@@ -7,7 +7,7 @@ import { lineOfFire, type Solid } from './lineOfFire.ts';
 import { createMissileLayer } from './missileLayer.ts';
 import type { Arms } from './modules.ts';
 import type { PointGlow } from './pointLights.ts';
-import { placedVertices, type Posed } from './pose.ts';
+import type { Posed } from './pose.ts';
 import { createStretchLayer } from './stretchLayer.ts';
 import { targetAt } from './target.ts';
 import type { TurretLayer } from './turretLayer.ts';
@@ -16,8 +16,6 @@ import { INSTANCE_FLOATS } from './turrets.ts';
 import { gunVertices } from './weapon.ts';
 
 const PART = INSTANCE_FLOATS - 1;
-const HULL_STRIDE = 8;
-const POSED_FOR = 1;
 
 export interface ArsenalHull extends Solid {
   centre: ArrayLike<number>;
@@ -37,18 +35,9 @@ export function createArsenal(
   layer: Pick<TurretLayer, 'arm' | 'aim'>,
   batch: () => EffectBatch
 ) {
-  const solid: Solid = { vertexData: hull.vertexData, indices: hull.indices };
-  const clearOf = lineOfFire(solid);
+  const clearOf = lineOfFire(hull);
   let posed: Posed | null = null;
-  let posedAt = -Infinity;
-  let clock = 0;
-  const clear = (from: ArrayLike<number>, to: ArrayLike<number>) => {
-    if (posed && clock - posedAt > POSED_FOR) {
-      solid.vertexData = placedVertices(posed, hull.vertexData, HULL_STRIDE);
-      posedAt = clock;
-    }
-    return clearOf(from, to);
-  };
+  const clear = (from: ArrayLike<number>, to: ArrayLike<number>) => clearOf(from, to, posed);
   const manned = () => createBattery([], { clear });
   let battery = manned();
   let placed: PlacedTurrets[] = [];
@@ -109,7 +98,6 @@ export function createArsenal(
     },
     advance(elapsed: number, moving: boolean, pose: Posed | null, loop: number, seconds: number) {
       posed = pose;
-      clock = seconds;
       const hullPose: HullPose = pose;
       shots = battery.advance(
         elapsed,
