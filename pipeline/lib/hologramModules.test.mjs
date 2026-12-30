@@ -22,6 +22,9 @@ describe('moduleIndex', () => {
       [482, { groupID: 54, published: true }],
       [11578, { groupID: 330, published: true }],
       [11644, { groupID: 328, published: true }],
+      [3536, { groupID: 325, published: true }],
+      [49770, { groupID: 2018, published: true }],
+      [447, { groupID: 52, published: true }],
     ]),
     dogma: new Map([
       [434, dogma([6731], { 73: 10000 })],
@@ -34,6 +37,9 @@ describe('moduleIndex', () => {
       [482, dogma([67], { 73: 60000 })],
       [11578, dogma([980, 5261])],
       [11644, dogma([5231], { 73: 10000 })],
+      [3536, dogma([6188], { 73: 5000 })],
+      [49770, dogma([7166], { 73: 5000 })],
+      [447, dogma([5934], { 73: 5000 })],
     ]),
   };
 
@@ -46,12 +52,24 @@ describe('moduleIndex', () => {
     expect(kinds.mining).toEqual([482]);
     expect(kinds.cloak).toEqual([11578]);
     expect(kinds.armorHardener).toBeUndefined();
+    expect(kinds.remoteRepair).toEqual([3536, 49770]);
+    expect(kinds.electronicWarfare).toEqual([447]);
   });
 
   it('gives each its cycle in seconds and the look it plays', () => {
     const { cycles, looks } = moduleIndex(tables);
-    expect(cycles).toEqual({ 482: 60, 10838: 4, 43555: 60, 47257: 10.8 });
+    expect(cycles).toEqual({
+      447: 5,
+      482: 60,
+      3536: 5,
+      10838: 4,
+      43555: 60,
+      47257: 10.8,
+      49770: 5,
+    });
     expect(looks).toEqual({
+      447: 'warpScrambler',
+      3536: 'remoteArmor',
       11578: 'cloakCovert',
       43555: 'burstShield',
       47257: 'damageControl',

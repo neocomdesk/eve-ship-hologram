@@ -149,7 +149,8 @@ build. Two kinds come last, under `DO NOT UPLOAD THIS FOLDER`, and make it end w
 
 - `<file> names <name>, which was not written`: a file the build wrote points at one it did not.
 - `no <group> fires any more: ...` or `the module look <name> was not written`: a whole module group of guns, launchers,
-  miners, tractor beams or salvagers lost its firing effect, or a cloak, burst or damage control lost its look. The
+  miners, tractor beams, salvagers or mutadaptive repairers lost its firing effect, or a cloak, burst, damage control or
+  remote module lost its look. The
   problem line of the turret, texture or module look above says why. One turret of a group that others still show is
   only a problem line.
 
@@ -470,6 +471,12 @@ gzipped), whose `look.kind` is `beam`: `start` and `stop` (the seconds of its cu
 metres) and `flares`. Each layer and flare has a `place`: its stretch, then 0 for the muzzle, 1 for the way and 2 for the
 target. `moves` or `rows` hold a row a sample, or one row where nothing changes; `far` and `long` hold what to add with the
 camera 2 km away and with the target at 25 km. See `decisions/20261229-286000-mining-tractor-and-salvage-beams-are-sampled.md`.
+A vorton projector has such a file too, whose layers past the muzzle come from the arc file beside its firing effect, and a
+mutadaptive repairer's has a `hold`: the seconds that repeat once it is open.
+
+The modules that reach another ship without a turret have the same kind of file in `modules/` (`remoteArmor`, `warpScrambler`
+and so on), with `paced` (one pulse lasts the module's whole cycle, or it repeats at its own pace) and `bounds` (how far out
+the beam starts, in half sizes of the hull). See `decisions/20261230-084000-vorton-arcs-and-remote-modules-are-beams.md`.
 
 A missile launcher has a `weapon` file of 2 to 6 kB, whose `look.kind` is `missile`: five `maps` (the missile's skin, its
 light's glow and noise, the particle atlas and the particle noise volume), a delay a muzzle, and `missile`, with `speed`,

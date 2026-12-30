@@ -11,6 +11,7 @@ export interface BeamFlare {
 export interface Beam {
     start: Span;
     stop?: Span;
+    hold?: Span;
     repeats?: boolean;
     times: number[];
     count: number;
@@ -23,11 +24,17 @@ export interface BeamMoment {
     cycle: number;
 }
 export declare function readBeam(value: unknown): Beam | null;
-export declare const beamSeconds: ({ start, stop, repeats }: Beam) => {
+export interface ShipBeam {
+    beam: Beam;
+    paced: boolean;
+    bounds: number;
+}
+export declare function readShipBeam(value: unknown): ShipBeam | null;
+export declare const beamSeconds: ({ start, stop, hold, repeats }: Beam) => {
     opens: number;
     closes: number;
 };
-export declare function beamTime({ start, stop, repeats }: Pick<Beam, 'start' | 'stop' | 'repeats'>, { since, ended, cycle }: BeamMoment): number;
+export declare function beamTime({ start, stop, hold, repeats }: Pick<Beam, 'start' | 'stop' | 'hold' | 'repeats'>, { since, ended, cycle }: BeamMoment): number;
 export interface Placing {
     axes: [Vec, Vec, Vec];
     at: Vec;

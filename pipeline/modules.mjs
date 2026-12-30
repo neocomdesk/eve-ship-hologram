@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { beamEntry, beamLayers, parseShipBeam } from './lib/hologramBeams.mjs';
 import { parseEffectParts, parseFirst } from './lib/hologramEffectFile.mjs';
 import { cloakLook, cloakMaps, CLOAKS, convertedCloak } from './lib/hologramCloaks.mjs';
 import { effectMeshes, effectTextures } from './lib/hologramEffectEntry.mjs';
@@ -12,8 +13,10 @@ import {
   overlayLook,
   shieldLook,
   OVERLAYS,
+  SHIP_BEAMS,
 } from './lib/hologramModules.mjs';
 import { playedDraws, playedEntry } from './lib/hologramPlayed.mjs';
+import { readBeam } from './weapons.mjs';
 
 const RACES = 'res:/dx9/model/spaceobjectfactory/races/';
 
@@ -61,7 +64,19 @@ export async function readModuleLooks({ open, races, readMesh }) {
       problems.push(`module look ${name}: ${error.message}, so it is not drawn`);
     }
   }
-  return { shields, overlays, cloaks, played, meshes, problems };
+  const beams = {};
+  for (const [name, path] of Object.entries(SHIP_BEAMS)) {
+    try {
+      const draws = parseShipBeam(await open(path));
+      const beam = await readBeam(draws, open, readMesh);
+      if (!beam) throw new Error('it has no layer the viewer draws');
+      problems.push(...draws.skipped.map((what) => `module look ${name}: drawn without ${what}`));
+      beams[name] = beam;
+    } catch (error) {
+      problems.push(`module look ${name}: ${error.message}, so it is not drawn`);
+    }
+  }
+  return { shields, overlays, cloaks, played, beams, meshes, problems };
 }
 
 const partsOf = ({ shields, overlays }) => [
@@ -74,6 +89,7 @@ export const moduleTextures = (looks) => [
     ...partsOf(looks).flatMap(({ maps }) => maps),
     ...Object.values(looks.cloaks).flatMap(cloakMaps),
     ...effectTextures(Object.values(looks.played).map(shownOf)),
+    ...effectTextures(Object.values(looks.beams).map(({ draws }) => beamLayers(draws))),
   ]),
 ];
 
@@ -113,6 +129,13 @@ export async function writeModuleLooks({ looks, ships, shapes, veils, files, out
   for (const [name, draws] of Object.entries(looks.played)) {
     try {
       await save(name, playedEntry(draws, looks.meshes, files));
+    } catch (error) {
+      problems.push(`module look ${name}: ${error.message}, so it is not drawn`);
+    }
+  }
+  for (const [name, { draws, meshes }] of Object.entries(looks.beams)) {
+    try {
+      await save(name, { kind: 'beam', ...beamEntry(draws, meshes, files) });
     } catch (error) {
       problems.push(`module look ${name}: ${error.message}, so it is not drawn`);
     }

@@ -13,7 +13,7 @@ const LOOK_SHADERS = {
 };
 export const moduleShaders = (modules) => [
     ...new Set(modules.flatMap(({ look }) => {
-        if (!look || look.kind === 'burst')
+        if (!look || look.kind === 'burst' || look.kind === 'beam')
             return [];
         return look.kind === 'cloak' ? CLOAK_SHADERS : [LOOK_SHADERS[look.kind]];
     })),
@@ -99,7 +99,7 @@ export function createModuleLayer(gl, batch, { centre, size, radius }) {
     return {
         run(modules, moving) {
             for (const { look } of modules)
-                if (look && look.kind !== 'cloak')
+                if (look && look.kind !== 'cloak' && look.kind !== 'beam')
                     showing(look);
             for (const { look, runs, hardening } of shown.values()) {
                 const own = modules.filter((module) => module.look === look);

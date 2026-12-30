@@ -1,12 +1,22 @@
 import { texturesOf, type EffectDraws } from './effects.ts';
-import { knownModules, SHIP_KINDS, TOOL_KINDS, type ShipKind, type ToolKind } from './moduleKinds.ts';
+import {
+  BEAM_KINDS,
+  knownModules,
+  SHIP_KINDS,
+  TOOL_KINDS,
+  type BeamKind,
+  type ShipKind,
+  type ToolKind,
+} from './moduleKinds.ts';
 import { withTextures } from './played.ts';
 import type { SkinSource } from './skin.ts';
 import { bitmap, json, turretFitter, turretIndex } from './turretLoad.ts';
 import type { HighSlots } from './turrets.ts';
 import { readWeapon, type Weapon } from './weapon.ts';
 
-export type ModuleKind = 'guns' | ToolKind | ShipKind;
+export type ModuleKind = 'guns' | ToolKind | BeamKind | ShipKind;
+
+const AIMED_KINDS = [...TOOL_KINDS, ...BEAM_KINDS];
 
 export interface ActiveModules {
   slots?: ReadonlyArray<number>;
@@ -42,17 +52,17 @@ export async function moduleGroups(
   const armed = [...new Set(slots)].sort((a, b) => a - b);
   const known = knownModules(index, fitted);
   const kindOf = (slot: number): ModuleKind =>
-    TOOL_KINDS.find((kind) => index?.modules?.kinds?.[kind]?.includes(highSlots[slot]!)) ?? 'guns';
+    AIMED_KINDS.find((kind) => index?.modules?.kinds?.[kind]?.includes(highSlots[slot]!)) ?? 'guns';
   const groups: ModuleGroup[] = [
-    ...(['guns', ...TOOL_KINDS] as const).map((kind) => {
+    ...(['guns', ...AIMED_KINDS, ...SHIP_KINDS] as const).map((kind) => {
       const own = armed.filter((slot) => kindOf(slot) === kind);
-      return { kind, slots: own, modules: [...new Set(own.map((slot) => highSlots[slot]!))] };
+      const running = known.filter((module) => module.kind === kind).map(({ id }) => id);
+      return {
+        kind,
+        slots: own,
+        modules: [...new Set([...own.map((slot) => highSlots[slot]!), ...running])],
+      };
     }),
-    ...SHIP_KINDS.map((kind) => ({
-      kind,
-      slots: [],
-      modules: known.filter((module) => module.kind === kind).map(({ id }) => id),
-    })),
   ];
   return groups.filter(({ modules }) => modules.length > 0);
 }

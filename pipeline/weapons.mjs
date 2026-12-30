@@ -46,8 +46,9 @@ export function readRig({ file, mesh, shown }) {
   });
 }
 
-async function readBeam(bytes, open, readMesh) {
-  const draws = parseBeam(bytes);
+const ARC = '_stretch_01a.black';
+
+export async function readBeam(draws, open, readMesh) {
   if (!draws || beamLayers(draws).layers.length === 0) return null;
   const meshes = new Map();
   for (const mesh of effectMeshes([beamLayers(draws)])) meshes.set(mesh, await readMesh(mesh));
@@ -71,7 +72,9 @@ export async function readWeapon({ bytes, open, exists, file, mesh, shown, readM
     };
   const look = firingLook(parseFiringEffect(firing));
   if (!look) {
-    const beam = await readBeam(firing, open, readMesh);
+    const arc = set.effect.replace(/\.black$/, ARC);
+    const arcs = exists(arc) ? [await open(arc)] : [];
+    const beam = await readBeam(parseBeam(firing, arcs), open, readMesh);
     if (!beam) throw new Error('its firing effect is not one the viewer draws');
     return { ...rest, beam, rig: readRig({ file, mesh, shown }) };
   }

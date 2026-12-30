@@ -214,7 +214,13 @@ reveal from the hologram always uses `'blocks'`.
     slot none of whose turrets can bear waits, still tracking. Switched off, a shot under way finishes and the
     turrets settle back over a second.
   - A mining laser, strip miner, ice or gas harvester, tractor beam or salvager works the same way: its beam opens on
-    that point, holds for as long as the slot is on, and closes over a second when it is switched off.
+    that point, holds for as long as the slot is on, and closes over a second when it is switched off. So does a
+    mutadaptive remote armour repairer, which takes six seconds to open and none to close. A vorton projector is a gun
+    whose arc jumps to that point at each shot.
+  - A module that works on another ship without a turret (remote repairers, shield, capacitor and tracking or sensor
+    links, neutralisers, warp disruptors, the other electronic warfare, scanners, an entosis link) sends the game's own
+    beam from the edge of the hull to the same point. Two of one type show one beam. Warp, a cloak and
+    `animate: false` hide them, and they fade over half a second when switched off.
   - A missile launcher looses its missiles at that point. Each leaves its tube, turns and flies there with its flame and
     smoke, at the speed most missiles of its size have, and is gone when it arrives: no explosion is drawn. Missiles
     already flying finish after the launcher is switched off, but a jump to warp takes them
@@ -270,7 +276,8 @@ the same between builds, so keep that to remember a choice. SKINR player designs
 ### `hologram.modulesFor(typeId, { highSlots?, modules?, subsystems? }) → Promise<ModuleGroup[]>`
 
 What this ship and fit can show running: one `{ kind, slots, modules }` for each kind (`'guns'`, `'mining'`,
-`'tractorBeam'`, `'salvager'`, `'missiles'`, `'propulsion'`, `'shieldBooster'`, `'shieldHardener'`, `'damageControl'`, `'commandBurst'`, `'cloak'`), and none for a kind it cannot show, so a
+`'tractorBeam'`, `'salvager'`, `'missiles'`, `'remoteRepair'`, `'capacitor'`, `'electronicWarfare'`, `'remoteBooster'`,
+`'scanner'`, `'entosis'`, `'propulsion'`, `'shieldBooster'`, `'shieldHardener'`, `'damageControl'`, `'commandBurst'`, `'cloak'`), and none for a kind it cannot show, so a
 page offers only the controls that do something. Pass the
 fit's high slots as in `highSlots`, and every fitted type ID as `modules`. Give a group to `setActive` to run it; to
 run two, join their lists. Empty with a build that predates it. It loads no weapon or module files.

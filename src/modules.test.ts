@@ -82,6 +82,25 @@ describe('moduleGroups', () => {
     ]);
   });
 
+  it('puts a repairer on a turret and one without in the same kind', async () => {
+    const { modules } = INDEX;
+    files['turrets/index.json'] = {
+      ...INDEX,
+      modules: {
+        ...modules,
+        kinds: { ...modules.kinds, remoteRepair: [482, 3536, 3537] },
+        looks: { ...modules.looks, 3536: 'remoteArmor', 3537: 'remoteHull' },
+        files: { ...modules.files, remoteArmor: 'remoteArmor.1' },
+      },
+    };
+    const kinds = (highSlots: number[]) => moduleGroups(source, 587, { highSlots });
+    expect(await kinds([486, 3536])).toEqual([
+      { kind: 'guns', slots: [0], modules: [486] },
+      { kind: 'remoteRepair', slots: [], modules: [3536] },
+    ]);
+    expect(await kinds([3537])).toEqual([]);
+  });
+
   it('names what runs on the ship itself, in one order', async () => {
     const fit = { highSlots: [null], modules: [3, 11644, 400, 440, 400, 4] };
     expect(await moduleGroups(source, 587, fit)).toEqual([

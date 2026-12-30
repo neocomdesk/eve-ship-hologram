@@ -1,9 +1,9 @@
 import { type EffectDraws } from './effects.js';
-import { type ShipKind, type ToolKind } from './moduleKinds.js';
+import { type BeamKind, type ShipKind, type ToolKind } from './moduleKinds.js';
 import type { SkinSource } from './skin.js';
 import type { HighSlots } from './turrets.js';
 import { type Weapon } from './weapon.js';
-export type ModuleKind = 'guns' | ToolKind | ShipKind;
+export type ModuleKind = 'guns' | ToolKind | BeamKind | ShipKind;
 export interface ActiveModules {
     slots?: ReadonlyArray<number>;
     modules?: ReadonlyArray<number>;

@@ -1,8 +1,9 @@
 import { texturesOf } from "./effects.js";
-import { knownModules, SHIP_KINDS, TOOL_KINDS } from "./moduleKinds.js";
+import { BEAM_KINDS, knownModules, SHIP_KINDS, TOOL_KINDS, } from "./moduleKinds.js";
 import { withTextures } from "./played.js";
 import { bitmap, json, turretFitter, turretIndex } from "./turretLoad.js";
 import { readWeapon } from "./weapon.js";
+const AIMED_KINDS = [...TOOL_KINDS, ...BEAM_KINDS];
 export async function moduleGroups(source, typeId, { highSlots = [], modules = [], subsystems = [] }) {
     const fitted = [...highSlots, ...modules].filter((id) => typeof id === 'number');
     if (fitted.length === 0)
@@ -16,17 +17,17 @@ export async function moduleGroups(source, typeId, { highSlots = [], modules = [
         .flatMap(([, { slots }]) => slots);
     const armed = [...new Set(slots)].sort((a, b) => a - b);
     const known = knownModules(index, fitted);
-    const kindOf = (slot) => TOOL_KINDS.find((kind) => index?.modules?.kinds?.[kind]?.includes(highSlots[slot])) ?? 'guns';
+    const kindOf = (slot) => AIMED_KINDS.find((kind) => index?.modules?.kinds?.[kind]?.includes(highSlots[slot])) ?? 'guns';
     const groups = [
-        ...['guns', ...TOOL_KINDS].map((kind) => {
+        ...['guns', ...AIMED_KINDS, ...SHIP_KINDS].map((kind) => {
             const own = armed.filter((slot) => kindOf(slot) === kind);
-            return { kind, slots: own, modules: [...new Set(own.map((slot) => highSlots[slot]))] };
+            const running = known.filter((module) => module.kind === kind).map(({ id }) => id);
+            return {
+                kind,
+                slots: own,
+                modules: [...new Set([...own.map((slot) => highSlots[slot]), ...running])],
+            };
         }),
-        ...SHIP_KINDS.map((kind) => ({
-            kind,
-            slots: [],
-            modules: known.filter((module) => module.kind === kind).map(({ id }) => id),
-        })),
     ];
     return groups.filter(({ modules }) => modules.length > 0);
 }

@@ -241,6 +241,7 @@ function turned([yaw, pitch, roll]) {
 export function curveValue(curve, time) {
   if (curve.class === MIXER) return mixed(curve);
   if (curve.class === 'Tr2CurveScalar') return scalarAt(curve, time);
+  if (curve.class === 'Tr2CurveConstant') return curve.value ?? [0, 0, 0, 0];
   if (curve.class === 'Tr2CurveVector3')
     return [curve.x, curve.y, curve.z].map((axis) => scalarAt(axis, time));
   if (curve.class === 'Tr2CurveColor') {

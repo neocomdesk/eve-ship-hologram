@@ -890,12 +890,14 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     const aimed = gunsAimed;
     gunsAimed = arsenal.busy;
     if (!gunsAimed && !aimed) return false;
+    const turned = arsenal.aiming;
     if (live.animating) playing += elapsed;
     const loop = live.animating ? time : 0;
     arsenal.advance(elapsed, live.animating, spins, loop, playing);
     gunsAimed = arsenal.busy;
+    if (!turned && !arsenal.aiming) return false;
     const due = !lite && time - gunShadowAt >= GUN_SHADOW_SECONDS;
-    if (gunsAimed && live.animating && !due) return false;
+    if (arsenal.aiming && live.animating && !due) return false;
     gunShadowAt = time;
     return true;
   };
@@ -1202,6 +1204,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     },
     setModules(modules: readonly ActiveModule[], animate: boolean) {
       fitted.run(modules, live.animating);
+      arsenal.run(modules, live.animating);
       const hiding = modules.find(({ kind }) => kind === 'cloak')?.look;
       cloak.want(hiding?.kind === 'cloak' ? hiding : null, animate && live.animating);
     },

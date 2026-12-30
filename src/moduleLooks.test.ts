@@ -110,6 +110,51 @@ describe('moduleLoader', () => {
     expect(await load([1])).toHaveLength(1);
   });
 
+  it('reads the beam of a remote module with its own maps', async () => {
+    const index = files['turrets/index.json'] as { modules: Record<string, object> };
+    Object.assign(index.modules.kinds!, { capacitor: [533] });
+    Object.assign(index.modules.looks!, { 533: 'energyNeutralizer' });
+    Object.assign(index.modules.files!, { energyNeutralizer: 'energyNeutralizer.1' });
+    const zeros = (count: number) => Array.from({ length: count }, () => 0);
+    const beam = {
+      kind: 'beam',
+      start: [0, 3],
+      repeats: true,
+      times: [0, 3],
+      count: 1,
+      draws: {
+        meshes: [{ vertices: zeros(24), indices: [0, 1, 2] }],
+        layers: [
+          {
+            mesh: 0,
+            first: 0,
+            count: 3,
+            facing: 0,
+            twoSided: 1,
+            clamp: 0,
+            maps: ['noise', 'beat', 'grad'],
+            frame: zeros(12),
+            color: [1, 1, 1],
+            fresnel: [1, 1, 0],
+            transforms: zeros(12),
+            scrolls: zeros(12),
+            place: [0, 1],
+          },
+        ],
+        flares: [],
+      },
+      flares: [],
+    };
+    files['modules/energyNeutralizer.1.json'] = { ...beam, paced: true, bounds: 1.2 };
+    const load = () => moduleLoader(source, 587, new AbortController().signal)([533]);
+    const [module] = await load();
+    expect(module).toMatchObject({ kind: 'capacitor', look: { kind: 'beam', paced: true, bounds: 1.2 } });
+    expect(asked()).toContain('effects/grad.webp');
+    files['modules/energyNeutralizer.1.json'] = beam;
+    source = skinSource(BASE);
+    expect(await load()).toEqual([]);
+  });
+
   it('closes its maps with the ship', async () => {
     const ship = new AbortController();
     await moduleLoader(source, 587, ship.signal)([1]);

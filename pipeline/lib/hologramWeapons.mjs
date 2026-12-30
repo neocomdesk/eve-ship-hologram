@@ -11,9 +11,10 @@ import {
   weaponMaps,
 } from '../../src/weaponKinds.ts';
 
-const GUN_GROUPS = [53, 55, 74, 1986];
+const GUN_GROUPS = [53, 55, 74, 1986, 4060];
 export const TOOL_GROUPS = {
   mining: [54, 464, 483, 737, 2004, 4138],
+  remoteRepair: [2018],
   tractorBeam: [650],
   salvager: [1122],
   missiles: [506, 507, 508, 509, 510, 511, 524, 771, 1245, 1673, 1674, 4807],

@@ -39,6 +39,13 @@ export function createRuns() {
                 ? kick((intoCycle(latest) * KICK_PART) / latest.cycle) * strengthOf(latest)
                 : 0;
         },
+        moments() {
+            return runs.map((run) => ({
+                since: clock - run.since,
+                cycle: run.cycle,
+                strength: strengthOf(run),
+            }));
+        },
         plays(length) {
             if (still)
                 return runs.map(() => ({ time: length / 4, strength: 1 }));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beamDraws, brightened } from './hologramBeams.mjs';
+import { beamDraws, brightened, shipBeamDraws } from './hologramBeams.mjs';
 import { floatPeak } from './hologramFloatTexture.mjs';
 
 const UBER = 'res:/graphics/effect/managed/space/specialfx/ubershadertwosided.fx';
@@ -78,6 +78,171 @@ describe('beamDraws', () => {
     const [muzzle] = layers;
     expect(muzzle.samples).toHaveLength(times.length * 3);
     expect(muzzle.samples[times.length].frame[0]).toBeGreaterThan(muzzle.samples[0].frame[0] * 10);
+  });
+});
+
+const scalar = (keys, rest = {}) => ({
+  class: 'Tr2CurveScalar',
+  keys: keys.map(([time, value]) => ({ time, value, interpolation: 1 })),
+  ...rest,
+});
+const bind = (sourceObject, destinationObject, destinationAttribute, rest = {}) => ({
+  sourceObject,
+  sourceAttribute: 'currentValue',
+  destinationObject,
+  destinationAttribute,
+  ...rest,
+});
+const parameter = (object, name) => {
+  const { parameters } = object.mesh.additiveAreas[0].effect;
+  let found = parameters.find((one) => one.name === name);
+  if (!found) parameters.push((found = { class: 'Tr2Vector4Parameter', name, value: [0, 0, 0, 0] }));
+  return found;
+};
+const fresnels = (draws, layer = 0) =>
+  draws.layers[layer].samples.slice(0, draws.times.length).map(({ fresnel }) => fresnel[1]);
+
+describe('a gun whose firing effect ends its own shot', () => {
+  const vorton = () => {
+    const shot = effect();
+    shot.stretch[0].controllers = [
+      { class: 'Tr2Controller', actions: [{ class: 'Tr2ActionSetValue', path: 'IsFiring', value: '0' }] },
+    ];
+    return shot;
+  };
+
+  it('plays all of it again each cycle', () => {
+    expect(beamDraws(vorton()).phases).toEqual({ start: [0, 3], repeats: true });
+  });
+
+  it('draws its arc from the first muzzle', () => {
+    const [arc] = effect().stretch;
+    delete arc.sourceObject;
+    const { layers, stretches } = beamDraws(vorton(), [arc]);
+    expect(stretches).toBe(1);
+    expect(layers.map(({ place }) => place)).toEqual([[0, 0], [0, 1], [0, 1]]);
+  });
+
+  it('keeps a picture that jumps still until the next one', () => {
+    const shot = vorton();
+    const [stretch] = shot.stretch;
+    const offset = parameter(stretch.sourceObject, 'TextureScroll1');
+    const frames = scalar([[0, 0], [0.1, 0.25], [0.2, 0.5]], { extrapolationAfter: 1 });
+    for (const key of frames.keys) key.interpolation = 0;
+    stretch.curveSets.push({
+      class: 'TriCurveSet',
+      name: 'play_start',
+      curves: [frames],
+      bindings: [bind(frames, offset, 'value.z')],
+    });
+    const { times, layers } = beamDraws(shot);
+    expect(times.slice(0, 4)).toEqual([0, 0.099, 0.1, 0.199]);
+    const rests = layers[0].samples.slice(0, 4).map(({ scrolls }) => scrolls.flat().find(Boolean) ?? 0);
+    expect(rests).toEqual([0, 0, 0.25, 0.25]);
+  });
+
+  it('wears the colour of no charge, or of the first', () => {
+    const coloured = (ranges) => {
+      const shot = vorton();
+      const [stretch] = shot.stretch;
+      const curve = scalar([[0, 0.25], [32, 0.75]]);
+      const fresnel = parameter(stretch.sourceObject, 'FresnelFactors');
+      stretch.curveSets.push({
+        class: 'TriCurveSet',
+        name: 'Charge_CS',
+        playOnLoad: false,
+        ranges,
+        curves: [curve],
+        bindings: [bind(curve, fresnel, 'value.y')],
+      });
+      return fresnels(beamDraws(shot))[0];
+    };
+    expect(coloured([{ name: 'Common' }, { name: 'None', startTime: 32 }])).toBe(0.75);
+    expect(coloured([{ name: 'Blue' }, { name: 'White', startTime: 10 }])).toBe(0.25);
+  });
+});
+
+describe('a beam that opens and then loops', () => {
+  const repairer = () => {
+    const sourceObject = child('muzzle');
+    const grown = scalar([[0, 0], [60, 60]]);
+    const wave = scalar([[0, 0.5], [0.5, 1], [1, 0.5]], { extrapolationAfter: 1 });
+    const turn = scalar([[0, 0], [4, 1]], { extrapolationAfter: 1 });
+    const scroll = parameter(sourceObject, 'TextureScroll1');
+    return {
+      stretch: [
+        {
+          class: 'EveStretch',
+          sourceObject: { ...sourceObject, class: 'EveTransform' },
+          curveSets: [
+            {
+              class: 'TriCurveSet',
+              name: 'play_start',
+              playOnLoad: false,
+              curves: [grown],
+              bindings: [bind(grown, scroll, 'value.x')],
+            },
+            {
+              class: 'TriCurveSet',
+              name: 'play_loop',
+              playOnLoad: false,
+              scale: 2,
+              curves: [wave, turn],
+              bindings: [
+                bind(wave, parameter(sourceObject, 'FresnelFactors'), 'value.y'),
+                bind(turn, scroll, 'value.w', { scale: -3 }),
+              ],
+            },
+          ],
+        },
+      ],
+    };
+  };
+
+  it('opens for a while and holds one wave of its loop', () => {
+    const { phases, times } = beamDraws(repairer());
+    expect(phases).toEqual({ start: [0, 6], hold: [6, 6.5] });
+    expect(times.at(-1)).toBe(6.5);
+    expect(times.every((time, i) => i === 0 || time > times[i - 1])).toBe(true);
+  });
+
+  it('turns a scroll that wraps around into a speed', () => {
+    const { layers } = beamDraws(repairer());
+    const scrolls = layers[0].samples.map((layer) => layer.scrolls.flat());
+    expect(scrolls.every((row) => row.includes(-1.5))).toBe(true);
+  });
+});
+
+describe('shipBeamDraws', () => {
+  const beam = (kind) => {
+    const stretchObject = child('span');
+    const pulse = scalar([[0, 0], [1.5, 1], [3, 0]], { extrapolationAfter: 1 });
+    const far = scalar([[0, 0], [10000, 1]]);
+    const fresnel = parameter(stretchObject, 'FresnelFactors');
+    return {
+      class: kind,
+      stretchObject,
+      curveSets: [
+        {
+          class: 'TriCurveSet',
+          name: 'play_start',
+          curves: [pulse, far],
+          bindings: [bind(pulse, fresnel, 'value.y'), bind(far, fresnel, 'value.x')],
+        },
+      ],
+    };
+  };
+
+  it('pulses over the cycle of the module in the old kind, and at its own pace in the new', () => {
+    const phases = (kind) => shipBeamDraws(beam(kind)).phases;
+    const pulse = { start: [0, 3], repeats: true };
+    expect(phases('EveStretch')).toEqual({ ...pulse, paced: true, bounds: 1.2 });
+    expect(phases('EveStretch3')).toEqual({ ...pulse, paced: false, bounds: 1 });
+  });
+
+  it('refuses what is no stretch, or never pulses', () => {
+    expect(() => shipBeamDraws({ class: 'EveTransform' })).toThrow('not a stretch');
+    expect(() => shipBeamDraws({ ...beam('EveStretch'), curveSets: [] })).toThrow('no pulse');
   });
 });
 

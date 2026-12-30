@@ -105,7 +105,7 @@ import {
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
 import { CLOAKS } from './lib/hologramCloaks.mjs';
-import { BURSTS, moduleIndex, OVERLAYS } from './lib/hologramModules.mjs';
+import { BURSTS, moduleIndex, OVERLAYS, SHIP_BEAMS } from './lib/hologramModules.mjs';
 import { launcherMissiles } from './lib/hologramMissiles.mjs';
 import { firingCycles, isGun, toolKind } from './lib/hologramWeapons.mjs';
 import { subsystemEntry, subsystemHulls } from './lib/hologramSubsystems.mjs';
@@ -1695,7 +1695,7 @@ const lost = lostEffects({
   tables,
   files: turretFiles,
   models: turretModels,
-  looks: [OVERLAYS, CLOAKS, BURSTS].flatMap(Object.keys),
+  looks: [OVERLAYS, CLOAKS, BURSTS, SHIP_BEAMS].flatMap(Object.keys),
   written: Object.keys(moduleFiles.files),
 });
 const blocking = [...missing, ...lost];

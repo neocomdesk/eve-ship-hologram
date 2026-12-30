@@ -18,7 +18,7 @@ import { playedLook, type PlayedStretch } from './weapon.ts';
 const NEARER = -1;
 const BURST_REACH = 3;
 const INDEX_BYTES = 4;
-type LayerLook = Exclude<ModuleLook, { kind: 'cloak' }>;
+type LayerLook = Exclude<ModuleLook, { kind: 'cloak' | 'beam' }>;
 type HullKind = Exclude<LayerLook['kind'], 'burst'>;
 
 const LOOK_SHADERS: Record<HullKind, Shaders> = {
@@ -29,7 +29,7 @@ const LOOK_SHADERS: Record<HullKind, Shaders> = {
 export const moduleShaders = (modules: readonly ActiveModule[]): Shaders[] => [
   ...new Set(
     modules.flatMap(({ look }) => {
-      if (!look || look.kind === 'burst') return [];
+      if (!look || look.kind === 'burst' || look.kind === 'beam') return [];
       return look.kind === 'cloak' ? CLOAK_SHADERS : [LOOK_SHADERS[look.kind]];
     })
   ),
@@ -141,7 +141,7 @@ export function createModuleLayer(
 
   return {
     run(modules: readonly ActiveModule[], moving: boolean) {
-      for (const { look } of modules) if (look && look.kind !== 'cloak') showing(look);
+      for (const { look } of modules) if (look && look.kind !== 'cloak' && look.kind !== 'beam') showing(look);
       for (const { look, runs, hardening } of shown.values()) {
         const own = modules.filter((module) => module.look === look);
         const hardens = own.filter(({ kind }) => kind === 'shieldHardener');

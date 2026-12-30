@@ -15,6 +15,7 @@ export interface BeamFlare {
 export interface Beam {
   start: Span;
   stop?: Span;
+  hold?: Span;
   repeats?: boolean;
   times: number[];
   count: number;
@@ -35,8 +36,8 @@ const isPlace = (place: unknown, count: number) =>
   Array.isArray(place) && place[0] >= 0 && place[0] < count && BEAM_PLACES[place[1]] !== undefined;
 
 export function readBeam(value: unknown): Beam | null {
-  const { start, stop, repeats, times, count, flares, draws: stored } = value as Partial<Beam>;
-  if (!isSpan(start) || (stop !== undefined && !isSpan(stop))) return null;
+  const { start, stop, hold, repeats, times, count, flares, draws: stored } = value as Partial<Beam>;
+  if (!isSpan(start) || ![stop, hold].every((span) => span === undefined || isSpan(span))) return null;
   if (!Array.isArray(times) || times.length < 2 || !times.every(Number.isFinite)) return null;
   if (typeof count !== 'number' || !(count > 0) || !Array.isArray(flares)) return null;
   const draws = readEffectDraws(stored);
@@ -52,19 +53,43 @@ export function readBeam(value: unknown): Beam | null {
       [rows, far, long].every((some) => rowsFit(some, times.length, FLARE_FLOATS))
   );
   if (!fits || !shown) return null;
-  return { start, ...(stop ? { stop } : {}), repeats: repeats === true, times, count, draws, flares };
+  return {
+    start,
+    ...(stop ? { stop } : {}),
+    ...(hold ? { hold } : {}),
+    repeats: repeats === true,
+    times,
+    count,
+    draws,
+    flares,
+  };
 }
 
-export const beamSeconds = ({ start, stop, repeats }: Beam) => ({
-  opens: repeats ? 0 : start[1] - start[0],
+export interface ShipBeam {
+  beam: Beam;
+  paced: boolean;
+  bounds: number;
+}
+
+export function readShipBeam(value: unknown): ShipBeam | null {
+  const { paced, bounds } = value as Partial<ShipBeam>;
+  if (typeof paced !== 'boolean' || typeof bounds !== 'number' || !(bounds > 0)) return null;
+  const beam = readBeam(value);
+  return beam && beam.count === 1 && beam.start[1] > beam.start[0] ? { beam, paced, bounds } : null;
+}
+
+export const beamSeconds = ({ start, stop, hold, repeats }: Beam) => ({
+  opens: repeats || hold ? 0 : start[1] - start[0],
   closes: stop ? stop[1] - stop[0] : 0,
 });
 
 export function beamTime(
-  { start, stop, repeats }: Pick<Beam, 'start' | 'stop' | 'repeats'>,
+  { start, stop, hold, repeats }: Pick<Beam, 'start' | 'stop' | 'hold' | 'repeats'>,
   { since, ended, cycle }: BeamMoment
 ) {
   if (ended !== null && stop) return Math.min(stop[0] + ended, stop[1]);
+  const open = since - (start[1] - start[0]);
+  if (hold && hold[1] > hold[0] && open > 0) return hold[0] + (open % (hold[1] - hold[0]));
   return Math.min(start[0] + (repeats && cycle > 0 ? since % cycle : since), start[1]);
 }
 

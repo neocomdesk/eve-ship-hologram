@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beamSeconds, beamTime, loadedBeam, placings, poseBeam, readBeam, reachOf } from './beam.ts';
+import { beamSeconds, beamTime, loadedBeam, placings, poseBeam, readBeam, reachOf, readShipBeam } from './beam.ts';
 import { packEffects } from './effects.ts';
 import { withTextures } from './played.ts';
 
@@ -56,6 +56,22 @@ describe('a beam', () => {
     expect(beamTime(beam, { since: 40, ended: 0.4, cycle: 60 })).toBeCloseTo(2.4);
     const pulse = { start: [0, 5] as [number, number], repeats: true };
     expect(beamTime(pulse, { since: 6, ended: null, cycle: 5 })).toBe(1);
+  });
+
+  it('loops its hold once open, and stops at once', () => {
+    const beam = readBeam({ ...stored(), stop: undefined, hold: [2, 3] })!;
+    expect(beamSeconds(beam)).toEqual({ opens: 0, closes: 0 });
+    expect(beamTime(beam, { since: 0.5, ended: null, cycle: 60 })).toBeCloseTo(0.6);
+    expect(beamTime(beam, { since: 3.4, ended: null, cycle: 60 })).toBeCloseTo(2.4);
+    expect(readBeam({ ...stored(), hold: [3, 2] })).toBeNull();
+  });
+
+  it('reads the beam of a module on the ship, with where it starts and how it is paced', () => {
+    const file = { ...stored(), paced: true, bounds: 1.2 };
+    expect(readShipBeam(file)).toMatchObject({ paced: true, bounds: 1.2, beam: { count: 1 } });
+    expect(readShipBeam(stored())).toBeNull();
+    expect(readShipBeam({ ...file, bounds: 0 })).toBeNull();
+    expect(readShipBeam({ ...file, start: [1, 1] })).toBeNull();
   });
 
   it('grows its ends with the camera and its length with the target', () => {

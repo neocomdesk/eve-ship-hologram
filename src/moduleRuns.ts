@@ -8,6 +8,12 @@ export interface Play {
   strength: number;
 }
 
+export interface Moment {
+  since: number;
+  cycle: number;
+  strength: number;
+}
+
 interface Run extends RunningModule {
   since: number;
   ended: number | null;
@@ -57,6 +63,13 @@ export function createRuns() {
       return latest
         ? kick((intoCycle(latest) * KICK_PART) / latest.cycle) * strengthOf(latest)
         : 0;
+    },
+    moments(): Moment[] {
+      return runs.map((run) => ({
+        since: clock - run.since,
+        cycle: run.cycle,
+        strength: strengthOf(run),
+      }));
     },
     plays(length: number): Play[] {
       if (still) return runs.map(() => ({ time: length / 4, strength: 1 }));

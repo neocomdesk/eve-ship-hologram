@@ -1,3 +1,4 @@
+import { readShipBeam } from "./beam.js";
 import { knownModules } from "./moduleKinds.js";
 import { SHIELD_CONSTANTS, VOLUME_CONSTANTS, } from "./moduleShaderNames.js";
 import { cloakMaps, readCloak, withCloakTextures } from "./cloak.js";
@@ -44,16 +45,25 @@ export function moduleLoader(source, typeId, signal) {
             return null;
         return { kind: 'shield', shape, ...(await withMaps(part)) };
     };
+    const loadedDraws = async (draws) => {
+        const files = [...new Set(texturesOf(draws))];
+        const loaded = await Promise.all(files.map(async (map) => [map, await mapOf(map)]));
+        return withTextures(draws, new Map(loaded));
+    };
     const readBurst = async (stored) => {
         const burst = readPlayed(stored);
         if (!burst)
             return null;
-        const files = [...new Set(texturesOf(burst.draws))];
-        const loaded = await Promise.all(files.map(async (map) => [map, await mapOf(map)]));
-        return { kind: 'burst', ...burst, draws: withTextures(burst.draws, new Map(loaded)) };
+        return { kind: 'burst', ...burst, draws: await loadedDraws(burst.draws) };
+    };
+    const readReaching = async (stored) => {
+        const reaching = readShipBeam(stored);
+        return reaching && { kind: 'beam', ...reaching, draws: await loadedDraws(reaching.beam.draws) };
     };
     const readOverlay = async (file) => {
         const stored = (await json(`${base}modules/${file}.json`, signal)) ?? {};
+        if ('kind' in stored && stored.kind === 'beam')
+            return readReaching(stored);
         if ('meshes' in stored)
             return readBurst(stored);
         const { length, layers } = stored;

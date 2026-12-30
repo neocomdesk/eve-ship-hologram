@@ -9,19 +9,31 @@ export const SHIP_KINDS = [
   'cloak',
 ] as const;
 
+export const BEAM_KINDS = [
+  'remoteRepair',
+  'capacitor',
+  'electronicWarfare',
+  'remoteBooster',
+  'scanner',
+  'entosis',
+] as const;
+
 export const TOOL_KINDS = ['mining', 'tractorBeam', 'salvager', 'missiles'] as const;
 
 export type ToolKind = (typeof TOOL_KINDS)[number];
 export type ShipKind = (typeof SHIP_KINDS)[number];
+export type BeamKind = (typeof BEAM_KINDS)[number];
+
+const RUN_KINDS = [...SHIP_KINDS, ...BEAM_KINDS];
 
 const TANK = 'tank';
 const CLOAK_STARTS = 'cloakStarts';
 const SHIELD = 'shield';
-const SHIELD_KINDS: readonly ShipKind[] = ['shieldBooster', 'shieldHardener'];
+const SHIELD_KINDS: readonly (ShipKind | BeamKind)[] = ['shieldBooster', 'shieldHardener'];
 
 export interface KnownModule {
   id: number;
-  kind: ShipKind;
+  kind: ShipKind | BeamKind;
   cycle: number;
   look: string | null;
   file: string | null;
@@ -34,7 +46,7 @@ export function knownModules(
 ): KnownModule[] {
   const { kinds, cycles, looks, files } = index?.modules ?? {};
   return [...new Set(modules)].flatMap((id): KnownModule[] => {
-    const kind = SHIP_KINDS.find((name) => kinds?.[name]?.includes(id));
+    const kind = RUN_KINDS.find((name) => kinds?.[name]?.includes(id));
     if (!kind) return [];
     const cycle = cycles?.[id] ?? 0;
     if (kind === 'propulsion') return [{ id, kind, cycle, look: null, file: null }];

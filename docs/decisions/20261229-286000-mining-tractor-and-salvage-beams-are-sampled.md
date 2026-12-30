@@ -13,7 +13,8 @@ _Recorded 2026-12-30._
   facing the target, the stretch halfway and as long as the way, the end at the target facing back.
 - **Phases:** `Firing_CS` runs `idle_2_firing`, holds its last moment, and runs `firing_2_idle` on switching off. A tractor
   plays its `play_start` again each cycle. A salvager's file has no curves of that kind, so it is on or off.
-- **The hold is still but for scrolling textures.** The curves are constant between the two ranges in all the files. The
+- **The hold is still but for scrolling textures.** The curves are constant between the two ranges in all these files (a
+  mutadaptive repairer's are not: `20261230-084000-vorton-arcs-and-remote-modules-are-beams.md`). The
   critical-hit and waste curves are left at rest: they show results that the viewer does not know.
 - **A float texture brighter than white** is stored against its peak, and the layers that use it are brightened by that peak.
 - **Ours: the shared target.** Range and orbit are those of `src/target.ts`, as for guns, though miners reach less far. The

@@ -1,13 +1,15 @@
-import { createBeamLayer } from './beamLayer.ts';
+import { createBeamLayer, type BeamShot } from './beamLayer.ts';
 import { createBattery, type GunMount, type HullPose, type Shot } from './battery.ts';
 import type { EffectBatch } from './effectLayer.ts';
 import type { Program } from './gl.ts';
 import type { GunRig } from './gunRig.ts';
 import { lineOfFire, type Solid } from './lineOfFire.ts';
 import { createMissileLayer } from './missileLayer.ts';
+import type { ActiveModule } from './moduleLooks.ts';
 import type { Arms } from './modules.ts';
 import type { PointGlow } from './pointLights.ts';
 import type { Posed } from './pose.ts';
+import { createShipBeams } from './shipBeams.ts';
 import { createStretchLayer } from './stretchLayer.ts';
 import { targetAt } from './target.ts';
 import type { TurretLayer } from './turretLayer.ts';
@@ -29,6 +31,13 @@ const mountsOf = ({ mounts: { data, count } }: PlacedTurrets): GunMount[] =>
     return { matrix: row.subarray(0, 16), part: row[PART]! };
   });
 
+const beamShots = (shots: readonly Shot[]): BeamShot[] =>
+  shots.flatMap(({ weapon: { look }, stretches, to, since, ended, cycle }) =>
+    look.beam
+      ? [{ beam: look.beam, from: stretches.map(({ from }) => from), to, since, ended, cycle, strength: 1 }]
+      : []
+  );
+
 export function createArsenal(
   gl: WebGL2RenderingContext,
   hull: ArsenalHull,
@@ -47,6 +56,9 @@ export function createArsenal(
   let stretches: ReturnType<typeof createStretchLayer> | null = null;
   const beams = createBeamLayer(batch, hull);
   const missiles = createMissileLayer(gl, hull);
+  const running = createShipBeams(hull);
+  let held = false;
+  let reaching: BeamShot[] = [];
 
   return {
     place(next: PlacedTurrets[]) {
@@ -63,7 +75,7 @@ export function createArsenal(
       if (!own || !vertices || rigs.has(turret)) return;
       stretches ??= createStretchLayer(gl, hull);
       stretches.load(arms);
-      beams.load(arms);
+      if (arms.weapon.look.beam && arms.draws) beams.load(arms.weapon.look.beam, arms.draws);
       missiles.load(arms);
       layer.arm(turret, vertices);
       const mounts = mountsOf(own);
@@ -84,8 +96,17 @@ export function createArsenal(
       slots = next;
       battery.want(next);
     },
-    hold: (on: boolean) => battery.hold(on),
+    run(modules: readonly ActiveModule[], moving: boolean) {
+      running.run(modules, moving);
+      for (const { beam, draws } of running.looks) beams.load(beam, draws);
+    },
+    hold(on: boolean) {
+      held = on;
+      battery.hold(on);
+    },
     stow() {
+      held = true;
+      reaching = [];
       battery.hold(true);
       battery.stow();
       shots = [];
@@ -93,8 +114,11 @@ export function createArsenal(
     },
     recall: () => missiles.clear(),
     setSun: (towards: ArrayLike<number>) => missiles.setSun(towards),
-    get busy() {
+    get aiming() {
       return battery.busy || missiles.busy;
+    },
+    get busy() {
+      return battery.busy || missiles.busy || running.busy;
     },
     advance(elapsed: number, moving: boolean, pose: Posed | null, loop: number, seconds: number) {
       posed = pose;
@@ -106,13 +130,16 @@ export function createArsenal(
         (after) => targetAt(seconds + after, hull.radius, hull.centre),
         loop
       );
-      missiles.advance(elapsed, moving, shots, targetAt(seconds, hull.radius, hull.centre));
+      const target = targetAt(seconds, hull.radius, hull.centre);
+      missiles.advance(elapsed, moving, shots, target);
+      running.advance(elapsed, moving);
+      reaching = held ? [] : running.shots(target);
       layer.aim(battery.busy ? rigs : null);
     },
     draw(select: (program: Program) => void, eye: ArrayLike<number>, time: number, fill: number) {
       missiles.draw(select, fill);
       stretches?.draw(select, shots, fill);
-      beams.draw(select, shots, eye, time, fill);
+      beams.draw(select, [...beamShots(shots), ...reaching], eye, time, fill);
     },
     glows(): PointGlow[] {
       return shots.flatMap(({ weapon, stretches: fired }) =>

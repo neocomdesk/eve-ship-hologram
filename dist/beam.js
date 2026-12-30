@@ -4,8 +4,8 @@ import { momentAt, movesFit, poseLayers, rowsFit, scaledDraws } from "./played.j
 const isSpan = (span) => Array.isArray(span) && span.length === 2 && span.every(Number.isFinite) && span[0] <= span[1];
 const isPlace = (place, count) => Array.isArray(place) && place[0] >= 0 && place[0] < count && BEAM_PLACES[place[1]] !== undefined;
 export function readBeam(value) {
-    const { start, stop, repeats, times, count, flares, draws: stored } = value;
-    if (!isSpan(start) || (stop !== undefined && !isSpan(stop)))
+    const { start, stop, hold, repeats, times, count, flares, draws: stored } = value;
+    if (!isSpan(start) || ![stop, hold].every((span) => span === undefined || isSpan(span)))
         return null;
     if (!Array.isArray(times) || times.length < 2 || !times.every(Number.isFinite))
         return null;
@@ -20,15 +20,34 @@ export function readBeam(value) {
         [rows, far, long].every((some) => rowsFit(some, times.length, FLARE_FLOATS)));
     if (!fits || !shown)
         return null;
-    return { start, ...(stop ? { stop } : {}), repeats: repeats === true, times, count, draws, flares };
+    return {
+        start,
+        ...(stop ? { stop } : {}),
+        ...(hold ? { hold } : {}),
+        repeats: repeats === true,
+        times,
+        count,
+        draws,
+        flares,
+    };
 }
-export const beamSeconds = ({ start, stop, repeats }) => ({
-    opens: repeats ? 0 : start[1] - start[0],
+export function readShipBeam(value) {
+    const { paced, bounds } = value;
+    if (typeof paced !== 'boolean' || typeof bounds !== 'number' || !(bounds > 0))
+        return null;
+    const beam = readBeam(value);
+    return beam && beam.count === 1 && beam.start[1] > beam.start[0] ? { beam, paced, bounds } : null;
+}
+export const beamSeconds = ({ start, stop, hold, repeats }) => ({
+    opens: repeats || hold ? 0 : start[1] - start[0],
     closes: stop ? stop[1] - stop[0] : 0,
 });
-export function beamTime({ start, stop, repeats }, { since, ended, cycle }) {
+export function beamTime({ start, stop, hold, repeats }, { since, ended, cycle }) {
     if (ended !== null && stop)
         return Math.min(stop[0] + ended, stop[1]);
+    const open = since - (start[1] - start[0]);
+    if (hold && hold[1] > hold[0] && open > 0)
+        return hold[0] + (open % (hold[1] - hold[0]));
     return Math.min(start[0] + (repeats && cycle > 0 ? since % cycle : since), start[1]);
 }
 const LEAST = 1e-5;

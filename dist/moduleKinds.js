@@ -6,7 +6,16 @@ export const SHIP_KINDS = [
     'commandBurst',
     'cloak',
 ];
+export const BEAM_KINDS = [
+    'remoteRepair',
+    'capacitor',
+    'electronicWarfare',
+    'remoteBooster',
+    'scanner',
+    'entosis',
+];
 export const TOOL_KINDS = ['mining', 'tractorBeam', 'salvager', 'missiles'];
+const RUN_KINDS = [...SHIP_KINDS, ...BEAM_KINDS];
 const TANK = 'tank';
 const CLOAK_STARTS = 'cloakStarts';
 const SHIELD = 'shield';
@@ -14,7 +23,7 @@ const SHIELD_KINDS = ['shieldBooster', 'shieldHardener'];
 export function knownModules(index, modules) {
     const { kinds, cycles, looks, files } = index?.modules ?? {};
     return [...new Set(modules)].flatMap((id) => {
-        const kind = SHIP_KINDS.find((name) => kinds?.[name]?.includes(id));
+        const kind = RUN_KINDS.find((name) => kinds?.[name]?.includes(id));
         if (!kind)
             return [];
         const cycle = cycles?.[id] ?? 0;

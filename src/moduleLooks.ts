@@ -1,10 +1,11 @@
-import { knownModules, type KnownModule, type ShipKind } from './moduleKinds.ts';
+import { readShipBeam, type ShipBeam } from './beam.ts';
+import { knownModules, type KnownModule } from './moduleKinds.ts';
 import {
   SHIELD_CONSTANTS,
   VOLUME_CONSTANTS,
 } from './moduleShaderNames.ts';
 import { cloakMaps, readCloak, withCloakTextures, type CloakLook } from './cloak.ts';
-import { texturesOf } from './effects.ts';
+import { texturesOf, type EffectDraws } from './effects.ts';
 import { readPlayed, withTextures, type Played } from './played.ts';
 import type { SkinSource } from './skin.ts';
 import { bitmap, json, turretIndex } from './turretLoad.ts';
@@ -19,11 +20,12 @@ export type ModuleLook =
   | ({ kind: 'shield'; shape: number[] } & LookPart)
   | { kind: 'overlay'; length: number; layers: (LookPart & { curves: LookCurve[] })[] }
   | ({ kind: 'burst' } & Played<ImageBitmap>)
+  | ({ kind: 'beam'; draws: EffectDraws<ImageBitmap> } & ShipBeam)
   | ({ kind: 'cloak' } & CloakLook<ImageBitmap>);
 
 export interface ActiveModule {
   id: number;
-  kind: ShipKind;
+  kind: KnownModule['kind'];
   cycle: number;
   look: ModuleLook | null;
 }
@@ -97,15 +99,23 @@ export function moduleLoader(source: SkinSource, typeId: number, signal: AbortSi
     if (!isPart(part, SHIELD_CONSTANTS.length) || !numbers(shape, SHAPE_NUMBERS)) return null;
     return { kind: 'shield', shape, ...(await withMaps(part)) };
   };
+  const loadedDraws = async (draws: EffectDraws<string>) => {
+    const files = [...new Set(texturesOf(draws))];
+    const loaded = await Promise.all(files.map(async (map) => [map, await mapOf(map)] as const));
+    return withTextures(draws, new Map(loaded));
+  };
   const readBurst = async (stored: StoredOverlay): Promise<ModuleLook | null> => {
     const burst = readPlayed(stored);
     if (!burst) return null;
-    const files = [...new Set(texturesOf(burst.draws))];
-    const loaded = await Promise.all(files.map(async (map) => [map, await mapOf(map)] as const));
-    return { kind: 'burst', ...burst, draws: withTextures(burst.draws, new Map(loaded)) };
+    return { kind: 'burst', ...burst, draws: await loadedDraws(burst.draws) };
+  };
+  const readReaching = async (stored: StoredOverlay): Promise<ModuleLook | null> => {
+    const reaching = readShipBeam(stored);
+    return reaching && { kind: 'beam', ...reaching, draws: await loadedDraws(reaching.beam.draws) };
   };
   const readOverlay = async (file: string): Promise<ModuleLook | null> => {
     const stored = (await json<StoredOverlay>(`${base}modules/${file}.json`, signal)) ?? {};
+    if ('kind' in stored && stored.kind === 'beam') return readReaching(stored);
     if ('meshes' in stored) return readBurst(stored);
     const { length, layers } = stored;
     if (typeof length !== 'number' || !Array.isArray(layers)) return null;

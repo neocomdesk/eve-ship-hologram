@@ -1,6 +1,6 @@
 import { parseEffectParts, PARTICLE_CLASSES } from './hologramEffectFile.mjs';
 import { effectEntry, flaresByProfile } from './hologramEffectEntry.mjs';
-import { sourceAt, write } from './hologramEffects.mjs';
+import { scalarAt, sourceAt, write } from './hologramEffects.mjs';
 import { movesOf, sampledDraws, writtenSamples } from './hologramPlayed.mjs';
 import { round5 } from './hologramSkins.mjs';
 import { FIRING_CLASSES } from './hologramWeapons.mjs';
@@ -11,6 +11,11 @@ const LENGTH = 'TriFloat';
 const MOST_PASSES = 8;
 const STEP = 0.1;
 const OLD_STEP = 0.25;
+const INSTANT = 0.001;
+const CYCLES = 1;
+const HELD = 0;
+const LONGEST_OPENING = 6;
+const WAVE_STEPS = 8;
 const FLARE_ROW = 20;
 const CLAMPED = 3;
 const BILLBOARD = 'EveChildModifierBillboard2D';
@@ -35,6 +40,7 @@ export const BEAM_CLASSES = {
     length: 'object',
     progressCurve: 'object',
     display: 'bool',
+    useCurveLod: 'bool',
     sourceLights: 'list',
     destLights: 'list',
   },
@@ -71,29 +77,42 @@ export const BEAM_CLASSES = {
     overrideBoundsMin: 3,
     overrideBoundsMax: 3,
     hideOnLowQuality: 'bool',
+    useLodLevel: 'bool',
   },
 };
 
-const PLAYED = { Firing_CS: null, play_start: null, play_loop: null, Waste_CS: 0, Charge_CS: 32 };
+const UNCHARGED = 'None';
+const PLAYED = {
+  Firing_CS: () => null,
+  play_start: () => null,
+  play_loop: () => null,
+  Waste_CS: () => 0,
+  Jump_CS: () => 0,
+  Charge_CS: ({ ranges = [] }) => ranges.find(({ name }) => name === UNCHARGED)?.startTime ?? 0,
+};
 
-function setsOf(root) {
-  const sets = new Set();
+function partsOf(root) {
   const seen = new Set();
   const visit = (part) => {
     if (typeof part !== 'object' || part === null || seen.has(part)) return;
     seen.add(part);
-    if (part.class === 'TriCurveSet') sets.add(part);
     Object.values(part).forEach(visit);
   };
   visit(root);
-  return [...sets].filter(({ name, playOnLoad }) => playOnLoad !== false || name in PLAYED);
+  return [...seen];
 }
+
+const setsOf = (root) =>
+  partsOf(root).filter(
+    ({ class: kind, name, playOnLoad }) =>
+      kind === 'TriCurveSet' && (playOnLoad !== false || name in PLAYED)
+  );
 
 function applied(sets, { time, distance }) {
   for (let pass = 0; pass < MOST_PASSES; pass++) {
     let changed = false;
-    for (const { name, scale = 1, bindings = [] } of sets)
-      for (const binding of bindings) {
+    for (const set of sets)
+      for (const binding of set.bindings ?? []) {
         const { sourceObject: source, destinationObject: target, destinationAttribute } = binding;
         if (!source || source.unread || !target || !destinationAttribute) continue;
         const value =
@@ -101,7 +120,7 @@ function applied(sets, { time, distance }) {
             ? distance
             : source.class === LENGTH
               ? source.value
-              : sourceAt(binding, (PLAYED[name] ?? time) * scale);
+              : sourceAt(binding, (PLAYED[set.name]?.(set) ?? time) * (set.scale ?? 1));
         const before = target[destinationAttribute.split('.')[0]];
         write(target, destinationAttribute, value, binding.scale ?? 1, binding.offset ?? [0, 0, 0, 0]);
         const after = target[destinationAttribute.split('.')[0]];
@@ -112,18 +131,49 @@ function applied(sets, { time, distance }) {
 }
 
 function clampedMasks(root) {
-  const seen = new Set();
-  const visit = (part) => {
-    if (typeof part !== 'object' || part === null || seen.has(part)) return;
-    seen.add(part);
+  for (const part of partsOf(root)) {
     const clamps = (part.samplerOverrides ?? []).some(
       ({ name, across, up }) => name === 'MaskMapSampler' && across === CLAMPED && up === CLAMPED
     );
     if (clamps) part.options = [...(part.options ?? []), ['MASK_TEXTURE_SAMPLING', 'CLAMP']];
-    Object.values(part).forEach(visit);
-  };
-  visit(root);
+  }
 }
+
+const SCROLL = /^TextureScroll/;
+const OFFSET = /^value\.([zw])$/;
+const SPEED_OF = { z: 0, w: 1 };
+
+function wrapSpeed(curve) {
+  const { keys = [], extrapolationAfter, timeScale = 1 } = curve ?? {};
+  if (extrapolationAfter !== CYCLES || keys.length !== 2) return null;
+  const [from, to] = keys;
+  const [length, rise] = [to.time - from.time, to.value - from.value];
+  const middle = scalarAt({ keys }, (from.time + to.time) / 2);
+  const straight = Math.abs(middle - (from.value + to.value) / 2) < 1e-4;
+  return length > 0 && straight && Math.abs(rise) === 1 ? rise / length / timeScale : null;
+}
+
+function steadyScrolls(set) {
+  set.bindings = (set.bindings ?? []).filter((binding) => {
+    const { sourceObject, destinationObject: scroll, destinationAttribute, scale = 1 } = binding;
+    const [, part] = OFFSET.exec(destinationAttribute ?? '') ?? [];
+    const speed = wrapSpeed(sourceObject);
+    if (!part || speed === null || !Number.isInteger(scale) || !SCROLL.test(scroll?.name)) return true;
+    scroll.value = [...(scroll.value ?? [0, 0, 0, 0])];
+    scroll.value[SPEED_OF[part]] += speed * scale * (set.scale ?? 1);
+    return false;
+  });
+}
+
+const cycling = (set) => {
+  const bound = new Set((set?.bindings ?? []).map(({ sourceObject }) => sourceObject));
+  return [...bound]
+    .flatMap((curve) => [curve, ...(curve?.inputs ?? [])])
+    .filter((curve) => curve?.extrapolationAfter === CYCLES && curve.keys?.length > 1);
+};
+
+const jumps = (sets) =>
+  sets.some((set) => cycling(set).some(({ keys }) => keys.every(({ interpolation = 0 }) => interpolation === HELD)));
 
 function modern(node) {
   if (node.class !== 'EveTransform') return node;
@@ -175,8 +225,17 @@ const rowTimes = (from, to, step) => {
   return Array.from({ length: steps + 1 }, (_, i) => round5(from + ((to - from) * i) / steps));
 };
 
-const lastKeyOf = (set) =>
-  Math.max(0, ...(set?.curves ?? []).flatMap(({ keys = [] }) => keys.map(({ time }) => time)));
+const lastKeyOf = (curves) =>
+  Math.max(0, ...curves.flatMap(({ keys = [] }) => keys.map(({ time }) => time)));
+
+const heldSteps = (times, step) =>
+  times.flatMap((time, i) => (i === times.length - 1 ? [time] : [time, round5(time + step - INSTANT)]));
+
+const firesOnce = (stretches) =>
+  partsOf(stretches).some(
+    ({ class: kind, path, value }) =>
+      kind === 'Tr2ActionSetValue' && path === 'IsFiring' && value === '0'
+  );
 
 function phasesOf(stretches, sets) {
   const firing = sets.find(({ name }) => name === 'Firing_CS');
@@ -187,28 +246,49 @@ function phasesOf(stretches, sets) {
       return [found.startTime ?? 0, found.endTime ?? 0].map(round5);
     };
     const [start, stop] = [range('idle_2_firing'), range('firing_2_idle')];
+    if (firesOnce(stretches)) {
+      const shot = [start[0], stop[1]];
+      const times = rowTimes(...shot, STEP);
+      return { start: shot, repeats: true, times: jumps(sets) ? heldSteps(times, STEP) : times };
+    }
     return { start, stop, times: [...rowTimes(...start, STEP), ...rowTimes(...stop, STEP)] };
   }
-  const length = lastKeyOf(sets.find(({ name }) => name === 'play_start'));
+  const loop = sets.find(({ name }) => name === 'play_loop');
+  const wave = lastKeyOf(cycling(loop)) / (loop?.scale ?? 1);
+  const opening = sets.find(({ name }) => name === 'play_start');
+  if (wave > 0) {
+    const opened = Math.min(LONGEST_OPENING, lastKeyOf(opening?.curves ?? []));
+    const hold = [opened, round5(opened + wave)];
+    const times = [...rowTimes(0, opened, STEP), ...rowTimes(...hold, wave / WAVE_STEPS).slice(1)];
+    return { start: [0, opened], hold, times };
+  }
+  const length = lastKeyOf(opening?.curves ?? []);
   if (length > 0) return { start: [0, length], repeats: true, times: rowTimes(0, length, OLD_STEP) };
   return { start: [0, 0], times: [0, 1] };
 }
 
-export function beamDraws(effect) {
-  const stretches = effect?.stretch ?? [];
-  const known = ['EveStretch', 'EveStretch3'];
-  if (stretches.length === 0 || stretches.some((one) => one.unread || !known.includes(one.class)))
-    return null;
+const STRETCHES = ['EveStretch', 'EveStretch3'];
+
+const isStretch = (one) => !!one && !one.unread && STRETCHES.includes(one.class);
+
+const isLit = ({ samples }) =>
+  samples.some((layer) => layer?.color.some((value) => value !== 0));
+
+export function beamDraws(effect, arcs = [], phased = phasesOf) {
+  const muzzles = effect?.stretch ?? [];
+  const stretches = [...muzzles, ...arcs];
+  if (muzzles.length === 0 || !stretches.every(isStretch)) return null;
   clampedMasks(stretches);
   const sets = setsOf(stretches);
-  const { times, ...phases } = phasesOf(stretches, sets);
+  sets.filter(({ name }) => name === 'play_loop').forEach(steadyScrolls);
+  const { times, ...phases } = phased(stretches, sets);
   const roots = stretches.flatMap((stretch, at) =>
     Object.entries(OBJECTS).flatMap(([place, name]) => {
       const object = stretch[name];
       if (!object || object.unread) return [];
       if (place === 'end') object.display = true;
       const placing = stretch.class === 'EveStretch' ? OLD_PLACINGS[place] : {};
-      return [{ place: [at, BEAM_PLACES.indexOf(place)], root: holding(object, placing) }];
+      return [{ place: [at < muzzles.length ? at : 0, BEAM_PLACES.indexOf(place)], root: holding(object, placing) }];
     })
   );
   const { near, far, short, long } = BEAM_REACH;
@@ -230,14 +310,36 @@ export function beamDraws(effect) {
   return {
     phases,
     times,
-    stretches: stretches.length,
-    layers: layers.map(placed),
+    stretches: muzzles.length,
+    layers: layers.map(placed).filter(isLit),
     flares: flares.map(placed),
     skipped,
   };
 }
 
-export const parseBeam = (bytes) => beamDraws(parseEffectParts(bytes, BEAM_CLASSES));
+export const parseBeam = (bytes, arcs = []) =>
+  beamDraws(
+    parseEffectParts(bytes, BEAM_CLASSES),
+    arcs.map((arc) => parseEffectParts(arc, BEAM_CLASSES))
+  );
+
+const SHIP_BOUNDS = { EveStretch: 1.2, EveStretch3: 1 };
+
+export function shipBeamDraws(stretch) {
+  const draws = beamDraws({ stretch: [stretch] }, [], (_, sets) => {
+    const length = round5(
+      lastKeyOf(cycling(sets.find(({ name }) => name === 'play_start')))
+    );
+    if (!(length > 0)) throw new Error('it has no pulse');
+    return { start: [0, length], repeats: true, times: rowTimes(0, length, STEP) };
+  });
+  if (!draws) throw new Error('it is not a stretch the viewer draws');
+  const { phases } = draws;
+  const paced = stretch.class === 'EveStretch';
+  return { ...draws, phases: { ...phases, paced, bounds: SHIP_BOUNDS[stretch.class] } };
+}
+
+export const parseShipBeam = (bytes) => shipBeamDraws(parseEffectParts(bytes, BEAM_CLASSES));
 
 const shownOf = ({ samples }) => samples.find(Boolean);
 
