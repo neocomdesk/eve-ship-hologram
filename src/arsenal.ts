@@ -10,6 +10,7 @@ import type { Arms } from './modules.ts';
 import type { PointGlow } from './pointLights.ts';
 import type { Posed } from './pose.ts';
 import { createShipBeams } from './shipBeams.ts';
+import { createSparkLayer } from './sparkLayer.ts';
 import { createStretchLayer } from './stretchLayer.ts';
 import { targetAt } from './target.ts';
 import type { TurretLayer } from './turretLayer.ts';
@@ -56,6 +57,7 @@ export function createArsenal(
   let stretches: ReturnType<typeof createStretchLayer> | null = null;
   const beams = createBeamLayer(batch, hull);
   const missiles = createMissileLayer(gl, hull);
+  const sparks = createSparkLayer(gl, hull);
   const running = createShipBeams(hull);
   let held = false;
   let reaching: BeamShot[] = [];
@@ -77,6 +79,7 @@ export function createArsenal(
       stretches.load(arms);
       if (arms.weapon.look.beam && arms.draws) beams.load(arms.weapon.look.beam, arms.draws);
       missiles.load(arms);
+      sparks.load(arms);
       layer.arm(turret, vertices);
       const mounts = mountsOf(own);
       const taken: GunRig[] = [];
@@ -112,13 +115,16 @@ export function createArsenal(
       shots = [];
       layer.aim(null);
     },
-    recall: () => missiles.clear(),
+    recall() {
+      missiles.clear();
+      sparks.clear();
+    },
     setSun: (towards: ArrayLike<number>) => missiles.setSun(towards),
     get aiming() {
-      return battery.busy || missiles.busy;
+      return battery.busy || missiles.busy || sparks.busy;
     },
     get busy() {
-      return battery.busy || missiles.busy || running.busy;
+      return battery.busy || missiles.busy || sparks.busy || running.busy;
     },
     advance(elapsed: number, moving: boolean, pose: Posed | null, loop: number, seconds: number) {
       posed = pose;
@@ -132,6 +138,7 @@ export function createArsenal(
       );
       const target = targetAt(seconds, hull.radius, hull.centre);
       missiles.advance(elapsed, moving, shots, target);
+      sparks.advance(elapsed, moving, shots);
       running.advance(elapsed, moving);
       reaching = held ? [] : running.shots(target);
       layer.aim(battery.busy ? rigs : null);
@@ -140,6 +147,7 @@ export function createArsenal(
       missiles.draw(select, fill);
       stretches?.draw(select, shots, fill);
       beams.draw(select, [...beamShots(shots), ...reaching], eye, time, fill);
+      sparks.draw(select, fill);
     },
     glows(): PointGlow[] {
       return shots.flatMap(({ weapon, stretches: fired }) =>

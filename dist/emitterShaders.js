@@ -1,10 +1,30 @@
 import { common, particleOut, storedLight } from "./shaders.js";
-export const emitterShaders = [
-    `${common}
+const BIRTH = `
+layout(location = 0) in vec4 bornAt;
+layout(location = 1) in vec4 bornAcross;
+layout(location = 2) in vec4 bornAhead;
+layout(location = 3) in vec4 bornDrift;
+uniform float inherit;
+`;
+const SLOTTED = `
+  float slot = float(gl_InstanceID);
+  float since = time - slot / rate;
+  float period = slots / rate;
+  float cycle = floor(since / period);
+  float age = since - cycle * period;
+  uint state = hash(uint(seed) * 7919u + uint(gl_InstanceID)) ^ hash(uint(int(cycle) + 1048576));`;
+const THROWN = `
+  float age = time - bornAt.w;
+  uint state = hash(uint(bornAcross.w * 16777215.0) + uint(seed) * 7919u);
+  mat3 turned = mat3(bornAcross.xyz, cross(bornAhead.xyz, bornAcross.xyz), bornAhead.xyz);`;
+const PULL = `vec4(turned * attractor.xyz + bornAt.xyz, attractor.w)`;
+const emitterVertex = (born) => `${common}
 precision highp sampler3D;
 
+${born ? BIRTH : ''}
 uniform float time;
 uniform int kind;
+uniform bool fluid;
 uniform int maxSteps;
 uniform vec3 centre;
 uniform float size;
@@ -94,9 +114,9 @@ vec3 turbulenceAt(vec3 position, float clock) {
   return sum;
 }
 
-void travel(inout vec3 position, inout vec3 velocity, float age, float weight) {
+void travel(inout vec3 position, inout vec3 velocity, float age, float weight, vec4 pull) {
   bool turbulent = turbulence.x != 0.0;
-  bool pulled = attractor.w != 0.0;
+  bool pulled = pull.w != 0.0;
   if (!turbulent && !pulled && push == vec3(0.0) && gravity == 0.0 && drag >= 0.0) {
     float held = drag / weight;
     if (held > 0.0) {
@@ -108,7 +128,7 @@ void travel(inout vec3 position, inout vec3 velocity, float age, float weight) {
     }
     return;
   }
-  bool quadratic = kind == 0 && drag < 0.0;
+  bool quadratic = fluid || kind == 0 && drag < 0.0;
   if (!turbulent && !pulled && push == vec3(0.0) && gravity == 0.0 && quadratic) {
     float speed_ = length(velocity);
     if (speed_ > 0.0) {
@@ -127,9 +147,9 @@ void travel(inout vec3 position, inout vec3 velocity, float age, float weight) {
     velocity += push / weight * dt;
     if (turbulent) velocity += turbulenceAt(position, born + dt * float(step)) * turbulence.x * dt;
     if (pulled) {
-      vec3 toward = attractor.xyz - position;
+      vec3 toward = pull.xyz - position;
       float reach = length(toward);
-      if (reach > 0.0) velocity += toward / reach * attractor.w / weight * dt;
+      if (reach > 0.0) velocity += toward / reach * pull.w / weight * dt;
     }
     if (quadratic) velocity /= 1.0 - length(velocity) * drag * dt;
     else velocity *= exp(-drag / weight * dt);
@@ -149,17 +169,12 @@ void hide() {
 
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
-  float slot = float(gl_InstanceID);
-  float since = time - slot / rate;
-  float period = slots / rate;
-  float cycle = floor(since / period);
-  float age = since - cycle * period;
-  uint state = hash(uint(seed) * 7919u + uint(gl_InstanceID)) ^ hash(uint(int(cycle) + 1048576));
+${born ? THROWN : SLOTTED}
   uint own = hash(state) >> 16;
   float ownShare = float(own) / 65535.0;
-  float lifetime = mix(life.x, life.y, kind == 0 ? ownShare : draw(state));
+  float lifetime = mix(life.x, life.y, ${born ? 'bornAhead.w' : 'kind == 0 ? ownShare : draw(state)'});
   float lived = age / lifetime;
-  if (lived >= 1.0 || draw(state) >= burstAt(time - age)) {
+  if (${born ? 'age < 0.0 || lived >= 1.0' : 'lived >= 1.0 || draw(state) >= burstAt(time - age)'}) {
     hide();
     return;
   }
@@ -185,10 +200,18 @@ void main() {
     velocity = heading * mix(speed.x, speed.y, draw(state));
     weight = max(mix(mass.x, mass.y, draw(state)), 1e-6);
   }
-  travel(position, velocity, age, weight);
+  vec4 pull = attractor;
+  ${born ? `if (kind == 0) {
+    position = turned * position + bornAt.xyz;
+    velocity = turned * velocity + bornDrift.xyz * inherit;
+    pull = ${PULL};
+  }` : ''}
+  travel(position, velocity, age, weight, pull);
   if (kind != 0) {
     position = basis * position + at;
     velocity = basis * velocity;
+    ${born ? `position = turned * position + bornAt.xyz + bornDrift.xyz * age;
+    velocity = turned * velocity + bornDrift.xyz;` : ''}
   }
   vec3 seen = view * ((position - centre) / size - eye) * size;
   vec3 moving = view * velocity;
@@ -245,8 +268,8 @@ void main() {
   }
   seen /= size;
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
-}`,
-    `${common}
+}`;
+const emitterFragment = `${common}
 in vec2 at0;
 in vec2 cellAt;
 in vec4 tint;
@@ -277,5 +300,6 @@ void main() {
   float opacity = texel.a * tint.a;
   float kept = mix(1.0, opacity, factors.x);
   shine(texel.rgb * tint.rgb * kept * near, opacity * factors.z * near);
-}`,
-];
+}`;
+export const emitterShaders = [emitterVertex(false), emitterFragment];
+export const sparkShaders = [emitterVertex(true), emitterFragment];

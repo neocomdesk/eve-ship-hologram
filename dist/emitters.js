@@ -31,7 +31,7 @@ const scalars = {
     mask: ['midpoint', 'ramp'],
 };
 const MAPS = { gpu: 2, sprite: 1, mask: 3 };
-function isEmitter(value) {
+export function isEmitter(value) {
     if (typeof value !== 'object' || value === null)
         return false;
     const emitter = value;

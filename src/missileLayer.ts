@@ -246,7 +246,7 @@ export function createMissileLayer(
         stock.smokes.forEach((smoke, i) => {
           const left = puffsAlong(
             smoke.trail,
-            flight,
+            flight.wake,
             { now: clock, elapsed, carried: carried[i]! },
             random
           );

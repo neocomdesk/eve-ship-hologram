@@ -12,6 +12,7 @@ import { withTextures } from './played.ts';
 import type { SkinSource } from './skin.ts';
 import { bitmap, json, turretFitter, turretIndex } from './turretLoad.ts';
 import type { HighSlots } from './turrets.ts';
+import type { Spark } from './sparks.ts';
 import { readWeapon, type Weapon } from './weapon.ts';
 
 export type ModuleKind = 'guns' | ToolKind | BeamKind | ShipKind;
@@ -71,6 +72,7 @@ export interface Arms {
   weapon: Weapon;
   maps: (ImageBitmap | number[])[];
   draws?: EffectDraws<ImageBitmap>;
+  sparks?: Spark<ImageBitmap>[];
 }
 
 export function armsLoader(base: string, signal: AbortSignal) {
@@ -92,6 +94,15 @@ export function armsLoader(base: string, signal: AbortSignal) {
         () => undefined
       );
   });
+  const sparksOf = async (sparks: Spark[]): Promise<Spark<ImageBitmap>[]> => {
+    const loaded = await Promise.all(
+      sparks.map(async (spark) => {
+        const maps = await Promise.all(spark.maps.map(mapOf)).catch(() => null);
+        return maps ? [{ ...spark, maps }] : [];
+      })
+    );
+    return loaded.flat();
+  };
   return (file: string): Promise<Arms | null> => {
     let loading = arms.get(file);
     if (!loading) {
@@ -99,11 +110,14 @@ export function armsLoader(base: string, signal: AbortSignal) {
         const weapon = readWeapon(found);
         if (!weapon) return null;
         const { maps: named, beam } = weapon.look;
-        const maps = await Promise.all(named.map((map) => (typeof map === 'string' ? mapOf(map) : map)));
-        if (!beam) return { weapon, maps };
+        const [maps, sparks] = await Promise.all([
+          Promise.all(named.map((map) => (typeof map === 'string' ? mapOf(map) : map))),
+          sparksOf(weapon.look.sparks ?? []),
+        ]);
+        if (!beam) return { weapon, maps, sparks };
         const files = [...new Set(texturesOf(beam.draws))];
         const loaded = await Promise.all(files.map(async (map) => [map, await mapOf(map)] as const));
-        return { weapon, maps, draws: withTextures(beam.draws, new Map(loaded)) };
+        return { weapon, maps, sparks, draws: withTextures(beam.draws, new Map(loaded)) };
       });
       loading.catch(() => arms.delete(file));
       arms.set(file, loading);

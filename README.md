@@ -221,8 +221,8 @@ reveal from the hologram always uses `'blocks'`.
     links, neutralisers, warp disruptors, the other electronic warfare, scanners, an entosis link) sends the game's own
     beam from the edge of the hull to the same point. Two of one type show one beam. Warp, a cloak and
     `animate: false` hide them, and they fade over half a second when switched off.
-  - A missile launcher looses its missiles at that point. Each leaves its tube, turns and flies there with its flame and
-    smoke, at the speed most missiles of its size have, and is gone when it arrives: no explosion is drawn. Missiles
+  - A missile launcher looses its missiles at that point. Each leaves its tube in a flash of its launcher, turns and flies
+    there with its flame and smoke, at the speed most missiles of its size have, and is gone when it arrives: no explosion is drawn. Missiles
     already flying finish after the launcher is switched off, but a jump to warp takes them
     away; a cloak does not, as in the game.
   - An afterburner or microwarpdrive: the engines burn at full and light the hull around them more.

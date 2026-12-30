@@ -3,6 +3,7 @@ import { createBattery } from "./battery.js";
 import { lineOfFire } from "./lineOfFire.js";
 import { createMissileLayer } from "./missileLayer.js";
 import { createShipBeams } from "./shipBeams.js";
+import { createSparkLayer } from "./sparkLayer.js";
 import { createStretchLayer } from "./stretchLayer.js";
 import { targetAt } from "./target.js";
 import { INSTANCE_FLOATS } from "./turrets.js";
@@ -28,6 +29,7 @@ export function createArsenal(gl, hull, layer, batch) {
     let stretches = null;
     const beams = createBeamLayer(batch, hull);
     const missiles = createMissileLayer(gl, hull);
+    const sparks = createSparkLayer(gl, hull);
     const running = createShipBeams(hull);
     let held = false;
     let reaching = [];
@@ -50,6 +52,7 @@ export function createArsenal(gl, hull, layer, batch) {
             if (arms.weapon.look.beam && arms.draws)
                 beams.load(arms.weapon.look.beam, arms.draws);
             missiles.load(arms);
+            sparks.load(arms);
             layer.arm(turret, vertices);
             const mounts = mountsOf(own);
             const taken = [];
@@ -86,13 +89,16 @@ export function createArsenal(gl, hull, layer, batch) {
             shots = [];
             layer.aim(null);
         },
-        recall: () => missiles.clear(),
+        recall() {
+            missiles.clear();
+            sparks.clear();
+        },
         setSun: (towards) => missiles.setSun(towards),
         get aiming() {
-            return battery.busy || missiles.busy;
+            return battery.busy || missiles.busy || sparks.busy;
         },
         get busy() {
-            return battery.busy || missiles.busy || running.busy;
+            return battery.busy || missiles.busy || sparks.busy || running.busy;
         },
         advance(elapsed, moving, pose, loop, seconds) {
             posed = pose;
@@ -100,6 +106,7 @@ export function createArsenal(gl, hull, layer, batch) {
             shots = battery.advance(elapsed, moving, hullPose, (after) => targetAt(seconds + after, hull.radius, hull.centre), loop);
             const target = targetAt(seconds, hull.radius, hull.centre);
             missiles.advance(elapsed, moving, shots, target);
+            sparks.advance(elapsed, moving, shots);
             running.advance(elapsed, moving);
             reaching = held ? [] : running.shots(target);
             layer.aim(battery.busy ? rigs : null);
@@ -108,6 +115,7 @@ export function createArsenal(gl, hull, layer, batch) {
             missiles.draw(select, fill);
             stretches?.draw(select, shots, fill);
             beams.draw(select, [...beamShots(shots), ...reaching], eye, time, fill);
+            sparks.draw(select, fill);
         },
         glows() {
             return shots.flatMap(({ weapon, stretches: fired }) => fired.flatMap(({ from, light, stretch, time }) => {

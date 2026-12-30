@@ -97,7 +97,7 @@ const scalars: Record<string, string[]> = {
 
 const MAPS: Record<string, number> = { gpu: 2, sprite: 1, mask: 3 };
 
-function isEmitter(value: unknown): value is Emitter<string> {
+export function isEmitter(value: unknown): value is Emitter<string> {
   if (typeof value !== 'object' || value === null) return false;
   const emitter = value as Record<string, unknown>;
   const kind = emitter.kind as string;

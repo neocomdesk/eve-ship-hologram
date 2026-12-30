@@ -8,6 +8,7 @@ import { effectMeshes, effectTextures } from './lib/hologramEffectEntry.mjs';
 import { ALPHA_MAP } from './lib/hologramEffectLayers.mjs';
 import { floatPeak } from './lib/hologramFloatTexture.mjs';
 import { missileLook, parseMissile } from './lib/hologramMissiles.mjs';
+import { parseSparks, sparkTextures, writtenSparks } from './lib/hologramSparks.mjs';
 import { skeletonPoses, vertexBones } from './lib/hologramSpins.mjs';
 import {
   firingLook,
@@ -61,11 +62,26 @@ export async function readBeam(draws, open, readMesh) {
   return { draws: brightened(gated(draws, levels), peaks), meshes };
 }
 
+function readSparks(firing, arcs) {
+  try {
+    return parseSparks(firing, arcs);
+  } catch (error) {
+    return { sparks: [], skipped: [`none, since ${error.message}`] };
+  }
+}
+
 export async function readWeapon({ bytes, open, exists, file, mesh, shown, readMesh, missile }) {
   const set = parseWeaponSet(bytes);
   if (!set) return null;
   if (!exists(set.effect)) throw new Error('its firing effect is not among the client files');
   const firing = await open(set.effect);
+  const arc = set.effect.replace(/\.black$/, ARC);
+  const arcs = exists(arc) ? [await open(arc)] : [];
+  const weapon = await readFiring({ set, firing, arcs, open, file, mesh, shown, readMesh, missile });
+  return { ...weapon, ...readSparks(firing, arcs) };
+}
+
+async function readFiring({ set, firing, arcs, open, file, mesh, shown, readMesh, missile }) {
   const { effect, ...rest } = set;
   if (missile)
     return {
@@ -75,8 +91,6 @@ export async function readWeapon({ bytes, open, exists, file, mesh, shown, readM
     };
   const look = firingLook(parseFiringEffect(firing));
   if (!look) {
-    const arc = set.effect.replace(/\.black$/, ARC);
-    const arcs = exists(arc) ? [await open(arc)] : [];
     const beam = await readBeam(parseBeam(firing, arcs), open, readMesh);
     if (!beam) throw new Error('its firing effect is not one the viewer draws');
     return { ...rest, beam, rig: readRig({ file, mesh, shown }) };
@@ -87,22 +101,26 @@ export async function readWeapon({ bytes, open, exists, file, mesh, shown, readM
 
 export const weaponTextures = (weapons) => [
   ...new Set(
-    [...weapons.values()].flatMap(({ look, beam }) =>
-      beam
+    [...weapons.values()].flatMap(({ look, beam, sparks = [] }) => [
+      ...(beam
         ? effectTextures([beamLayers(beam.draws)])
-        : look.maps.filter((map) => typeof map === 'string')
-    )
+        : look.maps.filter((map) => typeof map === 'string')),
+      ...sparkTextures(sparks),
+    ])
   ),
 ];
 
-function writtenWeapon({ beam, ...weapon }, files) {
+const withSparks = (look, sparks) => (sparks.length > 0 ? { ...look, sparks } : look);
+
+function writtenWeapon({ beam, sparks: read = [], skipped: _, ...weapon }, files) {
+  const sparks = writtenSparks(read, files);
   if (beam) {
     const look = { kind: 'beam', loops: true, ...beamEntry(beam.draws, beam.meshes, files) };
-    return { ...weapon, look };
+    return { ...weapon, look: withSparks(look, sparks) };
   }
   const maps = weapon.look.maps.map((map) => (typeof map === 'string' ? files.get(map) : map));
   if (maps.includes(undefined)) throw new Error('a firing texture could not be converted');
-  return { ...weapon, look: { ...weapon.look, maps } };
+  return { ...weapon, look: withSparks({ ...weapon.look, maps }, sparks) };
 }
 
 export async function writeWeapons({ weapons, models, files, out }) {
@@ -110,6 +128,8 @@ export async function writeWeapons({ weapons, models, files, out }) {
   for (const [graphic, weapon] of weapons) {
     const model = models.get(graphic);
     if (!model) continue;
+    for (const why of weapon.skipped ?? [])
+      problems.push(`turret ${graphic}: firing particles left out, ${why}`);
     let text;
     try {
       text = JSON.stringify(writtenWeapon(weapon, files));
