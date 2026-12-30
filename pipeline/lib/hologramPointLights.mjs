@@ -14,9 +14,8 @@ import {
   sourceAt,
   write,
 } from './hologramEffects.mjs';
-import { fitted, SAMPLE_TIMES, setAt, signalList, tabled } from './hologramLive.mjs';
+import { fitted, SAMPLE_TIMES, setAt, signalList, signalRow, tabled } from './hologramLive.mjs';
 import { COLOR_TYPE_NAMES, round4, round5 } from './hologramSkins.mjs';
-import { signalAt } from '../../src/signals.ts';
 import { saturated } from '../../src/lights.ts';
 import { BOOSTER_ALWAYS_ON } from '../../src/shaders.ts';
 import { glowShare } from '../../src/pointLights.ts';
@@ -156,10 +155,10 @@ export function waveOf(light, live, reach, held) {
   const noise = light.noiseAmplitude ? noiseSignal(light) : null;
   const table = tabled([...live.map(({ signal }) => signal), ...(noise ? [noise] : [])]);
   if (table.length === 0 || !(held > 0)) return null;
-  const loud = noise && signalAt(noise);
-  const levels = SAMPLE_TIMES.map((time) => {
+  const loud = noise && signalRow(noise).values;
+  const levels = SAMPLE_TIMES.map((time, i) => {
     const now = { ...light };
-    if (loud) now.noiseAmplitude *= loud(time) / NOISE_MEAN;
+    if (loud) now.noiseAmplitude *= loud[i] / NOISE_MEAN;
     setAt(live.map((one) => ({ ...one, target: now })), time);
     return Math.max(...shining(now, reach).light);
   });
