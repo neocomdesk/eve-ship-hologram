@@ -812,6 +812,8 @@ export async function pickEffects({
                 }))
               );
             const none = () => Object.fromEntries(DRAWN_LISTS.map((list) => [list, []]));
+            for (const list of ['flares', 'halos', 'turned'])
+              found[list] = found[list]?.filter(({ light }) => light.some((value) => value > 0));
             const riding = none();
             const draws = { ...found, ...none() };
             for (const list of DRAWN_LISTS)

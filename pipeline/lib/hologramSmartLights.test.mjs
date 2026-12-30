@@ -11,8 +11,12 @@ import {
   smartLightEntry,
   smartLightMeshes,
 } from './hologramSmartLights.mjs';
+import { factionColorSet } from './hologramSkins.mjs';
 
-const COLORS = { PrimaryLight: [1, 0.5, 0.25], PrimarySpotlight: [0.2, 0.4, 0.8] };
+const COLORS = factionColorSet({
+  PrimaryLight: [1, 0.5, 0.25],
+  PrimarySpotlight: [0.2, 0.4, 0.8],
+});
 const PRIMARY_LIGHT = 18;
 const PRIMARY_SPOTLIGHT = 36;
 const FORWARD = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];
@@ -128,17 +132,15 @@ describe('restSmartLights', () => {
 
   it('falls back to its own colour for a faction colour past the ones a faction has', () => {
     const { flares } = rest([
-      quad({ useFactionColor: true, factionColor: 43, customColor: [0, 1, 0, 1] }),
+      quad({ useFactionColor: true, factionColor: 44, customColor: [0, 1, 0, 1] }),
     ]);
     close(flares[0].light, [0, 0.5, 0]);
   });
 
-  it('leaves out a light whose faction colour the faction lacks, and says so', () => {
+  it('draws nothing, and says nothing, for a faction colour left at black', () => {
     const { flares, skipped } = rest([quad({ useFactionColor: true, factionColor: 19 })]);
     expect(flares).toEqual([]);
-    expect(skipped).toEqual([
-      'a light of the faction colour SecondaryLight, which the faction lacks',
-    ]);
+    expect(skipped).toEqual([]);
   });
 
   it('keeps a light that only goes dark when the ship docks or warps', () => {

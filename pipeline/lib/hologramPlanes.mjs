@@ -7,7 +7,6 @@ const VIDEO_USAGES = [2, 3];
 const HAZE_USAGE = 5;
 const MAX_PLANES = 256;
 const LUMA = [0.2126, 0.7152, 0.0722];
-const UNSET_COLORS = { PrimaryBillboard: [2.5, 2.5, 2.5] };
 const BLACK = [0, 0, 0];
 const round3 = (value) => Math.round(value * 1000) / 1000 || 0;
 const one = (value, fallback) => round4(value?.[0] ?? fallback);
@@ -116,7 +115,7 @@ export function planeTints(tints, colors, factionPlanes) {
   return tints.map((tint) => {
     if ('group' in tint) return factionPlanes[tint.group] ?? tint.color;
     const name = COLOR_TYPE_NAMES[tint.type];
-    const color = colors[name] ?? UNSET_COLORS[name] ?? BLACK;
+    const color = colors[name] ?? BLACK;
     return saturated(
       color.map((value) => value * tint.intensity),
       tint.saturation

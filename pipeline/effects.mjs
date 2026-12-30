@@ -124,7 +124,7 @@ export function createEffectReader(open, readGr2) {
       assertDriversRead(root);
       const { flickers, lacking } = restEffect(root, played, colors, held);
       const drawn = effectDraws(root, item, states, parts);
-      const uncoloured = lacking.map((name) => `the faction colour ${name}, which a faction lacks`);
+      const uncoloured = lacking.map((name) => `the colour ${name}, which no faction has`);
       const traffic = [];
       const unread = [];
       for (const one of drawn.traffic) {

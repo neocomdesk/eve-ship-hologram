@@ -68,8 +68,6 @@ function heard(listener) {
 function colorOf(own, useFaction, index, colors) {
   const name = COLOR_TYPE_NAMES[index ?? 0];
   if (!useFaction || name === undefined) return (own ?? WHITE).slice(0, 3);
-  if (!colors[name])
-    throw new Error(`a light of the faction colour ${name}, which the faction lacks`);
   return colors[name];
 }
 

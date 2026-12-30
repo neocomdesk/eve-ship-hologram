@@ -19,6 +19,7 @@ import {
   rides,
   unflownProblems,
 } from './hologramPointLights.mjs';
+import { factionColorSet } from './hologramSkins.mjs';
 import * as viewer from '../../src/pointLights';
 
 const scalar = (name, ...points) => ({
@@ -308,7 +309,7 @@ describe('restLights', () => {
         'a light driven by a part of its file that is not read',
         'a light driven by what the ship does',
         'a light it could not read',
-        'a light of the faction colour Hull, which the faction lacks',
+        'a light of the colour Hull, which no faction has',
         'a spot light',
         'a light driven by a Tr2CurveScalarExpression',
         'whatever a part of its file that is not read lights',
@@ -332,7 +333,7 @@ const hazeSet = (over = {}) => ({
 });
 
 describe('lights on a moving part', () => {
-  const colors = { Hull: [1, 1, 1], Primary: [1, 1, 1] };
+  const colors = factionColorSet({ Hull: [1, 1, 1], Primary: [1, 1, 1] });
   const states = ['still', 'moving', 'moving'];
   const parts = [0, 6, 0];
 
@@ -451,7 +452,7 @@ describe('lights on a moving part', () => {
 });
 
 describe('hazeLights', () => {
-  const colors = { Hull: [1, 0.5, 0], Primary: [0, 0, 2] };
+  const colors = factionColorSet({ Hull: [1, 0.5, 0], Primary: [0, 0, 2] });
 
   it('places each light of a shown haze set, as wide as its item and coloured by the faction', () => {
     const { lights, skipped } = hazeLights([hazeSet()], colors, ['primary']);
@@ -514,7 +515,6 @@ describe('hazeLights', () => {
     expect(lights).toHaveLength(1);
     expect(skipped.toSorted()).toEqual([
       'a haze light it could not read',
-      'a haze light of the faction colour Reactor, which the faction lacks',
       'a haze light on a moving part',
       'a haze light whose colour is thinned',
     ]);
@@ -940,7 +940,7 @@ describe('profileSamples', () => {
 });
 
 describe('spriteLights', () => {
-  const colors = { Hull: [1, 0.5, 0], Primary: [0, 0, 2] };
+  const colors = factionColorSet({ Hull: [1, 0.5, 0], Primary: [0, 0, 2] });
   const item = (over = {}, light = {}) => ({
     position: [10, 20, 30],
     colorType: 12,
@@ -1000,14 +1000,13 @@ describe('spriteLights', () => {
     expect(lights).toHaveLength(1);
     expect(skipped.toSorted()).toEqual([
       'a sprite light it could not read',
-      'a sprite light of the faction colour Reactor, which the faction lacks',
       'a sprite light on a moving part',
     ]);
   });
 });
 
 describe('spotlightLights', () => {
-  const colors = { Hull: [1, 0.5, 0], PrimarySpotlight: [0, 0, 2] };
+  const colors = factionColorSet({ Hull: [1, 0.5, 0], PrimarySpotlight: [0, 0, 2] });
   const item = (over = {}, light = {}) => ({
     transform: [10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 40, 0, 1, 2, 3, 1],
     colorType: 12,
@@ -1075,14 +1074,13 @@ describe('spotlightLights', () => {
     expect(lights).toHaveLength(1);
     expect(skipped.toSorted()).toEqual([
       'a spotlight light it could not read',
-      'a spotlight light of the faction colour Reactor, which the faction lacks',
       'a spotlight light on a moving part',
     ]);
   });
 });
 
 describe('hullLights', () => {
-  const colors = { Primary: [1, 0.5, 0], WhiteSpotlight: [0, 0, 2] };
+  const colors = factionColorSet({ Primary: [1, 0.5, 0], WhiteSpotlight: [0, 0, 2] });
   const own = (items, over = {}) => hullLights([{ items, ...over }], colors, ['primary']);
 
   it("reads the lights a hull lists itself, as the engine's point and spot lights", () => {
@@ -1171,10 +1169,9 @@ describe('plane lights', () => {
     });
   });
 
-  it('leaves a hidden set dark and names a colour the faction lacks', () => {
+  it('leaves a hidden set dark, and one of a black faction colour, without a word', () => {
     expect(planeLights([set], {}, ['other'], [], []).lights).toEqual([]);
-    expect(planeLights([set], {}, ['primary'], [], []).skipped).toEqual([
-      'a plane light of the faction colour Primary, which the faction lacks',
-    ]);
+    const black = planeLights([set], factionColorSet({}), ['primary'], [], []);
+    expect(black).toEqual({ lights: [], skipped: [] });
   });
 });

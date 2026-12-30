@@ -353,15 +353,13 @@ async function factionPaint(faction, bytes, hullNames, notes = problems) {
     notes.push(`faction ${faction}: no ${colors ? 'materials' : 'colours'}`);
     return null;
   }
-  const spotlight = spotlightColors(colors);
-  if (!colors[area.glow]) notes.push(`faction ${faction}: no ${area.glow} colour, so no glow`);
   const turretUsage = parseMaterialUsage(bytes);
   const paint = {
-    ...(spotlight ? { spotlight } : {}),
+    spotlight: spotlightColors(colors),
     ...(turretUsage ? { turretUsage } : {}),
     lightColors: lightColorsOf(colors),
-    ...(colors.Booster && colors.Reactor ? { heat: [colors.Booster, colors.Reactor] } : {}),
-    glow: colors[area.glow] ?? [0, 0, 0],
+    heat: [colors.Booster, colors.Reactor],
+    glow: colors[area.glow],
     materials: await Promise.all(area.materials.map(readSurface)),
   };
   const used = new Set(hullNames.flatMap((hull) => areaTypesOf(hullAreas[hull] ?? [])));
@@ -372,7 +370,7 @@ async function factionPaint(faction, bytes, hullNames, notes = problems) {
     }
     paint.areas ??= {};
     paint.areas[type] = {
-      glow: colors[areas[type].glow] ?? [0, 0, 0],
+      glow: colors[areas[type].glow],
       materials: await Promise.all(areas[type].materials.map(readSurface)),
     };
   }

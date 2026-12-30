@@ -337,20 +337,16 @@ describe('planeTints', () => {
     expect(grey[0]).toBeCloseTo(0.25 * 0.2126 + 0.4 * 0.7152 + 0.35 * 0.0722, 3);
   });
 
-  it("is black for a colour the faction leaves out, and CCP's default for a billboard", () => {
+  it('is black past the colours a faction has', () => {
     expect(
       planeTints(
         [
-          { type: 32, intensity: 1, saturation: 1 },
-          { type: 39, intensity: 1, saturation: 1 },
+          { type: 44, intensity: 1, saturation: 1 },
         ],
         colors,
         {}
       )
-    ).toEqual([
-      [0, 0, 0],
-      [2.5, 2.5, 2.5],
-    ]);
+    ).toEqual([[0, 0, 0]]);
   });
 
   it("takes an older hull's colour from the faction plane set of its group, else its own", () => {

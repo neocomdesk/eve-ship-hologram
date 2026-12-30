@@ -10,7 +10,7 @@ _Recorded 2026-12-14._
   gives between flashes (`EveSpaceObjectAttachmentUtils.blink`); its brightness is the light's `intensity`; its
   colour is the faction colour of the item's colour type times the item's `intensity`, thinned by the item's
   `saturation`, then by the light's. It is then lit through the same `shining` as a haze light, and skipped when
-  it rides a moving bone of a skinned set or the faction lacks its colour (each noted in the build log).
+  it rides a moving bone of a skinned set (noted in the build log).
 - **Shown groups only.** A lit sprite counts when its set's visibility group is one the faction shows, as for haze
   lights. Of 8,663 lit sprite items on 115 SOF6 hulls, most are in `police` or `empire` sets; 6,876 on 21 hulls are
   `primary` (the Archon 1,661, the Abaddon 6; the Megathron's and Celestis's are all police).

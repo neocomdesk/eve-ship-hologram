@@ -156,10 +156,7 @@ function sourceValue(binding, time, colors, atRest) {
     throw new Error(UNREAD_DRIVER);
   if (source.class === INHERITS) {
     const color = colors[binding.sourceAttribute];
-    if (!color)
-      throw new Error(
-        `a light of the faction colour ${binding.sourceAttribute}, which the faction lacks`
-      );
+    if (!color) throw new Error(`a light of the colour ${binding.sourceAttribute}, which no faction has`);
     return color;
   }
   try {
@@ -332,21 +329,19 @@ export const attachedReach = (light, scale, outerScale = OUTER_SCALE) => ({
 
 const engineGain = (item) => (item.boosterGainInfluence ? BOOSTER_ALWAYS_ON : 1);
 
-function hazeSkipReason(item, light, name, colors, states, parts) {
+function hazeSkipReason(item, light, states, parts) {
   if (item.unreadable || !light || light.unreadable) return 'a haze light it could not read';
   if (itemPart(item.boneIndex, states, parts) === null) return 'a haze light on a moving part';
   if ((light.saturation ?? 1) !== 1) return 'a haze light whose colour is thinned';
-  if (!colors[name]) return `a haze light of the faction colour ${name}, which the faction lacks`;
   return null;
 }
 
 const setPart = (set, item, states, parts) =>
   set.skinned === true ? itemPart(item.boneIndex ?? 0, states, parts) : 0;
 
-function spriteLightSkipReason(set, item, name, colors, states, parts) {
+function spriteLightSkipReason(set, item, states, parts) {
   if (item.unreadable || item.light.unreadable) return 'a sprite light it could not read';
   if (setPart(set, item, states, parts) === null) return 'a sprite light on a moving part';
-  if (!colors[name]) return `a sprite light of the faction colour ${name}, which the faction lacks`;
   return null;
 }
 
@@ -357,7 +352,7 @@ export function spriteLights(sets, colors, groups, states, parts) {
     if (!groups.includes(set.visibilityGroup ?? 'primary')) continue;
     for (const item of (set.items ?? []).filter((item) => item?.light)) {
       const name = COLOR_TYPE_NAMES[item.colorType ?? 0];
-      const reason = spriteLightSkipReason(set, item, name, colors, states, parts);
+      const reason = spriteLightSkipReason(set, item, states, parts);
       if (reason) {
         skipped.add(reason);
         continue;
@@ -395,7 +390,7 @@ export function hazeLights(sets, colors, groups, states, parts) {
       const frame = compose(undefined, item.rotation, item.position);
       const scale = Math.max(...(item.scaling ?? [1]));
       for (const light of item.lights ?? []) {
-        const reason = hazeSkipReason(item, light, name, colors, states, parts);
+        const reason = hazeSkipReason(item, light, states, parts);
         if (reason) {
           skipped.add(reason);
           continue;
@@ -419,11 +414,9 @@ export function hazeLights(sets, colors, groups, states, parts) {
   return { lights, skipped: [...skipped] };
 }
 
-function spotlightSkipReason(set, item, name, colors, states, parts) {
+function spotlightSkipReason(set, item, states, parts) {
   if (item.unreadable || item.light.unreadable) return 'a spotlight light it could not read';
   if (setPart(set, item, states, parts) === null) return 'a spotlight light on a moving part';
-  if (!colors[name])
-    return `a spotlight light of the faction colour ${name}, which the faction lacks`;
   return null;
 }
 
@@ -437,7 +430,7 @@ export function spotlightLights(sets, colors, groups, states, parts) {
     if (!groups.includes(set.visibilityGroup ?? 'primary')) continue;
     for (const item of (set.items ?? []).filter((item) => item?.light && item.transform)) {
       const name = COLOR_TYPE_NAMES[item.colorType ?? DEFAULT_SPOT_TYPE];
-      const reason = spotlightSkipReason(set, item, name, colors, states, parts);
+      const reason = spotlightSkipReason(set, item, states, parts);
       if (reason) {
         skipped.add(reason);
         continue;
@@ -473,12 +466,10 @@ export function spotlightLights(sets, colors, groups, states, parts) {
   return { lights, skipped: [...skipped] };
 }
 
-function hullLightSkipReason(item, name, colors, states, parts) {
+function hullLightSkipReason(item, states, parts) {
   if (item.unreadable) return 'a light of its own it could not read';
   if (item.texturePath) return 'a light of its own that shows a video';
   if (itemPart(item.boneIndex, states, parts) === null) return 'a light of its own on a moving part';
-  if (!colors[name])
-    return `a light of its own of the faction colour ${name}, which the faction lacks`;
   return null;
 }
 
@@ -490,7 +481,7 @@ export function hullLights(sets, colors, groups, states, parts) {
     if (!groups.includes(set.visibilityGroup ?? 'primary')) continue;
     for (const item of set.items) {
       const name = COLOR_TYPE_NAMES[item.lightColor ?? 0];
-      const reason = hullLightSkipReason(item, name, colors, states, parts);
+      const reason = hullLightSkipReason(item, states, parts);
       if (reason) {
         skipped.add(reason);
         continue;
@@ -528,11 +519,10 @@ export const lightsPlanes = (set) =>
 
 const litItem = (item) => (item.lights ?? []).length > 0;
 
-function planeSkipReason(item, light, name, colors, states, parts) {
+function planeSkipReason(item, light, states, parts) {
   if (light.unreadable) return 'a plane light it could not read';
   if (item.boneIndex > 0 && itemPart(item.boneIndex, states, parts) === null)
     return 'a plane light on a moving part';
-  if (!colors[name]) return `a plane light of the faction colour ${name}, which the faction lacks`;
   return null;
 }
 
@@ -544,7 +534,7 @@ export function planeLights(sets, colors, groups, states, parts) {
     for (const item of set.items.filter(litItem)) {
       const name = COLOR_TYPE_NAMES[item.colorType ?? 0];
       for (const light of item.lights) {
-        const reason = planeSkipReason(item, light, name, colors, states, parts);
+        const reason = planeSkipReason(item, light, states, parts);
         if (reason) {
           skipped.add(reason);
           continue;

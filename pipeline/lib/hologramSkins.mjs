@@ -9,6 +9,22 @@ const SPOTLIGHT_COLORS = ['PrimarySpotlight', 'SecondarySpotlight', 'TertiarySpo
 const FIRST_SPOTLIGHT_TYPE = 36;
 export const round4 = (value) => Math.round(value * 10000) / 10000 || 0;
 
+const BLACK = [0, 0, 0];
+const UNSET = {
+  PrimaryBillboard: [2.5, 2.5, 2.5],
+  PrimaryWarpFx: [1, 0.388, 0.2],
+  PrimaryAttackFx: [1, 0.094, 0.043],
+  PrimarySiegeFx: [1, 0.369, 0.176],
+  PrimaryDockedFx: [0.298, 0.51, 0.886],
+};
+
+export const factionColorSet = (stored) => ({
+  ...Object.fromEntries(COLOR_TYPE_NAMES.map((name) => [name, UNSET[name] ?? BLACK])),
+  ...Object.fromEntries(
+    Object.entries(stored).map(([name, color]) => [name.replace(/FX$/, 'Fx'), color])
+  ),
+});
+
 export function parseFactionColors(bytes) {
   const { strings, dataStart } = stringTables(bytes);
   const classId = strings.indexOf(COLOR_SET_CLASS);
@@ -27,7 +43,7 @@ export function parseFactionColors(bytes) {
         (channel) => Math.round(bytes.readFloatLE(member + 2 + channel * 4) * 1000) / 1000
       );
     }
-    return colors;
+    return factionColorSet(colors);
   }
   return null;
 }
@@ -53,10 +69,7 @@ export function parseMaterialUsage(bytes) {
   return usage.every((value, i) => value === i) ? null : usage;
 }
 
-export function spotlightColors(colors) {
-  const spotlight = SPOTLIGHT_COLORS.map((name) => colors[name]);
-  return spotlight.every(Boolean) ? spotlight : null;
-}
+export const spotlightColors = (colors) => SPOTLIGHT_COLORS.map((name) => colors[name]);
 
 export function skinSetName(albedoPath) {
   const base = albedoPath
@@ -185,6 +198,10 @@ export const COLOR_TYPE_NAMES = [
   'SecondarySpotlight',
   'TertiarySpotlight',
   'PrimaryBillboard',
+  'PrimaryWarpFx',
+  'PrimaryAttackFx',
+  'PrimarySiegeFx',
+  'PrimaryDockedFx',
 ];
 const GLOW_COLOR_TYPES = COLOR_TYPE_NAMES.slice(0, COLOR_TYPE_NAMES.indexOf('Killmark') + 1);
 
@@ -554,7 +571,7 @@ export function spriteLineSprites(sets) {
   }));
 }
 
-export const lightColorsOf = (colors) => COLOR_TYPE_NAMES.map((name) => colors[name] ?? [0, 0, 0]);
+export const lightColorsOf = (colors) => COLOR_TYPE_NAMES.map((name) => colors[name]);
 
 export function pickLights(sets, centre, size, seenFrom = 1, groups) {
   return shownLights(sets, groups).map((item) => [
