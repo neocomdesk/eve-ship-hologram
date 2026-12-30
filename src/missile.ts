@@ -121,6 +121,8 @@ export function turnedFrom(forward: ArrayLike<number>, arm: ArrayLike<number>): 
   return [a + x * c + x * across, b + y * c + y * across, z * c - x * a - y * b];
 }
 
+const SEEDS = 256;
+const SEED_STEP = 16;
 const SHORT = 1.6;
 const LEAST = 0.5;
 const SLACK = 0.1;
@@ -148,7 +150,7 @@ export function launchMissile(
   const nominal = lengthOf(minus(target, BALL)) / speed;
   const pacing = 1.04 - random() * 0.08;
   const near = burst * (1 - random() / 2);
-  const seed = random() * 4096;
+  const seed = Math.floor(random() * SEEDS) * SEED_STEP;
   const rises = nominal >= SHORT;
   const power = 1 + acceleration;
   let ball = BALL;

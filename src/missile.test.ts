@@ -99,6 +99,14 @@ describe('launchMissile', () => {
     while (!flight.done) flight.step(1 / 60, [6000, 0, (z += 5)]);
     expect(far(flight.at, [6000, 0, z])).toBeLessThan(120);
   });
+  it('starts its wander on a whole step of the noise, so none of it goes sideways at first', () => {
+    const own = missile({ eject: [0, 0], wander: [1000, 0] });
+    const target = [0, 0, 10000];
+    const flight = launchMissile(own, { from: [0, 0, 0], facing: [0, 0, 1] }, target, () => 0.3);
+    for (let i = 0; i < 300; i++) flight.step(1 / 60, target);
+    expect(flight.at[0]).toBeCloseTo(0, 6);
+    expect(Math.abs(flight.at[1])).toBeGreaterThan(1);
+  });
 });
 
 describe('turnedFrom', () => {

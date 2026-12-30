@@ -23,11 +23,13 @@ _Recorded 2026-12-30._
 - **Launchers fire from the turret that faces the target most,** with no check of its arc or of the hull in the way: missiles
   home. A Leviathan's therefore cross the inside of its ring for some eight seconds before they are seen from the front.
 - **Ours: the speed.** It is the most common speed among the published missiles of the group, with no skills and no choice of
-  ammunition.
+  ammunition. A pilot's skills and hull raise it, so a recorded volley climbs away faster after its coast: a Drake's
+  heavy missiles fit about twice the listed speed best.
 - **Ours: the target** is the shared point of `src/target.ts`, not a damage locator on a ship. The missile's ball starts at the
   ship's centre and keeps one speed.
 - **No impact.** There is no ship to hit, so a missile goes out at the target with no explosion.
-- **Ours: the noise** of the wander uses its own gradients, and all smoke is drawn before the flames, not sorted by depth.
+- **The wander starts on a whole step of its noise,** a multiple of 16, as the engine seeds it with the low bits of an aligned
+  address. **Ours: the noise** uses its own gradients, and all smoke is drawn before the flames, not sorted by depth.
 - **Not drawn:** the launcher's own muzzle particles, and shadows on the smoke.
 - **Not a kind:** bomb launchers (862) fly unaimed and need another flight; festival (501) and defender (512) launchers do
   not fire at a ship.
