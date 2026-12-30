@@ -473,6 +473,53 @@ export function spotlightLights(sets, colors, groups, states, parts) {
   return { lights, skipped: [...skipped] };
 }
 
+function hullLightSkipReason(item, name, colors, states, parts) {
+  if (item.unreadable) return 'a light of its own it could not read';
+  if (item.texturePath) return 'a light of its own that shows a video';
+  if (itemPart(item.boneIndex, states, parts) === null) return 'a light of its own on a moving part';
+  if (!colors[name])
+    return `a light of its own of the faction colour ${name}, which the faction lacks`;
+  return null;
+}
+
+export function hullLights(sets, colors, groups, states, parts) {
+  const points = [];
+  const spots = [];
+  const skipped = new Set();
+  for (const set of sets) {
+    if (!groups.includes(set.visibilityGroup ?? 'primary')) continue;
+    for (const item of set.items) {
+      const name = COLOR_TYPE_NAMES[item.lightColor ?? 0];
+      const reason = hullLightSkipReason(item, name, colors, states, parts);
+      if (reason) {
+        skipped.add(reason);
+        continue;
+      }
+      const lit = {
+        at: item.position ?? ORIGIN,
+        ...shining({ ...item, color: colors[name], brightness: item.brightness ?? 0 }),
+      };
+      if (!(lit.radius > 0 && brightnessOf(lit) > 0)) continue;
+      const part = itemPart(item.boneIndex, states, parts);
+      if (item.outerAngle === undefined) points.push(tagged(lit, part));
+      else
+        spots.push(
+          tagged(
+            {
+              ...lit,
+              aim: aimOf(item.rotation, IDENTITY),
+              spread: [item.outerAngle, item.innerAngle ?? 0].map((angle) =>
+                Math.cos(angle * DEGREE)
+              ),
+            },
+            part
+          )
+        );
+    }
+  }
+  return { points, spots, skipped: [...skipped] };
+}
+
 const FADE_MEAN = 0.5;
 const VIDEO_USAGES = [2, 3];
 
@@ -653,16 +700,17 @@ export async function pickPointLights({
       const haze = hazeLights(pick.haze, colors, groups, bones[hull], parts[hull]);
       const sprites = spriteLights(pick.sprites ?? [], colors, groups, bones[hull], parts[hull]);
       const spots = spotlightLights(pick.spots ?? [], colors, groups, bones[hull], parts[hull]);
-      for (const part of spots.skipped) note(part, hull);
+      const own = hullLights(pick.lamps ?? [], colors, groups, bones[hull], parts[hull]);
+      for (const part of [...spots.skipped, ...own.skipped]) note(part, hull);
       const spotted = spotLightEntry(
-        [...still(spots.lights), ...(lamps[hull]?.[faction] ?? [])],
+        [...still([...spots.lights, ...own.spots]), ...(lamps[hull]?.[faction] ?? [])],
         pick.centre,
         pick.size
       );
       if (spotted.entry.length > 0) (spotLights[hull] ??= {})[faction] = spotted.entry;
       if (spotted.dropped > 0)
         note(`the dimmest spotlight lights, past the ${POINT_LIGHT_CAP} a hull may carry`, hull);
-      const found = still([...haze.lights, ...sprites.lights]);
+      const found = still([...haze.lights, ...sprites.lights, ...own.points]);
       for (const part of [...haze.skipped, ...sprites.skipped]) note(part, hull);
       for (const set of pick.sets) {
         if (!groups.includes(set.visibilityGroup)) continue;

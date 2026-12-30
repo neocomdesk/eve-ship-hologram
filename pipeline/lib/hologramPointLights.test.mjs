@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   hazeLights,
+  hullLights,
   spotLightEntry,
   spotlightLights,
   spriteLights,
@@ -1076,6 +1077,31 @@ describe('spotlightLights', () => {
       'a spotlight light it could not read',
       'a spotlight light of the faction colour Reactor, which the faction lacks',
       'a spotlight light on a moving part',
+    ]);
+  });
+});
+
+describe('hullLights', () => {
+  const colors = { Primary: [1, 0.5, 0], WhiteSpotlight: [0, 0, 2] };
+  const own = (items, over = {}) => hullLights([{ items, ...over }], colors, ['primary']);
+
+  it("reads the lights a hull lists itself, as the engine's point and spot lights", () => {
+    const { points, spots, skipped } = own([
+      { position: [1, 2, 3], radius: 20, innerRadius: 5, brightness: 0.5, noiseAmplitude: 1 },
+      { radius: 10, brightness: 1, rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], outerAngle: 60 },
+    ]);
+    expect(skipped).toEqual([]);
+    expect(points).toEqual([{ at: [1, 2, 3], radius: 20, light: [5, 2.5, 0], inner: 0.25 }]);
+    close(spots[0].aim, [1, 0, 0]);
+    close(spots[0].spread, [0.5, 1]);
+  });
+
+  it('leaves out other groups, dark lights and lights that show a video', () => {
+    const lamp = { radius: 20, brightness: 1 };
+    expect(own([lamp], { visibilityGroup: 'capsuleerday_25' }).points).toEqual([]);
+    expect(own([{ radius: 20 }]).points).toEqual([]);
+    expect(own([{ ...lamp, texturePath: 'dynamic:/inspacevideos' }]).skipped).toEqual([
+      'a light of its own that shows a video',
     ]);
   });
 });
