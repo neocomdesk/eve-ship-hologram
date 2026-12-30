@@ -7,6 +7,11 @@ import { slowFrames } from './fog.ts';
 import { createScene, SCENE_SHADERS } from './scene.ts';
 import { createGhost, GHOST_SHADERS, type Ghost } from './ghost.ts';
 import { compileAhead } from './gl.ts';
+import type { ActiveModules, Arms } from './modules.ts';
+import { moduleShaders } from './moduleLayer.ts';
+import type { ActiveModule } from './moduleLooks.ts';
+import { MISSILE_SHADERS } from './missileShaders.ts';
+import { STRETCH_SHADERS } from './stretchShaders.ts';
 import { skinBitmaps, type IdlePose, type Skin } from './skin.ts';
 import {
   layerDip,
@@ -42,6 +47,10 @@ export interface ShowOptions {
   dirt?: number | null;
   skinTransition?: SkinTransition;
   turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
+  active?: ActiveModules;
+  animateActive?: boolean;
+  arms?: (file: string) => Promise<Arms | null>;
+  modules?: (ids: ReadonlyArray<number>) => Promise<ActiveModule[]>;
 }
 
 export interface ShownShip {
@@ -53,6 +62,7 @@ export interface ShownShip {
   setEmblems: (logos: Logos) => void;
   setHighSlots: (slots: HighSlots) => void;
   setSubsystems: (subsystems: ReadonlyArray<number>) => void;
+  setActive: (active: ActiveModules, animate: boolean) => void;
   setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
   setPadding: (padding: number) => void;
   setSun: (sun: SunPosition | null) => void;
@@ -131,6 +141,10 @@ export async function showShip(
     dirt = null,
     skinTransition = 'blocks',
     turrets,
+    active = {},
+    animateActive = true,
+    arms,
+    modules,
   }: ShowOptions
 ): Promise<ShownShip> {
   signal.throwIfAborted();
@@ -312,6 +326,51 @@ export async function showShip(
   let turretRequest = 0;
   let fitSlots: HighSlots = highSlots ?? [];
   let fitSubsystems: ReadonlyArray<number> = subsystems ?? [];
+  let placedTurrets: PlacedTurrets[] = [];
+  let running = active;
+  let moduleRequest = 0;
+  const armGuns = async (full: ReturnType<typeof createScene>, firing: ReadonlySet<number>) => {
+    if (!arms) return;
+    const fitted = placedTurrets;
+    await Promise.all(
+      fitted.map(async ({ turret, mounts }) => {
+        if (!turret.weapon || !mounts.slots.some((slot) => firing.has(slot))) return;
+        const loaded = await arms(turret.weapon).catch(() => null);
+        if (!loaded || signal.aborted) return;
+        const { kind } = loaded.weapon.look;
+        if (kind === 'missile') await compileAhead(gl, MISSILE_SHADERS, signal);
+        else if (kind !== 'beam') await compileAhead(gl, [STRETCH_SHADERS[kind]], signal);
+        if (signal.aborted || gl.isContextLost() || fitted !== placedTurrets) return;
+        full.arm(turret, loaded);
+        wake();
+      })
+    );
+  };
+  const runGuns = () =>
+    withScene((full) => {
+      const firing = new Set(running.highSlots);
+      full.setGuns(firing);
+      wake();
+      armGuns(full, firing).catch(console.error);
+    });
+  const runModules = (animate: boolean) => {
+    runGuns();
+    if (!modules) return;
+    const request = ++moduleRequest;
+    const current = () => !signal.aborted && request === moduleRequest && !gl.isContextLost();
+    void modules(running.modules ?? []).then(async (active) => {
+      if (!current()) return;
+      await compileAhead(gl, moduleShaders(active), signal);
+      if (!current()) return;
+      withScene((full) => {
+        if (!current()) return;
+        const driven = active.some(({ kind }) => kind === 'propulsion');
+        full.setThrottle(driven, animate, performance.now() / 1000);
+        full.setModules(active, animate);
+        wake();
+      });
+    }, console.error);
+  };
   const placeTurrets = () => {
     if (!turrets) return;
     const request = ++turretRequest;
@@ -320,7 +379,8 @@ export async function showShip(
         if (signal.aborted || request !== turretRequest) return;
         withScene((full) => {
           full.setTurrets(placed);
-          wake();
+          placedTurrets = placed;
+          runGuns();
         });
       },
       () => undefined
@@ -345,6 +405,7 @@ export async function showShip(
       });
   };
   if (highSlots) placeTurrets();
+  if (active.highSlots?.length || active.modules?.length) runModules(animateActive);
 
   const liven = () => {
     alive = animated;
@@ -489,6 +550,11 @@ export async function showShip(
       if (signal.aborted) return;
       fitSubsystems = ids;
       placeTurrets();
+    },
+    setActive(next, animate) {
+      if (signal.aborted) return;
+      running = next;
+      runModules(animate);
     },
     setWarp(on, animate) {
       if (signal.aborted) return;

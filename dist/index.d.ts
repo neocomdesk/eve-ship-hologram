@@ -1,9 +1,11 @@
 import { type Emblems } from './banners.js';
 import { type HologramUrls } from './ships.js';
 import { type SkinChoice } from './paints.js';
+import { type ActiveModules, type ModuleFit, type ModuleGroup } from './modules.js';
 export type { HologramUrls } from './ships.js';
 export type { Emblems } from './banners.js';
 export type { SkinChoice } from './paints.js';
+export type { ActiveModules, ModuleFit, ModuleGroup, ModuleKind } from './modules.js';
 export { STANCE_KINDS, type StanceKind } from './stances.js';
 export type { SkinTransition } from './skinSwitch.js';
 import type { SkinTransition } from './skinSwitch.js';
@@ -24,6 +26,7 @@ export interface ShowOptions {
     particles?: boolean;
     highSlots?: ReadonlyArray<number | null>;
     subsystems?: ReadonlyArray<number>;
+    active?: ActiveModules;
     skin?: number | null;
     background?: Background;
     padding?: number;
@@ -39,6 +42,7 @@ export interface ShipView {
     setExpanded(expanded: boolean): void;
     setHighSlots(slots: ReadonlyArray<number | null>): void;
     setSubsystems(subsystems: ReadonlyArray<number>): void;
+    setActive(active: ActiveModules, animate?: boolean): void;
     setSkin(materialSetId: number | null): Promise<void>;
     setEmblems(emblems: Emblems | null): Promise<void>;
     setBackground(background: Background): Promise<void>;
@@ -54,6 +58,7 @@ export interface Hologram {
     hasSiege(typeId: number): Promise<boolean>;
     hasDirt(typeId: number): Promise<boolean>;
     skinsFor(typeId: number): Promise<SkinChoice[]>;
+    modulesFor(typeId: number, fit: ModuleFit): Promise<ModuleGroup[]>;
     show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }
 export declare function createHologram(urls: HologramUrls): Hologram;

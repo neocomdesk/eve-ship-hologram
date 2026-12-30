@@ -82,7 +82,7 @@ vec3 mounting(vec3 position) {
   return mounted ? (mount * vec4(turretPlaced(position), 1.0)).xyz : position;
 }
 `;
-const spin = `
+export const spin = `
 layout(location = 3) in float bone;
 ${spinOf(MAX_BONES)}
 vec3 turned(vec3 arm) {
@@ -606,6 +606,9 @@ in float open;
 in float lampLit;
 in float aboveBase;
 in vec4 patternAt;
+uniform vec4 veil;
+uniform float powered;
+uniform float engineGain;
 uniform sampler2D patternMask0;
 uniform sampler2D patternMask1;
 uniform vec4 patternBorder;
@@ -738,6 +741,8 @@ vec3 pointLit(vec3 normal, vec3 toEye, vec3 diffuse, vec3 fresnel, float gloss, 
   for (int i = 0; i < ${MAX_POINT_LIGHTS}; i++) {
     if (i >= pointCount) break;
     vec4 spot = pointSpots[i];
+    float gain = pointSpreads[i].w < 0.0 ? engineGain : 1.0;
+    spot.w *= gain;
     vec3 away = spot.xyz - point;
     float span = length(away);
     if (span >= spot.w || span <= 0.0) continue;
@@ -754,7 +759,7 @@ vec3 pointLit(vec3 normal, vec3 toEye, vec3 diffuse, vec3 fresnel, float gloss, 
     float grazing = dot(face, toLight);
     vec3 bounced = pointBounce(diffuse, fresnel, roughness, widened, nl, nv, nh, lh, grazing) * clean;
     if (dirt > 0.0) bounced += pointBounce(dustyDiffuse, dustyFresnel, dustyRoughness, widened, nl, nv, nh, lh, grazing) * dirt;
-    lit += pointHues[i].rgb * bounced * (fall * (1.0 - glow) * nl * aimed(pointAims[i], toLight) * spread(i, toLight));
+    lit += pointHues[i].rgb * bounced * (gain * fall * (1.0 - glow) * nl * aimed(pointAims[i], toLight) * spread(i, toLight));
   }
   return lit;
 }
@@ -792,6 +797,7 @@ vec4 plating(sampler2D map, vec4 data) {
 
 void main() {
   if (aboveBase < 0.0) discard;
+  if (dot(rest - veil.xyz, rest - veil.xyz) < veil.w) discard;
   float height = clamp((rest.y - span.x) / (span.y - span.x), 0.0, 1.0);
   float local = height * 0.84 + mix(0.08, hash(floor(rest * 24.0)) * 0.16, grain);
   float front = mix(-0.08, 1.16, fill);
@@ -910,7 +916,7 @@ void main() {
   vec3 light = shaded(diffuse, fresnel, gloss, minified, normal, toEye, keyDirection, key, ambient) * clean;
   if (dirt > 0.0) light += shaded(dustyDiffuse, dustyFresnel, dustyGloss, minified, normal, toEye, keyDirection, key, ambient) * dirt;
   light *= mix(open, max(open, SPUN_OPEN), spun);
-  if (pointCount > 0) light += pointLit(normal, toEye, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
+  if (pointCount > 0) light += powered * pointLit(normal, toEye, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
 
   float glowing = finish.a;
   if (heated > 0.5) {
@@ -918,7 +924,7 @@ void main() {
     vec2 falling = texture(heatNoise, (at - heat.x * time) * heat.y).zw;
     glowing = texture(surface, at + (rising * falling - 0.5) * heat.z).a;
   }
-  light += pow(glowing, HULL_GLOW_POWER) * mix(glowColor, ${warpLightGlsl} * max(glowColor.r, max(glowColor.g, glowColor.b)), warp);
+  light += powered * pow(glowing, HULL_GLOW_POWER) * mix(glowColor, ${warpLightGlsl} * max(glowColor.r, max(glowColor.g, glowColor.b)), warp);
   float rim = pow(1.0 - facing, 3.0);
   float edge = smoothstep(0.035, 0.0, behind) * (1.0 - before);
   light += SCAN * edge * 1.1;
@@ -1525,11 +1531,12 @@ const float BOOSTER_WARP = ${BOOSTER_WARP.toFixed(1)};
 uniform vec3 centre;
 uniform float size;
 uniform float warp;
+uniform float throttle;
 uniform float time;
 uniform float fill;
 ${spinOf(MAX_LIGHT_BONES)}
 float boosterIntensity() {
-  return mix(BOOSTER_ALWAYS_ON, BOOSTER_WARP, warp);
+  return mix(BOOSTER_ALWAYS_ON, BOOSTER_WARP, max(warp, throttle));
 }
 vec3 riding(vec3 point, int follows) {
   return follows > 0 ? (placedBy(point * size + centre, follows) - centre) / size : point;

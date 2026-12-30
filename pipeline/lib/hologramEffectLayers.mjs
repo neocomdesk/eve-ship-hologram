@@ -30,7 +30,10 @@ export const MOTION = `${SHADERS}motionvectorramp.fx`;
 
 const TWO_COLOR = `${SHADERS}twocolorflare.fx`;
 const UBER_CUBE = `${SHADERS}ubershadercube.fx`;
-const VOLUME = `${SHADERS}fx3dv5.fx`;
+const VOLUMES = [
+  `${SHADERS}fx3dv5.fx`,
+  'res:/graphics/effect/managed/space/spaceobject/v5/fx/fx3dv5.fx',
+];
 const HAZE = `${SHADERS}environment/childhazespherical.fx`;
 const TRAFFIC = 'res:/graphics/effect/managed/space/spaceobject/fx/traffic/traffic.fx';
 
@@ -667,7 +670,7 @@ function addedLayers(area) {
   if (path === HAZE) return hazeLayer(area, area.effect, false);
   if (path === TRAFFIC) return trafficOf(area);
   if (path === UBER_CUBE) return [cubeLayer(area, area.effect, false)];
-  if (path === VOLUME) return [volumeLayer(area, area.effect)];
+  if (VOLUMES.includes(path)) return [volumeLayer(area, area.effect)];
   if (path === GLASS) return [glassLayer(area, area.effect, true)];
   if (path === FX) return [fxLayer(area, area.effect, true)];
   if (path === FOUR_LAYERS) return halves(area).map((half) => half.layer);

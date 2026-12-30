@@ -22,14 +22,12 @@ export function createTurretLayer(gl, skin, shadow) {
     });
     const skinPose = poseUniforms(skin);
     const shadowPose = poseUniforms(shadow);
-    const posed = ({ turns, shifts }, { poser }) => {
-        const { turns: turned, shifts: shifted } = poser ?? STILL;
+    const posed = ({ turns, shifts }, { turns: turned, shifts: shifted }) => {
         gl.uniform4fv(turns, turned, 0, TURN_LENGTH);
         gl.uniform3fv(shifts, shifted, 0, SHIFT_LENGTH);
     };
     let warp = 'rest';
     const paintTurret = ({ model }) => {
-        posed(skinPose, model);
         gl.uniform1f(skinUniforms.clip, model.clip);
         gl.activeTexture(gl.TEXTURE2);
         gl.bindTexture(gl.TEXTURE_2D, model.maps[1]);
@@ -38,10 +36,10 @@ export function createTurretLayer(gl, skin, shadow) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, model.maps[0]);
     };
-    const shadowTurret = ({ model }) => posed(shadowPose, model);
     const models = new Map();
     const buffers = [];
     let draws = [];
+    let aimed = null;
     const upload = (turret) => {
         const vertices = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
@@ -76,9 +74,10 @@ export function createTurretLayer(gl, skin, shadow) {
             clip: turret.clip,
             poser,
             bones,
+            gunBones: null,
         };
     };
-    const vertexArray = (model, instances, first) => {
+    const vertexArray = (model, bones, instances, first) => {
         const array = gl.createVertexArray();
         gl.bindVertexArray(array);
         gl.bindBuffer(gl.ARRAY_BUFFER, model.vertices);
@@ -87,8 +86,8 @@ export function createTurretLayer(gl, skin, shadow) {
             gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, i * 12);
         });
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.indices);
-        if (model.bones) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, model.bones);
+        if (bones) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, bones);
             gl.enableVertexAttribArray(11);
             gl.vertexAttribPointer(11, 1, gl.UNSIGNED_BYTE, false, 1, 0);
         }
@@ -106,14 +105,28 @@ export function createTurretLayer(gl, skin, shadow) {
         gl.bindVertexArray(null);
         return array;
     };
-    const each = (mounted, draw) => {
+    const each = (mounted, pose, paint) => {
         gl.uniform1i(mounted, 1);
         for (let i = 0; i < draws.length; i++) {
             const turret = draws[i];
             gl.frontFace(turret.mirrored ? gl.CW : gl.CCW);
-            gl.bindVertexArray(turret.vertexArray);
-            draw(turret);
-            gl.drawElementsInstanced(gl.TRIANGLES, turret.model.count, gl.UNSIGNED_INT, 0, turret.instances);
+            paint?.(turret);
+            const { model, instances, first, guns } = turret;
+            const drawn = (array, count) => {
+                gl.bindVertexArray(array);
+                gl.drawElementsInstanced(gl.TRIANGLES, model.count, gl.UNSIGNED_INT, 0, count);
+            };
+            const rigs = aimed?.get(turret.turret);
+            if (!rigs) {
+                posed(pose, model.poser ?? STILL);
+                drawn(turret.vertexArray, instances);
+                continue;
+            }
+            for (let gun = 0; gun < instances; gun++) {
+                posed(pose, rigs[first + gun]);
+                guns[gun] ??= vertexArray(model, model.gunBones, turret.buffer, first + gun);
+                drawn(guns[gun], 1);
+            }
         }
         gl.bindVertexArray(null);
         gl.frontFace(gl.CCW);
@@ -121,8 +134,10 @@ export function createTurretLayer(gl, skin, shadow) {
     };
     return {
         set(placed) {
-            for (const { vertexArray } of draws)
-                gl.deleteVertexArray(vertexArray);
+            aimed = null;
+            for (const { vertexArray, guns } of draws)
+                for (const array of [vertexArray, ...guns])
+                    gl.deleteVertexArray(array);
             for (const buffer of buffers.splice(0))
                 gl.deleteBuffer(buffer);
             draws = placed.flatMap(({ turret, mounts }) => {
@@ -131,37 +146,48 @@ export function createTurretLayer(gl, skin, shadow) {
                     model = upload(turret);
                     models.set(turret, model);
                 }
-                const instances = gl.createBuffer();
-                buffers.push(instances);
-                gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+                const buffer = gl.createBuffer();
+                buffers.push(buffer);
+                gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
                 gl.bufferData(gl.ARRAY_BUFFER, mounts.data, gl.STATIC_DRAW);
                 const plain = mounts.count - mounts.mirrored;
-                return [
-                    ...(plain > 0
-                        ? [{ model, vertexArray: vertexArray(model, instances, 0), instances: plain, mirrored: false }]
-                        : []),
-                    ...(mounts.mirrored > 0
-                        ? [
-                            {
-                                model,
-                                vertexArray: vertexArray(model, instances, plain),
-                                instances: mounts.mirrored,
-                                mirrored: true,
-                            },
-                        ]
-                        : []),
-                ];
+                const group = (first, instances, mirrored) => instances > 0
+                    ? [
+                        {
+                            turret,
+                            model,
+                            buffer,
+                            first,
+                            vertexArray: vertexArray(model, model.bones, buffer, first),
+                            guns: [],
+                            instances,
+                            mirrored,
+                        },
+                    ]
+                    : [];
+                return [...group(0, plain, false), ...group(plain, mounts.mirrored, true)];
             });
+        },
+        arm(turret, vertices) {
+            const model = models.get(turret);
+            if (!model || model.gunBones)
+                return;
+            model.gunBones = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, model.gunBones);
+            gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+        },
+        aim(rigs) {
+            aimed = rigs;
         },
         draw() {
             if (draws.length === 0)
                 return;
             gl.uniform1i(skinUniforms.decals, 0);
-            each(skinUniforms.mounted, paintTurret);
+            each(skinUniforms.mounted, skinPose, paintTurret);
         },
         shadow() {
             if (draws.length > 0)
-                each(shadowMounted, shadowTurret);
+                each(shadowMounted, shadowPose);
         },
         get count() {
             return draws.length;

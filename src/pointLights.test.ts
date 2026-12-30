@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addGlows,
   blendPointLights,
+  ENGINE_LAMP,
   MAX_LIGHT_PROFILES,
   MAX_POINT_LIGHTS,
   packPointLights,
@@ -178,6 +180,16 @@ describe('packPointLights with glowing cores', () => {
     expect([...wrong.block]).toEqual([...before.block]);
   });
 
+  it('marks the lights the engines throw, which grow in reach and brightness with their burn', () => {
+    const packed = packPointLights(light(1), null, null, null, null, light(5), { extra: [ENGINE_LAMP] });
+    expect([core(packed, 0), core(packed, 1)]).toEqual([0, ENGINE_LAMP]);
+    expect(core(blendPointLights(packed, packed, 0.5), 1)).toBe(ENGINE_LAMP);
+    const [, fragment] = skinShaders;
+    expect(fragment).toContain('float gain = pointSpreads[i].w < 0.0 ? engineGain : 1.0;');
+    expect(fragment).toContain('spot.w *= gain;');
+    expect(fragment).toContain('bounced * (gain * fall');
+  });
+
   it('ranks by what the core leaves and keeps the core while siege blends in', () => {
     const packed = packPointLights(light(1, 4), null, spot, null, null, null, { points: [1] });
     expect([core(packed, 0), core(packed, 1)]).toEqual([0, 1]);
@@ -260,5 +272,20 @@ describe('blendPointLights', () => {
       [0, 0, 0.3],
       [0, 0.1, 0],
     ]);
+  });
+});
+
+describe('addGlows', () => {
+  it('lights the free places after the ship lights, and no more than there are', () => {
+    const packed = packPointLights([...light(1), ...light(2)]);
+    const glow = { spot: [3, 0, 0, 0.5], hue: [4, 2, 0], inner: 0.5 };
+    expect(addGlows(packed, [glow])).toBe(3);
+    expect([...packed.spots.subarray(8, 12)]).toEqual([3, 0, 0, 0.5]);
+    expect([...packed.hues.subarray(8, 11)]).toEqual([4, 2, 0]);
+    expect([...packed.aims.subarray(8, 12)]).toEqual([0, 0, 0, -1]);
+    expect([...packed.spreads.subarray(8, 12)]).toEqual([0, 0, 0, 0.5]);
+    expect(packed.count).toBe(2);
+    expect(addGlows(packed, Array(99).fill(glow))).toBe(MAX_POINT_LIGHTS);
+    expect(addGlows(packed, [])).toBe(2);
   });
 });

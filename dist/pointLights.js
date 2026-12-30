@@ -9,7 +9,8 @@ const AIM_FLOATS = 4;
 const OMNI = [0, 0, 0, -1];
 const ROUND = [0, 0, 0, 0];
 const MOST_GLOW = 0.8;
-export const glowShare = (inner = 0) => 1 - Math.min(inner, MOST_GLOW);
+export const ENGINE_LAMP = -1;
+export const glowShare = (inner = 0) => 1 - Math.min(Math.max(inner, 0), MOST_GLOW);
 const finite = (value) => typeof value === 'number' && isFinite(value);
 function readProfiles(cones) {
     const profiles = cones?.profiles;
@@ -37,7 +38,7 @@ function innerAt(inners, index, count) {
     if (!Array.isArray(inners) || inners.length !== count)
         return 0;
     const inner = inners[index];
-    return finite(inner) && inner > 0 ? inner : 0;
+    return finite(inner) && (inner > 0 || inner === ENGINE_LAMP) ? inner : 0;
 }
 const shedsLight = (radius, hue) => radius > 0 && hue.every((value) => value >= 0) && hue.some((value) => value > 0);
 function pointLit(entry, cones, profiles, inners) {
@@ -140,6 +141,17 @@ export function packPointLights(entry, cones, spotEntry, riderEntry, planeEntry,
     ];
     const shown = [...own, ...added.slice(0, MAX_POINT_LIGHTS - own.length)];
     return packedLights(shown, curves);
+}
+export function addGlows({ count, spots, hues, aims, spreads }, glows) {
+    const added = glows.slice(0, MAX_POINT_LIGHTS - count);
+    added.forEach(({ spot, hue, inner }, i) => {
+        const at = (count + i) * 4;
+        spots.set(spot, at);
+        hues.set(hue, at);
+        aims.set(OMNI, at);
+        spreads.set([0, 0, 0, inner], at);
+    });
+    return count + added.length;
 }
 const AIM_PROFILE = 3;
 function unpacked(lights, weight) {

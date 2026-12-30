@@ -213,6 +213,15 @@ export function createPlainTexture(gl: WebGL2RenderingContext, rgba: number[]): 
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   return texture;
 }
+export function createRow(gl: WebGL2RenderingContext, values: number[]): WebGLTexture {
+  const texture = gl.createTexture();
+  const row = new Float32Array(values);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, row.length, 1, 0, gl.RED, gl.FLOAT, row);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  return texture;
+}
 export function createFlatTexture(gl: WebGL2RenderingContext, image: ImageBitmap): WebGLTexture {
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);

@@ -23,6 +23,7 @@ export interface TurretModel {
   clip: number | null;
   locator: string;
   pose?: string;
+  weapon?: string;
 }
 
 export interface TurretPose {
@@ -33,6 +34,17 @@ export interface TurretPose {
 export interface TurretIndex {
   types: Record<string, number>;
   models: TurretModel[];
+  modules?: {
+    kinds?: Record<string, number[]>;
+    cycles?: Record<string, number>;
+    looks?: Record<string, string>;
+    files?: Record<string, string>;
+  };
+}
+
+export interface Placement {
+  rows: number[][];
+  slots: number[];
 }
 
 export type TurretMounts = Record<string, number[][]>;
@@ -90,6 +102,7 @@ export interface PackedMounts {
   data: Float32Array<ArrayBuffer>;
   count: number;
   mirrored: number;
+  slots: number[];
 }
 
 export const isMount = (row: unknown): row is number[] =>
@@ -125,8 +138,8 @@ export function turretPlacements(
   slots: HighSlots,
   index: TurretIndex,
   mounts: TurretMounts,
-): Map<number, number[][]> {
-  const placed = new Map<number, number[][]>();
+): Map<number, Placement> {
+  const placed = new Map<number, Placement>();
   const seen = new Map<string, number>();
   slots.forEach((typeId, slot) => {
     if (typeId === null || typeId === undefined) return;
@@ -137,8 +150,12 @@ export function turretPlacements(
     const nth = seen.get(found.locator) ?? 0;
     seen.set(found.locator, nth + 1);
     const rows = mountRows(mounts, found.locator, slot, nth);
-    if (rows.length > 0)
-      placed.set(model, [...(placed.get(model) ?? []), ...rows]);
+    if (rows.length === 0) return;
+    const { rows: before, slots: taken } = placed.get(model) ?? { rows: [], slots: [] };
+    placed.set(model, {
+      rows: [...before, ...rows],
+      slots: [...taken, ...rows.map(() => slot)],
+    });
   });
   return placed;
 }
@@ -176,9 +193,9 @@ export function normalMatrix(
   );
 }
 
-export function packMounts(rows: number[][]): PackedMounts {
+export function packMounts(rows: number[][], slots: number[] = []): PackedMounts {
   const ordered = rows
-    .map((row) => ({ row, mirrored: determinant(row, 2) < 0 }))
+    .map((row, i) => ({ row, slot: slots[i] ?? -1, mirrored: determinant(row, 2) < 0 }))
     .sort((a, b) => Number(a.mirrored) - Number(b.mirrored));
   const data = new Float32Array(ordered.length * INSTANCE_FLOATS);
   ordered.forEach(({ row }, i) => {
@@ -194,6 +211,7 @@ export function packMounts(rows: number[][]): PackedMounts {
     data,
     count: ordered.length,
     mirrored: ordered.filter(({ mirrored }) => mirrored).length,
+    slots: ordered.map(({ slot }) => slot),
   };
 }
 

@@ -11,8 +11,9 @@ const AIM_FLOATS = 4;
 const OMNI = [0, 0, 0, -1];
 const ROUND = [0, 0, 0, 0];
 const MOST_GLOW = 0.8;
+export const ENGINE_LAMP = -1;
 
-export const glowShare = (inner = 0) => 1 - Math.min(inner, MOST_GLOW);
+export const glowShare = (inner = 0) => 1 - Math.min(Math.max(inner, 0), MOST_GLOW);
 
 export interface LightInners {
   points?: unknown;
@@ -38,6 +39,12 @@ export interface RiderLamp {
   part: number;
   spot: number[];
   aim: number[];
+}
+
+export interface PointGlow {
+  spot: number[];
+  hue: number[];
+  inner: number;
 }
 
 interface Lit {
@@ -77,7 +84,7 @@ function aimAt(cones: unknown, index: number, profiles: number): number[] {
 function innerAt(inners: unknown, index: number, count: number): number {
   if (!Array.isArray(inners) || inners.length !== count) return 0;
   const inner: unknown = inners[index];
-  return finite(inner) && inner > 0 ? inner : 0;
+  return finite(inner) && (inner > 0 || inner === ENGINE_LAMP) ? inner : 0;
 }
 
 const shedsLight = (radius: number, hue: number[]) =>
@@ -188,6 +195,18 @@ export function packPointLights(
   ];
   const shown = [...own, ...added.slice(0, MAX_POINT_LIGHTS - own.length)];
   return packedLights(shown, curves);
+}
+
+export function addGlows({ count, spots, hues, aims, spreads }: PackedPointLights, glows: PointGlow[]) {
+  const added = glows.slice(0, MAX_POINT_LIGHTS - count);
+  added.forEach(({ spot, hue, inner }, i) => {
+    const at = (count + i) * 4;
+    spots.set(spot, at);
+    hues.set(hue, at);
+    aims.set(OMNI, at);
+    spreads.set([0, 0, 0, inner], at);
+  });
+  return count + added.length;
 }
 
 interface Shed extends Lit {

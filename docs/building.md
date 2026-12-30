@@ -79,7 +79,8 @@ out/
   turrets/        <hull>.<hash>.json       the hull's turret mounts
                   <model>.<hash>.hull      a turret's mesh, as a hull file
                   <model>-pose.<hash>.json a turret's rest pose and the way it packs for warp
-                  index.<hash>.json        module type to turret model
+                  index.<hash>.json        module type to turret model, and what each module plays
+  modules/        <look>.<hash>.json       what a running module plays on the ship
   paints/         index.<hash>.json        every type's CCP SKINs
                   <material set>.<hash>.json   one SKIN's look
   backdrop/       nebula-0..5.webp, sky-<race>-0..5.webp, grid.webp   the scene behind and below the ship
@@ -420,6 +421,44 @@ and its own locator prefix. Every published module whose graphic is a turret fil
 names. `turret <file>: ..., so it is not drawn` in the problems is a model the build could not read (the XL
 clone bay today). A client from before these keys ignores them. See
 `decisions/20261214-090000-the-ring-ship-draws-the-fits-turrets.md`.
+
+A gun's model also has `weapon`, which names `turrets/<mesh>-weapon.<hash>.json` (12 to 28 kB), loaded only when the
+gun is switched on: `aim` (the turret file's `sysBone` factors, offsets and ranges, in degrees), `tracking`, `random`,
+`cycle` (`maxCyclingFirePos`, `cyclingFireGroupCount`), `look` (the firing effect: its shader `kind`, its `maps`, and per
+muzzle its delay, quads, constants, muzzle light and curves; a map is a file in `effects/`, or the numbers themselves
+where the game's texture is a row of floats brighter than white) and `rig` (the bones that carry the mesh or a
+muzzle, each with its part in aiming, and the `Active` and `Fire` clips). `modules.kinds` in the turret index lists
+the type IDs of each kind of module, `modules.cycles` the seconds of each one's cycle (a gun's between shots),
+`modules.looks` the look a module plays where its kind has more than one, and `modules.files` the file in `modules/` of
+each look. `turret <n>: its firing
+effect is not one the viewer draws` is expected for the four Jove turrets. A client from before these keys ignores
+them. See `decisions/20261229-280000-modules-run-from-one-set-of-active-modules.md`.
+
+A mining laser, strip miner, harvester, tractor beam or salvager has a `weapon` file too (100 to 350 kB, about a fifth of that
+gzipped), whose `look.kind` is `beam`: `start` and `stop` (the seconds of its curves in which it opens and closes) or `repeats`
+(it plays `start` again each cycle), the `times` it was sampled at, `count` (one stretch a muzzle), `draws` (an effect entry in
+metres) and `flares`. Each layer and flare has a `place`: its stretch, then 0 for the muzzle, 1 for the way and 2 for the
+target. `moves` or `rows` hold a row a sample, or one row where nothing changes; `far` and `long` hold what to add with the
+camera 2 km away and with the target at 25 km. See `decisions/20261229-286000-mining-tractor-and-salvage-beams-are-sampled.md`.
+
+A missile launcher has a `weapon` file of 2 to 6 kB, whose `look.kind` is `missile`: five `maps` (the missile's skin, its
+light's glow and noise, the particle atlas and the particle noise volume), a delay a muzzle, and `missile`, with `speed`,
+`length` and `width` in metres, `eject` (seconds and speed), `acceleration`, `burst` (how near it ends), `wander`, `lights`
+and `trails` (one a particle emitter). Bomb and festival launchers have none. See
+`decisions/20261229-288000-missiles-fly-the-games-own-flight.md`.
+
+`modules/tank.<hash>.json` holds the shield and armour looks: `races.<race>` has a `shield` and an `armor` part from the
+race's `damage` data, each its shader `constants` and two `maps` in `effects/` (a noise volume and a gradient), `ships.<type>`
+is `[hull, race]`, and `shapes.<hull>` is the shield's centre, its three radii and the hull's bounding radius. `damageControl`
+and `vanguardControl` are the game's hull overlays: `length` in seconds, and `layers` with `constants`, `maps` and `curves`.
+The five `burst…` files are the game's command burst spheres: `length`, the `times` they were sampled at, and an effect entry
+as `effects` has them, in the effect's own units, whose layers may carry `moves`: for each field that changes (`frame`, `color`,
+`fresnel`, `transforms`, `scrolls`, `tint`), a row a sample. See
+`decisions/20261229-285000-command-bursts-play-the-games-sphere-near-the-ship.md`. `cloak`, `cloakPrototype` and `cloakCovert` are the three cloaks: `length`, the
+curves `hidden`, `lit` and `bent` (`[time, value]` keys), the `noise` volume, and the constants and maps of the `crossings`,
+`shimmers` and `bend`. `cloakStarts` maps a hull to its bounding sphere and up to eight of its damage locators, in the hull's
+units. See `decisions/20261229-287000-a-cloak-eats-the-ship-away-from-a-damage-locator.md`. A volume named `#volume-xyw` in the pipeline keeps those three channels of the texture. See
+`decisions/20261229-284000-tank-modules-play-the-engines-impact-looks.md`.
 
 `opaqueParts.<hull>.<faction>` names `turrets/opaque-<hash>.json`: the solid meshes of the hull's child effect files
 that its faction shows (`opaqueAreas` of an `EveChildMesh`, drawn with the quad shader). A list of

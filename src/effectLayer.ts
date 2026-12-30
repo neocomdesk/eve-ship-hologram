@@ -188,43 +188,6 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
   gl.samplerParameteri(clamped, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.samplerParameteri(clamped, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.samplerParameteri(clamped, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  const meshArray = gl.createVertexArray();
-  const flareArray = gl.createVertexArray();
-  const vertexBuffer = gl.createBuffer();
-  const indexBuffer = gl.createBuffer();
-  const flareBuffer = gl.createBuffer();
-  gl.bindVertexArray(meshArray);
-  gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
-  [3, 3, 2].reduce((offset, size, attribute) => {
-    gl.enableVertexAttribArray(attribute);
-    gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, VERTEX_BYTES, offset * FLOAT_BYTES);
-    return offset + size;
-  }, 0);
-  const flaresFrom = (first: number) => {
-    gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
-    for (const attribute of [0, 1, 2, 3, 4])
-      gl.vertexAttribPointer(
-        attribute,
-        4,
-        gl.FLOAT,
-        false,
-        FLARE_BYTES,
-        first * FLARE_BYTES + attribute * 16
-      );
-  };
-  gl.bindVertexArray(flareArray);
-  for (const attribute of [0, 1, 2, 3, 4]) {
-    gl.enableVertexAttribArray(attribute);
-    gl.vertexAttribDivisor(attribute, 1);
-  }
-  flaresFrom(0);
-  gl.bindVertexArray(null);
-  const textures = createTextureMemo(gl);
-  const copyDepth = createDepthCopy(gl);
-  let layers: PackedLayer<WebGLTexture>[] = [];
-  let flareCount = 0;
-  let flareRuns = [0, 0, 0];
   const place = (
     on: Record<(typeof PLACING_UNIFORMS)[number], WebGLUniformLocation | null>,
     layer: PackedLayer<WebGLTexture>,
@@ -444,188 +407,241 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
     gl.uniform4fv(at.transforms2, half.transforms);
     gl.uniform2fv(at.offsets2, layerOffsets({ ...half, clamp: false }, time));
   };
+  const copyDepth = createDepthCopy(gl);
+  const batch = (flying: boolean) => {
+    const meshArray = gl.createVertexArray();
+    const flareArray = gl.createVertexArray();
+    const vertexBuffer = gl.createBuffer();
+    const indexBuffer = gl.createBuffer();
+    const flareBuffer = gl.createBuffer();
+    gl.bindVertexArray(meshArray);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+    [3, 3, 2].reduce((offset, size, attribute) => {
+      gl.enableVertexAttribArray(attribute);
+      gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, VERTEX_BYTES, offset * FLOAT_BYTES);
+      return offset + size;
+    }, 0);
+    const flaresFrom = (first: number) => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
+      for (const attribute of [0, 1, 2, 3, 4])
+        gl.vertexAttribPointer(
+          attribute,
+          4,
+          gl.FLOAT,
+          false,
+          FLARE_BYTES,
+          first * FLARE_BYTES + attribute * 16
+        );
+    };
+    gl.bindVertexArray(flareArray);
+    for (const attribute of [0, 1, 2, 3, 4]) {
+      gl.enableVertexAttribArray(attribute);
+      gl.vertexAttribDivisor(attribute, 1);
+    }
+    flaresFrom(0);
+    gl.bindVertexArray(null);
+    const textures = createTextureMemo(gl);
+    let layers: PackedLayer<WebGLTexture>[] = [];
+    let flareCount = 0;
+    let flares: Float32Array<ArrayBuffer> = new Float32Array();
+    let flareRuns = [0, 0, 0];
+    return {
+      set(sets: readonly EffectDraws<ImageBitmap>[]) {
+        textures.clear();
+        const packed = packEffects(sets);
+        gl.bindVertexArray(meshArray);
+        gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, packed.vertices, gl.STATIC_DRAW);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, packed.indices, gl.STATIC_DRAW);
+        gl.bindVertexArray(null);
+        gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, packed.flares, gl.STATIC_DRAW);
+        const uploaded = ([one, two, mask]: [ImageBitmap, ImageBitmap, ImageBitmap]) =>
+          [textures.of(one), textures.of(two), textures.of(mask)] as [
+            WebGLTexture,
+            WebGLTexture,
+            WebGLTexture,
+          ];
+        layers = packed.layers.map((layer) => ({
+          ...layer,
+          maps: uploaded(layer.maps),
+          second: layer.second && { ...layer.second, maps: uploaded(layer.second.maps) },
+          motion: layer.motion && {
+            ...layer.motion,
+            maps: uploaded(layer.motion.maps),
+          },
+          cube: layer.cube && { ...layer.cube, maps: [textures.cube(layer.cube.maps)] },
+          volume: layer.volume && {
+            ...layer.volume,
+            maps: [textures.volume(layer.volume.maps[0]!)],
+          },
+          glass: layer.glass && {
+            ...layer.glass,
+            maps: [textures.of(layer.glass.maps[0]), textures.of(layer.glass.maps[1])] as [
+              WebGLTexture,
+              WebGLTexture,
+            ],
+          },
+        }));
+        flareCount = packed.flareCount;
+        flares = packed.flares;
+        if (flying) traffic.set(packed.traffic, (image) => textures.of(image));
+        flareRuns = packed.flareRuns;
+      },
+      pose(change: (layers: readonly PackedLayer<unknown>[], flares: Float32Array) => void) {
+        change(layers, flares);
+        if (flareCount === 0) return;
+        gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, flares);
+      },
+      draw(
+        select: (program: Program) => void,
+        time: number,
+        fill: number,
+        warp = 0,
+        under = false,
+        siege = 0,
+        flight?: Flight
+      ) {
+        const chosen = layers.filter(({ solid, blended }) => (solid || blended) === under);
+        const flaring = under ? 0 : flareCount;
+        const flights = under || !flying ? 0 : traffic.sets;
+        if (chosen.length === 0 && flaring === 0 && flights === 0) return;
+        addingLight(gl, true);
+        if (chosen.length > 0) {
+          select(mesh);
+          gl.bindVertexArray(meshArray);
+          let depth: WebGLTexture | null = null;
+          for (const layer of chosen) {
+            const weight = warpWeight(layer.warp, warp, siege, flight);
+            if (weight <= 0) continue;
+            if (layer.lifted) {
+              gl.enable(gl.POLYGON_OFFSET_FILL);
+              gl.polygonOffset(-1, -4);
+            } else gl.disable(gl.POLYGON_OFFSET_FILL);
+            if (layer.motion) {
+              select(motion);
+              drawMotion(layer, layer.motion, time, fill * weight);
+              select(mesh);
+              continue;
+            }
+            if (layer.twoColor) {
+              select(twoColor);
+              drawTwoColor(layer, layer.twoColor, time, fill * weight);
+              select(mesh);
+              continue;
+            }
+            if (layer.haze) {
+              select(hazed);
+              drawHaze(layer, layer.haze, time, fill * weight);
+              select(mesh);
+              continue;
+            }
+            if (layer.cube) {
+              select(cubed);
+              drawCube(layer, layer.cube, time, fill * weight);
+              select(mesh);
+              continue;
+            }
+            if (layer.volume) {
+              select(volumed);
+              drawVolume(layer, layer.volume, time, fill * weight);
+              select(mesh);
+              continue;
+            }
+            if (layer.glass) {
+              select(glass);
+              drawGlass(layer, layer.glass, time, fill * weight);
+              select(mesh);
+              continue;
+            }
+            if (layer.solid) gl.disable(gl.BLEND);
+            else gl.enable(gl.BLEND);
+            gl.depthMask(layer.solid);
+            if (depth === null && layer.soft.some((value) => value !== 0)) {
+              gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
+              depth = copyDepth().texture;
+              gl.bindTexture(gl.TEXTURE_2D, depth);
+            }
+            gl.uniform4fv(at.soft, layer.soft);
+            gl.uniform1f(at.cover, layer.solid ? 1 : PLANE_COVER);
+            gl.uniform1f(at.fill, fill * weight);
+            for (let unit = 0; unit < layer.maps.length; unit++) {
+              gl.activeTexture(gl.TEXTURE0 + unit);
+              gl.bindTexture(gl.TEXTURE_2D, layer.maps[unit]!);
+            }
+            gl.bindSampler(MASK_UNIT, layer.clamp ? clamped : null);
+            if (layer.twoSided) gl.disable(gl.CULL_FACE);
+            else gl.enable(gl.CULL_FACE);
+            place(at, layer, time);
+            gl.uniform3fv(at.tint, layer.color);
+            gl.uniform3fv(at.fresnel, layer.fresnel);
+            gl.uniform1f(at.single, layer.single);
+            gl.uniform1f(at.perVertex, layer.perVertex ? 1 : 0);
+            gl.uniform1f(at.dual, layer.second ? 1 : 0);
+            if (layer.second) drawSecond(layer.second, time);
+            gl.uniform1f(at.alpha, layer.alpha);
+            gl.uniform1f(at.blended, layer.blended ? 1 : 0);
+            const triangles = () =>
+              gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
+            if (layer.blended) {
+              gl.colorMask(true, true, true, false);
+              gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+              gl.uniform1f(at.darken, 1);
+              triangles();
+              gl.colorMask(true, true, true, true);
+              gl.blendFunc(gl.ONE, gl.ONE);
+            }
+            gl.uniform1f(at.darken, 0);
+            triangles();
+          }
+          gl.enable(gl.BLEND);
+          gl.depthMask(false);
+          gl.disable(gl.POLYGON_OFFSET_FILL);
+          gl.bindSampler(MASK_UNIT, null);
+          gl.frontFace(gl.CCW);
+          gl.disable(gl.CULL_FACE);
+          gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
+          gl.bindTexture(gl.TEXTURE_2D, null);
+        }
+        if (flights > 0) {
+          select(traffic.program);
+          traffic.draw(time, (kind) => fill * warpWeight(kind, warp, siege, flight), PLANE_COVER);
+        }
+        if (flaring > 0) {
+          gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
+          gl.bindTexture(gl.TEXTURE_2D, copyDepth().texture);
+          gl.disable(gl.DEPTH_TEST);
+          select(flare);
+          gl.bindVertexArray(flareArray);
+          let first = 0;
+          flareRuns.forEach((count, kind) => {
+            const weight = warpWeight(kind, warp, siege, flight);
+            if (count > 0 && weight > 0) {
+              if (first > 0) flaresFrom(first);
+              gl.uniform1f(flareFill, fill * weight);
+              gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+              if (first > 0) flaresFrom(0);
+            }
+            first += count;
+          });
+          gl.enable(gl.DEPTH_TEST);
+          gl.bindTexture(gl.TEXTURE_2D, null);
+        }
+        addingLight(gl, false);
+      },
+    };
+  };
   return {
+    ...batch(true),
     programs: [mesh, flare, glass, motion, twoColor, hazed, cubed, volumed, traffic.program],
     setSun(towards: [number, number, number]) {
       gl.useProgram(glass.program);
       gl.uniform3fv(glass.uniform('keyDirection'), towards);
     },
-    set(sets: readonly EffectDraws<ImageBitmap>[]) {
-      textures.clear();
-      const packed = packEffects(sets);
-      gl.bindVertexArray(meshArray);
-      gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, packed.vertices, gl.STATIC_DRAW);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, packed.indices, gl.STATIC_DRAW);
-      gl.bindVertexArray(null);
-      gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, packed.flares, gl.STATIC_DRAW);
-      const uploaded = ([one, two, mask]: [ImageBitmap, ImageBitmap, ImageBitmap]) =>
-        [textures.of(one), textures.of(two), textures.of(mask)] as [
-          WebGLTexture,
-          WebGLTexture,
-          WebGLTexture,
-        ];
-      layers = packed.layers.map((layer) => ({
-        ...layer,
-        maps: uploaded(layer.maps),
-        second: layer.second && { ...layer.second, maps: uploaded(layer.second.maps) },
-        motion: layer.motion && {
-          ...layer.motion,
-          maps: uploaded(layer.motion.maps),
-        },
-        cube: layer.cube && { ...layer.cube, maps: [textures.cube(layer.cube.maps)] },
-        volume: layer.volume && {
-          ...layer.volume,
-          maps: [textures.volume(layer.volume.maps[0]!)],
-        },
-        glass: layer.glass && {
-          ...layer.glass,
-          maps: [textures.of(layer.glass.maps[0]), textures.of(layer.glass.maps[1])] as [
-            WebGLTexture,
-            WebGLTexture,
-          ],
-        },
-      }));
-      flareCount = packed.flareCount;
-      traffic.set(packed.traffic, (image) => textures.of(image));
-      flareRuns = packed.flareRuns;
-    },
-    draw(
-      select: (program: Program) => void,
-      time: number,
-      fill: number,
-      warp = 0,
-      under = false,
-      siege = 0,
-      flight?: Flight
-    ) {
-      const chosen = layers.filter(({ solid, blended }) => (solid || blended) === under);
-      const flaring = under ? 0 : flareCount;
-      const flying = under ? 0 : traffic.sets;
-      if (chosen.length === 0 && flaring === 0 && flying === 0) return;
-      addingLight(gl, true);
-      if (chosen.length > 0) {
-        select(mesh);
-        gl.bindVertexArray(meshArray);
-        let depth: WebGLTexture | null = null;
-        for (const layer of chosen) {
-          const weight = warpWeight(layer.warp, warp, siege, flight);
-          if (weight <= 0) continue;
-          if (layer.lifted) {
-            gl.enable(gl.POLYGON_OFFSET_FILL);
-            gl.polygonOffset(-1, -4);
-          } else gl.disable(gl.POLYGON_OFFSET_FILL);
-          if (layer.motion) {
-            select(motion);
-            drawMotion(layer, layer.motion, time, fill * weight);
-            select(mesh);
-            continue;
-          }
-          if (layer.twoColor) {
-            select(twoColor);
-            drawTwoColor(layer, layer.twoColor, time, fill * weight);
-            select(mesh);
-            continue;
-          }
-          if (layer.haze) {
-            select(hazed);
-            drawHaze(layer, layer.haze, time, fill * weight);
-            select(mesh);
-            continue;
-          }
-          if (layer.cube) {
-            select(cubed);
-            drawCube(layer, layer.cube, time, fill * weight);
-            select(mesh);
-            continue;
-          }
-          if (layer.volume) {
-            select(volumed);
-            drawVolume(layer, layer.volume, time, fill * weight);
-            select(mesh);
-            continue;
-          }
-          if (layer.glass) {
-            select(glass);
-            drawGlass(layer, layer.glass, time, fill * weight);
-            select(mesh);
-            continue;
-          }
-          if (layer.solid) gl.disable(gl.BLEND);
-          else gl.enable(gl.BLEND);
-          gl.depthMask(layer.solid);
-          if (depth === null && layer.soft.some((value) => value !== 0)) {
-            gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
-            depth = copyDepth().texture;
-            gl.bindTexture(gl.TEXTURE_2D, depth);
-          }
-          gl.uniform4fv(at.soft, layer.soft);
-          gl.uniform1f(at.cover, layer.solid ? 1 : PLANE_COVER);
-          gl.uniform1f(at.fill, fill * weight);
-          for (let unit = 0; unit < layer.maps.length; unit++) {
-            gl.activeTexture(gl.TEXTURE0 + unit);
-            gl.bindTexture(gl.TEXTURE_2D, layer.maps[unit]!);
-          }
-          gl.bindSampler(MASK_UNIT, layer.clamp ? clamped : null);
-          if (layer.twoSided) gl.disable(gl.CULL_FACE);
-          else gl.enable(gl.CULL_FACE);
-          place(at, layer, time);
-          gl.uniform3fv(at.tint, layer.color);
-          gl.uniform3fv(at.fresnel, layer.fresnel);
-          gl.uniform1f(at.single, layer.single);
-          gl.uniform1f(at.perVertex, layer.perVertex ? 1 : 0);
-          gl.uniform1f(at.dual, layer.second ? 1 : 0);
-          if (layer.second) drawSecond(layer.second, time);
-          gl.uniform1f(at.alpha, layer.alpha);
-          gl.uniform1f(at.blended, layer.blended ? 1 : 0);
-          const triangles = () =>
-            gl.drawElements(gl.TRIANGLES, layer.count, gl.UNSIGNED_INT, layer.first * INDEX_BYTES);
-          if (layer.blended) {
-            gl.colorMask(true, true, true, false);
-            gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
-            gl.uniform1f(at.darken, 1);
-            triangles();
-            gl.colorMask(true, true, true, true);
-            gl.blendFunc(gl.ONE, gl.ONE);
-          }
-          gl.uniform1f(at.darken, 0);
-          triangles();
-        }
-        gl.enable(gl.BLEND);
-        gl.depthMask(false);
-        gl.disable(gl.POLYGON_OFFSET_FILL);
-        gl.bindSampler(MASK_UNIT, null);
-        gl.frontFace(gl.CCW);
-        gl.disable(gl.CULL_FACE);
-        gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
-        gl.bindTexture(gl.TEXTURE_2D, null);
-      }
-      if (flying > 0) {
-        select(traffic.program);
-        traffic.draw(time, (kind) => fill * warpWeight(kind, warp, siege, flight), PLANE_COVER);
-      }
-      if (flaring > 0) {
-        gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
-        gl.bindTexture(gl.TEXTURE_2D, copyDepth().texture);
-        gl.disable(gl.DEPTH_TEST);
-        select(flare);
-        gl.bindVertexArray(flareArray);
-        let first = 0;
-        flareRuns.forEach((count, kind) => {
-          const weight = warpWeight(kind, warp, siege, flight);
-          if (count > 0 && weight > 0) {
-            if (first > 0) flaresFrom(first);
-            gl.uniform1f(flareFill, fill * weight);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-            if (first > 0) flaresFrom(0);
-          }
-          first += count;
-        });
-        gl.enable(gl.DEPTH_TEST);
-        gl.bindTexture(gl.TEXTURE_2D, null);
-      }
-      addingLight(gl, false);
-    },
+    another: () => batch(false),
   };
 }
+
+export type EffectBatch = ReturnType<ReturnType<typeof createEffectLayer>['another']>;

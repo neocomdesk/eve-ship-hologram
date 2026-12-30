@@ -97,12 +97,17 @@ import {
 } from './lib/hologramSpotlights.mjs';
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
+import { moduleIndex } from './lib/hologramModules.mjs';
+import { launcherMissiles } from './lib/hologramMissiles.mjs';
+import { firingCycles, isGun, toolKind } from './lib/hologramWeapons.mjs';
 import { subsystemEntry, subsystemHulls } from './lib/hologramSubsystems.mjs';
 import { parseHull } from './blackLights.mjs';
 import { BANNER_SHADER_FILE, bannerShader, pickBanners } from './lib/hologramBanners.mjs';
 import { opaqueEntries, opaqueModels } from './lib/hologramOpaques.mjs';
 import { readOpaqueModels } from './opaques.mjs';
 import { readTurretModels } from './turrets.mjs';
+import { moduleTextures, readModuleLooks, writeModuleLooks } from './modules.mjs';
+import { weaponTextures, writeWeapons } from './weapons.mjs';
 import { planPaints, writePaints } from './paints.mjs';
 import { hazeEntries } from './lib/hologramHaze.mjs';
 import { lookLightsEntry, lookLightsProblems, pickLookLights } from './lib/hologramLookLights.mjs';
@@ -138,7 +143,7 @@ const effectReader = createEffectReader(open, readGr2);
 
 const out = resolve(values.out);
 await Promise.all(
-  ['hulls', 'normals', 'stances', 'warps', 'siege', 'turrets', 'backdrop', 'paints'].map((folder) =>
+  ['hulls', 'normals', 'stances', 'warps', 'siege', 'turrets', 'modules', 'backdrop', 'paints'].map((folder) =>
     rm(join(out, folder), { recursive: true, force: true })
   )
 );
@@ -147,12 +152,14 @@ const only = values.only ? new Set(values.only.split(',')) : null;
 const shipTypes = {};
 const types = {};
 const boosterRaces = {};
+const shipRaces = {};
 for (const [typeId, hullName] of typeHulls) {
   if (only && !only.has(hullName)) continue;
   shipTypes[typeId] = hullName;
   const faction = tables.graphics.get(tables.types.get(typeId).graphicID ?? 0)?.sofFactionName;
   if (faction) types[typeId] = [hullName, faction];
   const race = tables.graphics.get(tables.types.get(typeId).graphicID ?? 0)?.sofRaceName;
+  if (race) shipRaces[typeId] = [hullName, race];
   if (faction && race) (boosterRaces[hullName] ??= {})[faction] ??= race;
 }
 
@@ -183,6 +190,8 @@ const hullSiegeRows = {};
 const bannerPicks = {};
 const hullTurrets = {};
 const hullBlocked = {};
+const hullShapes = {};
+const hullVeils = {};
 let loopedHulls = 0;
 let otherwiseMoving = 0;
 let heldBones = 0;
@@ -267,6 +276,8 @@ const gathered = {
   boneParts: hullBoneParts,
   occlusion: hullOcclusion,
   blocked: hullBlocked,
+  shape: hullShapes,
+  veil: hullVeils,
 };
 for (const [i, hullName] of read.entries()) {
   const hull = found[i];
@@ -300,14 +311,29 @@ for (const [hullName, parts] of Object.entries(hullBoneParts)) {
 }
 
 const turretFiles = turretGraphics(tables);
-const { built: turretModels, problems: turretProblems } = await readTurretModels({
+const guns = [...turretFiles.keys()].filter((typeId) => isGun(tables, typeId));
+const tools = [...turretFiles.keys()].filter((typeId) => toolKind(tables, typeId));
+const {
+  built: turretModels,
+  weapons,
+  problems: turretProblems,
+} = await readTurretModels({
   files: turretFiles,
+  armed: new Set([...guns, ...tools].map((typeId) => turretFiles.get(typeId))),
+  missiles: launcherMissiles(tables, turretFiles),
   open,
   exists,
   readGr2,
+  readMesh: effectReader.mesh,
   out,
 });
 problems.push(...turretProblems);
+const moduleLooks = await readModuleLooks({
+  open,
+  races: new Set(Object.values(shipRaces).map(([, race]) => race)),
+  readMesh: effectReader.mesh,
+});
+problems.push(...moduleLooks.problems);
 
 const subsystems = { types: {}, hulls: {} };
 for (const [typeId, hullName] of subsystemHulls(tables)) {
@@ -523,8 +549,9 @@ async function textureManifest(kind, paths, prefix = '') {
   for (const resPath of paths) {
     const alpha = resPath.endsWith(ALPHA_MAP);
     const face = resPath.match(/#cube([0-5])$/)?.[1];
-    const volume = resPath.endsWith(VOLUME_MAP);
-    const source = resPath.replace(/#(alpha|cube[0-5]|volume)$/, '');
+    const volume = resPath.includes(VOLUME_MAP);
+    const channels = resPath.match(/#volume-([xyzw]{3})$/)?.[1];
+    const source = resPath.replace(/#(alpha|cube[0-5]|volume(-[xyzw]{3})?)$/, '');
     try {
       const file = join(raw, `${kind}_${listed.length}.dds`);
       await writeFile(file, await open(source));
@@ -535,6 +562,7 @@ async function textureManifest(kind, paths, prefix = '') {
         ...(alpha ? { alpha } : {}),
         ...(face ? { face: Number(face) } : {}),
         ...(volume ? { volume } : {}),
+        ...(channels ? { channels: [...channels].map((name) => 'xyzw'.indexOf(name)) } : {}),
       });
     } catch (error) {
       problems.push(`${kind} texture ${resPath}: ${error.message}`);
@@ -980,6 +1008,8 @@ const effectManifest = await textureManifest('effect', [
     ...hullEffectTextures(hullFxPicks),
     ...smartParts.textures,
     ...spotlightTextures(Object.values(spotlightPicks)),
+    ...weaponTextures(weapons),
+    ...moduleTextures(moduleLooks),
   ]),
 ]);
 const backdropManifest = [];
@@ -1087,9 +1117,6 @@ for (const [graphic, { set, ...model }] of turretModels) {
     ...(surface ? { surface } : {}),
   });
 }
-const turretText = JSON.stringify(turretIndex(turretFiles, turretModels));
-const turretIndexFile = `index.${createHash('md5').update(turretText).digest('hex').slice(0, 8)}`;
-await writeFile(join(out, 'turrets', `${turretIndexFile}.json`), turretText);
 const decalEntries = {};
 const decalSurfaces = {};
 for (const { name } of decalManifest) {
@@ -1136,6 +1163,29 @@ const {
 } = planeEntries(glowPicks, planeFiles, lookPairs, factionColors, {}, 'glow decal');
 problems.push(...glowProblems);
 const effectFiles = await textureFiles('effect', effectManifest);
+problems.push(
+  ...(await writeWeapons({ weapons, models: turretModels, files: effectFiles, out }))
+);
+const moduleFiles = await writeModuleLooks({
+  looks: moduleLooks,
+  ships: shipRaces,
+  shapes: hullShapes,
+  veils: hullVeils,
+  files: effectFiles,
+  out,
+});
+problems.push(...moduleFiles.problems);
+const modules = moduleIndex(tables);
+const turretText = JSON.stringify({
+  ...turretIndex(turretFiles, turretModels),
+  modules: {
+    ...modules,
+    cycles: { ...modules.cycles, ...firingCycles(tables, [...guns, ...tools]) },
+    files: moduleFiles.files,
+  },
+});
+const turretIndexFile = `index.${createHash('md5').update(turretText).digest('hex').slice(0, 8)}`;
+await writeFile(join(out, 'turrets', `${turretIndexFile}.json`), turretText);
 const {
   effects,
   more: effectsMore,

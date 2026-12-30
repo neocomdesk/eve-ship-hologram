@@ -59,8 +59,13 @@ export function turretPlacements(slots, index, mounts) {
         const nth = seen.get(found.locator) ?? 0;
         seen.set(found.locator, nth + 1);
         const rows = mountRows(mounts, found.locator, slot, nth);
-        if (rows.length > 0)
-            placed.set(model, [...(placed.get(model) ?? []), ...rows]);
+        if (rows.length === 0)
+            return;
+        const { rows: before, slots: taken } = placed.get(model) ?? { rows: [], slots: [] };
+        placed.set(model, {
+            rows: [...before, ...rows],
+            slots: [...taken, ...rows.map(() => slot)],
+        });
     });
     return placed;
 }
@@ -86,9 +91,9 @@ export function normalMatrix(m, out, at = 0) {
         (ax * by - ay * bx) / det,
     ], at);
 }
-export function packMounts(rows) {
+export function packMounts(rows, slots = []) {
     const ordered = rows
-        .map((row) => ({ row, mirrored: determinant(row, 2) < 0 }))
+        .map((row, i) => ({ row, slot: slots[i] ?? -1, mirrored: determinant(row, 2) < 0 }))
         .sort((a, b) => Number(a.mirrored) - Number(b.mirrored));
     const data = new Float32Array(ordered.length * INSTANCE_FLOATS);
     ordered.forEach(({ row }, i) => {
@@ -104,6 +109,7 @@ export function packMounts(rows) {
         data,
         count: ordered.length,
         mirrored: ordered.filter(({ mirrored }) => mirrored).length,
+        slots: ordered.map(({ slot }) => slot),
     };
 }
 export function turretPoser(entry, vertices, kind) {

@@ -1,0 +1,27 @@
+# Scope decisions — Missiles fly the game's own flight
+
+_Recorded 2026-12-30._
+
+- **The look is the missile's own file.** The effect graphic of `effects.MissileDeployment` is 0. The missile is the graphic
+  of the charge's group (`groupgraphics`): 387 rocket, 384 light, 772 heavy assault, 385 heavy, 386 cruise, 89 torpedo, 1019
+  and 476 the two capital sizes, and 4808 one for each size of breacher pod. A launcher's charge group comes from its
+  attributes 604, 605, 606, 609 and 610, since a torpedo launcher's first one names another group.
+- **The flight is the engine's** (`EveMissile`, `EveMissileWarhead`): it is pushed out along the muzzle, turns to the target
+  as its share of the way grows, wanders, and ends within the file's burst distance. A flight under 1.6 s takes the client's
+  short path (`missile.py`).
+- **The body, lights and trail are the game's shaders** (`missile.fx`, `lights.fx` and the GPU particle system's emit, update
+  and draw passes), with the file's emitters. A puff's motion is solved from its birth, not stepped, with the turbulence
+  taken where it was born.
+- **Smoke covers the page's background by its brightness,** as fog does. Its real cover would fall into the four steps the
+  light buffer keeps for the hull's edge.
+- **Launchers fire from the turret that faces the target most,** with no check of its arc or of the hull in the way: missiles
+  home. A Leviathan's therefore cross the inside of its ring for some eight seconds before they are seen from the front.
+- **Ours: the speed.** It is the most common speed among the published missiles of the group, with no skills and no choice of
+  ammunition.
+- **Ours: the target** is the shared point of `src/target.ts`, not a damage locator on a ship. The missile's ball starts at the
+  ship's centre and keeps one speed.
+- **No impact.** There is no ship to hit, so a missile goes out at the target with no explosion.
+- **Ours: the noise** of the wander uses its own gradients, and all smoke is drawn before the flames, not sorted by depth.
+- **Not drawn:** the launcher's own muzzle particles, and shadows on the smoke.
+- **Not a kind:** bomb launchers (862) fly unaimed and need another flight; festival (501) and defender (512) launchers do
+  not fire at a ship.

@@ -121,7 +121,7 @@ export function createBoosterLayer(gl, hull) {
             place(placedBy);
         },
         place,
-        draw(select, time, fill, warp) {
+        draw(select, time, fill, warp, throttle) {
             if (shown === null)
                 return;
             const { texture: depth, width, height } = copyDepth();
@@ -131,6 +131,7 @@ export function createBoosterLayer(gl, hull) {
             gl.uniform1f(drawn.uniform('time'), time);
             gl.uniform1f(drawn.uniform('fill'), fill);
             gl.uniform1f(drawn.uniform('warp'), warp);
+            gl.uniform1f(drawn.uniform('throttle'), throttle);
             if (shown.close) {
                 gl.activeTexture(gl.TEXTURE2);
                 gl.bindTexture(gl.TEXTURE_2D, shown.close.gradient);
@@ -148,6 +149,7 @@ export function createBoosterLayer(gl, hull) {
             gl.uniform1f(sprite.uniform('time'), time);
             gl.uniform1f(sprite.uniform('fill'), fill);
             gl.uniform1f(sprite.uniform('warp'), warp);
+            gl.uniform1f(sprite.uniform('throttle'), throttle);
             gl.uniform2f(sprite.uniform('pixel'), 1 / width, 1 / height);
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, shown.sprite);

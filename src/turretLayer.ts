@@ -1,4 +1,5 @@
 import { createPlainTexture, createTexture, type Program } from './gl.ts';
+import type { GunRig } from './gunRig.ts';
 import { MAX_TURRET_BONES, stillPose } from './pose.ts';
 import type { WarpKind } from './stances.ts';
 import type { LoadedTurret, PlacedTurrets } from './turretLoad.ts';
@@ -19,11 +20,16 @@ interface Model {
   clip: number;
   poser: TurretPoser | null;
   bones: WebGLBuffer | null;
+  gunBones: WebGLBuffer | null;
 }
 
 interface Draw {
+  turret: LoadedTurret;
   model: Model;
+  buffer: WebGLBuffer;
+  first: number;
   vertexArray: WebGLVertexArrayObject;
+  guns: WebGLVertexArrayObject[];
   instances: number;
   mirrored: boolean;
 }
@@ -38,6 +44,8 @@ interface PoseUniforms {
   turns: WebGLUniformLocation | null;
   shifts: WebGLUniformLocation | null;
 }
+
+export type TurretLayer = ReturnType<typeof createTurretLayer>;
 
 export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, shadow: Program) {
   const flatNormal = createPlainTexture(gl, FLAT_NORMAL);
@@ -54,14 +62,15 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
   });
   const skinPose = poseUniforms(skin);
   const shadowPose = poseUniforms(shadow);
-  const posed = ({ turns, shifts }: PoseUniforms, { poser }: Model) => {
-    const { turns: turned, shifts: shifted } = poser ?? STILL;
+  const posed = (
+    { turns, shifts }: PoseUniforms,
+    { turns: turned, shifts: shifted }: { turns: Float32Array; shifts: Float32Array }
+  ) => {
     gl.uniform4fv(turns, turned, 0, TURN_LENGTH);
     gl.uniform3fv(shifts, shifted, 0, SHIFT_LENGTH);
   };
   let warp: WarpKind = 'rest';
   const paintTurret = ({ model }: Draw) => {
-    posed(skinPose, model);
     gl.uniform1f(skinUniforms.clip, model.clip);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, model.maps[1]);
@@ -70,10 +79,10 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, model.maps[0]);
   };
-  const shadowTurret = ({ model }: Draw) => posed(shadowPose, model);
   const models = new Map<LoadedTurret, Model>();
   const buffers: WebGLBuffer[] = [];
   let draws: Draw[] = [];
+  let aimed: ReadonlyMap<LoadedTurret, GunRig[]> | null = null;
 
   const upload = (turret: LoadedTurret): Model => {
     const vertices = gl.createBuffer();
@@ -108,10 +117,16 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
       clip: turret.clip,
       poser,
       bones,
+      gunBones: null,
     };
   };
 
-  const vertexArray = (model: Model, instances: WebGLBuffer, first: number) => {
+  const vertexArray = (
+    model: Model,
+    bones: WebGLBuffer | null,
+    instances: WebGLBuffer,
+    first: number
+  ) => {
     const array = gl.createVertexArray();
     gl.bindVertexArray(array);
     gl.bindBuffer(gl.ARRAY_BUFFER, model.vertices);
@@ -120,8 +135,8 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
       gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, i * 12);
     });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.indices);
-    if (model.bones) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, model.bones);
+    if (bones) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, bones);
       gl.enableVertexAttribArray(11);
       gl.vertexAttribPointer(11, 1, gl.UNSIGNED_BYTE, false, 1, 0);
     }
@@ -138,20 +153,32 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
     return array;
   };
 
-  const each = (mounted: WebGLUniformLocation | null, draw: (turret: Draw) => void) => {
+  const each = (
+    mounted: WebGLUniformLocation | null,
+    pose: PoseUniforms,
+    paint?: (turret: Draw) => void
+  ) => {
     gl.uniform1i(mounted, 1);
     for (let i = 0; i < draws.length; i++) {
       const turret = draws[i]!;
       gl.frontFace(turret.mirrored ? gl.CW : gl.CCW);
-      gl.bindVertexArray(turret.vertexArray);
-      draw(turret);
-      gl.drawElementsInstanced(
-        gl.TRIANGLES,
-        turret.model.count,
-        gl.UNSIGNED_INT,
-        0,
-        turret.instances
-      );
+      paint?.(turret);
+      const { model, instances, first, guns } = turret;
+      const drawn = (array: WebGLVertexArrayObject, count: number) => {
+        gl.bindVertexArray(array);
+        gl.drawElementsInstanced(gl.TRIANGLES, model.count, gl.UNSIGNED_INT, 0, count);
+      };
+      const rigs = aimed?.get(turret.turret);
+      if (!rigs) {
+        posed(pose, model.poser ?? STILL);
+        drawn(turret.vertexArray, instances);
+        continue;
+      }
+      for (let gun = 0; gun < instances; gun++) {
+        posed(pose, rigs[first + gun]!);
+        guns[gun] ??= vertexArray(model, model.gunBones, turret.buffer, first + gun);
+        drawn(guns[gun]!, 1);
+      }
     }
     gl.bindVertexArray(null);
     gl.frontFace(gl.CCW);
@@ -160,7 +187,9 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
 
   return {
     set(placed: PlacedTurrets[]) {
-      for (const { vertexArray } of draws) gl.deleteVertexArray(vertexArray);
+      aimed = null;
+      for (const { vertexArray, guns } of draws)
+        for (const array of [vertexArray, ...guns]) gl.deleteVertexArray(array);
       for (const buffer of buffers.splice(0)) gl.deleteBuffer(buffer);
       draws = placed.flatMap(({ turret, mounts }) => {
         let model = models.get(turret);
@@ -168,35 +197,46 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
           model = upload(turret);
           models.set(turret, model);
         }
-        const instances = gl.createBuffer();
-        buffers.push(instances);
-        gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+        const buffer = gl.createBuffer();
+        buffers.push(buffer);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.bufferData(gl.ARRAY_BUFFER, mounts.data, gl.STATIC_DRAW);
         const plain = mounts.count - mounts.mirrored;
-        return [
-          ...(plain > 0
-            ? [{ model, vertexArray: vertexArray(model, instances, 0), instances: plain, mirrored: false }]
-            : []),
-          ...(mounts.mirrored > 0
+        const group = (first: number, instances: number, mirrored: boolean): Draw[] =>
+          instances > 0
             ? [
                 {
+                  turret,
                   model,
-                  vertexArray: vertexArray(model, instances, plain),
-                  instances: mounts.mirrored,
-                  mirrored: true,
+                  buffer,
+                  first,
+                  vertexArray: vertexArray(model, model.bones, buffer, first),
+                  guns: [],
+                  instances,
+                  mirrored,
                 },
               ]
-            : []),
-        ];
+            : [];
+        return [...group(0, plain, false), ...group(plain, mounts.mirrored, true)];
       });
+    },
+    arm(turret: LoadedTurret, vertices: Uint8Array<ArrayBuffer>) {
+      const model = models.get(turret);
+      if (!model || model.gunBones) return;
+      model.gunBones = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, model.gunBones);
+      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+    },
+    aim(rigs: ReadonlyMap<LoadedTurret, GunRig[]> | null) {
+      aimed = rigs;
     },
     draw() {
       if (draws.length === 0) return;
       gl.uniform1i(skinUniforms.decals, 0);
-      each(skinUniforms.mounted, paintTurret);
+      each(skinUniforms.mounted, skinPose, paintTurret);
     },
     shadow() {
-      if (draws.length > 0) each(shadowMounted, shadowTurret);
+      if (draws.length > 0) each(shadowMounted, shadowPose);
     },
     get count() {
       return draws.length;
