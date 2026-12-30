@@ -5,7 +5,7 @@ import type { LoadedTurret, PlacedTurrets } from './turretLoad.js';
 export type TurretLayer = ReturnType<typeof createTurretLayer>;
 export declare function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, shadow: Program): {
     set(placed: PlacedTurrets[]): void;
-    arm(turret: LoadedTurret, vertices: Uint8Array<ArrayBuffer>): void;
+    arm(turret: LoadedTurret, vertices: Uint8Array): void;
     aim(rigs: ReadonlyMap<LoadedTurret, GunRig[]> | null): void;
     draw(): void;
     shadow(): void;

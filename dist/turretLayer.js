@@ -40,6 +40,12 @@ export function createTurretLayer(gl, skin, shadow) {
     const buffers = [];
     let draws = [];
     let aimed = null;
+    const partBuffer = (parts) => {
+        const buffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(parts), gl.STATIC_DRAW);
+        return buffer;
+    };
     const upload = (turret) => {
         const vertices = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
@@ -60,12 +66,6 @@ export function createTurretLayer(gl, skin, shadow) {
         for (const map of turret.maps)
             map?.close();
         const poser = turretPoser(turret.pose, turret.mesh.vertices, warp);
-        let bones = null;
-        if (poser) {
-            bones = gl.createBuffer();
-            gl.bindBuffer(gl.ARRAY_BUFFER, bones);
-            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(poser.bones), gl.STATIC_DRAW);
-        }
         return {
             vertices,
             indices,
@@ -73,7 +73,7 @@ export function createTurretLayer(gl, skin, shadow) {
             maps,
             clip: turret.clip,
             poser,
-            bones,
+            bones: poser ? partBuffer(poser.bones) : null,
             gunBones: null,
         };
     };
@@ -172,9 +172,7 @@ export function createTurretLayer(gl, skin, shadow) {
             const model = models.get(turret);
             if (!model || model.gunBones)
                 return;
-            model.gunBones = gl.createBuffer();
-            gl.bindBuffer(gl.ARRAY_BUFFER, model.gunBones);
-            gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+            model.gunBones = partBuffer(vertices);
         },
         aim(rigs) {
             aimed = rigs;

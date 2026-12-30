@@ -84,6 +84,13 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
   let draws: Draw[] = [];
   let aimed: ReadonlyMap<LoadedTurret, GunRig[]> | null = null;
 
+  const partBuffer = (parts: Uint8Array): WebGLBuffer => {
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(parts), gl.STATIC_DRAW);
+    return buffer;
+  };
+
   const upload = (turret: LoadedTurret): Model => {
     const vertices = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
@@ -103,12 +110,6 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
     ];
     for (const map of turret.maps) map?.close();
     const poser = turretPoser(turret.pose, turret.mesh.vertices, warp);
-    let bones: WebGLBuffer | null = null;
-    if (poser) {
-      bones = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, bones);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(poser.bones), gl.STATIC_DRAW);
-    }
     return {
       vertices,
       indices,
@@ -116,7 +117,7 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
       maps,
       clip: turret.clip,
       poser,
-      bones,
+      bones: poser ? partBuffer(poser.bones) : null,
       gunBones: null,
     };
   };
@@ -220,12 +221,10 @@ export function createTurretLayer(gl: WebGL2RenderingContext, skin: Program, sha
         return [...group(0, plain, false), ...group(plain, mounts.mirrored, true)];
       });
     },
-    arm(turret: LoadedTurret, vertices: Uint8Array<ArrayBuffer>) {
+    arm(turret: LoadedTurret, vertices: Uint8Array) {
       const model = models.get(turret);
       if (!model || model.gunBones) return;
-      model.gunBones = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, model.gunBones);
-      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+      model.gunBones = partBuffer(vertices);
     },
     aim(rigs: ReadonlyMap<LoadedTurret, GunRig[]> | null) {
       aimed = rigs;
