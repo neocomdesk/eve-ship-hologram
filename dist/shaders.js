@@ -3,7 +3,8 @@ import { MAX_ENGINES } from "./engines.js";
 import { cardGlowGlsl } from "./cardGlow.js";
 import { LIGHT_SAMPLES } from "./gl.js";
 import { GLOWS_PER_DRAW } from "./glows.js";
-import { MAX_LIGHT_PROFILES, MAX_POINT_LIGHTS, PROFILE_SAMPLES, } from "./pointLights.js";
+import { COUNT_BITS, DIRECTED, LIGHT_BASE, LIGHT_TEXELS, PROFILE_BASE, RIDES, TABLE_WIDTH, } from "./lightTable.js";
+import { PROFILE_SAMPLES } from "./pointLights.js";
 import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from "./pose.js";
 import { warpLightGlsl } from "./warpMix.js";
 export const BOOSTER_ALWAYS_ON = 0.5;
@@ -660,13 +661,10 @@ uniform float grain;
 uniform float shadowReach;
 uniform float size;
 uniform int pointCount;
-layout(std140) uniform PointLights {
-  vec4 pointSpots[${MAX_POINT_LIGHTS}];
-  vec4 pointHues[${MAX_POINT_LIGHTS}];
-  vec4 pointAims[${MAX_POINT_LIGHTS}];
-  vec4 pointProfiles[${(MAX_LIGHT_PROFILES * PROFILE_SAMPLES) / 4}];
-  vec4 pointSpreads[${MAX_POINT_LIGHTS}];
-};
+uniform highp usampler2D lightTable;
+uniform vec3 gridLow;
+uniform vec3 gridScale;
+uniform ivec3 gridCells;
 out vec4 colour;
 ${storedLight}
 
@@ -700,8 +698,19 @@ vec3 turnedAbout(vec3 v, vec3 axis, float angle) {
   return v * cos(angle) + cross(axis, v) * sin(angle) + axis * dot(axis, v) * (1.0 - cos(angle));
 }
 
+uvec4 tableAt(int texel) {
+  return texelFetch(lightTable, ivec2(texel % ${TABLE_WIDTH}, texel / ${TABLE_WIDTH}), 0);
+}
+
 float profileAt(int index) {
-  return dot(pointProfiles[index / 4], picking(index % 4));
+  return dot(uintBitsToFloat(tableAt(${PROFILE_BASE} + index / 4)), picking(index % 4));
+}
+
+uint cellHead() {
+  ivec3 cell = clamp(ivec3(floor((point - gridLow) * gridScale)), ivec3(0), gridCells - 1);
+  int at = cell.x + gridCells.x * (cell.y + gridCells.y * cell.z);
+  uvec4 heads = tableAt(at / 4) * uvec4(picking(at % 4));
+  return heads.x + heads.y + heads.z + heads.w;
 }
 
 float aimed(vec4 aim, vec3 toLight) {
@@ -713,10 +722,9 @@ float aimed(vec4 aim, vec3 toLight) {
   return mix(profileAt(base + low), next, at - float(low));
 }
 
-float spread(int i, vec3 toLight) {
-  vec2 cone = pointSpreads[i].xy;
+float spread(vec2 cone, vec3 aim, vec3 toLight) {
   if (cone.x <= 0.0) return 1.0;
-  float inside = clamp((-dot(pointAims[i].xyz, toLight) - cone.x) / max(cone.y - cone.x, 1e-4), 0.0, 1.0);
+  float inside = clamp((-dot(aim, toLight) - cone.x) / max(cone.y - cone.x, 1e-4), 0.0, 1.0);
   return inside * inside;
 }
 
@@ -735,18 +743,34 @@ vec3 pointLit(vec3 normal, vec3 toEye, vec3 diffuse, vec3 fresnel, float gloss, 
   float nv = abs(dot(normal, toEye)) + 1e-5;
   float roughness = clamp(1.0 - gloss, 0.12, 1.0);
   float dustyRoughness = clamp(1.0 - dustyGloss, 0.12, 1.0);
-  for (int i = 0; i < ${MAX_POINT_LIGHTS}; i++) {
-    if (i >= pointCount) break;
-    vec4 spot = pointSpots[i];
+  uint head = cellHead();
+  int listed = int(head & ${(1 << COUNT_BITS) - 1}u);
+  int list = ${LIGHT_BASE} + pointCount * ${LIGHT_TEXELS} + int(head >> ${COUNT_BITS});
+  uvec4 held = uvec4(0);
+  for (int i = 0; i < listed; i++) {
+    if (i % 8 == 0) held = tableAt(list + i / 8);
+    uint entry = held.x & 0xffffu;
+    held = i % 2 == 1 ? held.yzwx : uvec4(held.x >> 16, held.yzw);
+    int at = ${LIGHT_BASE} + int(entry & ${RIDES - 1}u) * ${LIGHT_TEXELS};
+    float rides = (entry & ${RIDES}u) > 0u ? 1.0 : 0.0;
+    vec4 spot = uintBitsToFloat(tableAt(at));
     vec3 away = spot.xyz - point;
     float span = length(away);
     if (span >= spot.w || span <= 0.0) continue;
     vec3 toLight = away / span;
-    float nl = dot(normal, toLight) * max(lampLit, pointSpreads[i].z);
+    float nl = dot(normal, toLight) * max(lampLit, rides);
     if (nl <= 0.0) continue;
+    float along = 1.0;
+    if ((entry & ${DIRECTED}u) > 0u) {
+      vec4 aim = uintBitsToFloat(tableAt(at + 2));
+      vec2 cone = uintBitsToFloat(tableAt(at + 3)).xy;
+      along = aimed(aim, toLight) * spread(cone, aim.xyz, toLight);
+      if (along <= 0.0) continue;
+    }
+    vec4 hue = uintBitsToFloat(tableAt(at + 1));
     float rim = 1.0 / (spot.w * size + 0.001);
     float fall = clamp((1.0 / (span * size + 0.001) - rim) / (NEAREST_LIGHT - rim), 0.0, 1.0) * NEAREST_LIGHT;
-    float glow = clamp(pointSpreads[i].w * spot.w / span, 0.0, MOST_GLOW);
+    float glow = clamp(hue.w * spot.w / span, 0.0, MOST_GLOW);
     float widened = glow * glow * glow * glow;
     vec3 halfway = normalize(toLight + toEye);
     float nh = max(dot(normal, halfway), 0.0);
@@ -754,7 +778,7 @@ vec3 pointLit(vec3 normal, vec3 toEye, vec3 diffuse, vec3 fresnel, float gloss, 
     float grazing = dot(face, toLight);
     vec3 bounced = pointBounce(diffuse, fresnel, roughness, widened, nl, nv, nh, lh, grazing) * clean;
     if (dirt > 0.0) bounced += pointBounce(dustyDiffuse, dustyFresnel, dustyRoughness, widened, nl, nv, nh, lh, grazing) * dirt;
-    lit += pointHues[i].rgb * bounced * (fall * (1.0 - glow) * nl * aimed(pointAims[i], toLight) * spread(i, toLight));
+    lit += hue.rgb * bounced * (fall * (1.0 - glow) * nl * along);
   }
   return lit;
 }

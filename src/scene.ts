@@ -34,12 +34,13 @@ import { createPlaneLayer } from './planeLayer.ts';
 import { createTurretLayer } from './turretLayer.ts';
 import type { PlacedTurrets } from './turretLoad.ts';
 import {
-  blendPointLights,
   LIGHT_FLOATS,
   packPointLights,
   placeRiderLamps,
+  pointLightFade,
   type PackedPointLights,
 } from './pointLights.ts';
+import { createLightTable, gridOver, type LightTable } from './lightTable.ts';
 import {
   recessShading,
   skinEffects,
@@ -49,6 +50,7 @@ import {
   type Skin,
   type Finishes,
 } from './skin.ts';
+import { hullBox } from './hull.ts';
 import { dropFloatingPieces } from './floatingPieces.ts';
 import { unpackMoves, type MoveEntry, type Riders } from './moves.ts';
 import {
@@ -146,6 +148,7 @@ const WHITE_HEAT = 2;
 const WHITE = [1, 1, 1];
 const DUST_UNIT = 11;
 const HEAT_UNIT = 12;
+const LIGHT_UNIT = 1;
 const CONE_LENGTH = 0.65;
 const CONE_WIDTH = 0.6;
 
@@ -172,10 +175,11 @@ interface PaintLook {
   pattern: ReturnType<typeof createPatterns>;
   finishes: Finishes<WebGLTexture>['sets'];
   pointCount: number;
-  pointBuffer: WebGLBuffer | null;
+  pointTable: LightTable;
   points: PackedPointLights;
   restPoints: PackedPointLights;
   siegePoints: PackedPointLights | null;
+  siegeFade: ((along: number) => PackedPointLights) | null;
   pointsAt: number;
   looks: readonly AreaLook[];
   dustNoise: WebGLTexture | null;
@@ -278,11 +282,11 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   gl.uniformBlockBinding(programs.skin.program, decalBlock, 0);
   gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, decalBuffer);
   gl.bufferData(gl.UNIFORM_BUFFER, packDecalBoxes([]), gl.STATIC_DRAW);
-  const pointBuffer = gl.createBuffer();
-  const pointBlock = gl.getUniformBlockIndex(programs.skin.program, 'PointLights');
-  gl.uniformBlockBinding(programs.skin.program, pointBlock, 1);
-  gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, pointBuffer);
-  gl.bufferData(gl.UNIFORM_BUFFER, packPointLights(null).block, gl.STATIC_DRAW);
+  const lightGrid = gridOver(hullBox(hull));
+  gl.uniform1i(programs.skin.uniform('lightTable'), LIGHT_UNIT);
+  gl.uniform3fv(programs.skin.uniform('gridLow'), lightGrid.low);
+  gl.uniform3fv(programs.skin.uniform('gridScale'), lightGrid.scale);
+  gl.uniform3iv(programs.skin.uniform('gridCells'), lightGrid.cells);
   gl.uniform1i(programs.skin.uniform('surface'), 6);
   gl.uniform1i(programs.skin.uniform('occlusionMap'), 7);
   gl.uniform1i(programs.skin.uniform('dustNoise'), DUST_UNIT);
@@ -419,21 +423,17 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         ? restPoints
         : along >= 1
           ? siegePoints
-          : blendPointLights(restPoints, siegePoints, along);
+          : (worn.siegeFade ??= pointLightFade(restPoints, siegePoints))(along);
     worn.pointCount = worn.points.count;
     if (lastPosed !== null) placeRiderLamps(worn.points, lastPosed, hull.centre, hull.size);
-    gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, worn.points.block);
+    worn.pointTable.write(lightGrid, worn.points);
   };
   const placeLamps = (posed: Posed) => {
     lastPosed = posed;
     for (const worn of [look, before]) {
       if (worn === null || worn.points.riders.length === 0) continue;
-      const { spots, aims } = worn.points;
       placeRiderLamps(worn.points, posed, hull.centre, hull.size);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, spots);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, aims.byteOffset, aims);
+      worn.pointTable.write(lightGrid, worn.points, worn.pointCount);
     }
   };
   const poseSpins = (posed: Posed, seconds: number | null, now: number | null = seconds) => {
@@ -523,6 +523,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       packedWith([...lights.flat(), ...engineLamps], [...own, ...engineInners]);
     const bannerLights = skin.banners ?? { lights: [], inners: [] };
     const { rest: points, siege: siegePoints } = packed(banners.lights(bannerLights));
+    const pointTable = createLightTable(gl, LIGHT_UNIT);
+    pointTable.write(lightGrid, points);
     const pattern = createPatterns(gl, programs.skin, openEverywhere);
     pattern.set(skin.pattern);
     return {
@@ -544,10 +546,11 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         (set) => set && { ...set, maps: set.maps.map((map) => createTexture(gl, [map])) }
       ),
       pointCount: points.count,
-      pointBuffer: uniformBuffer(points.block),
+      pointTable,
       points,
       restPoints: points,
       siegePoints,
+      siegeFade: null,
       pointsAt: 0,
       packed,
       bannerLights,
@@ -557,11 +560,11 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     const { rest, siege } = worn.packed(banners.lights(worn.bannerLights));
     worn.restPoints = rest;
     worn.siegePoints = siege;
+    worn.siegeFade = null;
     worn.pointsAt = 0;
     worn.points = rest;
     worn.pointCount = worn.points.count;
-    gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, worn.points.block);
+    worn.pointTable.write(lightGrid, worn.points);
   };
   const dropLook = (worn: PaintLook | null) => {
     if (worn === null) return;
@@ -578,7 +581,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     ])
       gl.deleteTexture(texture);
     gl.deleteBuffer(worn.decalBuffer);
-    gl.deleteBuffer(worn.pointBuffer);
+    worn.pointTable.drop();
     worn.pattern.set([]);
   };
   let look: PaintLook | null = null;
@@ -640,7 +643,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     gl.uniform1f(programs.skin.uniform('time'), live.animating ? time : 0);
     gl.uniform1f(programs.skin.uniform('warp'), warping.body(time));
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, worn.decalBuffer);
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, worn.pointBuffer);
+    worn.pointTable.bind();
     gl.uniform1i(programs.skin.uniform('pointCount'), worn.pointCount);
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.nebula);

@@ -29,6 +29,6 @@ _Recorded 2026-12-16. Part of neocom-desk #7510 (library fix). Follows `20261215
   of hulls that gain riders change. Nothing else changes (the build before and after was compared file by file on
   the six and on `mf4_t1`, `cc3_t1`, `gb1_t1`).
 - **Left out:** a light's or smart-light locator's own `boneIndex` on an off-frame node (`lightPart`, `placements`:
-  they still give "a light on a moving part"), `cca1_t1` smart lights on bones, planes on warp-only bones, riders
-  past the 64-light cap. The viewer reads `riderSets` for the type's own faction only, so rider sets keyed by a
+  they still give "a light on a moving part"), `cca1_t1` smart lights on bones, planes on warp-only bones.
+  The viewer reads `riderSets` for the type's own faction only, so rider sets keyed by a
   skin's look faction (`tgf01_t1__triglavianalien`, `orecs2_t1__mining2021`) are not drawn; that is not changed here.

@@ -91,6 +91,13 @@ Every file under a folder carries a hash of its content in its name, except `bac
 The spotlights (`spotlights` in `skins.json`) are `effects/spotlights-<hull>.<hash>.json`, one per hull and faction that
 draw differently, with their cone and glow textures beside them.
 
+`moreLights.<hull>__<faction>` in `skins.json` names `effects/lights-<hull>.<hash>.json`, there only when the hull
+lights itself with more than the 64 lights of a kind, or the 4 light profiles, that `skins.json` lists for released
+viewers. It holds every light, in the shapes of `pointLights`, `pointCones`, `spotLights`, `planeLights` and
+`lightInners`, and the same again under `siege` when siege changes them. A riders file does the same with `moreLamps`
+and `moreLampInners`. A released viewer reads neither. See
+`decisions/20261230-060000-every-light-is-drawn-from-a-list-per-cell.md`.
+
 Layers that read a cube map or a 3D texture are `cubeLayers` and `volumeLayers` in an effect set (textures named
 `…-cube0` to `-cube5` and `…-volume`). See `decisions/20261229-270000-cube-map-and-3d-texture-layers.md`.
 

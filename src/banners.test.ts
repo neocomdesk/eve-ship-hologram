@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BANNER_VERTEX_FLOATS, bannerGeometry, bannerLights, logoUrls, readBanners } from './banners.ts';
-import { packPointLights } from './pointLights.ts';
+import { MAX_POINT_LIGHTS, packPointLights } from './pointLights.ts';
 
 const look = {
   maps: ['noise', 'pulse', 'lace'],
@@ -78,9 +78,9 @@ describe('bannerLights', () => {
   });
 
   it('fills only the room the hull lights leave', () => {
-    const hull = Array.from({ length: 64 }, () => [0, 0, 0, 1, 1, 1, 1]).flat();
+    const hull = Array.from({ length: MAX_POINT_LIGHTS }, () => [0, 0, 0, 1, 1, 1, 1]).flat();
     const full = packPointLights(hull, null, null, null, [0, 0, 0, 1, 9, 9, 9]);
-    expect(full.count).toBe(64);
+    expect(full.count).toBe(MAX_POINT_LIGHTS);
     expect(Math.max(...full.hues)).toBe(1);
   });
 });
