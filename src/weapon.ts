@@ -84,7 +84,7 @@ const isClip = (clip: GunClip | undefined, bones: number) =>
   clip.steps > 0 &&
   Array.isArray(clip.tracks) &&
   clip.tracks.length === bones &&
-  clip.tracks.every(([turns, shifts]) => rows(turns, 5) && rows(shifts, 4));
+  clip.tracks.every((track) => Array.isArray(track) && rows(track[0], 5) && rows(track[1], 4));
 
 function isRig(rig: GunRigData | undefined): boolean {
   if (!rig || !rows(rig.bones, 3) || !rows(rig.parts, 7) || !numbers(rig.muzzles, 1))
@@ -126,6 +126,41 @@ function missileLook({ missile: stored, maps, stretches }: WeaponLook): WeaponLo
   return { kind: 'missile', loops: false, maps, stretches: muzzles, missile };
 }
 
+const EVERY = -1;
+const COLUMNS = 4;
+const KEY = 5;
+
+const isWhole = (value: unknown, least: number, below: number) =>
+  Number.isInteger(value) && (value as number) >= least && (value as number) < below;
+
+const isChannel = (keys: unknown) => Array.isArray(keys) && keys.every((key) => numbers(key, KEY));
+
+const isCurve = (curve: LookCurve | null, constants: number) =>
+  !!curve &&
+  (curve.to === 'brightness' || curve.to === 'color' || isWhole(curve.to, 0, constants)) &&
+  (curve.column === undefined || isWhole(curve.column, EVERY, COLUMNS)) &&
+  Number.isFinite(curve.scale) &&
+  (curve.value === undefined
+    ? Array.isArray(curve.keys) && curve.keys.length > 0 && curve.keys.every(isChannel)
+    : numbers(curve.value, 1));
+
+const isLight = (light: StretchLight | undefined) =>
+  light === undefined ||
+  (numbers(light?.color, 3) &&
+    numbers(light.noise) &&
+    Number.isFinite(light.radius) &&
+    Number.isFinite(light.brightness));
+
+const isStretch = (stretch: Stretch | null, constants: number) =>
+  !!stretch &&
+  Number.isFinite(stretch.delay) &&
+  Number.isFinite(stretch.quads) &&
+  rows(stretch.constants, COLUMNS) &&
+  stretch.constants.length === constants &&
+  isLight(stretch.light) &&
+  Array.isArray(stretch.curves) &&
+  stretch.curves.every((curve) => isCurve(curve, constants));
+
 function isLook(look: WeaponLook | undefined): boolean {
   if (!look || !isWeaponKind(look.kind)) return false;
   const constants = WEAPON_CONSTANTS[look.kind].length;
@@ -135,10 +170,8 @@ function isLook(look: WeaponLook | undefined): boolean {
     look.maps.every((map) => typeof map === 'string' || numbers(map, 2)) &&
     Array.isArray(look.stretches) &&
     look.stretches.length > 0 &&
-    look.stretches.every(
-      ({ constants: values, curves }) =>
-        rows(values, 4) && values.length === constants && Array.isArray(curves)
-    )
+    look.stretches.every((stretch) => isStretch(stretch, constants)) &&
+    (look.duration === undefined || Number.isFinite(look.duration))
   );
 }
 
@@ -151,14 +184,17 @@ function lookOf(look: WeaponLook | undefined): WeaponLook | null {
 export function readWeapon(value: unknown): Weapon | null {
   const weapon = value as Weapon | null;
   if (typeof weapon !== 'object' || weapon === null) return null;
-  const { aim, cycle } = weapon;
+  const { aim, cycle, tracking } = weapon;
   const look = lookOf(weapon.look);
   return look &&
     isRig(weapon.rig) &&
     numbers(aim?.pitch, 4) &&
     Array.isArray(aim.arms) &&
+    aim.arms.every((arm) => numbers(arm, 2)) &&
     Number.isFinite(aim.height) &&
-    numbers(cycle, 2)
+    Number.isFinite(tracking) &&
+    numbers(cycle, 2) &&
+    isWhole(cycle[1], 1, Infinity)
     ? look === weapon.look
       ? weapon
       : { ...weapon, look }
@@ -199,8 +235,6 @@ export interface PlayedStretch {
   constants: Float32Array;
   light: { brightness: number; color: number[] } | null;
 }
-
-const EVERY = -1;
 
 export function playedLook({
   stretches,

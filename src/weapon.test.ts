@@ -19,6 +19,57 @@ describe('readWeapon', () => {
   });
 });
 
+describe('readWeapon on a file that would throw while firing', () => {
+  const light = { at: [0, 0, 0], radius: 20, color: [1, 1, 1], brightness: 1, noise: [] };
+  const curve = { to: 0, column: 0, scale: 5, keys: [[[0, 1, 0, 0, 1]]] };
+  const withStretch = (change: object) => {
+    const { look } = gun();
+    return { ...gun(), look: { ...look, stretches: [{ ...look.stretches[0]!, ...change }] } };
+  };
+  const withCurve = (change: object) => withStretch({ curves: [{ ...curve, ...change }] });
+
+  it('takes the curves the viewer can play', () => {
+    for (const change of [
+      {},
+      { column: -1 },
+      { column: undefined, keys: [[], [[0, 1, 0, 0, 1]]] },
+      { to: 'color', keys: undefined, value: [1, 1, 1, 1] },
+      { at: 0 },
+    ])
+      expect(readWeapon(withCurve(change))).not.toBeNull();
+    expect(readWeapon(withStretch({ light }))).not.toBeNull();
+  });
+
+  it.each<[string, unknown]>([
+    ['a curve that is nothing', withStretch({ curves: [null] })],
+    ['a curve with neither keys nor a value', withCurve({ keys: undefined })],
+    ['a curve with no channel', withCurve({ keys: [] })],
+    ['a curve with keys that are no rows', withCurve({ keys: [[1, 2]] })],
+    ['a curve with a value that is no list', withCurve({ keys: undefined, value: 3 })],
+    ['a curve for a constant there is not', withCurve({ to: 6 })],
+    ['a curve for a light it does not name', withCurve({ to: 'radius' })],
+    ['a curve for a fifth column', withCurve({ column: 4 })],
+    ['a curve with no scale', withCurve({ scale: undefined })],
+    ['a delay that is no number', withStretch({ delay: null })],
+    ['a stretch that is nothing', { ...gun(), look: { ...gun().look, stretches: [null] } }],
+    ['no quads', withStretch({ quads: undefined })],
+    ['a light with no colour', withStretch({ light: { ...light, color: undefined } })],
+    ['a light with no noise', withStretch({ light: { ...light, noise: null } })],
+    ['a light with no radius', withStretch({ light: { ...light, radius: null } })],
+    ['a length that is no number', { ...gun(), look: { ...gun().look, duration: 'long' } }],
+    ['no tracking time', { ...gun(), tracking: undefined }],
+    ['a cycle of no step', gun({ cycle: [2, 0] })],
+    ['a cycle of half a step', gun({ cycle: [2, 0.5] })],
+    ['an arm that is nothing', gun({ aim: { height: 1, pitch: [1, 0, 0, 90], arms: [null!] } })],
+    [
+      'a track that is nothing',
+      gun({ rig: { ...gun().rig, active: { ...gun().rig.active, tracks: [null!, null!, null!, null!] } } }),
+    ],
+  ])('refuses %s', (_, weapon) => {
+    expect(readWeapon(weapon)).toBeNull();
+  });
+});
+
 describe('gunVertices', () => {
   it('spreads the runs over the vertices, or fails when they do not fit', () => {
     expect(gunVertices(gun().rig, 4)).toEqual(Uint8Array.from([1, 1, 2, 2]));
