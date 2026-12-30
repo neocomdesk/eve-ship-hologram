@@ -105,7 +105,7 @@ const gentleRow = (row, part = 0) =>
     return row[i] ?? (i === PART_AT ? part : 0);
   });
 
-function flaresByProfile(flares, halos, turned, centre, size) {
+export function flaresByProfile(flares, halos, turned, centre, size) {
   const plain = (list) => list.filter((flare) => !flare.gentle);
   const gentle = (list) => list.filter((flare) => flare.gentle);
   const gleams = [
@@ -296,6 +296,9 @@ export function effectEntry(draws, meshes, files, centre, size) {
             : {}),
           ...(layer.pulse ? { pulse: layer.pulse } : {}),
           ...(layer.moves ? { moves: layer.moves } : {}),
+          ...(layer.far ? { far: layer.far } : {}),
+          ...(layer.long ? { long: layer.long } : {}),
+          ...(layer.place ? { place: layer.place } : {}),
           ...(layer.later ? { perVertex: layer.perVertex ?? layer.twoSided ? 1 : 0 } : {}),
           ...(layer.second ? { second: writtenHalf(layer.second, files) } : {}),
           ...(layer.glass ? { glass: writtenGlass(layer.glass, files) } : {}),

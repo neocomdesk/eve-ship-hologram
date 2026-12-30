@@ -18,6 +18,7 @@ DXGI = {71: "bc1", 72: "bc1", 74: "bc2", 75: "bc2", 77: "bc3", 78: "bc3", 80: "b
 FOURCC = {b"DXT1": "bc1", b"DXT3": "bc2", b"DXT5": "bc3", b"ATI1": "bc4", b"BC4U": "bc4", b"ATI2": "bc5", b"BC5U": "bc5"}
 BGRA_MASKS = (32, 0xFF0000, 0xFF00, 0xFF)
 GREY_MASKS = (16, 0xFF, 0, 0)
+FLOAT_RGBA = struct.pack("<I", 116)
 DECODE = {"bc1": decoder.decode_bc1, "bc3": decoder.decode_bc3, "bc4": decoder.decode_bc4, "bc5": decoder.decode_bc5, "bc7": decoder.decode_bc7}
 
 
@@ -42,6 +43,10 @@ def decode(data):
     if fourcc == b"\0\0\0\0" and struct.unpack_from("<IIII", data, 88) == GREY_MASKS:
         grey = np.frombuffer(data[128:128 + width * height * 2], dtype=np.uint8).reshape(height, width, 2)
         return "bgra", np.ascontiguousarray(grey[:, :, [0, 0, 0, 1]])
+    if fourcc == FLOAT_RGBA:
+        rgba = np.frombuffer(data[128:128 + width * height * 16], dtype="<f4").reshape(height, width, 4).copy()
+        rgba[:, :, :3] /= max(1.0, float(rgba[:, :, :3].max()))
+        return "bgra", np.ascontiguousarray((np.clip(rgba[:, :, [2, 1, 0, 3]], 0, 1) * 255 + 0.5).astype(np.uint8))
     if fourcc == b"DX10":
         kind, offset = DXGI[struct.unpack_from("<I", data, 128)[0]], 148
     else:

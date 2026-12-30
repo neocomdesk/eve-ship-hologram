@@ -1,4 +1,6 @@
+import { createBeamLayer } from './beamLayer.ts';
 import { createBattery, type GunMount, type HullPose, type Shot } from './battery.ts';
+import type { EffectBatch } from './effectLayer.ts';
 import type { Program } from './gl.ts';
 import type { GunRig } from './gunRig.ts';
 import { lineOfFire, type Solid } from './lineOfFire.ts';
@@ -31,7 +33,8 @@ const mountsOf = ({ mounts: { data, count } }: PlacedTurrets): GunMount[] =>
 export function createArsenal(
   gl: WebGL2RenderingContext,
   hull: ArsenalHull,
-  layer: Pick<TurretLayer, 'arm' | 'aim'>
+  layer: Pick<TurretLayer, 'arm' | 'aim'>,
+  batch: () => EffectBatch
 ) {
   const solid: Solid = { vertexData: hull.vertexData, indices: hull.indices };
   const clearOf = lineOfFire(solid);
@@ -52,6 +55,7 @@ export function createArsenal(
   let slots: ReadonlySet<number> = new Set();
   let shots: Shot[] = [];
   let stretches: ReturnType<typeof createStretchLayer> | null = null;
+  const beams = createBeamLayer(batch, hull);
 
   return {
     place(next: PlacedTurrets[]) {
@@ -68,6 +72,7 @@ export function createArsenal(
       if (!own || !vertices || rigs.has(turret)) return;
       stretches ??= createStretchLayer(gl, hull);
       stretches.load(arms);
+      beams.load(arms);
       layer.arm(turret, vertices);
       const mounts = mountsOf(own);
       const taken: GunRig[] = [];
@@ -104,8 +109,9 @@ export function createArsenal(
       );
       layer.aim(battery.busy ? rigs : null);
     },
-    draw(select: (program: Program) => void, fill: number) {
+    draw(select: (program: Program) => void, eye: ArrayLike<number>, time: number, fill: number) {
       stretches?.draw(select, shots, fill);
+      beams.draw(select, shots, eye, time, fill);
     },
     glows(): PointGlow[] {
       return shots.flatMap(({ weapon, stretches: fired }) =>

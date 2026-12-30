@@ -6,6 +6,7 @@ export const SHIP_KINDS = [
     'damageControl',
     'commandBurst',
 ];
+export const TOOL_KINDS = ['mining', 'tractorBeam', 'salvager'];
 const TANK = 'tank';
 const TANK_LOOKS = {
     shieldBooster: 'shield',

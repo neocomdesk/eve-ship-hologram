@@ -12,6 +12,11 @@ import {
 } from '../../src/weaponKinds.ts';
 
 const GUN_GROUPS = [53, 55, 74, 1986];
+export const TOOL_GROUPS = {
+  mining: [54, 464, 483, 737, 2004, 4138],
+  tractorBeam: [650],
+  salvager: [1122],
+};
 const RATE_OF_FIRE = 51;
 const MOST_MUZZLES = 12;
 export const MOST_PARTS = 20;
@@ -61,7 +66,7 @@ const SET_CLASS = {
 
 const delayNames = Array.from({ length: MOST_MUZZLES }, (_, i) => `firingDelay${i + 1}`);
 
-const FIRING_CLASSES = {
+export const FIRING_CLASSES = {
   ...PARTICLE_CLASSES,
   EveTurretFiringFX: {
     name: 'string',
@@ -349,6 +354,9 @@ export const attribute = (dogma, typeId, wanted) =>
     ?.value;
 
 export const isGun = ({ types }, typeId) => GUN_GROUPS.includes(types.get(typeId)?.groupID);
+
+export const toolKind = ({ types }, typeId) =>
+  Object.keys(TOOL_GROUPS).find((kind) => TOOL_GROUPS[kind].includes(types.get(typeId)?.groupID));
 
 export function firingCycles({ types, dogma }, typeIds) {
   const cycles = {};

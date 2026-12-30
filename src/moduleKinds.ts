@@ -9,6 +9,9 @@ export const SHIP_KINDS = [
   'commandBurst',
 ] as const;
 
+export const TOOL_KINDS = ['mining', 'tractorBeam', 'salvager'] as const;
+
+export type ToolKind = (typeof TOOL_KINDS)[number];
 export type ShipKind = (typeof SHIP_KINDS)[number];
 
 const TANK = 'tank';

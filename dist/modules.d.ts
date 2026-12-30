@@ -1,8 +1,9 @@
-import { type ShipKind } from './moduleKinds.js';
+import { type EffectDraws } from './effects.js';
+import { type ShipKind, type ToolKind } from './moduleKinds.js';
 import type { SkinSource } from './skin.js';
 import type { HighSlots } from './turrets.js';
 import { type Weapon } from './weapon.js';
-export type ModuleKind = 'guns' | ShipKind;
+export type ModuleKind = 'guns' | ToolKind | ShipKind;
 export interface ActiveModules {
     highSlots?: ReadonlyArray<number>;
     modules?: ReadonlyArray<number>;
@@ -21,5 +22,6 @@ export declare function moduleGroups(source: SkinSource, typeId: number, { highS
 export interface Arms {
     weapon: Weapon;
     maps: (ImageBitmap | number[])[];
+    draws?: EffectDraws<ImageBitmap>;
 }
 export declare function armsLoader(base: string, signal: AbortSignal): (file: string) => Promise<Arms | null>;

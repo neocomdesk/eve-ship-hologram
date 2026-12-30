@@ -22,6 +22,9 @@ export interface Shot {
     weapon: Weapon;
     to: Vec;
     stretches: FiredStretch[];
+    since: number;
+    ended: number | null;
+    cycle: number;
 }
 export type HullPose = Pick<Posed, 'turns' | 'shifts'> | null;
 export declare function placedMount({ matrix: m, part }: GunMount, hull: HullPose): {

@@ -200,6 +200,8 @@ reveal from the hologram always uses `'blocks'`.
     fires at that module's own rate, the one that faces the point best and whose shot does not cross the hull. A
     slot none of whose turrets can bear waits, still tracking. Switched off, a shot under way finishes and the
     turrets settle back over a second.
+  - A mining laser, strip miner, ice or gas harvester, tractor beam or salvager works the same way: its beam opens on
+    that point, holds for as long as the slot is on, and closes over a second when it is switched off.
   - An afterburner or microwarpdrive: the engines burn at full.
   - A shield booster lights bands in the ship's shield in its race's colours at the start of each cycle, and a shield
     hardener arcs. An armour hardener glints over the hull, and a damage control sweeps it with its overlay. They
@@ -228,8 +230,8 @@ the same between builds, so keep that to remember a choice. SKINR player designs
 
 ### `hologram.modulesFor(typeId, { highSlots?, modules?, subsystems? }) → Promise<ModuleGroup[]>`
 
-What this ship and fit can show running: one `{ kind, highSlots, modules }` for each kind (`'guns'`, `'propulsion'`,
-`'shieldBooster'`, `'shieldHardener'`, `'armorHardener'`, `'damageControl'`, `'commandBurst'`), and none for a kind it cannot show, so a
+What this ship and fit can show running: one `{ kind, highSlots, modules }` for each kind (`'guns'`, `'mining'`,
+`'tractorBeam'`, `'salvager'`, `'propulsion'`, `'shieldBooster'`, `'shieldHardener'`, `'armorHardener'`, `'damageControl'`, `'commandBurst'`), and none for a kind it cannot show, so a
 page offers only the controls that do something. Pass the
 fit's high slots as in `highSlots`, and every fitted type ID as `modules`. Give a group to `setActive` to run it; to
 run two, join their lists. Empty with a build that predates it. It loads no weapon or module files.

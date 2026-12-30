@@ -7,13 +7,13 @@ const BASE = 'https://ships.example/';
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const MODEL = { mesh: 'm', set: 's', clip: null, locator: 'locator_turret_' };
 const INDEX = {
-  types: { 486: 0, 2410: 1 },
+  types: { 482: 0, 486: 0, 2410: 1 },
   models: [
     { ...MODEL, weapon: 'auto-weapon.1' },
     { ...MODEL, locator: 'locator_launcher_' },
   ],
   modules: {
-    kinds: { propulsion: [434, 440], shieldBooster: [400], armorHardener: [11644], damageControl: [3, 4] },
+    kinds: { mining: [482], propulsion: [434, 440], shieldBooster: [400], armorHardener: [11644], damageControl: [3, 4] },
     cycles: { 486: 3 },
     looks: { 3: 'damageControl', 4: 'vanguardControl' },
     files: { tank: 'tank.1', damageControl: 'damageControl.1' },
@@ -73,6 +73,13 @@ describe('moduleGroups', () => {
       await moduleGroups(source, 587, { highSlots: [2410, 486, 486, 486], modules: [1234] })
     ).toEqual([{ kind: 'guns', highSlots: [1, 2], modules: [486] }]);
     expect(await moduleGroups(source, 587, {})).toEqual([]);
+  });
+
+  it('keeps what is aimed at an asteroid apart from the guns', async () => {
+    expect(await moduleGroups(source, 587, { highSlots: [486, 482] })).toEqual([
+      { kind: 'guns', highSlots: [0], modules: [486] },
+      { kind: 'mining', highSlots: [1], modules: [482] },
+    ]);
   });
 
   it('names what runs on the ship itself, in one order', async () => {

@@ -10,7 +10,7 @@ import {
   shieldShaders,
 } from './moduleShaders.ts';
 import type { EffectBatch } from './effectLayer.ts';
-import { scaledDraws } from './played.ts';
+import { poseLayers, scaledDraws } from './played.ts';
 import type { Posed } from './pose.ts';
 import type { Shaders } from './shaders.ts';
 import { playedLook, type PlayedStretch } from './weapon.ts';
@@ -196,7 +196,7 @@ export function createModuleLayer(
       for (const { look, runs, burst } of shown.values()) {
         if (look.kind !== 'burst') continue;
         for (const { time: since, strength } of runs.plays(look.length)) {
-          burst!.pose(look.times, since);
+          burst!.pose((layers) => poseLayers(layers, look.times, since));
           burst!.draw(select, time, fill * strength * (1 - away));
         }
       }

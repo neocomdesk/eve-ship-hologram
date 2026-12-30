@@ -98,7 +98,7 @@ import {
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
 import { moduleIndex } from './lib/hologramModules.mjs';
-import { firingCycles, isGun } from './lib/hologramWeapons.mjs';
+import { firingCycles, isGun, toolKind } from './lib/hologramWeapons.mjs';
 import { subsystemEntry, subsystemHulls } from './lib/hologramSubsystems.mjs';
 import { parseHull } from './blackLights.mjs';
 import { BANNER_SHADER_FILE, bannerShader, pickBanners } from './lib/hologramBanners.mjs';
@@ -307,16 +307,18 @@ for (const [hullName, parts] of Object.entries(hullBoneParts)) {
 
 const turretFiles = turretGraphics(tables);
 const guns = [...turretFiles.keys()].filter((typeId) => isGun(tables, typeId));
+const tools = [...turretFiles.keys()].filter((typeId) => toolKind(tables, typeId));
 const {
   built: turretModels,
   weapons,
   problems: turretProblems,
 } = await readTurretModels({
   files: turretFiles,
-  guns: new Set(guns.map((typeId) => turretFiles.get(typeId))),
+  armed: new Set([...guns, ...tools].map((typeId) => turretFiles.get(typeId))),
   open,
   exists,
   readGr2,
+  readMesh: effectReader.mesh,
   out,
 });
 problems.push(...turretProblems);

@@ -2,7 +2,7 @@ import { EFFECT_CLASSES, PARTICLE_CLASSES } from './hologramEffectFile.mjs';
 import { ALPHA_MAP, VOLUME_MAP } from './hologramEffectLayers.mjs';
 import { curveValue } from './hologramEffects.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
-import { attribute, bindingsOf, four } from './hologramWeapons.mjs';
+import { attribute, bindingsOf, four, toolKind } from './hologramWeapons.mjs';
 import {
   ARMOR_CONSTANTS,
   SHIELD_CONSTANTS,
@@ -78,8 +78,8 @@ export function moduleIndex({ types, dogma }) {
     if (!published) continue;
     if (groupID === PROPULSION_GROUP) (kinds.propulsion ??= []).push(id);
     const run = (dogma.get(id)?.dogmaEffects ?? []).find(({ effectID }) => EFFECTS.has(effectID));
-    if (!run) continue;
-    const [kind, look] = EFFECTS.get(run.effectID);
+    const [kind, look] = EFFECTS.get(run?.effectID) ?? [toolKind({ types }, id)];
+    if (!kind) continue;
     (kinds[kind] ??= []).push(id);
     const cycle = attribute(dogma, id, DURATION);
     if (cycle > 0) cycles[id] = round4(cycle / 1000);

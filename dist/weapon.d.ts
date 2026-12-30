@@ -1,3 +1,4 @@
+import { type Beam } from './beam.js';
 import { type WeaponKind } from './weaponKinds.js';
 export type Keys = number[][];
 export interface GunClip {
@@ -28,11 +29,12 @@ export interface Stretch {
     curves: LookCurve[];
 }
 export interface WeaponLook {
-    kind: WeaponKind;
+    kind: WeaponKind | 'beam';
     loops: boolean;
     duration?: number;
     maps: (string | number[])[];
     stretches: Stretch[];
+    beam?: Beam;
 }
 export interface GunRigData {
     bones: number[][];
@@ -69,4 +71,8 @@ export interface PlayedStretch {
 export declare function playedLook({ stretches, }: {
     stretches: Pick<Stretch, 'constants' | 'light' | 'curves' | 'delay'>[];
 }): (since: number) => PlayedStretch[];
+export declare const loopEnds: ({ beam }: WeaponLook) => {
+    opens: number;
+    closes: number;
+};
 export declare function lookSeconds({ kind, stretches, duration }: WeaponLook): number;

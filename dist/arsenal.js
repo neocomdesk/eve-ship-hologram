@@ -1,3 +1,4 @@
+import { createBeamLayer } from "./beamLayer.js";
 import { createBattery } from "./battery.js";
 import { lineOfFire } from "./lineOfFire.js";
 import { placedVertices } from "./pose.js";
@@ -12,7 +13,7 @@ const mountsOf = ({ mounts: { data, count } }) => Array.from({ length: count }, 
     const row = data.subarray(i * INSTANCE_FLOATS, (i + 1) * INSTANCE_FLOATS);
     return { matrix: row.subarray(0, 16), part: row[PART] };
 });
-export function createArsenal(gl, hull, layer) {
+export function createArsenal(gl, hull, layer, batch) {
     const solid = { vertexData: hull.vertexData, indices: hull.indices };
     const clearOf = lineOfFire(solid);
     let posed = null;
@@ -32,6 +33,7 @@ export function createArsenal(gl, hull, layer) {
     let slots = new Set();
     let shots = [];
     let stretches = null;
+    const beams = createBeamLayer(batch, hull);
     return {
         place(next) {
             placed = next;
@@ -48,6 +50,7 @@ export function createArsenal(gl, hull, layer) {
                 return;
             stretches ??= createStretchLayer(gl, hull);
             stretches.load(arms);
+            beams.load(arms);
             layer.arm(turret, vertices);
             const mounts = mountsOf(own);
             const taken = [];
@@ -78,8 +81,9 @@ export function createArsenal(gl, hull, layer) {
             shots = battery.advance(elapsed, moving, hullPose, (after) => targetAt(seconds + after, hull.radius, hull.centre), loop);
             layer.aim(battery.busy ? rigs : null);
         },
-        draw(select, fill) {
+        draw(select, eye, time, fill) {
             stretches?.draw(select, shots, fill);
+            beams.draw(select, shots, eye, time, fill);
         },
         glows() {
             return shots.flatMap(({ weapon, stretches: fired }) => fired.flatMap(({ from, light, stretch, time }) => {

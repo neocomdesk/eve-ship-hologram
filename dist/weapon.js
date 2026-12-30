@@ -1,4 +1,5 @@
 import { fillRuns } from "./areaDraws.js";
+import { beamSeconds, readBeam } from "./beam.js";
 import { MAX_TURRET_BONES } from "./pose.js";
 import { isWeaponKind, WEAPON_CONSTANTS, weaponMaps } from "./weaponKinds.js";
 const numbers = (value, least = 0) => Array.isArray(value) && value.length >= least && value.every(Number.isFinite);
@@ -22,6 +23,19 @@ function isRig(rig) {
         rig.fires.length > 0 &&
         rig.fires.every((clip) => isClip(clip, length)));
 }
+const isBeam = (look) => look?.kind === 'beam';
+function beamLook(stored) {
+    const beam = readBeam(stored);
+    if (!beam)
+        return null;
+    const stretches = Array.from({ length: beam.count }, () => ({
+        delay: 0,
+        quads: 0,
+        constants: [],
+        curves: [],
+    }));
+    return { kind: 'beam', loops: true, maps: [], stretches, beam };
+}
 function isLook(look) {
     if (!look || !isWeaponKind(look.kind))
         return false;
@@ -38,13 +52,20 @@ export function readWeapon(value) {
     if (typeof weapon !== 'object' || weapon === null)
         return null;
     const { aim, cycle } = weapon;
-    return isRig(weapon.rig) &&
-        isLook(weapon.look) &&
+    const look = isBeam(weapon.look)
+        ? beamLook(weapon.look)
+        : isLook(weapon.look)
+            ? weapon.look
+            : null;
+    return look &&
+        isRig(weapon.rig) &&
         numbers(aim?.pitch, 4) &&
         Array.isArray(aim.arms) &&
         Number.isFinite(aim.height) &&
         numbers(cycle, 2)
-        ? weapon
+        ? look === weapon.look
+            ? weapon
+            : { ...weapon, look }
         : null;
 }
 export function gunVertices({ vertices }, count) {
@@ -116,7 +137,10 @@ export function playedLook({ stretches, }) {
     };
 }
 const lastKey = (keys) => Math.max(0, ...(keys ?? []).map((channel) => channel[channel.length - 1]?.[0] ?? 0));
+export const loopEnds = ({ beam }) => beam ? beamSeconds(beam) : { opens: 0, closes: 0 };
 export function lookSeconds({ kind, stretches, duration }) {
+    if (kind === 'beam')
+        return 0;
     if (duration !== undefined)
         return duration;
     const names = WEAPON_CONSTANTS[kind];

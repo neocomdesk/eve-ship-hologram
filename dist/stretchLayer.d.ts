@@ -6,5 +6,5 @@ export declare function createStretchLayer(gl: WebGL2RenderingContext, { centre,
     size: number;
 }): {
     load({ weapon, maps }: Arms): void;
-    draw(select: (program: Program) => void, shots: readonly Shot[], fill: number): void;
+    draw(select: (program: Program) => void, all: readonly Shot[], fill: number): void;
 };

@@ -33,10 +33,11 @@ export function createStretchLayer(gl, { centre, size }) {
     const off = (point) => [0, 1, 2].map((axis) => point[axis] - centre[axis]);
     return {
         load({ weapon, maps }) {
-            if (textures.has(weapon))
+            const { kind } = weapon.look;
+            if (kind === 'beam' || textures.has(weapon))
                 return;
-            kindOf(weapon.look.kind);
-            const names = weaponMaps(weapon.look.kind);
+            kindOf(kind);
+            const names = weaponMaps(kind);
             textures.set(weapon, maps.map((map, i) => {
                 const texture = Array.isArray(map) ? createRow(gl, map) : createTexture(gl, [map]);
                 if (CLAMPED.includes(names[i])) {
@@ -46,7 +47,8 @@ export function createStretchLayer(gl, { centre, size }) {
                 return texture;
             }));
         },
-        draw(select, shots, fill) {
+        draw(select, all, fill) {
+            const shots = all.filter(({ weapon }) => weapon.look.kind !== 'beam');
             if (shots.length === 0 || fill <= 0)
                 return;
             const { texture: depth, width, height } = copyDepth();
@@ -57,6 +59,8 @@ export function createStretchLayer(gl, { centre, size }) {
             let selected = null;
             for (const { weapon, to, stretches } of shots) {
                 const { kind } = weapon.look;
+                if (kind === 'beam')
+                    continue;
                 const { program, at } = kindOf(kind);
                 if (selected?.program !== program) {
                     select(program);

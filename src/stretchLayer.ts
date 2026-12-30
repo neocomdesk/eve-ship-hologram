@@ -54,9 +54,10 @@ export function createStretchLayer(
 
   return {
     load({ weapon, maps }: Arms) {
-      if (textures.has(weapon)) return;
-      kindOf(weapon.look.kind);
-      const names = weaponMaps(weapon.look.kind);
+      const { kind } = weapon.look;
+      if (kind === 'beam' || textures.has(weapon)) return;
+      kindOf(kind);
+      const names = weaponMaps(kind);
       textures.set(
         weapon,
         maps.map((map, i) => {
@@ -69,7 +70,8 @@ export function createStretchLayer(
         })
       );
     },
-    draw(select: (program: Program) => void, shots: readonly Shot[], fill: number) {
+    draw(select: (program: Program) => void, all: readonly Shot[], fill: number) {
+      const shots = all.filter(({ weapon }) => weapon.look.kind !== 'beam');
       if (shots.length === 0 || fill <= 0) return;
       const { texture: depth, width, height } = copyDepth();
       addingLight(gl, true);
@@ -79,6 +81,7 @@ export function createStretchLayer(
       let selected: Kind | null = null;
       for (const { weapon, to, stretches } of shots) {
         const { kind } = weapon.look;
+        if (kind === 'beam') continue;
         const { program, at } = kindOf(kind);
         if (selected?.program !== program) {
           select(program);

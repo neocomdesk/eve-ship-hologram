@@ -87,6 +87,14 @@ const STRUCTS = {
       value: floatsAt(row, 8, 4),
     }),
   },
+  samplers: {
+    size: 56,
+    read: (row, strings) => ({
+      name: stringAt(row, 0, strings),
+      across: row.readUInt32LE(8),
+      up: row.readUInt32LE(12),
+    }),
+  },
   locators: {
     size: 48,
     read: (row) => ({

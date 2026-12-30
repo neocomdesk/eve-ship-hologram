@@ -1,4 +1,6 @@
-import { knownModules, SHIP_KINDS } from "./moduleKinds.js";
+import { texturesOf } from "./effects.js";
+import { knownModules, SHIP_KINDS, TOOL_KINDS } from "./moduleKinds.js";
+import { withTextures } from "./played.js";
 import { bitmap, json, turretFitter, turretIndex } from "./turretLoad.js";
 import { readWeapon } from "./weapon.js";
 export async function moduleGroups(source, typeId, { highSlots = [], modules = [], subsystems = [] }) {
@@ -14,12 +16,12 @@ export async function moduleGroups(source, typeId, { highSlots = [], modules = [
         .flatMap(([, { slots }]) => slots);
     const armed = [...new Set(slots)].sort((a, b) => a - b);
     const known = knownModules(index, fitted);
+    const kindOf = (slot) => TOOL_KINDS.find((kind) => index?.modules?.kinds?.[kind]?.includes(highSlots[slot])) ?? 'guns';
     const groups = [
-        {
-            kind: 'guns',
-            highSlots: armed,
-            modules: [...new Set(armed.map((slot) => highSlots[slot]))],
-        },
+        ...['guns', ...TOOL_KINDS].map((kind) => {
+            const own = armed.filter((slot) => kindOf(slot) === kind);
+            return { kind, highSlots: own, modules: [...new Set(own.map((slot) => highSlots[slot]))] };
+        }),
         ...SHIP_KINDS.map((kind) => ({
             kind,
             highSlots: [],
@@ -49,7 +51,15 @@ export function armsLoader(base, signal) {
         if (!loading) {
             loading = json(`${base}turrets/${file}.json`, signal).then(async (found) => {
                 const weapon = readWeapon(found);
-                return weapon && { weapon, maps: await Promise.all(weapon.look.maps.map((map) => (typeof map === 'string' ? mapOf(map) : map))) };
+                if (!weapon)
+                    return null;
+                const { maps: named, beam } = weapon.look;
+                const maps = await Promise.all(named.map((map) => (typeof map === 'string' ? mapOf(map) : map)));
+                if (!beam)
+                    return { weapon, maps };
+                const files = [...new Set(texturesOf(beam.draws))];
+                const loaded = await Promise.all(files.map(async (map) => [map, await mapOf(map)]));
+                return { weapon, maps, draws: withTextures(beam.draws, new Map(loaded)) };
             });
             loading.catch(() => arms.delete(file));
             arms.set(file, loading);

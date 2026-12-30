@@ -1,7 +1,7 @@
 import { addingLight, createProgram, createTexture, createVolume } from "./gl.js";
 import { createRuns } from "./moduleRuns.js";
 import { armorShaders, overlayShaders, SHIELD_RINGS, SHIELD_SIDES, shieldShaders, } from "./moduleShaders.js";
-import { scaledDraws } from "./played.js";
+import { poseLayers, scaledDraws } from "./played.js";
 import { playedLook } from "./weapon.js";
 const NEARER = -1;
 const BURST_REACH = 3;
@@ -155,7 +155,7 @@ export function createModuleLayer(gl, batch, { centre, size, radius }) {
                 if (look.kind !== 'burst')
                     continue;
                 for (const { time: since, strength } of runs.plays(look.length)) {
-                    burst.pose(look.times, since);
+                    burst.pose((layers) => poseLayers(layers, look.times, since));
                     burst.draw(select, time, fill * strength * (1 - away));
                 }
             }

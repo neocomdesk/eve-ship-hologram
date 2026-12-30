@@ -279,7 +279,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   const spotlights = createSpotlightLayer(gl);
   const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
   const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
-  const arsenal = createArsenal(gl, hull, turrets);
+  const arsenal = createArsenal(gl, hull, turrets, effects.another);
   const fitted = createModuleLayer(gl, effects.another, hull);
   const throttle = ramp();
   let playing = 0;
@@ -702,7 +702,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     }
     gl.disable(gl.CULL_FACE);
   };
-  const drawGlows = (select: (program: Program) => void) => {
+  const drawGlows = (select: (program: Program) => void, eye: Eye) => {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     gl.depthMask(false);
@@ -738,7 +738,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     gl.depthMask(true);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
-    arsenal.draw(select, fill * fill);
+    arsenal.draw(select, eye.position, live.animating ? time : 0, fill * fill);
     fitted.draw(select, {
       time: live.animating ? time : 0,
       fill: fill * fill,
@@ -747,7 +747,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       posed: spins,
     });
   };
-  const drawSkin = (select: (program: Program) => void) => {
+  const drawSkin = (select: (program: Program) => void, eye: Eye) => {
     if (look === null || fill <= 0) return;
     light.bind();
     gl.enable(gl.DEPTH_TEST);
@@ -786,7 +786,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       events.siegeExit.draw(select, scroll, emitterFill, lite);
       events.warpExit.draw(select, scroll, emitterFill, lite);
     }
-    drawGlows(select);
+    drawGlows(select, eye);
     const bends = !lite && distortion.gather(select, scroll, shown, warped, sieged, flight);
     light.resolve();
     gl.disable(gl.DEPTH_TEST);
@@ -843,7 +843,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     turretsPending = turretsShifting;
     const select = ghost.select(eye);
     ghost.ground(select, seconds, space, (fill < 1 && before === null) || colors === null);
-    drawSkin(select);
+    drawSkin(select, eye);
   };
   const requestClip = <K extends string>(
     layer: ClipLayer<K>,

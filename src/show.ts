@@ -327,7 +327,8 @@ export async function showShip(
         if (!turret.weapon || !mounts.slots.some((slot) => firing.has(slot))) return;
         const loaded = await arms(turret.weapon).catch(() => null);
         if (!loaded || signal.aborted) return;
-        await compileAhead(gl, [STRETCH_SHADERS[loaded.weapon.look.kind]], signal);
+        const { kind } = loaded.weapon.look;
+        if (kind !== 'beam') await compileAhead(gl, [STRETCH_SHADERS[kind]], signal);
         if (signal.aborted || gl.isContextLost() || fitted !== placedTurrets) return;
         full.arm(turret, loaded);
         wake();

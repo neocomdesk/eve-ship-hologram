@@ -1,4 +1,3 @@
-import { poseLayers } from './played.ts';
 import {
   applyPulse,
   EFFECT_VERTEX_FLOATS,
@@ -445,6 +444,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
     const textures = createTextureMemo(gl);
     let layers: PackedLayer<WebGLTexture>[] = [];
     let flareCount = 0;
+    let flares: Float32Array<ArrayBuffer> = new Float32Array();
     let flareRuns = [0, 0, 0];
     return {
       set(sets: readonly EffectDraws<ImageBitmap>[]) {
@@ -485,11 +485,15 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
           },
         }));
         flareCount = packed.flareCount;
+        flares = packed.flares;
         if (flying) traffic.set(packed.traffic, (image) => textures.of(image));
         flareRuns = packed.flareRuns;
       },
-      pose(times: readonly number[], time: number) {
-        poseLayers(layers, times, time);
+      pose(change: (layers: readonly PackedLayer<unknown>[], flares: Float32Array) => void) {
+        change(layers, flares);
+        if (flareCount === 0) return;
+        gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, flares);
       },
       draw(
         select: (program: Program) => void,

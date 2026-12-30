@@ -208,7 +208,9 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             const loaded = await arms(turret.weapon).catch(() => null);
             if (!loaded || signal.aborted)
                 return;
-            await compileAhead(gl, [STRETCH_SHADERS[loaded.weapon.look.kind]], signal);
+            const { kind } = loaded.weapon.look;
+            if (kind !== 'beam')
+                await compileAhead(gl, [STRETCH_SHADERS[kind]], signal);
             if (signal.aborted || gl.isContextLost() || fitted !== placedTurrets)
                 return;
             full.arm(turret, loaded);

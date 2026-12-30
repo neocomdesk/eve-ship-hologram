@@ -1,6 +1,6 @@
 import { bears, createGunRig, type GunRig } from './gunRig.ts';
 import type { Posed } from './pose.ts';
-import { lookSeconds, playedLook, type PlayedStretch, type Weapon } from './weapon.ts';
+import { loopEnds, lookSeconds, playedLook, type PlayedStretch, type Weapon } from './weapon.ts';
 
 export type Vec = [number, number, number];
 
@@ -27,6 +27,9 @@ export interface Shot {
   weapon: Weapon;
   to: Vec;
   stretches: FiredStretch[];
+  since: number;
+  ended: number | null;
+  cycle: number;
 }
 
 export type HullPose = Pick<Posed, 'turns' | 'shifts'> | null;
@@ -93,12 +96,14 @@ interface Gun {
   firing: {
     barrel: number;
     since: number;
+    ended: number | null;
     checked: number;
     position: number;
     rolls: number[];
   } | null;
   look: (since: number) => PlayedStretch[];
   lasts: number;
+  ends: { opens: number; closes: number };
 }
 
 export interface BatteryNeeds {
@@ -121,6 +126,7 @@ export function createBattery(
     firing: null,
     look: playedLook(set.weapon.look),
     lasts: lookSeconds(set.weapon.look),
+    ends: loopEnds(set.weapon.look),
   });
   const guns = sets.map(manned);
   let wanted: ReadonlySet<number> = new Set();
@@ -173,6 +179,7 @@ export function createBattery(
     gun.firing = {
       barrel,
       since: clock,
+      ended: null,
       checked: clock,
       position: gun.position,
       rolls: weapon.look.stretches.map(() => random()),
@@ -194,13 +201,18 @@ export function createBattery(
     const { firing } = gun;
     if (firing) {
       const since = clock - firing.since;
-      const over = weapon.look.loops ? !on : since > Math.max(gun.lasts, clipOf(gun, firing.position).duration);
-      if (over || still || held) stop(gun);
-      else if (weapon.look.loops && clock - firing.checked >= RECHECK_SECONDS) {
+      const { loops } = weapon.look;
+      const end = () => (firing.ended ??= Math.max(clock, firing.since + gun.ends.opens));
+      if (loops && !on) end();
+      if (loops && firing.ended === null && clock - firing.checked >= RECHECK_SECONDS) {
         const barrel = best(gun, hull, aimAt(0), aimAt(RECHECK_SECONDS));
-        if (barrel === undefined) stop(gun);
+        if (barrel === undefined) end();
         else Object.assign(firing, { barrel, checked: clock });
       }
+      const over = loops
+        ? firing.ended !== null && clock >= firing.ended + gun.ends.closes
+        : since > Math.max(gun.lasts, clipOf(gun, firing.position).duration);
+      if (over || still || held) stop(gun);
     }
     const ready = on && !still && clock >= gun.next && gun.influence === 1;
     if (ready && !(gun.firing && weapon.look.loops))
@@ -234,6 +246,9 @@ export function createBattery(
       {
         weapon,
         to: target,
+        since,
+        ended: firing.ended !== null && clock >= firing.ended ? clock - firing.ended : null,
+        cycle: gun.set.cycle,
         stretches: muzzlesOf(gun, firing.position).flatMap((i) => {
           const stretch = played[i];
           return stretch

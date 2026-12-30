@@ -1,5 +1,5 @@
 import { bears, createGunRig } from "./gunRig.js";
-import { lookSeconds, playedLook } from "./weapon.js";
+import { loopEnds, lookSeconds, playedLook } from "./weapon.js";
 const TRACK_SECONDS = 1;
 const RANDOM_DELAY = 0.6;
 const RECHECK_SECONDS = 2;
@@ -53,6 +53,7 @@ export function createBattery(sets, { random = Math.random, clear = () => true }
         firing: null,
         look: playedLook(set.weapon.look),
         lasts: lookSeconds(set.weapon.look),
+        ends: loopEnds(set.weapon.look),
     });
     const guns = sets.map(manned);
     let wanted = new Set();
@@ -103,6 +104,7 @@ export function createBattery(sets, { random = Math.random, clear = () => true }
         gun.firing = {
             barrel,
             since: clock,
+            ended: null,
             checked: clock,
             position: gun.position,
             rolls: weapon.look.stretches.map(() => random()),
@@ -124,16 +126,22 @@ export function createBattery(sets, { random = Math.random, clear = () => true }
         const { firing } = gun;
         if (firing) {
             const since = clock - firing.since;
-            const over = weapon.look.loops ? !on : since > Math.max(gun.lasts, clipOf(gun, firing.position).duration);
-            if (over || still || held)
-                stop(gun);
-            else if (weapon.look.loops && clock - firing.checked >= RECHECK_SECONDS) {
+            const { loops } = weapon.look;
+            const end = () => (firing.ended ??= Math.max(clock, firing.since + gun.ends.opens));
+            if (loops && !on)
+                end();
+            if (loops && firing.ended === null && clock - firing.checked >= RECHECK_SECONDS) {
                 const barrel = best(gun, hull, aimAt(0), aimAt(RECHECK_SECONDS));
                 if (barrel === undefined)
-                    stop(gun);
+                    end();
                 else
                     Object.assign(firing, { barrel, checked: clock });
             }
+            const over = loops
+                ? firing.ended !== null && clock >= firing.ended + gun.ends.closes
+                : since > Math.max(gun.lasts, clipOf(gun, firing.position).duration);
+            if (over || still || held)
+                stop(gun);
         }
         const ready = on && !still && clock >= gun.next && gun.influence === 1;
         if (ready && !(gun.firing && weapon.look.loops))
@@ -164,6 +172,9 @@ export function createBattery(sets, { random = Math.random, clear = () => true }
             {
                 weapon,
                 to: target,
+                since,
+                ended: firing.ended !== null && clock >= firing.ended ? clock - firing.ended : null,
+                cycle: gun.set.cycle,
                 stretches: muzzlesOf(gun, firing.position).flatMap((i) => {
                     const stretch = played[i];
                     return stretch

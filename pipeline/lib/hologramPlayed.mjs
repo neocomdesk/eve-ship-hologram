@@ -39,10 +39,14 @@ export function applyAt(set, time) {
     }
 }
 
-function branches(node) {
-  const alone = node.class === 'EveChildContainer' ? [] : [() => ({ ...node, objects: [] })];
-  const below = (node.objects ?? []).flatMap((child) =>
-    branches(child).map((take) => () => ({ ...node, objects: [take()] }))
+const asItIs = (node, objects) => ({ ...node, objects });
+
+const childrenOf = (node) => node.objects ?? node.children ?? [];
+
+function branches(node, shown) {
+  const alone = node.class === 'EveChildContainer' ? [] : [() => shown(node, [])];
+  const below = childrenOf(node).flatMap((child) =>
+    branches(child, shown).map((take) => () => shown(node, [take()]))
   );
   return [...alone, ...below];
 }
@@ -63,30 +67,50 @@ function oneArea(branch, { list, area }) {
   return withLeaf(branch, { ...leaf, mesh: { ...leaf.mesh, ...lists, [list]: [area] } });
 }
 
+const FLARE_LISTS = ['flares', 'halos', 'turned'];
+
+export function sampledDraws(roots, moments, apply, shown = asItIs) {
+  const parts = roots.flatMap((root, from) =>
+    branches(root, shown).flatMap((take) => {
+      const leaf = leafOf(take());
+      if (leaf.class === 'EveChildQuad') return [{ from, take }];
+      return areasOf(leaf).map((_, at) => ({ from, take, at }));
+    })
+  );
+  const skipped = new Set();
+  const layers = parts.map(() => []);
+  const flares = parts.map(() => []);
+  for (const moment of moments) {
+    apply(moment);
+    parts.forEach(({ take, at }, i) => {
+      const branch = take();
+      const drawn = effectDraws(at === undefined ? branch : oneArea(branch, areasOf(leafOf(branch))[at]));
+      for (const why of drawn.skipped) skipped.add(why);
+      layers[i].push(structuredClone(drawn.layers));
+      flares[i].push(
+        FLARE_LISTS.flatMap((list) => structuredClone(drawn[list]).map((flare) => ({ list, flare })))
+      );
+    });
+  }
+  const tracks = (seen) =>
+    seen.flatMap((samples, i) => {
+      const most = Math.max(...samples.map((found) => found.length));
+      return Array.from({ length: most }, (_, at) => ({
+        from: parts[i].from,
+        samples: samples.map((found) => found[at] ?? null),
+      }));
+    });
+  return { layers: tracks(layers), flares: tracks(flares), skipped: [...skipped] };
+}
+
 export function playedDraws(root, step = 0.25) {
   const { set, length } = playSet(root);
   const steps = Math.ceil(length / step - 1e-6);
   const times = Array.from({ length: steps + 1 }, (_, i) => Math.min(length, i * step));
   const container = { class: 'EveChildContainer', objects: root.effectChildren ?? [] };
-  const parts = branches(container).flatMap((take) =>
-    areasOf(leafOf(take())).map((_, at) => ({ take, at }))
-  );
-  const skipped = new Set();
-  const seen = parts.map(() => []);
-  for (const time of times) {
-    applyAt(set, time);
-    parts.forEach(({ take, at }, i) => {
-      const branch = take();
-      const drawn = effectDraws(oneArea(branch, areasOf(leafOf(branch))[at]));
-      for (const why of drawn.skipped) skipped.add(why);
-      seen[i].push(structuredClone(drawn.layers));
-    });
-  }
-  const layers = seen.flatMap((samples) => {
-    const most = Math.max(...samples.map((found) => found.length));
-    return Array.from({ length: most }, (_, at) => samples.map((found) => found[at] ?? null));
-  });
-  return { length, times, layers, skipped: [...skipped] };
+  const { layers, flares, skipped } = sampledDraws([container], times, (time) => applyAt(set, time));
+  if (flares.length > 0) throw new Error('its flares are played');
+  return { length, times, layers: layers.map(({ samples }) => samples), skipped };
 }
 
 const same = (a, b) => a.length === b.length && a.every((value, i) => value === b[i]);
@@ -96,15 +120,19 @@ function writtenOne(layer, meshes, files) {
   return LISTS.flatMap((list) => entry[list] ?? [])[0];
 }
 
-function movesOf(samples, known, meshes, files) {
+export function writtenSamples(samples, meshes, files) {
   const written = samples.map((layer) => layer && writtenOne(layer, meshes, files));
   const lit = written.flatMap((layer, i) => (layer ? [i] : []));
-  const filled = written.map((layer, i) => {
+  if (lit.length === 0) throw new Error('one of its layers lacks a mesh or a texture');
+  return written.map((layer, i) => {
     if (layer) return layer;
     const near = lit.reduce((best, at) => (Math.abs(at - i) < Math.abs(best - i) ? at : best));
     const { fresnel, ...rest } = written[near];
     return { ...rest, fresnel: [fresnel[0], 0, fresnel[2]] };
   });
+}
+
+export function movesOf(filled, known) {
   if (filled.some(({ alpha }) => alpha !== known.alpha)) throw new Error('its opacity is played');
   const moves = {};
   const keep = (name, rows, still) => {
@@ -118,9 +146,8 @@ function movesOf(samples, known, meshes, files) {
 export function playedEntry({ length, times, layers }, meshes, files) {
   const moving = layers.map((samples) => {
     const shown = samples.find(Boolean);
-    const known = writtenOne(shown, meshes, files);
-    if (!known) throw new Error('one of its layers lacks a mesh or a texture');
-    const moves = movesOf(samples, known, meshes, files);
+    const filled = writtenSamples(samples, meshes, files);
+    const moves = movesOf(filled, filled[samples.indexOf(shown)]);
     return Object.keys(moves).length > 0 ? { ...shown, moves } : shown;
   });
   const { entry } = effectEntry({ ...NOTHING, layers: moving }, meshes, files, UNLIT, 1);

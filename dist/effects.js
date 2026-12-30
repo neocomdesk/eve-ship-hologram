@@ -246,6 +246,9 @@ export function packEffects(given) {
                 volume: packedVolume(layer.volume),
                 pulse: layer.pulse ?? null,
                 moves: layer.moves ?? null,
+                far: layer.far ?? null,
+                long: layer.long ?? null,
+                place: layer.place ?? null,
                 soft: Float32Array.from({ length: 4 }, (_, i) => layer.soft?.[i] ?? 0),
                 frameNow: Float32Array.from(layer.frame.slice(0, FRAME_FLOATS)),
             });

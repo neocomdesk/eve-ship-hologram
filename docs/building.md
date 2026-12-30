@@ -436,6 +436,13 @@ each look. `turret <n>: its firing
 effect is not one the viewer draws` is expected for the four Jove turrets. A client from before these keys ignores
 them. See `decisions/20261229-280000-modules-run-from-one-set-of-active-modules.md`.
 
+A mining laser, strip miner, harvester, tractor beam or salvager has a `weapon` file too (100 to 350 kB, about a fifth of that
+gzipped), whose `look.kind` is `beam`: `start` and `stop` (the seconds of its curves in which it opens and closes) or `repeats`
+(it plays `start` again each cycle), the `times` it was sampled at, `count` (one stretch a muzzle), `draws` (an effect entry in
+metres) and `flares`. Each layer and flare has a `place`: its stretch, then 0 for the muzzle, 1 for the way and 2 for the
+target. `moves` or `rows` hold a row a sample, or one row where nothing changes; `far` and `long` hold what to add with the
+camera 2 km away and with the target at 25 km. See `decisions/20261229-286000-mining-tractor-and-salvage-beams-are-sampled.md`.
+
 `modules/tank.<hash>.json` holds the shield and armour looks: `races.<race>` has a `shield` and an `armor` part from the
 race's `damage` data, each its shader `constants` and two `maps` in `effects/` (a noise volume and a gradient), `ships.<type>`
 is `[hull, race]`, and `shapes.<hull>` is the shield's centre, its three radii and the hull's bounding radius. `damageControl`

@@ -1,4 +1,3 @@
-import { poseLayers } from "./played.js";
 import { applyPulse, EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffects, warpWeight, } from "./effects.js";
 import { addingLight, createDepthCopy, createProgram, createTextureMemo, } from "./gl.js";
 import { loopAt } from "./motion.js";
@@ -375,6 +374,7 @@ export function createEffectLayer(gl, sky) {
         const textures = createTextureMemo(gl);
         let layers = [];
         let flareCount = 0;
+        let flares = new Float32Array();
         let flareRuns = [0, 0, 0];
         return {
             set(sets) {
@@ -407,12 +407,17 @@ export function createEffectLayer(gl, sky) {
                     },
                 }));
                 flareCount = packed.flareCount;
+                flares = packed.flares;
                 if (flying)
                     traffic.set(packed.traffic, (image) => textures.of(image));
                 flareRuns = packed.flareRuns;
             },
-            pose(times, time) {
-                poseLayers(layers, times, time);
+            pose(change) {
+                change(layers, flares);
+                if (flareCount === 0)
+                    return;
+                gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
+                gl.bufferSubData(gl.ARRAY_BUFFER, 0, flares);
             },
             draw(select, time, fill, warp = 0, under = false, siege = 0, flight) {
                 const chosen = layers.filter(({ solid, blended }) => (solid || blended) === under);

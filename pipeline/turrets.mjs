@@ -34,7 +34,7 @@ export function turretPose({ file, mesh, shown }) {
   return { pose: { moves: moves.entry, ...(moves.warp ? { warp: moves.warp } : {}) } };
 }
 
-export async function readTurretModels({ files, guns = new Set(), open, exists, readGr2, out }) {
+export async function readTurretModels({ files, armed = new Set(), open, exists, readGr2, readMesh: readEffectMesh, out }) {
   const built = new Map();
   const weapons = new Map();
   const problems = [];
@@ -68,9 +68,9 @@ export async function readTurretModels({ files, guns = new Set(), open, exists, 
         model.pose = `${name}-pose.${poseHash}`;
       } else if (problem) problems.push(`turret ${graphic}: it stays at its bind pose (${problem})`);
       built.set(graphic, model);
-      if (!guns.has(graphic)) continue;
+      if (!armed.has(graphic)) continue;
       try {
-        const weapon = await readWeapon({ bytes: setBytes, open, exists, file, mesh, shown });
+        const weapon = await readWeapon({ bytes: setBytes, open, exists, file, mesh, shown, readMesh: readEffectMesh });
         if (weapon) weapons.set(graphic, weapon);
       } catch (error) {
         problems.push(`turret ${graphic}: it cannot fire (${error.message})`);

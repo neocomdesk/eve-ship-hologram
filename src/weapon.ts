@@ -1,4 +1,5 @@
 import { fillRuns } from './areaDraws.ts';
+import { beamSeconds, readBeam, type Beam } from './beam.ts';
 import { MAX_TURRET_BONES } from './pose.ts';
 import { isWeaponKind, WEAPON_CONSTANTS, weaponMaps, type WeaponKind } from './weaponKinds.ts';
 
@@ -36,11 +37,12 @@ export interface Stretch {
 }
 
 export interface WeaponLook {
-  kind: WeaponKind;
+  kind: WeaponKind | 'beam';
   loops: boolean;
   duration?: number;
   maps: (string | number[])[];
   stretches: Stretch[];
+  beam?: Beam;
 }
 
 export interface GunRigData {
@@ -98,6 +100,20 @@ function isRig(rig: GunRigData | undefined): boolean {
   );
 }
 
+const isBeam = (look: WeaponLook | undefined) => look?.kind === 'beam';
+
+function beamLook(stored: unknown): WeaponLook | null {
+  const beam = readBeam(stored);
+  if (!beam) return null;
+  const stretches = Array.from({ length: beam.count }, () => ({
+    delay: 0,
+    quads: 0,
+    constants: [],
+    curves: [],
+  }));
+  return { kind: 'beam', loops: true, maps: [], stretches, beam };
+}
+
 function isLook(look: WeaponLook | undefined): boolean {
   if (!look || !isWeaponKind(look.kind)) return false;
   const constants = WEAPON_CONSTANTS[look.kind].length;
@@ -118,13 +134,20 @@ export function readWeapon(value: unknown): Weapon | null {
   const weapon = value as Weapon | null;
   if (typeof weapon !== 'object' || weapon === null) return null;
   const { aim, cycle } = weapon;
-  return isRig(weapon.rig) &&
-    isLook(weapon.look) &&
+  const look = isBeam(weapon.look)
+    ? beamLook(weapon.look)
+    : isLook(weapon.look)
+      ? weapon.look
+      : null;
+  return look &&
+    isRig(weapon.rig) &&
     numbers(aim?.pitch, 4) &&
     Array.isArray(aim.arms) &&
     Number.isFinite(aim.height) &&
     numbers(cycle, 2)
-    ? weapon
+    ? look === weapon.look
+      ? weapon
+      : { ...weapon, look }
     : null;
 }
 
@@ -203,7 +226,11 @@ export function playedLook({
 const lastKey = (keys: Keys[] | undefined) =>
   Math.max(0, ...(keys ?? []).map((channel) => channel[channel.length - 1]?.[0] ?? 0));
 
+export const loopEnds = ({ beam }: WeaponLook) =>
+  beam ? beamSeconds(beam) : { opens: 0, closes: 0 };
+
 export function lookSeconds({ kind, stretches, duration }: WeaponLook): number {
+  if (kind === 'beam') return 0;
   if (duration !== undefined) return duration;
   const names = WEAPON_CONSTANTS[kind];
   const longest = stretches.map(({ constants, curves, delay }) => {

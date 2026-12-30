@@ -132,4 +132,36 @@ describe('placedMount', () => {
     const seen = aim([100, 5, -1]);
     [0, 0, 100].forEach((value, i) => expect(seen[i]).toBeCloseTo(value, 3));
   });
+
+  it('lets a beam open, hold and close, and cuts it off for warp', () => {
+    const plain = gun();
+    const beam = { start: [0, 1], stop: [2, 3], times: [0, 3], count: 2, flares: [] };
+    const weapon = {
+      ...plain,
+      look: {
+        kind: 'beam',
+        loops: true,
+        maps: [],
+        stretches: [0, 1].map(() => ({ delay: 0, quads: 0, constants: [], curves: [] })),
+        beam,
+      },
+    } as unknown as typeof plain;
+    const battery = createBattery([set({ weapon })]);
+    const shots = (seconds: number) => {
+      let last: ReturnType<typeof battery.advance> = [];
+      for (let spent = 0; spent < seconds - 1e-9; spent += 0.05)
+        last = battery.advance(0.05, true, null, () => far);
+      return last;
+    };
+    battery.want(new Set([0]));
+    expect(shots(3)).toMatchObject([{ ended: null }]);
+    expect(shots(0.05)[0]!.stretches).toHaveLength(2);
+    battery.want(new Set());
+    expect(shots(0.5)[0]!.ended).toBeCloseTo(0.45, 1);
+    expect(shots(1)).toHaveLength(0);
+    battery.want(new Set([0]));
+    expect(shots(3)).toHaveLength(1);
+    battery.hold(true);
+    expect(shots(0.05)).toHaveLength(0);
+  });
 });
