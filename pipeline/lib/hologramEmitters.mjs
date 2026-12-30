@@ -205,6 +205,7 @@ export function spriteEmitter(emitter, row, look, fluid = false) {
   return {
     emitter: {
       ...look.look,
+      stretch: round5(look.look.stretch / reach),
       life: rounded(lives),
       at: rounded(rowOf(row.frame, 3)),
       basis: rounded([0, 1, 2].flatMap((axis) => rowOf(row.frame, axis))),
