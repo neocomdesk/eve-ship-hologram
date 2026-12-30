@@ -818,6 +818,19 @@ describe('pickSmartLights', () => {
 });
 
 describe('riderEntry', () => {
+  it('lists every lamp beside the released list when there are more than it takes', () => {
+    const lamps = Array.from({ length: 70 }, (_, x) => ({
+      at: [x, 0, 0],
+      radius: 1,
+      light: [100 - x, 1, 1],
+      part: 2,
+    }));
+    const { entry, dimmed } = riderEntry({ lamps }, MESHES, FILES, [0, 0, 0], 1);
+    expect([entry.lamps.length / 13, entry.moreLamps.length / 13, dimmed]).toEqual([64, 70, 0]);
+    const few = riderEntry({ lamps: lamps.slice(0, 3) }, MESHES, FILES, [0, 0, 0], 1);
+    expect(few.entry).not.toHaveProperty('moreLamps');
+  });
+
   const spots = [{ name: 'spots', locators: [{ position: [0, 0, 0], boneIndex: 1 }] }];
   const found = restSmartLights(
     file(

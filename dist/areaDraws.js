@@ -54,6 +54,18 @@ export function areaDraws(parts, runs, source, lookRuns = null, finishes = null)
         return draws;
     });
 }
+export function groupedDraws(draws) {
+    const groups = new Map();
+    for (const draw of draws) {
+        const key = `${draw.type}:${draw.look ?? 0}:${draw.finish ?? 0}`;
+        const group = groups.get(key);
+        if (group)
+            group.push(draw);
+        else
+            groups.set(key, [draw]);
+    }
+    return [...groups.values()].flat();
+}
 export function shownRuns(draws, shown) {
     const runs = [];
     draws.forEach((ranges, part) => {

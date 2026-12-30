@@ -1,5 +1,5 @@
 import { EFFECT_VERTEX_CAP, haloRows, turnedRows } from './hologramEffects.mjs';
-import { spotLightEntry } from './hologramPointLights.mjs';
+import { EVERY_LIGHT_CAP, spotLightEntry } from './hologramPointLights.mjs';
 import { smartLightEntry } from './hologramSmartLights.mjs';
 
 const ROUND = { aim: [0, 0, 1], spread: [0, 0] };
@@ -13,23 +13,24 @@ export function riderEntry(
   room = EFFECT_VERTEX_CAP
 ) {
   const drawn = smartLightEntry({ flares, beams: layers }, meshes, files, centre, size, room);
-  const lit = spotLightEntry(
-    lamps.map((lamp) => ({
-      ...lamp,
-      aim: lamp.aim ?? ROUND.aim,
-      spread: lamp.spread ?? ROUND.spread,
-    })),
-    centre,
-    size
-  );
+  const aimed = lamps.map((lamp) => ({
+    ...lamp,
+    aim: lamp.aim ?? ROUND.aim,
+    spread: lamp.spread ?? ROUND.spread,
+  }));
+  const lit = spotLightEntry(aimed, centre, size);
+  const every = lit.dropped > 0 ? spotLightEntry(aimed, centre, size, EVERY_LIGHT_CAP) : null;
   return {
     ...drawn,
-    dimmed: lit.dropped,
+    dimmed: every?.dropped ?? 0,
     entry: {
       ...drawn.entry,
       lamps: lit.entry,
       ...(lit.inners ? { lampInners: lit.inners } : {}),
       ...(lit.cones ? { lampCones: lit.cones } : {}),
+      ...(every ? { moreLamps: every.entry } : {}),
+      ...(every?.inners ? { moreLampInners: every.inners } : {}),
+      ...(every?.cones ? { moreLampCones: every.cones } : {}),
       ...(halos.length > 0 ? { halos: haloRows(halos, centre, size) } : {}),
       ...(turned.length > 0 ? { turned: turnedRows(turned, centre, size) } : {}),
     },

@@ -5,7 +5,10 @@ import {
   spotLightEntry,
   spotlightLights,
   spriteLights,
+  EVERY_LIGHT_CAP,
+  EVERY_PROFILE_CAP,
   MAX_LIGHT_PROFILES,
+  moreLightLists,
   pickPointLights,
   pointLightEntry,
   planeLightEntry,
@@ -646,8 +649,8 @@ describe('pointLightEntry', () => {
   });
 
   it('caps a hull at what the ring shader takes', () => {
-    expect(POINT_LIGHT_CAP).toBe(viewer.MAX_POINT_LIGHTS);
-    expect(MAX_LIGHT_PROFILES).toBe(viewer.MAX_LIGHT_PROFILES);
+    expect(EVERY_LIGHT_CAP).toBeLessThanOrEqual(viewer.MAX_POINT_LIGHTS);
+    expect(EVERY_PROFILE_CAP).toBe(viewer.MAX_LIGHT_PROFILES);
     expect(PROFILE_SAMPLES).toBe(viewer.PROFILE_SAMPLES);
   });
 
@@ -692,6 +695,23 @@ describe('pointLightEntry', () => {
       MAX_LIGHT_PROFILES,
       1,
     ]);
+  });
+});
+
+describe('moreLightLists', () => {
+  const lists = (past, ...pointLights) => ({ archon: { amarr: { past, lights: { pointLights } } } });
+
+  it('names no file for a hull whose lights all fit the released lists', () => {
+    expect(moreLightLists(lists(false, 1), lists(false, 1))).toEqual({});
+  });
+
+  it('gives every light at rest, and in siege only when siege changes them', () => {
+    expect(moreLightLists(lists(true, 1), lists(true, 1))).toEqual({
+      archon__amarr: { pointLights: [1] },
+    });
+    expect(moreLightLists(lists(false, 1), lists(true, 2))).toEqual({
+      archon__amarr: { pointLights: [1], siege: { pointLights: [2] } },
+    });
   });
 });
 
@@ -824,6 +844,51 @@ describe('pickPointLights', () => {
     expect(pointLights).toEqual({});
     expect(spotLights.hulk.blue).toHaveLength(12);
     expect(spotLights.hulk.blue.slice(0, 7)).toEqual([0, 0, 0, 0.4, 4, 4, 4]);
+  });
+
+  it('keeps the released lists at their cap and gives every light beside them', async () => {
+    const lights = Array.from({ length: POINT_LIGHT_CAP + 6 }, (_, x) => ({
+      at: [x, 0, 0],
+      radius: 5,
+      light: [100 - x, 1, 1],
+    }));
+    const { pointLights, everyLights } = await pickPointLights({
+      reader: { lights: async () => ({ lights, skipped: [] }) },
+      picks: { archon: pick({ sets: [pick().sets[0]] }) },
+      types: [['archon', 'blue']],
+      factionGroups: { blue: ['primary'] },
+      factionColors: { blue: {} },
+    });
+    const every = everyLights.archon.blue;
+    expect(pointLights.archon.blue).toHaveLength(POINT_LIGHT_CAP * 7);
+    expect(every.past).toBe(true);
+    expect(every.lights.pointLights).toHaveLength(lights.length * 7);
+    expect(every.lights.pointLights.slice(0, POINT_LIGHT_CAP * 7)).toEqual(pointLights.archon.blue);
+  });
+
+  it('gives every spotlight of an effect file, with its light profile and glowing core', async () => {
+    const lights = Array.from({ length: POINT_LIGHT_CAP + 6 }, (_, x) => ({
+      at: [x, 0, 0],
+      radius: 5,
+      light: [100 - x, 1, 1],
+      inner: 0.5,
+      aim: [0, 0, 1],
+      spread: [0, 1],
+      profile: `${x % 2}.dds`,
+    }));
+    const { spotLights, spotCones, everyLights } = await pickPointLights({
+      reader: { lights: async () => ({ lights, skipped: [] }), profile: async (path) => [path] },
+      picks: { archon: pick({ sets: [pick().sets[0]] }) },
+      types: [['archon', 'blue']],
+      factionGroups: { blue: ['primary'] },
+      factionColors: { blue: {} },
+    });
+    const { past, lights: every } = everyLights.archon.blue;
+    expect([spotLights.archon.blue.length / 12, spotCones.archon.blue.of.length]).toEqual([64, 64]);
+    expect([past, every.spotLights.length / 12]).toEqual([true, lights.length]);
+    expect(every.spotCones.profiles).toEqual([['0.dds'], ['1.dds']]);
+    expect(every.spotCones.of).toEqual(lights.map((_, x) => x % 2));
+    expect(every.lightInners.spots).toHaveLength(lights.length);
   });
 
   it("adds a hull's smart light lamps to its spotlight lights", async () => {
@@ -1227,7 +1292,7 @@ describe('plane lights', () => {
     const { lights } = planeLights([set], { Primary: [1, 0.5, 1, 1] }, ['primary'], [], []);
     expect(lights).toHaveLength(1);
     expect(lights[0]).toMatchObject({ at: [10, 1, 0], radius: 6 });
-    expect(planeLightEntry(lights, [0, 0, 0], 2)).toEqual({
+    expect(planeLightEntry(lights, [0, 0, 0], 2)).toMatchObject({
       entry: [5, 0.5, 0, 3, 6, 6, 0, 0],
       inners: [0.5],
     });

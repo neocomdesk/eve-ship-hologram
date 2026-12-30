@@ -34,7 +34,13 @@ function startProgram(gl: WebGL2RenderingContext, [vertex, fragment]: Shaders) {
             throw new Error(`Cannot compile a WebGL shader: ${gl.getShaderInfoLog(shader)}`);
         throw new Error(`Cannot link a WebGL program: ${gl.getProgramInfoLog(program)}`);
       }
-      return { program, uniform: (name) => gl.getUniformLocation(program, name) };
+      const found = new Map<string, WebGLUniformLocation | null>();
+      const uniform = (name: string) => {
+        let at = found.get(name);
+        if (at === undefined) found.set(name, (at = gl.getUniformLocation(program, name)));
+        return at;
+      };
+      return { program, uniform };
     },
   };
 }

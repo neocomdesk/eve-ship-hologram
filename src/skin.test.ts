@@ -618,6 +618,71 @@ describe('loadSkin', () => {
     expect(await shown({ lookLights: 'look-mf4_t1.gone' })).toEqual([[1], [1, 1], 1, [[1, 1, 1]]]);
   });
 
+  it('takes every light of a hull from its own file, and the short lists when it is gone', async () => {
+    const served = {
+      ...index,
+      pointLights: { mf4_t1: { minmatarbase: 'short' } },
+      spotLightsInSiege: { mf4_t1: { minmatarbase: 'short in siege' } },
+      lightInners: { mf4_t1: { minmatarbase: { points: [1] } } },
+      riderSets: { mf4_t1__minmatarbase: 'riders-mf4_t1.1' },
+    };
+    const files: Record<string, unknown> = {
+      'lights-mf4_t1.1': {
+        pointLights: 'every',
+        spotLights: 'spots',
+        spotCones: 'profiles',
+        lightInners: { points: [2] },
+        siege: {
+          pointLights: 'every in siege',
+          spotLights: 'spots in siege',
+          spotCones: 'profiles in siege',
+        },
+      },
+      'riders-mf4_t1.1': {
+        meshes: [],
+        flares: [],
+        layers: [],
+        lamps: 'few',
+        moreLamps: 'all',
+        moreLampInners: 'cores',
+        lampCones: 'few profiles',
+        moreLampCones: 'all profiles',
+      },
+    };
+    const lit = async (file: string, siege = true) => {
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url.endsWith('skins.json'))
+          return json({ ...served, moreLights: { mf4_t1__minmatarbase: file } });
+        const name = url.match(/effects\/(.+)\.json$/)?.[1];
+        if (name) return name in files ? json(files[name]) : { ok: false, status: 404 };
+        return { ok: true, blob: async () => new Blob() };
+      });
+      const { loadSkin } = await freshSkin();
+      return loadSkin(587, 2, new AbortController().signal, null, { siege, bends: true });
+    };
+    expect(await lit('lights-mf4_t1.1')).toMatchObject({
+      pointLights: 'every',
+      spotLights: 'spots',
+      spotCones: 'profiles',
+      lightInners: { points: [2] },
+      riderLamps: 'all',
+      riderLampInners: 'cores',
+      riderLampCones: 'all profiles',
+      siege: {
+        pointLights: 'every in siege',
+        spotLights: 'spots in siege',
+        spotCones: 'profiles in siege',
+      },
+    });
+    expect((await lit('lights-mf4_t1.1', false))?.siege).toBeNull();
+    expect(await lit('lights-mf4_t1.gone')).toMatchObject({
+      pointLights: 'short',
+      spotLights: undefined,
+      lightInners: { points: [1] },
+      siege: { spotLights: 'short in siege' },
+    });
+  });
+
   it('fades the smart lights at rest out and their warp sets in, the more sets included', async () => {
     const lights = { meshes: [], flares: [[2]], layers: [] };
     const served = {

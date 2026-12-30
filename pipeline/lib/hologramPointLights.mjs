@@ -17,11 +17,13 @@ import {
 import { COLOR_TYPE_NAMES, round4, round5 } from './hologramSkins.mjs';
 import { saturated } from '../../src/lights.ts';
 import { BOOSTER_ALWAYS_ON } from '../../src/shaders.ts';
-import { glowShare, HELD_PROFILES } from '../../src/pointLights.ts';
+import { glowShare } from '../../src/pointLights.ts';
 
 export const POINT_LIGHT_CAP = 64;
+export const EVERY_LIGHT_CAP = 2048;
 export const POINT_LIGHT_FLOOR = 1;
 export const MAX_LIGHT_PROFILES = 4;
+export const EVERY_PROFILE_CAP = 32;
 export const PROFILE_SAMPLES = 32;
 const R16F = 111;
 const DDS_HEADER = 128;
@@ -581,13 +583,14 @@ export function planeLights(sets, colors, groups, states, parts) {
   return { lights, skipped: [...skipped] };
 }
 
-export function planeLightEntry(lights, centre, size) {
+export function planeLightEntry(lights, centre, size, cap = POINT_LIGHT_CAP) {
   const joined = joinLights(lights.map((light) => ({ ...light, profile: light.part })));
-  const kept = joined
+  const ranked = joined
     .filter((light) => brightnessOf(light) >= POINT_LIGHT_FLOOR)
-    .toSorted((a, b) => shownOf(b) - shownOf(a))
-    .slice(0, POINT_LIGHT_CAP);
+    .toSorted((a, b) => shownOf(b) - shownOf(a));
+  const kept = ranked.slice(0, cap);
   return {
+    dropped: ranked.length - kept.length,
     inners: innersOf(kept),
     entry: kept.flatMap(({ at, radius, light, part = 0 }) => [
       ...at.map((value, axis) => round5((value - centre[axis]) / size)),
@@ -602,7 +605,7 @@ function spotCones(kept) {
   const curves = new Map(
     kept.filter(({ curve }) => curve).map(({ profile, curve }) => [profile, curve])
   );
-  const held = [...curves.keys()].slice(0, HELD_PROFILES);
+  const held = [...curves.keys()].slice(0, EVERY_PROFILE_CAP);
   if (held.length === 0) return null;
   return {
     profiles: held.map((profile) => curves.get(profile)),
@@ -610,11 +613,11 @@ function spotCones(kept) {
   };
 }
 
-export function spotLightEntry(lights, centre, size) {
+export function spotLightEntry(lights, centre, size, cap = POINT_LIGHT_CAP) {
   const ranked = lights
     .filter((light) => brightnessOf(light) >= POINT_LIGHT_FLOOR)
     .toSorted((a, b) => shownOf(b) - shownOf(a));
-  const kept = ranked.slice(0, POINT_LIGHT_CAP);
+  const kept = ranked.slice(0, cap);
   return {
     dropped: ranked.length - kept.length,
     faint: lights.length - ranked.length,
@@ -642,10 +645,10 @@ function joinLights(lights) {
   return [...joined.values()];
 }
 
-function lightCones(kept) {
+function lightCones(kept, most) {
   const profiles = [...new Set(kept.flatMap(({ profile }) => profile ?? []))];
   const shown = kept.filter(
-    ({ profile }) => !profile || profiles.indexOf(profile) < MAX_LIGHT_PROFILES
+    ({ profile }) => !profile || profiles.indexOf(profile) < most
   );
   if (!shown.some(({ profile }) => profile)) return { shown, cones: null };
   const curves = new Map(shown.map(({ profile, curve }) => [profile, curve]));
@@ -662,16 +665,22 @@ function lightCones(kept) {
   };
 }
 
-export function pointLightEntry(lights, centre, size) {
+export function pointLightEntry(
+  lights,
+  centre,
+  size,
+  cap = POINT_LIGHT_CAP,
+  mostProfiles = MAX_LIGHT_PROFILES
+) {
   const joined = joinLights(lights);
   const ranked = joined
     .filter((light) => brightnessOf(light) >= POINT_LIGHT_FLOOR)
     .toSorted((a, b) => shownOf(b) - shownOf(a));
-  const kept = ranked.slice(0, POINT_LIGHT_CAP);
-  const next = ranked[POINT_LIGHT_CAP];
+  const kept = ranked.slice(0, cap);
+  const next = ranked[cap];
   const same = (light) => shownOf(light) - shownOf(next) <= SAME * shownOf(next);
   if (next && !same(kept[0])) while (same(kept.at(-1))) kept.pop();
-  const { shown, cones } = lightCones(kept);
+  const { shown, cones } = lightCones(kept, mostProfiles);
   return {
     dropped: ranked.length - kept.length,
     faint: joined.length - ranked.length,
@@ -684,6 +693,51 @@ export function pointLightEntry(lights, centre, size) {
       ...light.map(round4),
     ]),
   };
+}
+
+function lightLists({ points, spots, planes }, { centre, size }, cap, mostProfiles) {
+  const spotted = spotLightEntry(spots, centre, size, cap);
+  const planed = planeLightEntry(planes, centre, size, cap);
+  const pointed = pointLightEntry(points, centre, size, cap, mostProfiles);
+  const inners = Object.fromEntries(
+    Object.entries({ points: pointed.inners, spots: spotted.inners, planes: planed.inners }).filter(
+      ([, own]) => own !== null
+    )
+  );
+  return {
+    spotted,
+    planed,
+    pointed,
+    inners: Object.keys(inners).length > 0 ? inners : null,
+    past: spotted.dropped + planed.dropped + pointed.dropped + pointed.profiled,
+  };
+}
+
+function everyLight(lit, frame, note) {
+  const every = lightLists(lit, frame, EVERY_LIGHT_CAP, EVERY_PROFILE_CAP);
+  const profiles = new Set([...lit.points, ...lit.spots].flatMap(({ profile }) => profile ?? []));
+  if (every.past > 0 || profiles.size > EVERY_PROFILE_CAP)
+    note(`past the ${EVERY_LIGHT_CAP} of a kind or ${EVERY_PROFILE_CAP} light profiles of the full list`);
+  return {
+    pointLights: every.pointed.entry,
+    ...(every.pointed.cones ? { pointCones: every.pointed.cones } : {}),
+    spotLights: every.spotted.entry,
+    ...(every.spotted.cones ? { spotCones: every.spotted.cones } : {}),
+    planeLights: every.planed.entry,
+    ...(every.inners ? { lightInners: every.inners } : {}),
+  };
+}
+
+export function moreLightLists(rest, sieged) {
+  const more = {};
+  for (const [hull, factions] of Object.entries(rest))
+    for (const [faction, own] of Object.entries(factions)) {
+      const held = sieged[hull]?.[faction] ?? own;
+      if (!own.past && !held.past) continue;
+      const changes = JSON.stringify(held.lights) !== JSON.stringify(own.lights);
+      more[`${hull}__${faction}`] = { ...own.lights, ...(changes ? { siege: held.lights } : {}) };
+    }
+  return more;
 }
 
 export async function pickPointLights({
@@ -704,6 +758,7 @@ export async function pickPointLights({
   const spotConesOf = {};
   const planeSetLights = {};
   const lightInners = {};
+  const everyLights = {};
   const left = new Map();
   const note = (what, hull) => left.set(what, (left.get(what) ?? new Set()).add(hull));
   for (const [hull, pick] of Object.entries(picks)) {
@@ -762,11 +817,6 @@ export async function pickPointLights({
           }
         }
       }
-      const spotted = spotLightEntry(aimed, pick.centre, pick.size);
-      if (spotted.entry.length > 0) (spotLights[hull] ??= {})[faction] = spotted.entry;
-      if (spotted.cones) (spotConesOf[hull] ??= {})[faction] = spotted.cones;
-      if (spotted.dropped > 0)
-        note(`the dimmest spotlight lights, past the ${POINT_LIGHT_CAP} a hull may carry`, hull);
       const planes = planeLights(
         pick.planes ?? [],
         colors,
@@ -775,21 +825,20 @@ export async function pickPointLights({
         parts[hull]
       );
       for (const part of planes.skipped) note(part, hull);
-      const planed = planeLightEntry(planes.lights, pick.centre, pick.size);
-      if (planed.entry.length > 0) (planeSetLights[hull] ??= {})[faction] = planed.entry;
-      const pointed = pointLightEntry(found, pick.centre, pick.size);
-      const { entry, cones, dropped, faint, profiled: unprofiled } = pointed;
-      const inners = Object.fromEntries(
-        Object.entries({ points: pointed.inners, spots: spotted.inners, planes: planed.inners })
-          .filter(([, own]) => own !== null)
-      );
-      if (Object.keys(inners).length > 0) (lightInners[hull] ??= {})[faction] = inners;
+      const lit = { points: found, spots: aimed, planes: planes.lights };
+      const lists = lightLists(lit, pick);
+      const { entry, cones, faint } = lists.pointed;
+      if (lists.spotted.entry.length > 0) (spotLights[hull] ??= {})[faction] = lists.spotted.entry;
+      if (lists.spotted.cones) (spotConesOf[hull] ??= {})[faction] = lists.spotted.cones;
+      if (lists.planed.entry.length > 0) (planeSetLights[hull] ??= {})[faction] = lists.planed.entry;
+      if (lists.inners) (lightInners[hull] ??= {})[faction] = lists.inners;
       if (entry.length > 0) (pointLights[hull] ??= {})[faction] = entry;
       if (cones) (pointCones[hull] ??= {})[faction] = cones;
-      if (unprofiled > 0)
-        note(`a light of more than the ${MAX_LIGHT_PROFILES} light profiles a hull may carry`, hull);
-      if (faint + spotted.faint > 0) note(`too faint to show, under a level of ${POINT_LIGHT_FLOOR}`, hull);
-      if (dropped > 0) note(`the dimmest, past the ${POINT_LIGHT_CAP} a hull may carry`, hull);
+      if (faint + lists.spotted.faint > 0) note(`too faint to show, under a level of ${POINT_LIGHT_FLOOR}`, hull);
+      (everyLights[hull] ??= {})[faction] = {
+        past: lists.past > 0,
+        lights: everyLight(lit, pick, (what) => note(what, hull)),
+      };
       if (riding.length > 0) (riders[hull] ??= {})[faction] = riding;
     }
   }
@@ -801,6 +850,7 @@ export async function pickPointLights({
     spotCones: spotConesOf,
     planeLights: planeSetLights,
     lightInners,
+    everyLights,
     problems: [...left].map(
       ([what, names]) => `point lights left out on ${listed([...names])}: ${what}`
     ),

@@ -79,14 +79,22 @@ export function unpackHull(data: ArrayBuffer): Hull {
   return { ...header, vertexData, indices };
 }
 
-export function heightSpan({ vertexData, centre, size }: Hull): [low: number, high: number] {
-  let low = Infinity;
-  let high = -Infinity;
-  for (let at = 1; at < vertexData.length; at += STRIDE) {
-    low = Math.min(low, vertexData[at]!);
-    high = Math.max(high, vertexData[at]!);
-  }
-  return low < high ? [(low - centre[1]!) / size, (high - centre[1]!) / size] : [-1, 1];
+export function hullBox({ vertexData, centre, size }: Hull): { low: number[]; high: number[] } {
+  const low = [Infinity, Infinity, Infinity];
+  const high = [-Infinity, -Infinity, -Infinity];
+  for (let at = 0; at < vertexData.length; at += STRIDE)
+    for (let axis = 0; axis < 3; axis++) {
+      const value = vertexData[at + axis]!;
+      if (value < low[axis]!) low[axis] = value;
+      if (value > high[axis]!) high[axis] = value;
+    }
+  const placed = (value: number, axis: number) => (value - centre[axis]!) / size;
+  return { low: low.map(placed), high: high.map(placed) };
+}
+
+export function heightSpan(hull: Hull): [low: number, high: number] {
+  const { low, high } = hullBox(hull);
+  return low[1]! < high[1]! ? [low[1]!, high[1]!] : [-1, 1];
 }
 
 function unfold(column: number, row: number, out: number[]): void {

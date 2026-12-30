@@ -20,12 +20,12 @@ _Recorded 2026-12-30. Counts are over 513 hulls and 3,518 hull and look pairs._
   warp. The viewer does not draw effect lights at speed or in warp, so nothing turns.
 - **Smart light sets driven by a curve** (41 hulls) are drawn at rest, their lamps keep their light profile, noise is
   held at its mean, and a haze light's saturation is applied.
-- **The 64 light cap.** 108 hulls now want more than 64 lights; 33 were at the cap before. On 74 of them, in at least
+- **The 64 light cap, for released viewers.** 108 hulls now want more than 64 lights; 33 were at the cap before. On 74 of them, in at least
   one look, the new lights push out some that were drawn. By the light that reaches the hull's vertices, what comes in
   is brighter than what goes out in all but 19 of 424 looks over the cap. Those 19 are 12 looks of the Upwell ship
   `uwi01` (loses up to 35% of its light in one look, 8% in its own), three Naglfar looks (up to 10%), two Nidhoggur
   looks (up to 24%) and two that lose 2% or less. The Mercenary Den loses the most in its own look: half of its old
-  light, for a little more new. The light grid of `20261230-043000-the-64-light-cap-stays-for-now.md` is what would
-  keep them all.
+  light, for a little more new. A viewer that reads `moreLights` keeps them all:
+  `20261230-060000-every-light-is-drawn-from-a-list-per-cell.md`.
 - **Not done.** The spotlights cast no shadow (390 of them ask for one). Pulsing lights are held at the mean of their
   loop.

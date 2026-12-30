@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   addGlows,
-  blendPointLights,
   ENGINE_LAMP,
-  HELD_PROFILES,
+  MAX_LIGHT_PROFILES,
   MAX_POINT_LIGHTS,
   packPointLights,
   placeRiderLamps,
+  pointLightFade,
   PROFILE_SAMPLES,
+  SPARE_LIGHTS,
 } from './pointLights.ts';
 import { placeBone, stillPose } from './pose.ts';
 import { skinShaders } from './shaders.ts';
@@ -15,11 +16,11 @@ import { skinShaders } from './shaders.ts';
 const light = (x: number, level = 1) => [x, 0.1, 0.2, 0.5, level, level / 2, 0];
 
 describe('packPointLights', () => {
-  it('splits each light into where it reaches and what it sheds, padded to the loop', () => {
+  it('splits each light into where it reaches and what it sheds, with room for those added as it plays', () => {
     const packed = packPointLights([...light(1), ...light(2, 4)]);
     expect(packed.count).toBe(2);
-    expect(packed.spots).toHaveLength(MAX_POINT_LIGHTS * 4);
-    expect(packed.hues).toHaveLength(MAX_POINT_LIGHTS * 4);
+    expect(packed.spots).toHaveLength((2 + SPARE_LIGHTS) * 4);
+    expect(packed.hues).toHaveLength((2 + SPARE_LIGHTS) * 4);
     expect([...packed.spots.slice(0, 8)].map((value) => Math.round(value * 10) / 10)).toEqual([
       1, 0.1, 0.2, 0.5, 2, 0.1, 0.2, 0.5,
     ]);
@@ -46,9 +47,9 @@ describe('packPointLights', () => {
     expect(packed.spots[(MAX_POINT_LIGHTS - 1) * 4]).toBe(MAX_POINT_LIGHTS - 1);
   });
 
-  it('has room for 40 lights', () => {
-    const packed = packPointLights(Array.from({ length: 40 }, (_, i) => light(i)).flat());
-    expect(packed.count).toBe(40);
+  it('has room for every light of a carrier', () => {
+    const packed = packPointLights(Array.from({ length: 736 }, (_, i) => light(i)).flat());
+    expect(packed.count).toBe(736);
   });
 
   it('lights nothing for a hull without the key or with an entry it cannot read', () => {
@@ -83,7 +84,7 @@ describe('packPointLights with cones', () => {
     expect([...packed.aims.slice(0, 8)]).toEqual([0, 1, 0, 0, 1, 0, 0, 1]);
     expect(packed.profiles[0]).toBe(0.5);
     expect(packed.profiles[PROFILE_SAMPLES]).toBe(1);
-    expect(packed.block).toHaveLength(MAX_POINT_LIGHTS * 16 + HELD_PROFILES * PROFILE_SAMPLES);
+    expect(packed.profiles).toHaveLength(MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
   });
 
   it('lights a lamp all round when its cone cannot be read', () => {
@@ -118,10 +119,10 @@ describe('packPointLights with spotlight lights', () => {
 
   it('keeps the brightest of both kinds when they pass the loop', () => {
     const points = Array.from({ length: MAX_POINT_LIGHTS }, (_, i) => light(i, 2)).flat();
-    const packed = packPointLights(points, undefined, [...spot(100, 5), ...spot(101, 1)]);
+    const packed = packPointLights(points, undefined, [...spot(-100, 5), ...spot(-101, 1)]);
     expect(packed.count).toBe(MAX_POINT_LIGHTS);
-    expect(packed.spots[0]).toBe(100);
-    expect([...packed.spots].includes(101)).toBe(false);
+    expect(packed.spots[0]).toBe(-100);
+    expect([...packed.spots].includes(-101)).toBe(false);
   });
 
   it('drops a spot it cannot read', () => {
@@ -141,7 +142,7 @@ describe('the point lights of the hull shader', () => {
 
   it('dims a light near its glowing core by 1 - min(inner / d, 0.8) and widens its highlight by that to the fourth', () => {
     const [, fragment] = skinShaders;
-    expect(fragment).toContain('float glow = clamp(pointSpreads[i].w * spot.w / span, 0.0, MOST_GLOW);');
+    expect(fragment).toContain('float glow = clamp(hue.w * spot.w / span, 0.0, MOST_GLOW);');
     expect(fragment).toContain('float widened = glow * glow * glow * glow;');
     expect(fragment).toContain('fall * (1.0 - glow) * nl');
     expect(fragment).toContain('min(roughness * roughness + widened, 1.0)');
@@ -149,7 +150,7 @@ describe('the point lights of the hull shader', () => {
 
   it('keeps the lights fixed to the hull off the parts that move, as nothing shadows them, and lets the lights that ride a part reach them', () => {
     expect(skinShaders[0]).toContain('lampLit = bone < 0.5 ? 1.0 : 0.0;');
-    expect(skinShaders[1]).toContain('dot(normal, toLight) * max(lampLit, pointSpreads[i].z)');
+    expect(skinShaders[1]).toContain('dot(normal, toLight) * max(lampLit, rides)');
   });
 });
 
@@ -177,15 +178,15 @@ describe('packPointLights with glowing cores', () => {
     const before = packPointLights(light(1), null, spot);
     expect([core(before, 0), core(before, 1)]).toEqual([0, 0]);
     const wrong = packPointLights(light(1), null, spot, null, null, null, { points: [0.5, 0.5] });
-    expect([...wrong.block]).toEqual([...before.block]);
+    expect(wrong).toEqual(before);
   });
 
   it('marks the lights the engines throw, which grow in reach and brightness with their burn', () => {
     const packed = packPointLights(light(1), null, null, null, null, light(5), { extra: [ENGINE_LAMP] });
     expect([core(packed, 0), core(packed, 1)]).toEqual([0, ENGINE_LAMP]);
-    expect(core(blendPointLights(packed, packed, 0.5), 1)).toBe(ENGINE_LAMP);
+    expect(core(pointLightFade(packed, packed)(0.5), 1)).toBe(ENGINE_LAMP);
     const [, fragment] = skinShaders;
-    expect(fragment).toContain('float gain = pointSpreads[i].w < 0.0 ? engineGain : 1.0;');
+    expect(fragment).toContain('? engineGain : 1.0;');
     expect(fragment).toContain('spot.w *= gain;');
     expect(fragment).toContain('bounced * (gain * fall');
   });
@@ -193,7 +194,7 @@ describe('packPointLights with glowing cores', () => {
   it('ranks by what the core leaves and keeps the core while siege blends in', () => {
     const packed = packPointLights(light(1, 4), null, spot, null, null, null, { points: [1] });
     expect([core(packed, 0), core(packed, 1)]).toEqual([0, 1]);
-    expect(core(blendPointLights(packed, packed, 0.5), 1)).toBe(1);
+    expect(core(pointLightFade(packed, packed)(0.5), 1)).toBe(1);
   });
 });
 
@@ -293,21 +294,28 @@ describe('spotlights with a light profile', () => {
   });
 });
 
-describe('blendPointLights', () => {
+describe('pointLightFade', () => {
   const rest = packPointLights([0, 0, 0, 1, 0.4, 0, 0, 1, 0, 0, 1, 0, 0.2, 0]);
   const siege = packPointLights([0, 0, 0, 1, 0.8, 0, 0, 2, 0, 0, 1, 0, 0, 0.6]);
 
   it('mixes a lamp both lists hold and fades in and out those only one holds', () => {
-    const { count, hues } = blendPointLights(rest, siege, 0.5);
+    const { count, hues } = pointLightFade(rest, siege)(0.5);
     expect(count).toBe(3);
     const shown = Array.from({ length: count }, (_, i) =>
       [...hues.subarray(i * 4, i * 4 + 3)].map((value) => Number(value.toFixed(2)))
     );
     expect(shown).toEqual([
       [0.6, 0, 0],
-      [0, 0, 0.3],
       [0, 0.1, 0],
+      [0, 0, 0.3],
     ]);
+  });
+
+  it('only recolours the lights as it goes, so their places are found once', () => {
+    const fade = pointLightFade(rest, siege);
+    const before = fade(0.25);
+    expect(fade(0.75)).toBe(before);
+    expect(before.hues[0]).toBeCloseTo(0.7, 5);
   });
 });
 
@@ -321,7 +329,7 @@ describe('addGlows', () => {
     expect([...packed.aims.subarray(8, 12)]).toEqual([0, 0, 0, -1]);
     expect([...packed.spreads.subarray(8, 12)]).toEqual([0, 0, 0, 0.5]);
     expect(packed.count).toBe(2);
-    expect(addGlows(packed, Array(99).fill(glow))).toBe(MAX_POINT_LIGHTS);
+    expect(addGlows(packed, Array(99).fill(glow))).toBe(2 + SPARE_LIGHTS);
     expect(addGlows(packed, [])).toBe(2);
   });
 });

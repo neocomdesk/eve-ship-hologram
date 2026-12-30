@@ -81,7 +81,7 @@ import {
   pickEffects,
   parseFactionGroups,
 } from './lib/hologramEffects.mjs';
-import { pickPointLights, unflownProblems } from './lib/hologramPointLights.mjs';
+import { moreLightLists, pickPointLights, unflownProblems } from './lib/hologramPointLights.mjs';
 import { derivedParts, derivedSpins } from './lib/hologramDerived.mjs';
 import { gatherRiders, riderEntries } from './lib/hologramRiders.mjs';
 import {
@@ -687,6 +687,7 @@ const {
   spotCones,
   planeLights,
   lightInners,
+  everyLights,
   riders: lampRiders,
   problems: pointLightProblems,
 } = await pickPointLights({
@@ -1425,6 +1426,13 @@ const pointConesInSiege = conesOf(pointLightsInSiege, siegeLit.pointCones);
 const spotLightsInSiege = changed(siegeLit.spotLights, spotLights);
 const spotConesInSiege = conesOf(spotLightsInSiege, siegeLit.spotCones);
 const lightInnersInSiege = changed(siegeLit.lightInners, lightInners);
+const moreLights = {};
+for (const [key, lists] of Object.entries(moreLightLists(everyLights, siegeLit.everyLights))) {
+  const text = JSON.stringify(lists);
+  const name = `lights-${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  await writeFile(join(out, 'effects', `${name}.json`), text);
+  moreLights[key] = name;
+}
 const riderSets = {};
 for (const [key, entry] of Object.entries(riders)) {
   const text = JSON.stringify(entry);
@@ -1495,6 +1503,7 @@ const byKey = {
   effectsInSiege,
   spotlights,
   lookLights,
+  moreLights,
 };
 const byHull = {
   pointLights,
@@ -1617,6 +1626,7 @@ await writeFile(
     spotConesInSiege,
     lightInners,
     lightInnersInSiege,
+    moreLights,
     lookLights,
     fog,
     fogInWarp,

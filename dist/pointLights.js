@@ -1,6 +1,6 @@
-export const MAX_POINT_LIGHTS = 64;
-export const MAX_LIGHT_PROFILES = 4;
-export const HELD_PROFILES = 8;
+export const SPARE_LIGHTS = 64;
+export const MAX_POINT_LIGHTS = 4095 - SPARE_LIGHTS;
+export const MAX_LIGHT_PROFILES = 32;
 export const PROFILE_SAMPLES = 32;
 export const LIGHT_FLOATS = 7;
 const SPOT_FLOATS = 12;
@@ -11,11 +11,12 @@ const OMNI = [0, 0, 0, -1];
 const ROUND = [0, 0, 0, 0];
 const MOST_GLOW = 0.8;
 export const ENGINE_LAMP = -1;
+export const MOST_ENGINE_GAIN = 4;
 export const glowShare = (inner = 0) => 1 - Math.min(Math.max(inner, 0), MOST_GLOW);
 const finite = (value) => typeof value === 'number' && isFinite(value);
-function readProfiles(cones, most = MAX_LIGHT_PROFILES) {
+function readProfiles(cones) {
     const profiles = cones?.profiles;
-    if (!Array.isArray(profiles) || profiles.length > most)
+    if (!Array.isArray(profiles) || profiles.length > MAX_LIGHT_PROFILES)
         return null;
     const read = profiles.filter((curve) => Array.isArray(curve) &&
         curve.length === PROFILE_SAMPLES &&
@@ -71,7 +72,7 @@ function spotLit(entry, inners, cones, floats = SPOT_FLOATS) {
     if (!Array.isArray(entry) || entry.length % floats !== 0)
         return [];
     const lit = [];
-    const curves = readProfiles(cones, HELD_PROFILES) ?? [];
+    const curves = readProfiles(cones) ?? [];
     const of = cones?.of;
     for (let at = 0; at < entry.length; at += floats) {
         const light = entry.slice(at, at + floats);
@@ -121,20 +122,16 @@ function planeLit(entry, inners) {
 }
 const brightest = (lit) => Math.max(...lit.hue) * glowShare(lit.inner);
 function packedLights(shown) {
-    const lights = MAX_POINT_LIGHTS * 4;
-    const block = new Float32Array(lights * 4 + HELD_PROFILES * PROFILE_SAMPLES);
-    const spots = block.subarray(0, lights);
-    const hues = block.subarray(lights, lights * 2);
-    const aims = block.subarray(lights * 2, lights * 3);
-    const profiles = block.subarray(lights * 3, block.length - lights);
-    const spreads = block.subarray(block.length - lights);
+    const four = () => new Float32Array((shown.length + SPARE_LIGHTS) * 4);
+    const [spots, hues, aims, spreads] = [four(), four(), four(), four()];
+    const profiles = new Float32Array(MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
     const held = [];
     const profileOf = (curve) => {
         const key = JSON.stringify(curve);
         const known = held.indexOf(key);
         if (known >= 0)
             return known;
-        if (held.length === HELD_PROFILES)
+        if (held.length === MAX_LIGHT_PROFILES)
             return -1;
         profiles.set(curve, held.length * PROFILE_SAMPLES);
         return held.push(key) - 1;
@@ -149,7 +146,7 @@ function packedLights(shown) {
         if (part)
             riders.push({ slot: i, part, spot: spot.slice(0, 3), aim: aim.slice(0, 3) });
     });
-    return { count: shown.length, block, spots, hues, aims, profiles, spreads, riders };
+    return { count: shown.length, spots, hues, aims, profiles, spreads, riders };
 }
 export function packPointLights(entry, cones, spotEntry, riderEntry, planeEntry, extraEntry, inners = {}, spotCones = {}) {
     const spotted = [
@@ -166,7 +163,7 @@ export function packPointLights(entry, cones, spotEntry, riderEntry, planeEntry,
     return packedLights(shown);
 }
 export function addGlows({ count, spots, hues, aims, spreads }, glows) {
-    const added = glows.slice(0, MAX_POINT_LIGHTS - count);
+    const added = glows.slice(0, SPARE_LIGHTS);
     added.forEach(({ spot, hue, inner }, i) => {
         const at = (count + i) * 4;
         spots.set(spot, at);
@@ -176,7 +173,8 @@ export function addGlows({ count, spots, hues, aims, spreads }, glows) {
     });
     return count + added.length;
 }
-function unpacked(lights, share) {
+const DARK = [0, 0, 0];
+function unpacked(lights) {
     const four = (from, i) => [...from.subarray(i * 4, i * 4 + 4)];
     const riders = new Map(lights.riders.map((rider) => [rider.slot, rider]));
     return Array.from({ length: lights.count }, (_, i) => {
@@ -187,9 +185,7 @@ function unpacked(lights, share) {
         return {
             spot: [...(rider?.spot ?? [x, y, z]), radius],
             aim: [...(rider?.aim ?? [ax, ay, az]), -1],
-            hue: four(lights.hues, i)
-                .slice(0, 3)
-                .map((value) => value * share),
+            hue: four(lights.hues, i).slice(0, 3),
             spread: four(lights.spreads, i),
             inner: lights.spreads[i * 4 + 3],
             ...(profile < 0 ? {} : { curve: [...curve] }),
@@ -197,16 +193,25 @@ function unpacked(lights, share) {
         };
     });
 }
-export function blendPointLights(from, to, along) {
+export function pointLightFade(from, to) {
     const lit = new Map();
-    for (const light of [...unpacked(from, 1 - along), ...unpacked(to, along)]) {
-        const { spot, aim, spread, part, curve } = light;
-        const place = JSON.stringify([spot, aim, spread, part, curve]);
-        const held = lit.get(place);
-        const hue = light.hue.map((value, i) => value + (held?.hue[i] ?? 0));
-        lit.set(place, { ...light, hue });
+    const place = ({ spot, aim, spread, part, curve }) => JSON.stringify([spot, aim, spread, part, curve]);
+    const plus = (hue, more) => hue.map((value, i) => value + more[i]);
+    for (const light of unpacked(from)) {
+        const held = lit.get(place(light));
+        lit.set(place(light), { ...light, hue: plus(light.hue, held?.hue ?? DARK), after: DARK });
     }
-    return packedLights([...lit.values()].toSorted((a, b) => brightest(b) - brightest(a)).slice(0, MAX_POINT_LIGHTS));
+    for (const light of unpacked(to)) {
+        const held = lit.get(place(light));
+        const after = plus(light.hue, held?.after ?? DARK);
+        lit.set(place(light), { ...light, hue: held?.hue ?? DARK, after });
+    }
+    const shown = [...lit.values()].slice(0, MAX_POINT_LIGHTS);
+    const packed = packedLights(shown);
+    return (along) => {
+        shown.forEach(({ hue, after }, i) => packed.hues.set(hue.map((value, axis) => value * (1 - along) + after[axis] * along), i * 4));
+        return packed;
+    };
 }
 function turned(turns, part, [px, py, pz]) {
     const x = turns[part * 4];

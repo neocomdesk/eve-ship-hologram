@@ -92,6 +92,13 @@ Every file under a folder carries a hash of its content in its name, except `bac
 The spotlights (`spotlights` in `skins.json`) are `effects/spotlights-<hull>.<hash>.json`, one per hull and faction that
 draw differently, with their cone and glow textures beside them.
 
+`moreLights.<hull>__<faction>` in `skins.json` names `effects/lights-<hull>.<hash>.json`, there only when the hull
+lights itself with more than the 64 lights of a kind, or the 4 light profiles, that `skins.json` lists for released
+viewers. It holds every light, in the shapes of `pointLights`, `pointCones`, `spotLights`, `spotCones`, `planeLights` and
+`lightInners`, and the same again under `siege` when siege changes them. A riders file does the same with `moreLamps`,
+`moreLampInners` and `moreLampCones`. A released viewer reads neither. See
+`decisions/20261230-060000-every-light-is-drawn-from-a-list-per-cell.md`.
+
 Layers that read a cube map or a 3D texture are `cubeLayers` and `volumeLayers` in an effect set (textures named
 `…-cube0` to `-cube5` and `…-volume`). See `decisions/20261229-270000-cube-map-and-3d-texture-layers.md`.
 
@@ -501,6 +508,6 @@ straight behind, evenly in `(1 − cos θ) / 2`. A client that cannot read an ai
 See `decisions/20261214-060000-lamps-light-a-cone-along-their-profile.md`.
 
 `spotCones.<hull>.<faction>` (`spotConesInSiege` in siege, `lampCones` in a rider file) is `{ profiles, of }`,
-present when a kept spotlight has a light profile. `profiles` holds at most 8 curves like those of
+present when a kept spotlight has a light profile. `profiles` holds at most 32 curves like those of
 `pointCones`; `of` is one index into them for each light of `spotLights`, or -1. A client that ignores the key draws the
 cone alone. See `decisions/20261230-070000-spotlights-in-effect-files-light-the-hull.md`.

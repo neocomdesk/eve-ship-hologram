@@ -236,6 +236,7 @@ interface SkinIndex {
     effectsInWarp?: Record<string, string>;
     spotlights?: Record<string, string>;
     lookLights?: Record<string, string>;
+    moreLights?: Record<string, string>;
     pointLights?: Record<string, Record<string, unknown>>;
     pointCones?: Record<string, Record<string, unknown>>;
     spotLights?: Record<string, Record<string, unknown>>;
