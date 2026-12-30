@@ -201,9 +201,6 @@ it; none stops the build.
   and point lamps are not cast) and `the lights on a moving part` (eleven hulls). Other parts name a kind of
   light or modifier `restSmartLights` in `pipeline/lib/hologramSmartLights.mjs` refuses; draw it there, with
   a test, from what the game does with it.
-- `smart lights drawn with N flares narrowed to 0.12 of the hull on M hulls (<three of them>)`: a halo
-  flare wider than that would haze the whole ship, so it is drawn that wide (`WIDEST_FLARE`): its bright core
-  stays as the lamp, its halo no longer covers the hull. The fleet count was not measured.
 - `smart lights not drawn on N hulls (<three of them>): <reason>`: a hull's light set file could not be
   opened or read, a child set could not be read, or `the faction <name> has no colours`. Expected today for
   the two Triglavian frigate hulls only, whose shared file is not in the resource index.

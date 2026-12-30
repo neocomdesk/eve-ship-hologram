@@ -14,8 +14,8 @@ _Recorded 2026-12-14._
 - **Each spotlight has a sprite and a flare at its source** (`spotlightglowpool.fx`, CCP's 2 sprite quads): the sprite
   is `spriteScale.x` square, the flare `spriteScale.y × spriteScale.z`, both shrunk by how far the spotlight faces
   away (`max(0.15, facing)` for the sprite, `facing` for the flare), textured with the set's `glowTextureResPath`.
-  Both are laid in the camera's plane at the source's own depth, as the disassembled vertex shader does, so the hull
-  hides what lies behind it. They are not pulled toward the eye: that drew each one whole, over the hull it sits on.
+  Both are laid in the camera's plane at the source's own depth, as the disassembled vertex shader does. The
+  hull hides them by `20261229-260000-halos-fade-by-the-depth-map.md`.
   The colour's alpha in the shader is the ship's activation strength (1 at rest), and the other factor is the booster
   gain of items with `boosterGainInfluence`; neither dims a resting lamp.
 - **Colours are CCP's** (`EveSOF.SetupSpotlightSets`). On a SOF6 hull: the faction colour of the item's colour type

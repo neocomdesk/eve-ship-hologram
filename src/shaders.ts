@@ -22,6 +22,7 @@ uniform mat3 view;
 uniform vec2 screenShape;
 
 const float FOCAL = 1.762;
+const float SHARPER = -1.0;
 const float SHOULDER = 4.5;
 const float SHOULDER_STRAIGHT = 0.2;
 
@@ -305,6 +306,32 @@ const vec2 CORNERS[6] = vec2[6](vec2(0.0), vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(
 out vec2 at;
 out vec3 hue;
 `;
+export const LAMP_TAPS = [
+  [1.06066, 0],
+  [-1.354633, 1.240955],
+  [0.207348, -2.362627],
+  [1.707429, 2.227036],
+  [-3.133339, -0.554242],
+  [2.968172, -1.888109],
+  [-0.992792, 3.693151],
+  [-1.893372, -3.645565],
+  [4.107854, 1.500178],
+  [-4.273535, 1.764056],
+  [2.060125, -4.402372],
+  [1.522383, 4.853591],
+  [-4.58848, -2.659106],
+  [5.382802, -1.183404],
+  [-3.285033, 4.672639],
+  [-0.75893, -5.856537],
+] as const;
+export const LAMP_RAMP_METRES = 8;
+const depthOf = `
+uniform highp sampler2D sceneDepth;
+float depthAt(ivec2 pixel) {
+  float stored = texelFetch(sceneDepth, clamp(pixel, ivec2(0), textureSize(sceneDepth, 0) - 1), 0).r;
+  return 0.05 / max(1.0 - stored, 1e-7);
+}
+`;
 const spotlightFragment = `${common}
 in vec2 at;
 in vec3 hue;
@@ -339,6 +366,20 @@ void main() {
 export const spotlightGlowShaders: Shaders = [
   `${common}
 ${spotlightInstance}
+${depthOf}
+const vec2 TAPS[${LAMP_TAPS.length}] = vec2[](${LAMP_TAPS.map(([x, y]) => `vec2(${x.toFixed(6)}, ${y.toFixed(6)})`).join(', ')});
+
+float openness(vec3 seen) {
+  vec2 middle = (seen.xy * FOCAL * screenShape / seen.z * 0.5 + 0.5) * vec2(textureSize(sceneDepth, 0));
+  float hidden = 0.0;
+  for (int i = 0; i < TAPS.length(); i++) {
+    float surface = depthAt(ivec2(floor(middle + TAPS[i] * vec2(1.0, -1.0))));
+    hidden += smoothstep(0.0, 1.0, 0.5 + (seen.z - surface) * size / ${LAMP_RAMP_METRES.toFixed(1)});
+  }
+  float open = 1.0 - hidden / float(TAPS.length());
+  return open * open;
+}
+
 void main() {
   int quad = gl_VertexID / 6;
   vec2 corner = CORNERS[gl_VertexID % 6];
@@ -353,9 +394,10 @@ void main() {
   float facing = dot(toEye, normalize(axis));
   vec2 extent = quad == 0 ? sprite.xx * min(max(0.15, facing), 1.0) : sprite.yz * clamp(facing, 0.0, 1.0);
   vec3 seen = view * (source - eye);
+  float open = seen.z > 0.0 ? openness(seen) : 0.0;
   seen.xy += (corner - 0.5) * extent;
   at = vec2(corner.x, 1.0 - corner.y);
-  hue = quad == 0 ? spriteHue.rgb : flareHue.rgb;
+  hue = (quad == 0 ? spriteHue.rgb : flareHue.rgb) * open;
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }`,
   spotlightFragment,
@@ -937,7 +979,6 @@ in vec3 facing;
 in vec3 hue;
 in vec4 layerAt;
 in vec2 maskAt;
-const float SHARPER = -1.0;
 uniform sampler2D layer1;
 uniform sampler2D layer2;
 uniform sampler2D mask;
@@ -1161,12 +1202,12 @@ out vec4 colour;
 
 void main() {
   float lit = perVertex > 0.5 ? edge : edgeLight(normalize(eye - point), normalize(outward));
-  vec4 second = mix(texture(layer2, layerAt.zw), vec4(1.0), single);
-  vec4 map = texture(layer1, layerAt.xy) * second * texture(mask, maskAt);
+  vec4 second = mix(texture(layer2, layerAt.zw, SHARPER), vec4(1.0), single);
+  vec4 map = texture(layer1, layerAt.xy, SHARPER) * second * texture(mask, maskAt, SHARPER);
   vec3 shone = map.rgb * tint * lit;
   float covered = map.a * alpha;
   if (dual > 0.5) {
-    vec4 more = texture(layer3, layerAt2.xy) * texture(layer4, layerAt2.zw) * texture(mask2, maskAt2);
+    vec4 more = texture(layer3, layerAt2.xy, SHARPER) * texture(layer4, layerAt2.zw, SHARPER) * texture(mask2, maskAt2, SHARPER);
     shone += more.rgb * tint2 * edge2;
     covered = covered * lit + more.a * alpha2 * edge2;
   }
@@ -1243,6 +1284,8 @@ layout(location = 4) in vec4 ride;
 ${ridden}
 out vec2 at;
 out vec3 hue;
+out float away;
+flat out float girth;
 flat out int soft;
 
 const float QUARTER_TURNS = 0.63661977;
@@ -1258,26 +1301,37 @@ void main() {
   if (halo) spot += vec3(turn.xy, -turn.z) * kept * view;
   vec3 seen = view * (spot - eye);
   float ahead = asin(clamp(seen.z / length(seen), 0.0, 1.0)) * QUARTER_TURNS;
-  float away = aim.w > 0.0 ? 1.0 - front : front;
-  hue = mix(glow.yzw, turn.xyz, away * turn.w) * (1.0 - abs(aim.w) * away) * ahead * ahead;
+  float averted = aim.w > 0.0 ? 1.0 - front : front;
+  hue = mix(glow.yzw, turn.xyz, averted * turn.w) * (1.0 - abs(aim.w) * averted) * ahead * ahead;
   soft = ride.w > 0.5 ? 2 : int(place.w < 0.0);
   if (ride.z > 0.5) {
     vec3 offset = (at.x - 0.5) * aim.xyz + (at.y - 0.5) * turn.xyz;
     seen += vec3(offset.xy, -offset.z);
-  } else seen.xy += (at - 0.5) * vec2(abs(place.w), glow.x) * kept;
+    girth = min(length(aim.xyz), length(turn.xyz));
+  } else {
+    seen.xy += (at - 0.5) * vec2(abs(place.w), glow.x) * kept;
+    girth = min(abs(place.w), glow.x) * kept;
+  }
+  away = seen.z;
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }`,
   `${common}
 in vec2 at;
 in vec3 hue;
+in float away;
+flat in float girth;
 flat in int soft;
 uniform float fill;
 out vec4 colour;
 
+${depthOf}
 ${cardGlowGlsl}
 
 void main() {
-  float reach = min(length(2.0 * (at - 0.5)), 1.0);
+  float sunk = away - depthAt(ivec2(gl_FragCoord.xy));
+  if (soft == 1 && sunk > 0.0) discard;
+  float deep = soft == 1 ? 0.0 : clamp(sunk / max(girth, 1e-6), 0.0, 1.0);
+  float reach = min(length(2.0 * vec3(at - 0.5, deep)), 1.0);
   float glare = soft == 1 ? cardGlow(reach)
     : soft == 2 ? inversesqrt(reach + 0.1) - 0.953463
     : (1.0 / (reach + 0.001) - 0.999001) * 1.001;
@@ -1397,13 +1451,13 @@ void main() {
 
 export const particleOut = `
 uniform float fill;
-uniform float darken;
+uniform float covers;
 out vec4 colour;
 
 void shine(vec3 light, float alpha) {
-  colour = darken > 0.0
-    ? vec4(0.0, 0.0, 0.0, alpha * fill)
-    : vec4(light * fill, max(light.r, max(light.g, light.b)) > 0.004 ? ${PLANE_COVER} : 0.0);
+  colour = covers > 0.0
+    ? vec4(0.0, 0.0, 0.0, max(light.r, max(light.g, light.b)) > 0.004 ? ${PLANE_COVER} : 0.0)
+    : vec4(light, clamp(alpha, 0.0, 1.0)) * fill;
 }
 `;
 

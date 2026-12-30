@@ -27,7 +27,6 @@ export const SMART_FLARE_MORE = 416;
 export const SMART_BEAM_MORE = 72;
 const CAPS = { flares: SMART_FLARE_CAP, beams: SMART_BEAM_CAP };
 const MORE_CAPS = { flares: SMART_FLARE_MORE, beams: SMART_BEAM_MORE };
-export const WIDEST_FLARE = 0.12;
 const TURNS_TO_EYE = 2;
 const WHITE = [1, 1, 1, 1];
 const UNIT = [1, 1, 1];
@@ -427,7 +426,6 @@ export async function pickSmartLights({
   const riders = {};
   const left = new Map();
   const refused = new Map();
-  const wide = { flares: 0, hulls: new Set() };
   const note = (what, hull, notes = left) =>
     notes.set(what, (notes.get(what) ?? new Set()).add(hull));
   for (const [hull, { sets, locatorSets, centre, size }] of Object.entries(picks)) {
@@ -465,22 +463,9 @@ export async function pickSmartLights({
           }
         }
       }
-      const widest = WIDEST_FLARE * size;
-      const narrowed = (flare) => {
-        const width = Math.max(...flare.size);
-        if (width <= widest) return flare;
-        return { ...flare, size: flare.size.map((side) => (side * widest) / width) };
-      };
-      found.flares = found.flares.map((flare) => {
-        if (Math.max(...flare.size) > widest) {
-          wide.flares += 1;
-          wide.hulls.add(hull);
-        }
-        return narrowed(flare);
-      });
       const still = (light) => !light.part;
       const warp = {
-        flares: warped.flares.filter(still).map(narrowed),
+        flares: warped.flares.filter(still),
         beams: warped.beams.filter(still),
       };
       const riding = { flares: [], beams: [], lamps: [] };
@@ -506,11 +491,6 @@ export async function pickSmartLights({
     riders,
     problems: [
       ...lines(left, (hulls, what) => `smart lights drawn without ${what} on ${hulls}`),
-      ...(wide.flares > 0
-        ? [
-            `smart lights drawn with ${wide.flares} flares narrowed to ${WIDEST_FLARE} of the hull on ${listed([...wide.hulls])}`,
-          ]
-        : []),
       ...lines(refused, (hulls, why) => `smart lights not drawn on ${hulls}: ${why}`),
     ],
   };

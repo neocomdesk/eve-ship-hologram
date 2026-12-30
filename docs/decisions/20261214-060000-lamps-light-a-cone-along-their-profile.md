@@ -1,4 +1,4 @@
-# Scope decisions — Lamps light a cone along their profile, and halo flares are narrowed
+# Scope decisions — Lamps light a cone along their profile
 
 _Recorded 2026-12-14 · neocom-desk issue #7467._
 
@@ -31,12 +31,6 @@ _Recorded 2026-12-14 · neocom-desk issue #7467._
 - **The data is additive.** `pointCones` sits beside `pointLights`, aligned by index; `pointLights` keeps
   seven numbers a light. A client from before reads the first 16 lights, lamps among them, and lights each all
   round.
-- **A halo flare wider than 0.12 of the hull is narrowed to that width, not dropped.** The old rule dropped
-  flares wider than 0.75. The Perseverance's 80 m `FacingFlare` was 0.68 of the hull and hazed the ship
-  head-on like a dome. Dropping it also removed the small bright lamp its core draws; narrowing keeps the lamp
-  and its glow and removes the dome. 0.12 was chosen by eye against the head-on capture, from 0.75 (dome),
-  0.5 (lamp lost), 0.25 (a halo the size of the bridge) and 0.12. It applies to every hull with smart lights:
-  on the Rifter the two 40 m flares become 8 m. Shawn chooses the final value.
 - **Not done.** The beam's `UBER_DEPTH_ON` depth fade is still ignored. The smart light sets' own spot and
   point lights, effect spot lights, spotlight-item lights and banner lights are not cast.
 - **Not verified.** The lamp axis against CCP's shader. A phone's frame time with 32 lights. Any hull but the

@@ -5,8 +5,6 @@ type Rgb = [number, number, number];
 const TRIGLAVIAN_RED: Rgb = [0.0235, 0.0039, 0.0039];
 const TRIGLAVIAN_OLIVE_FRESNEL: Rgb = [0.0352, 0.0547, 0.0313];
 const TRIGLAVIAN_OLIVE: Rgb = [0.15, 0.14, 0.068];
-const TRIGLAVIAN_SALMON_GLOW: Rgb = [4, 1.773, 1.192];
-const TRIGLAVIAN_RED_GLOW: Rgb = [2.5, 0.06, 0.02];
 const TRIGLAVIAN_ORANGE_FLAME: Rgb = [10.5022, 6.3013, 3.8302];
 
 const near = (a: Rgb, b: readonly number[]) => a.every((value, i) => Math.abs(value - b[i]!) < 0.0005);
@@ -16,7 +14,6 @@ const isTriglavianHull = ({ diffuse, fresnel }: SkinMaterial) =>
 
 const fixedArea = <Area extends AreaColors>(area: Area): Area => ({
   ...area,
-  glow: near(TRIGLAVIAN_SALMON_GLOW, area.glow) ? TRIGLAVIAN_RED_GLOW : area.glow,
   materials: area.materials.map((material) =>
     isTriglavianHull(material) ? { ...material, diffuse: TRIGLAVIAN_OLIVE } : material
   ) as Area['materials'],

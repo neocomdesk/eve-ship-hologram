@@ -73,6 +73,25 @@ const row = (overrides = {}) => ({
 });
 
 describe('fogEntry', () => {
+  it("shares a full particle pool between the system's emitters", () => {
+    const entry = (rates, maxParticleCount) =>
+      fogEntry(
+        [
+          row({
+            rates,
+            emitters: rates.map(steam),
+            systems: [{ ...row().systems[0], maxParticleCount }],
+          }),
+        ],
+        [0, 0, 0],
+        100
+      ).draws[0].emitters;
+    const full = entry([1, 3], 6);
+    expect(full.map((emitter) => emitter[20])).toEqual([0.25, 0.75]);
+    expect(full.map((emitter) => emitter[FOG_FLOATS - 1])).toEqual([2, 6]);
+    expect(entry([1, 3], 24).map((emitter) => emitter[20])).toEqual([1, 3]);
+  });
+
   it('places an at-rest fog emitter in the hull frame, sized by its world scale', () => {
     const { draws, skipped } = fogEntry([row()], [0, 0, 50], 10);
     expect(skipped).toEqual([]);

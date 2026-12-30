@@ -15,6 +15,3 @@ _Recorded 2026-12-29._
   "drawn after the tone pass" in `20261214-150000`.
 - **The tone pass draws straight to the canvas** and does not divide by cover: the game also tones the resolved
   picture. The copy pass is gone.
-- **Open.** The Archon's two rows of five lamps still have a halo about twice as strong as in the owner's recording.
-  It comes from the spotlight sprite. Its size, facing, colour, texture and activation match the engine's source and
-  shader, so nothing is tuned by eye.

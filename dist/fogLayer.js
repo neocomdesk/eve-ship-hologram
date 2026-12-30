@@ -1,5 +1,5 @@
 import { FOG_INSTANCE_FLOATS, packFog, } from "./fog.js";
-import { addingLight, createProgram, createTextureMemo } from "./gl.js";
+import { addingLight, createProgram, createTextureMemo, drawOver } from "./gl.js";
 import { fogShaders, maskShaders } from "./shaders.js";
 const FLOAT_BYTES = 4;
 const INSTANCE_BYTES = FOG_INSTANCE_FLOATS * FLOAT_BYTES;
@@ -51,17 +51,6 @@ export function createFogLayer(gl) {
             gl.activeTexture(gl.TEXTURE0 + unit);
             gl.bindTexture(gl.TEXTURE_2D, texture);
         });
-    };
-    const passes = (darkens, program, count) => {
-        const darken = program.uniform('darken');
-        if (darkens) {
-            gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-            gl.uniform1f(darken, 1);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-            gl.blendFunc(gl.ONE, gl.ONE);
-        }
-        gl.uniform1f(darken, 0);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     };
     const common = (program, time, fill) => {
         gl.uniform1f(program.uniform('time'), time);
@@ -124,7 +113,7 @@ export function createFogLayer(gl) {
                     gl.uniform1f(motion.uniform('loop'), shape[4]);
                     gl.uniform3fv(motion.uniform('glowLook'), glow ? glowLook : NO_GLOW);
                     gl.uniform1f(motion.uniform('drag'), drag ?? 0);
-                    passes(true, motion, group.count);
+                    drawOver(gl, motion.uniform('covers'), group.count);
                 }
             }
             if (masks.length > 0) {
@@ -138,7 +127,7 @@ export function createFogLayer(gl) {
                     gl.uniform4fv(masked.uniform('colours'), colours);
                     gl.uniform1f(masked.uniform('turnBias'), colours[31]);
                     gl.uniform1f(masked.uniform('drag'), drag ?? 0);
-                    passes(colours[30] > 0, masked, group.count);
+                    drawOver(gl, masked.uniform('covers'), group.count);
                 }
             }
             for (let unit = 3; unit >= 0; unit--) {
