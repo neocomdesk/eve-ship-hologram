@@ -151,7 +151,7 @@ file cannot be loaded. Options:
 | `particles` | `true`   | draw the ship's fog, flames and particle emitters; `false` skips them and their textures. When frames run slow the viewer drops the particle emitters first, then the fog and flames; a `compact` view draws half the emitter particles until `setExpanded(true)` |
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
 | `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. A strategic cruiser draws its high slot modules on its subsystems' mounts, so without them it draws none (see `setSubsystems`) |
-| `active`   | none      | the fitted modules that are running from the start (see `setActive`)                             |
+| `active`   | none      | the fitted modules that are already running when the ship appears, with no start: a cloaked ship opens cloaked (see `setActive`) |
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
 | `design`   | `null`    | a player-made SKINR design to wear, as ESI returns it (see `setDesign`); it goes before `skin` |
 | `emblems`  | none      | `{ allianceId, corporationId }` whose logos the hull's banners show, read from `images.evetech.net`; without an ID that logo is not drawn (see `setEmblems`) |

@@ -48,7 +48,6 @@ export interface ShowOptions {
   skinTransition?: SkinTransition;
   turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
   active?: ActiveModules;
-  animateActive?: boolean;
   arms?: (file: string) => Promise<Arms | null>;
   modules?: (ids: ReadonlyArray<number>) => Promise<ActiveModule[]>;
 }
@@ -142,7 +141,6 @@ export async function showShip(
     skinTransition = 'blocks',
     turrets,
     active = {},
-    animateActive = true,
     arms,
     modules,
   }: ShowOptions
@@ -405,7 +403,7 @@ export async function showShip(
       });
   };
   if (highSlots) placeTurrets();
-  if (active.slots?.length || active.modules?.length) runModules(animateActive);
+  if (active.slots?.length || active.modules?.length) runModules(false);
 
   const liven = () => {
     alive = animated;

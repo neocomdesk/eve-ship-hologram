@@ -165,7 +165,6 @@ export function createHologram(urls: HologramUrls): Hologram {
           turrets: turretLoader(skins, typeId, signal),
           arms: armsLoader(skins.base, signal),
           modules: moduleLoader(skins, typeId, signal),
-          animateActive: animate,
         });
       } finally {
         release();

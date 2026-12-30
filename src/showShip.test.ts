@@ -144,6 +144,8 @@ describe('showShip before the full scene exists', () => {
     const stopped = new AbortController();
     const view = await show(stopped.signal, { ...options, active: { slots: [1] } });
     await vi.waitFor(() => expect(scene.arm).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(scene.setModules).toHaveBeenLastCalledWith([], false));
+    expect(scene.setThrottle).toHaveBeenLastCalledWith(false, false, expect.any(Number));
     scene.setGuns.mockClear();
     stopped.abort();
     view.setActive({ slots: [0] }, true);
