@@ -10,6 +10,7 @@ import { compileAhead } from './gl.ts';
 import type { ActiveModules, Arms } from './modules.ts';
 import { moduleShaders } from './moduleLayer.ts';
 import type { ActiveModule } from './moduleLooks.ts';
+import { MISSILE_SHADERS } from './missileShaders.ts';
 import { STRETCH_SHADERS } from './stretchShaders.ts';
 import { skinBitmaps, type IdlePose, type Skin } from './skin.ts';
 import {
@@ -328,7 +329,8 @@ export async function showShip(
         const loaded = await arms(turret.weapon).catch(() => null);
         if (!loaded || signal.aborted) return;
         const { kind } = loaded.weapon.look;
-        if (kind !== 'beam') await compileAhead(gl, [STRETCH_SHADERS[kind]], signal);
+        if (kind === 'missile') await compileAhead(gl, MISSILE_SHADERS, signal);
+        else if (kind !== 'beam') await compileAhead(gl, [STRETCH_SHADERS[kind]], signal);
         if (signal.aborted || gl.isContextLost() || fitted !== placedTurrets) return;
         full.arm(turret, loaded);
         wake();

@@ -33,6 +33,7 @@ export function placedMount({ matrix: m, part }, hull) {
     const axes = [place(1, 0, 0), place(0, 1, 0), place(0, 0, 1)].map((end) => end.map((value, i) => value - origin[i]));
     return {
         place: (point) => place(...point),
+        turn: (way) => place(...way).map((value, i) => value - origin[i]),
         up: axes[1],
         aim(target) {
             const away = target.map((value, i) => value - origin[i]);
@@ -70,6 +71,7 @@ export function createBattery(sets, { random = Math.random, clear = () => true }
     };
     const best = (gun, hull, target, later) => {
         const { weapon } = gun.set;
+        const homes = weapon.look.kind === 'missile';
         const ranked = gun.barrels
             .map(({ mount, rig }, barrel) => {
             const placed = placedMount(mount, hull);
@@ -79,8 +81,10 @@ export function createBattery(sets, { random = Math.random, clear = () => true }
                 (Math.hypot(ux, uy, uz) * Math.hypot(...away) || 1);
             return { barrel, rig, placed, facing };
         })
-            .filter(({ placed }) => bears(weapon, placed.aim(target)))
+            .filter(({ placed }) => homes || bears(weapon, placed.aim(target)))
             .sort((a, b) => b.facing - a.facing);
+        if (homes)
+            return ranked[0]?.barrel;
         return ranked.find(({ rig, placed }) => {
             const muzzle = placed.place(rig.muzzle(muzzlesOf(gun, gun.position)[0] ?? 0));
             return clear(muzzle, target) && clear(muzzle, later);
@@ -166,10 +170,11 @@ export function createBattery(sets, { random = Math.random, clear = () => true }
         if (!weapon.look.loops && since > gun.lasts)
             return [];
         const { rig, mount } = gun.barrels[firing.barrel];
-        const { place } = placedMount(mount, hull);
+        const { place, turn } = placedMount(mount, hull);
         const played = gun.look(since);
         return [
             {
+                firing,
                 weapon,
                 to: target,
                 since,
@@ -182,6 +187,7 @@ export function createBattery(sets, { random = Math.random, clear = () => true }
                             {
                                 ...stretch,
                                 from: place(rig.muzzle(i)),
+                                facing: turn(rig.facing(i)),
                                 roll: firing.rolls[i],
                                 quads: weapon.look.stretches[i].quads,
                                 stretch: i,

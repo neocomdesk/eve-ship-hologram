@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBattery, placedMount, type Vec } from './battery.ts';
+import { readWeapon } from './weapon.ts';
 import { gun, hanging, upright } from './testGuns.ts';
 
 const far: Vec = [0, 100, 1000];
@@ -163,5 +164,26 @@ describe('placedMount', () => {
     expect(shots(3)).toHaveLength(1);
     battery.hold(true);
     expect(shots(0.05)).toHaveLength(0);
+  });
+
+  it('fires a launcher from the turret that faces the target most, wherever it points', () => {
+    const { look, ...rest } = gun();
+    const missile = {
+      speed: 1000, length: 8, width: 1, eject: [0.3, 250], acceleration: 1, burst: 0,
+      wander: [0, 1], lights: [], trails: [],
+    };
+    const maps = ['skin', 'glow', 'noise', 'atlas', 'clouds'];
+    const stretches = look.stretches.map(({ delay }) => ({ delay }));
+    const weapon = readWeapon({ ...rest, look: { kind: 'missile', maps, stretches, missile } })!;
+    expect(weapon.look.kind).toBe('missile');
+    expect(readWeapon({ ...rest, look: { kind: 'missile', maps, stretches } })).toBeNull();
+    const battery = createBattery([set({ weapon, mounts: [hanging(-10)] })], { clear: () => false });
+    battery.want(new Set([0]));
+    let shot;
+    for (let spent = 0; spent < 1.5 && !shot; spent += 0.05)
+      [shot] = battery.advance(0.05, true, null, () => far);
+    const { from, facing } = shot!.stretches[0]!;
+    expect(from[0]).toBeCloseTo(-10, 0);
+    expect(Math.hypot(...facing)).toBeCloseTo(1);
   });
 });

@@ -1,5 +1,6 @@
 import { fillRuns } from "./areaDraws.js";
 import { beamSeconds, readBeam } from "./beam.js";
+import { MISSILE_MAPS, readMissile } from "./missile.js";
 import { MAX_TURRET_BONES } from "./pose.js";
 import { isWeaponKind, WEAPON_CONSTANTS, weaponMaps } from "./weaponKinds.js";
 const numbers = (value, least = 0) => Array.isArray(value) && value.length >= least && value.every(Number.isFinite);
@@ -23,18 +24,26 @@ function isRig(rig) {
         rig.fires.length > 0 &&
         rig.fires.every((clip) => isClip(clip, length)));
 }
-const isBeam = (look) => look?.kind === 'beam';
+const EMPTY = { quads: 0, constants: [], curves: [] };
 function beamLook(stored) {
     const beam = readBeam(stored);
     if (!beam)
         return null;
-    const stretches = Array.from({ length: beam.count }, () => ({
-        delay: 0,
-        quads: 0,
-        constants: [],
-        curves: [],
-    }));
+    const stretches = Array.from({ length: beam.count }, () => ({ delay: 0, ...EMPTY }));
     return { kind: 'beam', loops: true, maps: [], stretches, beam };
+}
+function missileLook({ missile: stored, maps, stretches }) {
+    const missile = readMissile(stored);
+    const whole = Array.isArray(maps) &&
+        maps.length === MISSILE_MAPS.length &&
+        maps.every((map) => typeof map === 'string') &&
+        Array.isArray(stretches) &&
+        stretches.length > 0 &&
+        stretches.every((stretch) => Number.isFinite(stretch?.delay));
+    if (!missile || !whole)
+        return null;
+    const muzzles = stretches.map(({ delay }) => ({ delay, ...EMPTY }));
+    return { kind: 'missile', loops: false, maps, stretches: muzzles, missile };
 }
 function isLook(look) {
     if (!look || !isWeaponKind(look.kind))
@@ -47,16 +56,19 @@ function isLook(look) {
         look.stretches.length > 0 &&
         look.stretches.every(({ constants: values, curves }) => rows(values, 4) && values.length === constants && Array.isArray(curves)));
 }
+function lookOf(look) {
+    if (look?.kind === 'beam')
+        return beamLook(look);
+    if (look?.kind === 'missile')
+        return missileLook(look);
+    return look && isLook(look) ? look : null;
+}
 export function readWeapon(value) {
     const weapon = value;
     if (typeof weapon !== 'object' || weapon === null)
         return null;
     const { aim, cycle } = weapon;
-    const look = isBeam(weapon.look)
-        ? beamLook(weapon.look)
-        : isLook(weapon.look)
-            ? weapon.look
-            : null;
+    const look = lookOf(weapon.look);
     return look &&
         isRig(weapon.rig) &&
         numbers(aim?.pitch, 4) &&
@@ -138,9 +150,12 @@ export function playedLook({ stretches, }) {
 }
 const lastKey = (keys) => Math.max(0, ...(keys ?? []).map((channel) => channel[channel.length - 1]?.[0] ?? 0));
 export const loopEnds = ({ beam }) => beam ? beamSeconds(beam) : { opens: 0, closes: 0 };
+const TAKE_OFF = 0.1;
 export function lookSeconds({ kind, stretches, duration }) {
     if (kind === 'beam')
         return 0;
+    if (kind === 'missile')
+        return Math.max(...stretches.map(({ delay }) => delay)) + TAKE_OFF;
     if (duration !== undefined)
         return duration;
     const names = WEAPON_CONSTANTS[kind];

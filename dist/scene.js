@@ -164,7 +164,7 @@ export function createScene(gl, { hull, whole }, ghost) {
     const spotlights = createSpotlightLayer(gl);
     const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
     const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
-    const arsenal = createArsenal(gl, hull, turrets, effects.another);
+    const arsenal = createArsenal(gl, hull, turrets, effects.another, KEY);
     const fitted = createModuleLayer(gl, effects.another, hull);
     const cloak = createCloak();
     const cloaked = createCloakLayer(gl, hull);
@@ -714,6 +714,8 @@ export function createScene(gl, { hull, whole }, ghost) {
         }
     };
     const runGuns = (elapsed, unfolding) => {
+        if (warpLayer.kind === 'warp')
+            arsenal.recall();
         arsenal.hold(unfolding || warpLayer.kind === 'warp' || cloak.look !== null);
         const aimed = gunsAimed;
         gunsAimed = arsenal.busy;

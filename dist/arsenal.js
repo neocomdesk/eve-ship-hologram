@@ -1,6 +1,7 @@
 import { createBeamLayer } from "./beamLayer.js";
 import { createBattery } from "./battery.js";
 import { lineOfFire } from "./lineOfFire.js";
+import { createMissileLayer } from "./missileLayer.js";
 import { placedVertices } from "./pose.js";
 import { createStretchLayer } from "./stretchLayer.js";
 import { targetAt } from "./target.js";
@@ -13,7 +14,7 @@ const mountsOf = ({ mounts: { data, count } }) => Array.from({ length: count }, 
     const row = data.subarray(i * INSTANCE_FLOATS, (i + 1) * INSTANCE_FLOATS);
     return { matrix: row.subarray(0, 16), part: row[PART] };
 });
-export function createArsenal(gl, hull, layer, batch) {
+export function createArsenal(gl, hull, layer, batch, sun) {
     const solid = { vertexData: hull.vertexData, indices: hull.indices };
     const clearOf = lineOfFire(solid);
     let posed = null;
@@ -34,6 +35,7 @@ export function createArsenal(gl, hull, layer, batch) {
     let shots = [];
     let stretches = null;
     const beams = createBeamLayer(batch, hull);
+    const missiles = createMissileLayer(gl, hull, sun);
     return {
         place(next) {
             placed = next;
@@ -51,6 +53,7 @@ export function createArsenal(gl, hull, layer, batch) {
             stretches ??= createStretchLayer(gl, hull);
             stretches.load(arms);
             beams.load(arms);
+            missiles.load(arms);
             layer.arm(turret, vertices);
             const mounts = mountsOf(own);
             const taken = [];
@@ -71,17 +74,20 @@ export function createArsenal(gl, hull, layer, batch) {
             battery.want(next);
         },
         hold: (on) => battery.hold(on),
+        recall: () => missiles.clear(),
         get busy() {
-            return battery.busy;
+            return battery.busy || missiles.busy;
         },
         advance(elapsed, moving, pose, loop, seconds) {
             posed = pose;
             clock = seconds;
             const hullPose = pose;
             shots = battery.advance(elapsed, moving, hullPose, (after) => targetAt(seconds + after, hull.radius, hull.centre), loop);
+            missiles.advance(elapsed, moving, shots, targetAt(seconds, hull.radius, hull.centre));
             layer.aim(battery.busy ? rigs : null);
         },
         draw(select, eye, time, fill) {
+            missiles.draw(select, fill);
             stretches?.draw(select, shots, fill);
             beams.draw(select, shots, eye, time, fill);
         },

@@ -443,6 +443,12 @@ metres) and `flares`. Each layer and flare has a `place`: its stretch, then 0 fo
 target. `moves` or `rows` hold a row a sample, or one row where nothing changes; `far` and `long` hold what to add with the
 camera 2 km away and with the target at 25 km. See `decisions/20261229-286000-mining-tractor-and-salvage-beams-are-sampled.md`.
 
+A missile launcher has a `weapon` file of 2 to 6 kB, whose `look.kind` is `missile`: five `maps` (the missile's skin, its
+light's glow and noise, the particle atlas and the particle noise volume), a delay a muzzle, and `missile`, with `speed`,
+`length` and `width` in metres, `eject` (seconds and speed), `acceleration`, `burst` (how near it ends), `wander`, `lights`
+and `trails` (one a particle emitter). Bomb and festival launchers have none. See
+`decisions/20261229-288000-missiles-fly-the-games-own-flight.md`.
+
 `modules/tank.<hash>.json` holds the shield and armour looks: `races.<race>` has a `shield` and an `armor` part from the
 race's `damage` data, each its shader `constants` and two `maps` in `effects/` (a noise volume and a gradient), `ships.<type>`
 is `[hull, race]`, and `shapes.<hull>` is the shield's centre, its three radii and the hull's bounding radius. `damageControl`

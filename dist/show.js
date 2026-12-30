@@ -6,6 +6,7 @@ import { createScene, SCENE_SHADERS } from "./scene.js";
 import { createGhost, GHOST_SHADERS } from "./ghost.js";
 import { compileAhead } from "./gl.js";
 import { moduleShaders } from "./moduleLayer.js";
+import { MISSILE_SHADERS } from "./missileShaders.js";
 import { STRETCH_SHADERS } from "./stretchShaders.js";
 import { skinBitmaps } from "./skin.js";
 import { layerDip, layerLook, layersDue, nextSkinStep, SWITCH_MS, } from "./skinSwitch.js";
@@ -209,7 +210,9 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             if (!loaded || signal.aborted)
                 return;
             const { kind } = loaded.weapon.look;
-            if (kind !== 'beam')
+            if (kind === 'missile')
+                await compileAhead(gl, MISSILE_SHADERS, signal);
+            else if (kind !== 'beam')
                 await compileAhead(gl, [STRETCH_SHADERS[kind]], signal);
             if (signal.aborted || gl.isContextLost() || fitted !== placedTurrets)
                 return;

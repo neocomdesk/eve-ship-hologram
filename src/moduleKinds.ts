@@ -10,7 +10,7 @@ export const SHIP_KINDS = [
   'cloak',
 ] as const;
 
-export const TOOL_KINDS = ['mining', 'tractorBeam', 'salvager'] as const;
+export const TOOL_KINDS = ['mining', 'tractorBeam', 'salvager', 'missiles'] as const;
 
 export type ToolKind = (typeof TOOL_KINDS)[number];
 export type ShipKind = (typeof SHIP_KINDS)[number];

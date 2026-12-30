@@ -98,6 +98,7 @@ import {
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
 import { moduleIndex } from './lib/hologramModules.mjs';
+import { launcherMissiles } from './lib/hologramMissiles.mjs';
 import { firingCycles, isGun, toolKind } from './lib/hologramWeapons.mjs';
 import { subsystemEntry, subsystemHulls } from './lib/hologramSubsystems.mjs';
 import { parseHull } from './blackLights.mjs';
@@ -317,6 +318,7 @@ const {
 } = await readTurretModels({
   files: turretFiles,
   armed: new Set([...guns, ...tools].map((typeId) => turretFiles.get(typeId))),
+  missiles: launcherMissiles(tables, turretFiles),
   open,
   exists,
   readGr2,
@@ -1175,7 +1177,7 @@ const turretText = JSON.stringify({
   ...turretIndex(turretFiles, turretModels),
   modules: {
     ...modules,
-    cycles: { ...modules.cycles, ...firingCycles(tables, guns) },
+    cycles: { ...modules.cycles, ...firingCycles(tables, [...guns, ...tools]) },
     files: moduleFiles.files,
   },
 });

@@ -1,4 +1,5 @@
 import { type Beam } from './beam.js';
+import { type Missile } from './missile.js';
 import { type WeaponKind } from './weaponKinds.js';
 export type Keys = number[][];
 export interface GunClip {
@@ -29,12 +30,13 @@ export interface Stretch {
     curves: LookCurve[];
 }
 export interface WeaponLook {
-    kind: WeaponKind | 'beam';
+    kind: WeaponKind | 'beam' | 'missile';
     loops: boolean;
     duration?: number;
     maps: (string | number[])[];
     stretches: Stretch[];
     beam?: Beam;
+    missile?: Missile;
 }
 export interface GunRigData {
     bones: number[][];

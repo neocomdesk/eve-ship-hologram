@@ -18,12 +18,14 @@ export interface GunSet {
 
 export interface FiredStretch extends PlayedStretch {
   from: Vec;
+  facing: Vec;
   roll: number;
   quads: number;
   stretch: number;
 }
 
 export interface Shot {
+  firing: object;
   weapon: Weapon;
   to: Vec;
   stretches: FiredStretch[];
@@ -71,6 +73,7 @@ export function placedMount({ matrix: m, part }: GunMount, hull: HullPose) {
   );
   return {
     place: (point: Vec) => place(...point),
+    turn: (way: Vec) => place(...way).map((value, i) => value - origin[i]!) as Vec,
     up: axes[1]!,
     aim(target: Vec): Vec {
       const away = target.map((value, i) => value - origin[i]!);
@@ -144,6 +147,7 @@ export function createBattery(
   };
   const best = (gun: Gun, hull: HullPose, target: Vec, later: Vec) => {
     const { weapon } = gun.set;
+    const homes = weapon.look.kind === 'missile';
     const ranked = gun.barrels
       .map(({ mount, rig }, barrel) => {
         const placed = placedMount(mount, hull);
@@ -154,8 +158,9 @@ export function createBattery(
           (Math.hypot(ux, uy, uz) * Math.hypot(...away) || 1);
         return { barrel, rig, placed, facing };
       })
-      .filter(({ placed }) => bears(weapon, placed.aim(target)))
+      .filter(({ placed }) => homes || bears(weapon, placed.aim(target)))
       .sort((a, b) => b.facing - a.facing);
+    if (homes) return ranked[0]?.barrel;
     return ranked.find(({ rig, placed }) => {
       const muzzle = placed.place(rig.muzzle(muzzlesOf(gun, gun.position)[0] ?? 0));
       return clear(muzzle, target) && clear(muzzle, later);
@@ -240,10 +245,11 @@ export function createBattery(
     const since = clock - firing.since;
     if (!weapon.look.loops && since > gun.lasts) return [];
     const { rig, mount } = gun.barrels[firing.barrel]!;
-    const { place } = placedMount(mount, hull);
+    const { place, turn } = placedMount(mount, hull);
     const played = gun.look(since);
     return [
       {
+        firing,
         weapon,
         to: target,
         since,
@@ -256,6 +262,7 @@ export function createBattery(
                 {
                   ...stretch,
                   from: place(rig.muzzle(i)),
+                  facing: turn(rig.facing(i)),
                   roll: firing.rolls[i]!,
                   quads: weapon.look.stretches[i]!.quads,
                   stretch: i,

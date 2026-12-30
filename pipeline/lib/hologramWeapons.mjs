@@ -16,6 +16,7 @@ export const TOOL_GROUPS = {
   mining: [54, 464, 483, 737, 2004, 4138],
   tractorBeam: [650],
   salvager: [1122],
+  missiles: [506, 507, 508, 509, 510, 511, 524, 771, 1245, 1673, 1674, 4807],
 };
 const RATE_OF_FIRE = 51;
 const MOST_MUZZLES = 12;
@@ -362,7 +363,8 @@ export function firingCycles({ types, dogma }, typeIds) {
   const cycles = {};
   for (const id of typeIds) {
     const cycle = attribute(dogma, id, RATE_OF_FIRE);
-    if (isGun({ types }, id) && cycle > 0) cycles[id] = round4(cycle / 1000);
+    const shoots = isGun({ types }, id) || toolKind({ types }, id) === 'missiles';
+    if (shoots && cycle > 0) cycles[id] = round4(cycle / 1000);
   }
   return cycles;
 }

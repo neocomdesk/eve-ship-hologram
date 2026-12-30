@@ -14,11 +14,13 @@ export interface GunSet {
 }
 export interface FiredStretch extends PlayedStretch {
     from: Vec;
+    facing: Vec;
     roll: number;
     quads: number;
     stretch: number;
 }
 export interface Shot {
+    firing: object;
     weapon: Weapon;
     to: Vec;
     stretches: FiredStretch[];
@@ -29,6 +31,7 @@ export interface Shot {
 export type HullPose = Pick<Posed, 'turns' | 'shifts'> | null;
 export declare function placedMount({ matrix: m, part }: GunMount, hull: HullPose): {
     place: (point: Vec) => Vec;
+    turn: (way: Vec) => Vec;
     up: Vec;
     aim(target: Vec): Vec;
 };

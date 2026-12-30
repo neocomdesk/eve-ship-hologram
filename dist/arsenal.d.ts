@@ -11,11 +11,12 @@ export interface ArsenalHull extends Solid {
     size: number;
     radius: number;
 }
-export declare function createArsenal(gl: WebGL2RenderingContext, hull: ArsenalHull, layer: Pick<TurretLayer, 'arm' | 'aim'>, batch: () => EffectBatch): {
+export declare function createArsenal(gl: WebGL2RenderingContext, hull: ArsenalHull, layer: Pick<TurretLayer, 'arm' | 'aim'>, batch: () => EffectBatch, sun: ArrayLike<number>): {
     place(next: PlacedTurrets[]): void;
     arm(turret: LoadedTurret, arms: Arms): void;
     want(next: ReadonlySet<number>): void;
     hold: (on: boolean) => void;
+    recall: () => void;
     readonly busy: boolean;
     advance(elapsed: number, moving: boolean, pose: Posed | null, loop: number, seconds: number): void;
     draw(select: (program: Program) => void, eye: ArrayLike<number>, time: number, fill: number): void;

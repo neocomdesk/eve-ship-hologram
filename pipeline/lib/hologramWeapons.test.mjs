@@ -177,9 +177,9 @@ describe('module tables', () => {
     [4, rate(1000)],
   ]);
 
-  it('lists the cycle of each gun in seconds', () => {
+  it('lists the cycle of each gun and launcher in seconds', () => {
     expect(isGun({ types }, 1)).toBe(true);
     expect(isGun({ types }, 4)).toBe(false);
-    expect(firingCycles({ types, dogma }, [1, 4])).toEqual({ 1: 3.5 });
+    expect(firingCycles({ types, dogma }, [1, 2, 4])).toEqual({ 1: 3.5, 4: 1 });
   });
 });

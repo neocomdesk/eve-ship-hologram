@@ -5,6 +5,7 @@ import { detailedMesh } from './boosters.mjs';
 import { beamEntry, beamLayers, brightened, floatPeak, parseBeam } from './lib/hologramBeams.mjs';
 import { effectMeshes, effectTextures } from './lib/hologramEffectEntry.mjs';
 import { ALPHA_MAP } from './lib/hologramEffectLayers.mjs';
+import { missileLook, parseMissile } from './lib/hologramMissiles.mjs';
 import { skeletonPoses, vertexBones } from './lib/hologramSpins.mjs';
 import {
   firingLook,
@@ -46,7 +47,7 @@ export function readRig({ file, mesh, shown }) {
 
 async function readBeam(bytes, open, readMesh) {
   const draws = parseBeam(bytes);
-  if (!draws) return null;
+  if (!draws || beamLayers(draws).layers.length === 0) return null;
   const meshes = new Map();
   for (const mesh of effectMeshes([beamLayers(draws)])) meshes.set(mesh, await readMesh(mesh));
   const peaks = new Map();
@@ -55,12 +56,18 @@ async function readBeam(bytes, open, readMesh) {
   return { draws: brightened(draws, peaks), meshes };
 }
 
-export async function readWeapon({ bytes, open, exists, file, mesh, shown, readMesh }) {
+export async function readWeapon({ bytes, open, exists, file, mesh, shown, readMesh, missile }) {
   const set = parseWeaponSet(bytes);
   if (!set) return null;
   if (!exists(set.effect)) throw new Error('its firing effect is not among the client files');
   const firing = await open(set.effect);
   const { effect, ...rest } = set;
+  if (missile)
+    return {
+      ...rest,
+      look: missileLook(parseMissile(await open(missile.file)), parseFiringEffect(firing), missile.speed),
+      rig: readRig({ file, mesh, shown }),
+    };
   const look = firingLook(parseFiringEffect(firing));
   if (!look) {
     const beam = await readBeam(firing, open, readMesh);

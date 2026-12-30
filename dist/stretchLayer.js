@@ -1,6 +1,6 @@
 import { addingLight, createDepthCopy, createProgram, createRow, createTexture, } from "./gl.js";
 import { drawnQuads, STRETCH_SHADERS } from "./stretchShaders.js";
-import { weaponMaps } from "./weaponKinds.js";
+import { isWeaponKind, weaponMaps } from "./weaponKinds.js";
 const DEPTH_UNIT = 5;
 const CLAMPED = ['FalloffMap', 'StretchFalloffMap', 'ShotsMap'];
 export function createStretchLayer(gl, { centre, size }) {
@@ -34,7 +34,7 @@ export function createStretchLayer(gl, { centre, size }) {
     return {
         load({ weapon, maps }) {
             const { kind } = weapon.look;
-            if (kind === 'beam' || textures.has(weapon))
+            if (!isWeaponKind(kind) || textures.has(weapon))
                 return;
             kindOf(kind);
             const names = weaponMaps(kind);
@@ -48,7 +48,7 @@ export function createStretchLayer(gl, { centre, size }) {
             }));
         },
         draw(select, all, fill) {
-            const shots = all.filter(({ weapon }) => weapon.look.kind !== 'beam');
+            const shots = all.filter(({ weapon }) => isWeaponKind(weapon.look.kind));
             if (shots.length === 0 || fill <= 0)
                 return;
             const { texture: depth, width, height } = copyDepth();
@@ -59,7 +59,7 @@ export function createStretchLayer(gl, { centre, size }) {
             let selected = null;
             for (const { weapon, to, stretches } of shots) {
                 const { kind } = weapon.look;
-                if (kind === 'beam')
+                if (!isWeaponKind(kind))
                     continue;
                 const { program, at } = kindOf(kind);
                 if (selected?.program !== program) {

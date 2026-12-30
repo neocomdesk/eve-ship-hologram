@@ -7,7 +7,7 @@ export const SHIP_KINDS = [
     'commandBurst',
     'cloak',
 ];
-export const TOOL_KINDS = ['mining', 'tractorBeam', 'salvager'];
+export const TOOL_KINDS = ['mining', 'tractorBeam', 'salvager', 'missiles'];
 const TANK = 'tank';
 const CLOAK_STARTS = 'cloakStarts';
 const TANK_LOOKS = {
