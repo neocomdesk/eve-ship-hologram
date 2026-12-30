@@ -6,7 +6,7 @@ import {
   type SpriteEmitter,
 } from './emitters.ts';
 import { emitterShaders } from './emitterShaders.ts';
-import { addingLight, createProgram, createTextureMemo, drawOver, type Program } from './gl.ts';
+import { addingLight, createProgram, createTextureMemo, drawOver, keptBy, type Program } from './gl.ts';
 
 const NOISE_CELLS = 32;
 const NOISE_UNIT = 3;
@@ -16,8 +16,6 @@ const NO_PULL = [0, 0, 0, 0];
 const STEPS = 32;
 const LITE_STEPS = 8;
 const LITE_SHARE = 0.5;
-
-const shared = new WeakMap<WebGL2RenderingContext, Program>();
 
 function remembering({ program, uniform }: Program): Program {
   const known = new Map<string, WebGLUniformLocation | null>();
@@ -31,15 +29,12 @@ function remembering({ program, uniform }: Program): Program {
   };
 }
 
-function programOf(gl: WebGL2RenderingContext) {
-  const known = shared.get(gl);
-  if (known) return known;
+function createEmitterProgram(gl: WebGL2RenderingContext) {
   const made = remembering(createProgram(gl, emitterShaders));
   gl.useProgram(made.program);
   ['map0', 'map1', 'map2', 'noise'].forEach((name, unit) =>
     gl.uniform1i(made.uniform(name), unit)
   );
-  shared.set(gl, made);
   return made;
 }
 
@@ -135,7 +130,7 @@ export function createEmitterLayer(gl: WebGL2RenderingContext, waits = false) {
       clear();
       set = next;
       if (next.emitters.length > 0 && program === null) {
-        program = programOf(gl);
+        program = keptBy(gl, createEmitterProgram);
         ({ uniform } = program);
       }
       for (const { kind, maps } of next.emitters) {

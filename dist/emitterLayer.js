@@ -1,6 +1,6 @@
 import { firedClock, } from "./emitters.js";
 import { emitterShaders } from "./emitterShaders.js";
-import { addingLight, createProgram, createTextureMemo, drawOver } from "./gl.js";
+import { addingLight, createProgram, createTextureMemo, drawOver, keptBy } from "./gl.js";
 const NOISE_CELLS = 32;
 const NOISE_UNIT = 3;
 const UNIT_LAYERS = [1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0];
@@ -9,7 +9,6 @@ const NO_PULL = [0, 0, 0, 0];
 const STEPS = 32;
 const LITE_STEPS = 8;
 const LITE_SHARE = 0.5;
-const shared = new WeakMap();
 function remembering({ program, uniform }) {
     const known = new Map();
     return {
@@ -22,14 +21,10 @@ function remembering({ program, uniform }) {
         },
     };
 }
-function programOf(gl) {
-    const known = shared.get(gl);
-    if (known)
-        return known;
+function createEmitterProgram(gl) {
     const made = remembering(createProgram(gl, emitterShaders));
     gl.useProgram(made.program);
     ['map0', 'map1', 'map2', 'noise'].forEach((name, unit) => gl.uniform1i(made.uniform(name), unit));
-    shared.set(gl, made);
     return made;
 }
 export function createEmitterLayer(gl, waits = false) {
@@ -113,7 +108,7 @@ export function createEmitterLayer(gl, waits = false) {
             clear();
             set = next;
             if (next.emitters.length > 0 && program === null) {
-                program = programOf(gl);
+                program = keptBy(gl, createEmitterProgram);
                 ({ uniform } = program);
             }
             for (const { kind, maps } of next.emitters) {

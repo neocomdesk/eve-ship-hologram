@@ -181,7 +181,21 @@ export interface SiegeLook {
 export declare function hasDirtMap(source: SkinSource, typeId: number): Promise<boolean>;
 export declare function logosOf(source: SkinSource, typeId: number): Promise<import("./banners.ts").LogoKinds>;
 export declare function hasSiegeLook(source: SkinSource, typeId: number): Promise<boolean>;
-interface SkinIndex {
+export interface BodyPaint {
+    parts?: Record<string, (string | null)[]>;
+    normals?: Record<string, string>;
+    surfaces?: Record<string, string>;
+    looks?: Record<string, Record<string, unknown>>;
+    hulls?: Record<string, (number[] | null)[]>;
+    hullMaterials?: Record<string, (SkinMaterial | null)[]>;
+}
+export type BodyLook = Record<string, Record<string, unknown>> & {
+    paints?: Record<string, BodyPaint>;
+};
+export interface SkinIndex {
+    bodyPaints?: Record<string, BodyPaint>;
+    shapes?: Record<string, number[]>;
+    cloakStarts?: Record<string, number[]>;
     flight?: Record<string, unknown>;
     effectsInSiege?: Record<string, string>;
     pointLightsInSiege?: Record<string, Record<string, unknown>>;
@@ -276,6 +290,7 @@ interface SkinIndex {
 }
 export interface SkinSource {
     base: string;
+    root?: SkinSource;
     index(): Promise<SkinIndex | null>;
     hold(): () => void;
 }

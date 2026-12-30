@@ -44,7 +44,7 @@ export interface ShipView {
     setSiege(siege: boolean, animate?: boolean): void;
     setExpanded(expanded: boolean): void;
     setHighSlots(slots: ReadonlyArray<number | null>): void;
-    setSubsystems(subsystems: ReadonlyArray<number>): void;
+    setSubsystems(subsystems: ReadonlyArray<number>): Promise<void>;
     setActive(active: ActiveModules, animate?: boolean): void;
     setSkin(materialSetId: number | null): Promise<void>;
     setDesign(design: SkinDesign | null, animate?: boolean): Promise<DesignReport | null>;

@@ -11,6 +11,8 @@ import {
   skinChoices,
   wornInsert,
 } from './lib/hologramPaints.mjs';
+import { splitPaint } from './lib/hologramBodies.mjs';
+import { bodyParts } from './lib/hologramSubsystems.mjs';
 
 const SOF = 'res:/dx9/model/spaceobjectfactory';
 const UNNAMED_MATERIAL = { diffuse: [0, 0, 0], fresnel: [0, 0, 0], dust: [0, 0, 0], gloss: 0 };
@@ -19,6 +21,7 @@ const hashOf = (text) => createHash('md5').update(text).digest('hex').slice(0, 8
 export async function planPaints({
   tables,
   types,
+  bodies = {},
   hullParts,
   inserts,
   factions,
@@ -32,6 +35,7 @@ export async function planPaints({
   const looks = new Map(
     [...tables.materialSets].map(([id, row]) => [id, materialSetLook(row)])
   );
+  const drawnAs = (type) => [types[type][0], ...(bodies[types[type][0]] ?? [])];
   const ownFaction = (set, type) => looks.get(set)?.faction ?? types[type]?.[1];
   const skinFactions = new Map();
   const skinInserts = new Map();
@@ -47,7 +51,7 @@ export async function planPaints({
   for (const [set, typeIds] of covered) {
     const faction = looks.get(set).faction;
     if (!faction) continue;
-    const hulls = [...new Set(typeIds.map((type) => types[type][0]))];
+    const hulls = [...new Set(typeIds.flatMap(drawnAs))];
     skinFactions.set(faction, [...(skinFactions.get(faction) ?? []), ...hulls]);
   }
   const paints = new Map();
@@ -141,9 +145,10 @@ export async function planPaints({
     if (layers) {
       const hulls = {};
       for (const type of kept) {
-        const hull = types[type][0];
-        const rows = patternPlaces(pattern, layers, hull);
-        if (rows) hulls[hull] = rows;
+        for (const hull of drawnAs(type)) {
+          const rows = patternPlaces(pattern, layers, bodyParts(hull)?.[0] ?? hull);
+          if (rows) hulls[hull] = rows;
+        }
       }
       if (Object.keys(hulls).length > 0) {
         const hullMaterials = {};
@@ -165,9 +170,10 @@ export async function planPaints({
               material = await unnamedMaterial(layer, look.faction);
               if (!look.faction)
                 for (const type of kept) {
-                  const [hull, faction] = types[type];
-                  const own = await unnamedMaterial(layer, faction);
-                  if (own !== material && hulls[hull]) (hullMaterials[hull] ??= [null, null])[i] = own;
+                  const own = await unnamedMaterial(layer, types[type][1]);
+                  if (own === material) continue;
+                  for (const hull of drawnAs(type))
+                    if (hulls[hull]) (hullMaterials[hull] ??= [null, null])[i] = own;
                 }
             }
             masks.add(layer.mask);
@@ -181,8 +187,8 @@ export async function planPaints({
         };
       }
     }
-    for (const type of kept) {
-      const [hull, typeFaction] = types[type];
+    const pairs = kept.flatMap((type) => drawnAs(type).map((hull) => [hull, types[type][1]]));
+    for (const [hull, typeFaction] of pairs) {
       if (look.faction && look.faction !== typeFaction) {
         skinPairs.set(`${hull}__${look.faction}`, [hull, look.faction]);
         lookKeys.set(set, {
@@ -218,6 +224,7 @@ export async function writePaints({
   surfaces,
   named,
   problems,
+  bodyLooks = {},
 }) {
   const plain = new Set(Object.values(hulls).flat().map((name) => hashed.get(name)));
   const worn = new Set();
@@ -272,7 +279,9 @@ export async function writePaints({
         }
       }
     }
-    const text = JSON.stringify(written);
+    const { paint, worn: wornByBodies } = splitPaint(written);
+    for (const [body, look] of Object.entries(wornByBodies)) (bodyLooks[body] ??= {})[set] = look;
+    const text = JSON.stringify(paint);
     const name = `${set}.${hashOf(text)}`;
     await writeFile(join(folder, `${name}.json`), text);
     files[set] = name;

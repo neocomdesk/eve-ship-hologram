@@ -25,6 +25,12 @@ export function readHologram(index, given) {
             const hull = name === undefined ? undefined : index.hulls[name];
             return hull && hullFiles(urls.baseUrl, hull);
         },
+        files: (named) => hullFiles(urls.baseUrl, named),
+        bodies(typeId) {
+            const hull = index.types[typeId];
+            const list = hull === undefined ? undefined : index.bodies?.[hull];
+            return hull === undefined || list === undefined ? undefined : { hull, list };
+        },
         backdrop: backdropOf(urls),
     };
 }

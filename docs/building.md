@@ -84,11 +84,20 @@ out/
   paints/         index.<hash>.json        every type's CCP SKINs
                   <material set>.<hash>.json   one SKIN's look
                   designs.<hash>.json          what SKINR designs are made of
+  bodies/         <hull>.<hash>.json       the bodies a strategic cruiser's subsystems make
+                  <hull>_<abcd>.<hash>.json    what is worn by one of them
   backdrop/       nebula-0..5.webp, sky-<race>-0..5.webp, grid.webp   the scene behind and below the ship
 ```
 
 Every file under a folder carries a hash of its content in its name, except `backdrop/`; `ships.json` and
 `skins.json` keep their names. See [hosting.md](hosting.md) for the headers.
+
+`bodies` in `ships.json` names `bodies/<hull>.<hash>.json` for each of the four strategic cruisers: `subsystems` (type ID
+to slot 1 to 4 and variant 1 to 3) and `bodies`, a row for each of the 81 combinations (`2213` is Core 2, Defensive 2,
+Offensive 1, Propulsion 3) with its `mesh`, `normalMaps` and `look`. The look file `bodies/<hull>_<abcd>.<hash>.json` holds
+that body's rows of the `skins.json` tables, its `shapes` and `cloakStarts`, and per material set under `paints` what a SKIN
+changes on it. A viewer without this support reads none of it. `--only csc1_t3` builds all 81 bodies of the Tengu;
+`--only csc1_t3,csc1_t3_2213` just the named ones. Reasons: `decisions/20261230-120000-a-strategic-cruiser-has-a-body-for-each-set-of-subsystems.md`.
 
 The spotlights (`spotlights` in `skins.json`) are `effects/spotlights-<hull>.<hash>.json`, one per hull and faction that
 draw differently, with their cone and glow textures beside them.

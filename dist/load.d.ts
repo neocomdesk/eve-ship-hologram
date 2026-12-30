@@ -9,4 +9,5 @@ export interface Files {
     grid: ImageBitmap;
 }
 export declare function loadFaces(urls: string[], signal: AbortSignal): Promise<ImageBitmap[]>;
-export declare function loadFiles(hologram: ShipSet, typeId: number, signal: AbortSignal): Promise<Files>;
+export declare function closeFiles({ normalMaps, grid, nebula }: Files): void;
+export declare function loadFiles(hologram: ShipSet, typeId: number, signal: AbortSignal, sky?: boolean): Promise<Files>;

@@ -37,10 +37,14 @@ export function moduleLoader(source, typeId, signal) {
             loading.then((map) => map.close(), () => undefined);
     });
     const readShield = async (file) => {
-        const tank = await json(`${base}modules/${file}.json`, signal);
+        const [tank, skins] = await Promise.all([
+            json(`${base}modules/${file}.json`, signal),
+            source.index(),
+        ]);
         const [hull, race] = tank?.ships?.[typeId] ?? [];
+        const drawn = skins?.types[typeId]?.[0] ?? '';
         const part = race === undefined ? undefined : tank?.races?.[race]?.shield;
-        const shape = hull === undefined ? undefined : tank?.shapes?.[hull];
+        const shape = skins?.shapes?.[drawn] ?? tank?.shapes?.[hull ?? ''];
         if (!isPart(part, SHIELD_CONSTANTS.length) || !numbers(shape, SHAPE_NUMBERS))
             return null;
         return { kind: 'shield', shape, ...(await withMaps(part)) };
@@ -79,7 +83,8 @@ export function moduleLoader(source, typeId, signal) {
             json(`${base}modules/${starts}.json`, signal),
             source.index(),
         ]);
-        const look = readCloak(stored, places?.[skins?.types[typeId]?.[0] ?? '']);
+        const hull = skins?.types[typeId]?.[0] ?? '';
+        const look = readCloak(stored, skins?.cloakStarts?.[hull] ?? places?.[hull]);
         if (!look)
             return null;
         const files = [...new Set([look.noise, ...cloakMaps(look)])];
