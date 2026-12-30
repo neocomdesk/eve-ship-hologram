@@ -25,6 +25,7 @@ import { hullEffects } from './lib/hologramHullEffects.mjs';
 import { finishesOf, GENERIC_FILE, shaderDefaults } from './lib/hologramFinishes.mjs';
 import { averageColor } from './lib/hologramAverageColor.mjs';
 import { lightsPlanes } from './lib/hologramPointLights.mjs';
+import { drawnSubsystems, joinedBanners } from './lib/hologramSubsystems.mjs';
 import { unpackBitKnit2 } from './vendor/bitknit2.mjs';
 import { unpackOodle1 } from './vendor/oodle1.mjs';
 import { packHull } from './lib/hologramHull.mjs';
@@ -154,6 +155,21 @@ async function planeLightSets(hull, problems, hullName) {
   return planes;
 }
 
+async function bannerSets(hullName, hull, problems) {
+  const names = drawnSubsystems(hullName, hullAreasOf(hull));
+  try {
+    const subsystems = await Promise.all(
+      names.map(async (name) =>
+        parseHull(await open(`res:/dx9/model/spaceobjectfactory/hulls/${name}.black`))
+      )
+    );
+    return [...readBannerSets(hull), ...joinedBanners(subsystems)];
+  } catch (error) {
+    problems.push(`${hullName}: its subsystems' logo banners could not be read (${error.message})`);
+    return readBannerSets(hull);
+  }
+}
+
 async function readHull(hullName) {
   const problems = [];
   const found = { problems };
@@ -175,7 +191,7 @@ async function readHull(hullName) {
     if (veil) found.veil = veil;
     found.engines = readEngines(file, hull);
     const { centre, size } = hullFrame(hull);
-    const banners = readBannerSets(hull);
+    const banners = await bannerSets(hullName, hull, problems);
     if (banners.length > 0) found.banners = { sets: banners, centre, size };
     const boosters = boosterRows(hull.booster?.items, centre, size, found.engines);
     if (boosters.length > 0)

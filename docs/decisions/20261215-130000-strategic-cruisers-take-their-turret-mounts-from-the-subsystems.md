@@ -26,3 +26,9 @@ _Recorded 2026-12-15. Part of neocom-desk #7482, #7492. Follows `20261214-090000
 - **Left out:** the subsystems' meshes. The hull file is still the one mesh drawn, so a variant other than the one
   baked into it can leave a mount off the surface. Mounts that ride a moving part (bone 0 only). A subsystem
   that is not given leaves its mounts out and its offset out of the sum. Subsystem lights, decals and effects.
+- **Logo banners belong to the mesh that is drawn, not to the fit.** The four hulls carry no banner; their subsystem hulls
+  do: the corporation's on Core and Propulsion, the alliance's on both sides of Offensive, none on Defensive. The mesh
+  the client files hold for the ship itself is one combination, which its own areas' texture paths name (Tengu
+  2-2-1-3, Legion 3-1-2-2, Proteus 1-2-1-2, Loki 2-3-1-2, as Core-Defensive-Offensive-Propulsion variants). Moved by
+  the running `next_subsystem` offset those subsystems' meshes lie exactly on it, so the build adds that combination's
+  banners to the hull. Another variant's banner would hang beside a hull that is not drawn.

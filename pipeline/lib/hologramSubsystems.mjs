@@ -1,3 +1,4 @@
+import { readBannerSets } from '../blackLights.mjs';
 import { turretMounts } from './hologramTurrets.mjs';
 
 export const SUBSYSTEM_HULL = /^[a-z]+\d+_t3_s\d+v\d+$/;
@@ -13,12 +14,37 @@ export function subsystemHulls({ types, groups, graphics }) {
   return found;
 }
 
-export function subsystemEntry(hull) {
+function nextOf(hull) {
   const set = (hull?.locatorSets ?? []).find((each) => each?.name === 'next_subsystem');
   const position = set?.locators?.[0]?.position;
-  const next =
-    Array.isArray(position) && position.length === 3 && position.every(Number.isFinite)
-      ? position
-      : null;
-  return { next, mounts: turretMounts(hull?.locatorTurrets) ?? {} };
+  return Array.isArray(position) && position.length === 3 && position.every(Number.isFinite)
+    ? position
+    : null;
+}
+
+export const subsystemEntry = (hull) => ({
+  next: nextOf(hull),
+  mounts: turretMounts(hull?.locatorTurrets) ?? {},
+});
+
+export function drawnSubsystems(hullName, areas) {
+  const names = areas
+    .flatMap(({ textures }) => textures ?? [])
+    .flatMap(({ resFilePath }) => (resFilePath ?? '').toLowerCase().split('/'));
+  return [...new Set(names)]
+    .filter((name) => SUBSYSTEM_HULL.test(name) && name.startsWith(`${hullName}_s`))
+    .sort();
+}
+
+export function joinedBanners(hulls) {
+  let offset = [0, 0, 0];
+  const moved = (position = [0, 0, 0]) => position.map((value, axis) => value + offset[axis]);
+  return hulls.flatMap((hull) => {
+    const sets = readBannerSets(hull).map((set) => ({
+      ...set,
+      items: set.items.map((item) => ({ ...item, position: moved(item.position) })),
+    }));
+    offset = moved(nextOf(hull) ?? undefined);
+    return sets;
+  });
 }

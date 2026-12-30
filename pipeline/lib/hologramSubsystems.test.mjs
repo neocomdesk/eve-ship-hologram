@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { subsystemEntry, subsystemHulls } from './hologramSubsystems.mjs';
+import { drawnSubsystems, joinedBanners, subsystemEntry, subsystemHulls } from './hologramSubsystems.mjs';
 
 const at = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
 
@@ -42,5 +42,46 @@ describe('subsystemEntry', () => {
     });
     expect(last.next).toBeNull();
     expect(subsystemEntry({ locatorTurrets: [] }).mounts).toEqual({});
+  });
+});
+
+describe('drawnSubsystems', () => {
+  const map = (name) => ({ textures: [{ resFilePath: `res:/ship/csc1/${name}/${name}_a.dds` }] });
+
+  it('names the subsystems the one mesh of the hull is made of, in the order of their slots', () => {
+    const areas = ['csc1_t3_s4v3', 'csc1_t3_s2v2', 'csc1_t3_s1v2', 'csc1_t3_s2v2'].map(map);
+    expect(drawnSubsystems('csc1_t3', areas)).toEqual([
+      'csc1_t3_s1v2',
+      'csc1_t3_s2v2',
+      'csc1_t3_s4v3',
+    ]);
+  });
+
+  it('names none for any other hull', () => {
+    expect(drawnSubsystems('cc1_t1', [map('cc1_t1'), map('csc1_t3_s1v1'), {}])).toEqual([]);
+  });
+});
+
+describe('joinedBanners', () => {
+  it('moves the banners of each subsystem by the offsets of the ones before it', () => {
+    const hull = (next, ...positions) => ({
+      sof6: true,
+      ...(next ? { locatorSets: [{ name: 'next_subsystem', locators: [{ position: next }] }] } : {}),
+      bannerSets: positions.map((position) => ({
+        visibilityGroup: 'police',
+        banners: [{ usage: 1, position }],
+      })),
+    });
+    const sets = joinedBanners([
+      hull([0, 10, 1], [1, 2, 3]),
+      hull([0, 5, -4]),
+      hull(null, [1, 0, 0], undefined),
+    ]);
+    expect(sets.map(({ items }) => items[0])).toEqual([
+      { usage: 1, position: [1, 2, 3] },
+      { usage: 1, position: [1, 15, -3] },
+      { usage: 1, position: [0, 15, -3] },
+    ]);
+    expect(sets[0].visibilityGroup).toBe('police');
   });
 });
