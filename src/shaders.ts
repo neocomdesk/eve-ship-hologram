@@ -1549,11 +1549,12 @@ const float BOOSTER_WARP = ${BOOSTER_WARP.toFixed(1)};
 uniform vec3 centre;
 uniform float size;
 uniform float warp;
+uniform float throttle;
 uniform float time;
 uniform float fill;
 ${spinOf(MAX_LIGHT_BONES)}
 float boosterIntensity() {
-  return mix(BOOSTER_ALWAYS_ON, BOOSTER_WARP, warp);
+  return mix(BOOSTER_ALWAYS_ON, BOOSTER_WARP, max(warp, throttle));
 }
 vec3 riding(vec3 point, int follows) {
   return follows > 0 ? (placedBy(point * size + centre, follows) - centre) / size : point;

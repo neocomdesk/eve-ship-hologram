@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { showShip } from './show.ts';
 import type { ShipSet } from './ships.ts';
+import { gun } from './testGuns.ts';
+import type { PlacedTurrets } from './turretLoad.ts';
 
 const { scene, ghost, createScene } = vi.hoisted(() => {
   const scene = {
@@ -14,6 +16,10 @@ const { scene, ghost, createScene } = vi.hoisted(() => {
     setStance: vi.fn(),
     setWarp: vi.fn(),
     setSiege: vi.fn(),
+    setTurrets: vi.fn(),
+    setGuns: vi.fn(),
+    setThrottle: vi.fn(),
+    arm: vi.fn(),
   };
   const ghost = {
     draw: vi.fn(),
@@ -27,7 +33,7 @@ const { scene, ghost, createScene } = vi.hoisted(() => {
 
 vi.mock('./scene.ts', () => ({ createScene, SCENE_SHADERS: [] }));
 vi.mock('./ghost.ts', () => ({ createGhost: () => ghost, GHOST_SHADERS: [] }));
-vi.mock('./gl.ts', () => ({ compileAhead: () => Promise.resolve() }));
+vi.mock('./gl.ts', () => ({ compileAhead: () => Promise.resolve(), LIGHT_SAMPLES: 4 }));
 vi.mock('./load.ts', () => ({
   loadFiles: () =>
     Promise.resolve({
@@ -60,8 +66,10 @@ describe('showShip before the full scene exists', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const show = (signal = new AbortController().signal) =>
-    showShip(canvas(), {} as ShipSet, 587, { signal, controls: null, compact: true });
+  const show = (
+    signal = new AbortController().signal,
+    more: Partial<Parameters<typeof showShip>[3]> = {}
+  ) => showShip(canvas(), {} as ShipSet, 587, { signal, controls: null, compact: true, ...more });
 
   it('holds what is asked of the scene and applies it once the scene is built', async () => {
     const view = await show();
@@ -88,5 +96,48 @@ describe('showShip before the full scene exists', () => {
     stopped.abort();
     await expect(view.capture()).rejects.toThrow('no longer shown');
     expect(createScene).not.toHaveBeenCalled();
+  });
+
+  const fitted = () => {
+    const turret = (weapon?: string) => ({ turret: { weapon }, mounts: { slots: [0, 0] } });
+    const guns = [
+      turret('one'),
+      { turret: { weapon: 'two' }, mounts: { slots: [1] } },
+      { turret: {}, mounts: { slots: [0] } },
+    ] as unknown as PlacedTurrets[];
+    const arms = vi.fn(async () => ({ weapon: gun(), maps: [] }));
+    const driven = vi.fn(async (modules: ReadonlyArray<number>) => modules.length > 0);
+    return { guns, arms, options: { turrets: async () => guns, highSlots: [486, 486], arms, driven } };
+  };
+
+  it('loads the files of a gun only once its slot is switched on', async () => {
+    const { guns, arms, options } = fitted();
+    const view = await show(undefined, options);
+    await view.capture();
+    await vi.waitFor(() => expect(scene.setTurrets).toHaveBeenCalledWith(guns));
+    expect(arms).not.toHaveBeenCalled();
+    expect(scene.setThrottle).not.toHaveBeenCalled();
+    view.setActive({ highSlots: [0], modules: [440] }, true);
+    await vi.waitFor(() => expect(scene.arm).toHaveBeenCalledTimes(1));
+    expect(arms.mock.calls).toEqual([['one']]);
+    expect(scene.arm).toHaveBeenCalledWith(guns[0]!.turret, expect.anything());
+    expect(scene.setGuns).toHaveBeenLastCalledWith(new Set([0]));
+    expect(scene.setThrottle).toHaveBeenLastCalledWith(true, true, expect.any(Number));
+    view.setActive({}, false);
+    await vi.waitFor(() =>
+      expect(scene.setThrottle).toHaveBeenLastCalledWith(false, false, expect.any(Number))
+    );
+    expect(scene.setGuns).toHaveBeenLastCalledWith(new Set());
+  });
+
+  it('runs what is active from the start, and nothing once aborted', async () => {
+    const { options } = fitted();
+    const stopped = new AbortController();
+    const view = await show(stopped.signal, { ...options, active: { highSlots: [1] } });
+    await vi.waitFor(() => expect(scene.arm).toHaveBeenCalledTimes(1));
+    scene.setGuns.mockClear();
+    stopped.abort();
+    view.setActive({ highSlots: [0] }, true);
+    expect(scene.setGuns).not.toHaveBeenCalled();
   });
 });

@@ -18,6 +18,11 @@ export interface RiderLamp {
     spot: number[];
     aim: number[];
 }
+export interface PointGlow {
+    spot: number[];
+    hue: number[];
+}
 export declare function packPointLights(entry: unknown, cones?: unknown, spotEntry?: unknown, riderEntry?: unknown, planeEntry?: unknown, extraEntry?: unknown): PackedPointLights;
+export declare function addGlows({ count, spots, hues, aims, spreads }: PackedPointLights, glows: PointGlow[]): number;
 export declare function blendPointLights(from: PackedPointLights, to: PackedPointLights, along: number): PackedPointLights;
 export declare function placeRiderLamps({ spots, aims, riders }: PackedPointLights, { turns, shifts }: Pick<Posed, 'turns' | 'shifts'>, centre: ArrayLike<number>, size: number): void;

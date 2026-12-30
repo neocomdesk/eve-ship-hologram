@@ -29,6 +29,11 @@ export interface RiderLamp {
   aim: number[];
 }
 
+export interface PointGlow {
+  spot: number[];
+  hue: number[];
+}
+
 interface Lit {
   spot: number[];
   hue: number[];
@@ -160,6 +165,18 @@ export function packPointLights(
   const added = [...planeLit(planeEntry), ...pointLit(extraEntry, null, 0)];
   const shown = [...own, ...added.slice(0, MAX_POINT_LIGHTS - own.length)];
   return packedLights(shown, curves);
+}
+
+export function addGlows({ count, spots, hues, aims, spreads }: PackedPointLights, glows: PointGlow[]) {
+  const added = glows.slice(0, MAX_POINT_LIGHTS - count);
+  added.forEach(({ spot, hue }, i) => {
+    const at = (count + i) * 4;
+    spots.set(spot, at);
+    hues.set(hue, at);
+    aims.set(OMNI, at);
+    spreads.set(ROUND, at);
+  });
+  return count + added.length;
 }
 
 interface Shed extends Lit {

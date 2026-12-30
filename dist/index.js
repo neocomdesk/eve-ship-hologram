@@ -4,6 +4,7 @@ import { showShip } from "./show.js";
 import { fetchShipIndex, folders, readHologram } from "./ships.js";
 import { paintSource } from "./paints.js";
 import { hasClips, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from "./skin.js";
+import { armsLoader, isDriven, moduleGroups, } from "./modules.js";
 import { turretLoader } from "./turretLoad.js";
 export { STANCE_KINDS } from "./stances.js";
 export function createHologram(urls) {
@@ -26,6 +27,7 @@ export function createHologram(urls) {
         hasWarpClip: (typeId) => hasClips(skins, typeId, 'warps').catch(() => false),
         hasSiege: (typeId) => Promise.all([hasClips(skins, typeId, 'siege'), hasSiegeLook(skins, typeId)]).then((found) => found.includes(true), () => false),
         skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
+        modulesFor: (typeId, fit) => moduleGroups(skins, typeId, fit).catch(() => []),
         async show(canvas, typeId, options = {}) {
             const { signal = new AbortController().signal, animate = true, particles = true, skin, background = 'default', emblems, ...rest } = options;
             const release = skins.hold();
@@ -42,6 +44,9 @@ export function createHologram(urls) {
                     warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
                     sieges: loadClips(skins, typeId, signal, 'siege').catch(() => null),
                     turrets: turretLoader(skins, typeId, signal),
+                    arms: armsLoader(skins.base, signal),
+                    driven: (modules) => isDriven(skins, modules),
+                    animateActive: animate,
                 });
             }
             finally {
@@ -135,6 +140,7 @@ export function createHologram(urls) {
                 },
                 setHighSlots: (slots) => shown.setHighSlots(slots),
                 setSubsystems: (ids) => shown.setSubsystems(ids),
+                setActive: (active, animateIt = animate) => shown.setActive(active, animateIt),
                 setSkin: (materialSetId) => signal.aborted ? Promise.resolve() : (latest = wear(materialSetId)),
                 setEmblems: (next) => (signal.aborted ? Promise.resolve() : emblazon(next)),
                 setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),

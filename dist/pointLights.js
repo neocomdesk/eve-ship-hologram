@@ -124,6 +124,17 @@ export function packPointLights(entry, cones, spotEntry, riderEntry, planeEntry,
     const shown = [...own, ...added.slice(0, MAX_POINT_LIGHTS - own.length)];
     return packedLights(shown, curves);
 }
+export function addGlows({ count, spots, hues, aims, spreads }, glows) {
+    const added = glows.slice(0, MAX_POINT_LIGHTS - count);
+    added.forEach(({ spot, hue }, i) => {
+        const at = (count + i) * 4;
+        spots.set(spot, at);
+        hues.set(hue, at);
+        aims.set(OMNI, at);
+        spreads.set(ROUND, at);
+    });
+    return count + added.length;
+}
 const AIM_PROFILE = 3;
 function unpacked(lights, weight) {
     const four = (from, i) => [...from.subarray(i * 4, i * 4 + 4)];

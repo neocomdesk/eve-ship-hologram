@@ -151,6 +151,7 @@ file cannot be loaded. Options:
 | `particles` | `true`   | draw the ship's fog, flames and particle emitters; `false` skips them and their textures. When frames run slow the viewer drops the particle emitters first, then the fog and flames; a `compact` view draws half the emitter particles until `setExpanded(true)` |
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
 | `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. A strategic cruiser draws its high slot modules on its subsystems' mounts, so without them it draws none (see `setSubsystems`) |
+| `active`   | none      | the fitted modules that are running from the start (see `setActive`)                             |
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
 | `emblems`  | none      | `{ allianceId, corporationId }` whose logos the hull's banners show, read from `images.evetech.net`; without an ID that logo is not drawn (see `setEmblems`) |
 | `skinTransition` | `'blocks'` | how `setSkin` replaces one paint with another: see [SKIN transitions](#skin-transitions) |
@@ -192,6 +193,18 @@ reveal from the hologram always uses `'blocks'`.
   of another hull, is ignored; a subsystem left out also leaves out the offset it gives the ones after it.
   Other hulls ignore the call.
 
+- `setActive({ highSlots?, modules? }, animate = options.animate)`: the fitted modules that are running now.
+  `highSlots` holds high slot numbers (`0` is the first), `modules` type IDs. Each call replaces the whole set, so
+  `setActive({})` stops everything, and a group from `modulesFor` can be passed as it is.
+  - A slot with a turret: its turrets follow a point that circles the ship far away, and one of the slot's turrets
+    fires at that module's own rate, the one that faces the point best and whose shot does not cross the hull. A
+    slot none of whose turrets can bear waits, still tracking. Switched off, a shot under way finishes and the
+    turrets settle back over a second.
+  - An afterburner or microwarpdrive: the engines burn at full.
+  - The turrets hold fire in warp and resume after it. They keep firing through a change of SKIN, siege or tactical
+    mode, and in a `compact` view. With `animate: false` in `show` they aim but do not fire.
+  - A gun's files are loaded the first time it is switched on. Other modules are ignored.
+
 - `setEmblems(emblems)`: show other logos on the hull's banners, or `null` for none. Each banner also lights the
   hull around it in its logo's average colour. A logo that cannot be loaded is left out.
 
@@ -206,6 +219,13 @@ reveal from the hologram always uses `'blocks'`.
 The type's CCP SKINs, sorted by name: `{ skinId, name, materialSetId }` (`name` in English). Empty for a type with
 none, or a build from before SKINs. Pass `materialSetId` to `show(..., { skin })` or `setSkin`; it is what stays
 the same between builds, so keep that to remember a choice. SKINR player designs are not listed.
+
+### `hologram.modulesFor(typeId, { highSlots?, modules?, subsystems? }) → Promise<ModuleGroup[]>`
+
+What this ship and fit can show running: one `{ kind, highSlots, modules }` for each kind, `'guns'` or
+`'propulsion'`, and none for a kind it cannot show, so a page offers only the controls that do something. Pass the
+fit's high slots as in `highSlots`, and every fitted type ID as `modules`. Give a group to `setActive` to run it; to
+run two, join their lists. Empty with a build that predates it. It loads no weapon files.
 
 ### `hologram.hasSiege(typeId) → Promise<boolean>`
 
@@ -237,6 +257,7 @@ Each layer degrades on its own:
 | a paint set (`sets/<set>.<hash>.webp`)                       | the whole skin is skipped: the bare hull                       |
 | a surface, normal, decal, plane, effect or recess-shading file | that piece is left out; the rest of the skin is drawn        |
 | the turret index, a hull's mounts, or a turret's mesh or paint | those turrets are left out                                   |
+| a gun's firing file or one of its textures                   | the turret stays at rest when its slot is switched on          |
 | a subsystem's mounts (`subsystems` in `skins.json`)          | that subsystem's slots are left out                            |
 | the SKIN index or a SKIN's file (`paints/`)                 | `skinsFor` is empty, or the type wears its own paint           |
 | a SKIN's pattern mask                                        | the SKIN without that pattern layer                            |

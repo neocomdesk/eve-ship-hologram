@@ -2,11 +2,11 @@ import { unpackHull } from "./hull.js";
 import { fittedMounts, isMount, isSubsystemOf, packMounts, turretPlacements, } from "./turrets.js";
 const NO_CLIP = -1e9;
 const indexes = new WeakMap();
-async function json(url, signal) {
+export async function json(url, signal) {
     const response = await fetch(url, { signal });
     return response.ok ? (await response.json()) : null;
 }
-async function bitmap(url, signal) {
+export async function bitmap(url, signal) {
     const response = await fetch(url, { signal });
     if (!response.ok)
         throw new Error(`${url}: ${response.status}`);
@@ -15,7 +15,7 @@ async function bitmap(url, signal) {
         premultiplyAlpha: 'none',
     });
 }
-function turretIndex(source) {
+export function turretIndex(source) {
     let loading = indexes.get(source);
     if (!loading) {
         loading = source.index().then(async (skins) => {
@@ -60,12 +60,12 @@ export async function loadModel(base, model, signal) {
         maps: [skin.value, ready(surface), ready(normal)],
         clip: typeof model.clip === 'number' ? model.clip : NO_CLIP,
         pose: pose.status === 'fulfilled' ? pose.value : null,
+        ...(typeof model.weapon === 'string' ? { weapon: model.weapon } : {}),
     };
 }
-export function turretLoader(source, typeId, signal) {
+export function turretFitter(source, typeId, signal) {
     let mounts = null;
     const entries = new Map();
-    const models = new Map();
     const hullOf = async () => {
         const skins = await source.index();
         const [hull] = skins?.types[typeId] ?? [];
@@ -110,21 +110,33 @@ export function turretLoader(source, typeId, signal) {
     };
     return async (slots, subsystems = []) => {
         if (!slots.some((slot) => typeof slot === 'number'))
-            return [];
+            return null;
         const index = await turretIndex(source);
         mounts ??= hullMounts().catch(() => null);
         const found = (await subsystemMounts(subsystems).catch(() => null)) ?? (await mounts);
-        if (!index || !found)
+        return index && found ? { index, placed: turretPlacements(slots, index, found) } : null;
+    };
+}
+export function turretLoader(source, typeId, signal) {
+    const fitted = turretFitter(source, typeId, signal);
+    const models = new Map();
+    return async (slots, subsystems = []) => {
+        const fit = await fitted(slots, subsystems);
+        if (!fit)
             return [];
-        const placed = turretPlacements(slots, index, found);
-        const loaded = await Promise.all([...placed].map(async ([model, rows]) => {
+        const { index, placed } = fit;
+        const cycleOf = (slot) => index.modules?.cycles?.[slots[slot]] ?? 0;
+        const loaded = await Promise.all([...placed].map(async ([model, { rows, slots: taken }]) => {
             let turret = models.get(model);
             if (!turret) {
                 turret = loadModel(source.base, index.models[model], signal).catch(() => null);
                 models.set(model, turret);
             }
             const ready = await turret;
-            return ready ? [{ turret: ready, mounts: packMounts(rows) }] : [];
+            if (!ready)
+                return [];
+            const packed = packMounts(rows, taken);
+            return [{ turret: ready, mounts: packed, cycles: packed.slots.map(cycleOf) }];
         }));
         return loaded.flat();
     };

@@ -4,11 +4,20 @@ import { showShip, type ShownShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
 import { paintSource, type SkinChoice } from './paints.ts';
 import { hasClips, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from './skin.ts';
+import {
+  armsLoader,
+  isDriven,
+  moduleGroups,
+  type ActiveModules,
+  type ModuleFit,
+  type ModuleGroup,
+} from './modules.ts';
 import { turretLoader } from './turretLoad.ts';
 
 export type { HologramUrls } from './ships.ts';
 export type { Emblems } from './banners.ts';
 export type { SkinChoice } from './paints.ts';
+export type { ActiveModules, ModuleFit, ModuleGroup, ModuleKind } from './modules.ts';
 export { STANCE_KINDS, type StanceKind } from './stances.ts';
 
 export type { SkinTransition } from './skinSwitch.ts';
@@ -28,6 +37,7 @@ export interface ShowOptions {
   particles?: boolean;
   highSlots?: ReadonlyArray<number | null>;
   subsystems?: ReadonlyArray<number>;
+  active?: ActiveModules;
   skin?: number | null;
   background?: Background;
   padding?: number;
@@ -42,6 +52,7 @@ export interface ShipView {
   setExpanded(expanded: boolean): void;
   setHighSlots(slots: ReadonlyArray<number | null>): void;
   setSubsystems(subsystems: ReadonlyArray<number>): void;
+  setActive(active: ActiveModules, animate?: boolean): void;
   setSkin(materialSetId: number | null): Promise<void>;
   setEmblems(emblems: Emblems | null): Promise<void>;
   setBackground(background: Background): Promise<void>;
@@ -55,6 +66,7 @@ export interface Hologram {
   hasWarpClip(typeId: number): Promise<boolean>;
   hasSiege(typeId: number): Promise<boolean>;
   skinsFor(typeId: number): Promise<SkinChoice[]>;
+  modulesFor(typeId: number, fit: ModuleFit): Promise<ModuleGroup[]>;
   show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }
 
@@ -86,6 +98,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         () => false
       ),
     skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
+    modulesFor: (typeId, fit) => moduleGroups(skins, typeId, fit).catch(() => []),
     async show(canvas, typeId, options = {}) {
       const {
         signal = new AbortController().signal,
@@ -110,6 +123,9 @@ export function createHologram(urls: HologramUrls): Hologram {
           warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
           sieges: loadClips(skins, typeId, signal, 'siege').catch(() => null),
           turrets: turretLoader(skins, typeId, signal),
+          arms: armsLoader(skins.base, signal),
+          driven: (modules) => isDriven(skins, modules),
+          animateActive: animate,
         });
       } finally {
         release();
@@ -199,6 +215,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         },
         setHighSlots: (slots) => shown.setHighSlots(slots),
         setSubsystems: (ids) => shown.setSubsystems(ids),
+        setActive: (active, animateIt = animate) => shown.setActive(active, animateIt),
         setSkin: (materialSetId) =>
           signal.aborted ? Promise.resolve() : (latest = wear(materialSetId)),
         setEmblems: (next) => (signal.aborted ? Promise.resolve() : emblazon(next)),

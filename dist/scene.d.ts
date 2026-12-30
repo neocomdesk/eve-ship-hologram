@@ -3,7 +3,8 @@ import type { SkinTransition } from './skinSwitch.js';
 import type { Eye } from './camera.js';
 import type { Files } from './load.js';
 import type { Logos } from './banners.js';
-import type { PlacedTurrets } from './turretLoad.js';
+import type { Arms } from './modules.js';
+import type { LoadedTurret, PlacedTurrets } from './turretLoad.js';
 import { type IdlePose, type Skin } from './skin.js';
 import { type StanceEntry, type StanceKind, type WarpKind } from './stances.js';
 export declare const SCENE_SHADERS: readonly [import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, readonly [`#version 300 es
@@ -67,6 +68,9 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole }:
     setTransition(style: SkinTransition): void;
     setSweep(value: number, layers?: number): void;
     setTurrets(placed: PlacedTurrets[]): void;
+    arm(turret: LoadedTurret, arms: Arms): void;
+    setGuns(slots: ReadonlySet<number>): void;
+    setThrottle(on: boolean, animate: boolean, seconds: number): void;
     setEmblems(logos: Logos): void;
     setOpaques(placed: PlacedTurrets[]): void;
     setAlive(alive: boolean): void;

@@ -6,5 +6,5 @@
     "declaration": true,
     "types": []
   },
-  "exclude": ["src/**/*.test.ts"]
+  "exclude": ["src/**/*.test.ts", "src/testGuns.ts"]
 }

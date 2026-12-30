@@ -5,6 +5,7 @@ import { slowFrames } from "./fog.js";
 import { createScene, SCENE_SHADERS } from "./scene.js";
 import { createGhost, GHOST_SHADERS } from "./ghost.js";
 import { compileAhead } from "./gl.js";
+import { STRETCH_SHADERS } from "./stretchShaders.js";
 import { skinBitmaps } from "./skin.js";
 import { layerDip, layerLook, layersDue, nextSkinStep, SWITCH_MS, } from "./skinSwitch.js";
 import { isStanceKind } from "./stances.js";
@@ -29,7 +30,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, sieges, siege = false, highSlots, subsystems, transparent = false, padding = 0, skinTransition = 'blocks', turrets, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, sieges, siege = false, highSlots, subsystems, transparent = false, padding = 0, skinTransition = 'blocks', turrets, active = {}, animateActive = true, arms, driven, }) {
     signal.throwIfAborted();
     const loading = loadFiles(hologram, typeId, signal);
     const closeFiles = () => void loading.then(({ normalMaps, grid, nebula }) => {
@@ -193,6 +194,46 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     let turretRequest = 0;
     let fitSlots = highSlots ?? [];
     let fitSubsystems = subsystems ?? [];
+    let placedTurrets = [];
+    let running = active;
+    let driveRequest = 0;
+    const armGuns = async (full, firing) => {
+        if (!arms)
+            return;
+        const fitted = placedTurrets;
+        await Promise.all(fitted.map(async ({ turret, mounts }) => {
+            if (!turret.weapon || !mounts.slots.some((slot) => firing.has(slot)))
+                return;
+            const loaded = await arms(turret.weapon).catch(() => null);
+            if (!loaded || signal.aborted)
+                return;
+            await compileAhead(gl, [STRETCH_SHADERS[loaded.weapon.look.kind]], signal);
+            if (signal.aborted || gl.isContextLost() || fitted !== placedTurrets)
+                return;
+            full.arm(turret, loaded);
+            wake();
+        }));
+    };
+    const runGuns = () => withScene((full) => {
+        const firing = new Set(running.highSlots);
+        full.setGuns(firing);
+        wake();
+        armGuns(full, firing).catch(console.error);
+    });
+    const runModules = (animate) => {
+        runGuns();
+        if (!driven)
+            return;
+        const request = ++driveRequest;
+        void driven(running.modules ?? []).then((on) => {
+            if (signal.aborted || request !== driveRequest)
+                return;
+            withScene((full) => {
+                full.setThrottle(on, animate, performance.now() / 1000);
+                wake();
+            });
+        }, () => undefined);
+    };
     const placeTurrets = () => {
         if (!turrets)
             return;
@@ -202,7 +243,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 return;
             withScene((full) => {
                 full.setTurrets(placed);
-                wake();
+                placedTurrets = placed;
+                runGuns();
             });
         }, () => undefined);
     };
@@ -230,6 +272,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     };
     if (highSlots)
         placeTurrets();
+    if (active.highSlots?.length || active.modules?.length)
+        runModules(animateActive);
     const liven = () => {
         alive = animated;
         if (scene?.skinned)
@@ -365,6 +409,12 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 return;
             fitSubsystems = ids;
             placeTurrets();
+        },
+        setActive(next, animate) {
+            if (signal.aborted)
+                return;
+            running = next;
+            runModules(animate);
         },
         setWarp(on, animate) {
             if (signal.aborted)

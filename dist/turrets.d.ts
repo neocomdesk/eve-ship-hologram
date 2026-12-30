@@ -12,6 +12,7 @@ export interface TurretModel {
     clip: number | null;
     locator: string;
     pose?: string;
+    weapon?: string;
 }
 export interface TurretPose {
     moves: MoveEntry;
@@ -20,6 +21,14 @@ export interface TurretPose {
 export interface TurretIndex {
     types: Record<string, number>;
     models: TurretModel[];
+    modules?: {
+        propulsion?: number[];
+        cycles?: Record<string, number>;
+    };
+}
+export interface Placement {
+    rows: number[][];
+    slots: number[];
 }
 export type TurretMounts = Record<string, number[][]>;
 export interface SubsystemEntry {
@@ -37,13 +46,14 @@ export interface PackedMounts {
     data: Float32Array<ArrayBuffer>;
     count: number;
     mirrored: number;
+    slots: number[];
 }
 export declare const isMount: (row: unknown) => row is number[];
 export declare function mountRows(mounts: TurretMounts, locator: string, slot: number, nth?: number): number[][];
-export declare function turretPlacements(slots: HighSlots, index: TurretIndex, mounts: TurretMounts): Map<number, number[][]>;
+export declare function turretPlacements(slots: HighSlots, index: TurretIndex, mounts: TurretMounts): Map<number, Placement>;
 export declare function determinant(m: ArrayLike<number>, at?: number): number;
 export declare function normalMatrix(m: ArrayLike<number>, out: Float32Array, at?: number): void;
-export declare function packMounts(rows: number[][]): PackedMounts;
+export declare function packMounts(rows: number[][], slots?: number[]): PackedMounts;
 export type TurretPoser = NonNullable<ReturnType<typeof turretPoser>>;
 export declare function turretPoser(entry: unknown, vertices: number, kind: WarpKind): {
     bones: Uint8Array<ArrayBufferLike>;

@@ -1,0 +1,105 @@
+import { createBattery } from "./battery.js";
+import { lineOfFire } from "./lineOfFire.js";
+import { placedVertices } from "./pose.js";
+import { createStretchLayer } from "./stretchLayer.js";
+import { targetAt } from "./target.js";
+import { INSTANCE_FLOATS } from "./turrets.js";
+import { gunVertices } from "./weapon.js";
+const PART = INSTANCE_FLOATS - 1;
+const HULL_STRIDE = 8;
+const POSED_FOR = 1;
+const mountsOf = ({ mounts: { data, count } }) => Array.from({ length: count }, (_, i) => {
+    const row = data.subarray(i * INSTANCE_FLOATS, (i + 1) * INSTANCE_FLOATS);
+    return { matrix: row.subarray(0, 16), part: row[PART] };
+});
+export function createArsenal(gl, hull, layer) {
+    const solid = { vertexData: hull.vertexData, indices: hull.indices };
+    const clearOf = lineOfFire(solid);
+    let posed = null;
+    let posedAt = -Infinity;
+    let clock = 0;
+    const clear = (from, to) => {
+        if (posed && clock - posedAt > POSED_FOR) {
+            solid.vertexData = placedVertices(posed, hull.vertexData, HULL_STRIDE);
+            posedAt = clock;
+        }
+        return clearOf(from, to);
+    };
+    const manned = () => createBattery([], { clear });
+    let battery = manned();
+    let placed = [];
+    let rigs = new Map();
+    let slots = new Set();
+    let shots = [];
+    let stretches = null;
+    return {
+        place(next) {
+            placed = next;
+            battery = manned();
+            battery.want(slots);
+            rigs = new Map();
+            shots = [];
+            layer.aim(null);
+        },
+        arm(turret, arms) {
+            const own = placed.find((candidate) => candidate.turret === turret);
+            const vertices = gunVertices(arms.weapon.rig, turret.mesh.vertices);
+            if (!own || !vertices || rigs.has(turret))
+                return;
+            stretches ??= createStretchLayer(gl, hull);
+            stretches.load(arms);
+            layer.arm(turret, vertices);
+            const mounts = mountsOf(own);
+            const taken = [];
+            for (const slot of new Set(own.mounts.slots)) {
+                const held = mounts.flatMap((_, i) => (own.mounts.slots[i] === slot ? [i] : []));
+                const made = battery.add({
+                    slot,
+                    weapon: arms.weapon,
+                    cycle: own.cycles?.[held[0]] ?? 0,
+                    mounts: held.map((i) => mounts[i]),
+                });
+                held.forEach((i, at) => (taken[i] = made[at]));
+            }
+            rigs.set(turret, taken);
+        },
+        want(next) {
+            slots = next;
+            battery.want(next);
+        },
+        hold: (on) => battery.hold(on),
+        get busy() {
+            return battery.busy;
+        },
+        advance(elapsed, moving, pose, loop, seconds) {
+            posed = pose;
+            clock = seconds;
+            const hullPose = pose;
+            shots = battery.advance(elapsed, moving, hullPose, (after) => targetAt(seconds + after, hull.radius, hull.centre), loop);
+            layer.aim(battery.busy ? rigs : null);
+        },
+        draw(select, fill) {
+            stretches?.draw(select, shots, fill);
+        },
+        glows() {
+            return shots.flatMap(({ weapon, stretches: fired }) => fired.flatMap(({ from, light, stretch, time }) => {
+                const lamp = weapon.look.stretches[stretch].light;
+                if (!light || !lamp || time < 0)
+                    return [];
+                const [amplitude = 0] = lamp.noise;
+                const level = light.brightness * lamp.radius * (amplitude ? amplitude / 2 : 1);
+                return level > 0
+                    ? [
+                        {
+                            spot: [
+                                ...from.map((value, axis) => (value - hull.centre[axis]) / hull.size),
+                                lamp.radius / hull.size,
+                            ],
+                            hue: light.color.map((value) => value * level),
+                        },
+                    ]
+                    : [];
+            }));
+        },
+    };
+}

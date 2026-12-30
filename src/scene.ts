@@ -30,9 +30,12 @@ import { createBannerLayer } from './bannerLayer.ts';
 import { bannerShaders } from './bannerShaders.ts';
 import type { Logos } from './banners.ts';
 import { createPlaneLayer } from './planeLayer.ts';
+import { createArsenal } from './arsenal.ts';
+import type { Arms } from './modules.ts';
 import { createTurretLayer } from './turretLayer.ts';
-import type { PlacedTurrets } from './turretLoad.ts';
+import type { LoadedTurret, PlacedTurrets } from './turretLoad.ts';
 import {
+  addGlows,
   blendPointLights,
   packPointLights,
   placeRiderLamps,
@@ -132,6 +135,9 @@ const FINISH_MAPS = 3;
 const SAILED = 1;
 const DETAILED = 2;
 const FOG_FADE_SECONDS = 1.2;
+const THROTTLE_SECONDS = 2;
+const LONGEST_STEP = 0.1;
+const GUN_SHADOW_SECONDS = 0.1;
 const KEY: [number, number, number] = (() => {
   const raw = [0.539, 0.539, 0.647];
   const length = Math.hypot(...raw);
@@ -271,6 +277,12 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   const spotlights = createSpotlightLayer(gl);
   const turrets = createTurretLayer(gl, programs.skin, programs.shadow);
   const opaques = createTurretLayer(gl, programs.skin, programs.shadow);
+  const arsenal = createArsenal(gl, hull, turrets);
+  const throttle = ramp();
+  let playing = 0;
+  let glowing = false;
+  let gunsAimed = false;
+  let gunShadowAt = 0;
   gl.useProgram(programs.skin.program);
   gl.uniform3fv(programs.skin.uniform('centre'), hull.centre);
   gl.uniform1f(programs.skin.uniform('size'), hull.size);
@@ -691,7 +703,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     gl.depthMask(false);
-    boosters.draw(select, live.animating ? time : 0, fill * fill, warping.engines(time));
+    boosters.draw(select, live.animating ? time : 0, fill * fill, warping.engines(time), throttle.at(time));
     if (engines.length > 0 && !boosters.shown) {
       select(programs.engine);
       gl.uniform4fv(programs.engine.uniform('engines'), engines.flat());
@@ -723,6 +735,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     gl.depthMask(true);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
+    arsenal.draw(select, fill * fill);
   };
   const drawSkin = (select: (program: Program) => void) => {
     if (look === null || fill <= 0) return;
@@ -739,7 +752,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
     planes.draw(select, scroll, shown, !live.animating);
     banners.draw(select, scroll, shown);
-    haze.draw(select, shown, warping.engines(time));
+    haze.draw(select, shown, Math.max(warping.engines(time), throttle.at(time)));
     effects.draw(select, scroll, shown, warped, false, sieged, flight);
     const left = shedding.left(time);
     const fogFill = fill * fill * left.fog;
@@ -775,7 +788,33 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     gl.disable(gl.BLEND);
     if (bends) distortion.apply((gl.canvas as HTMLCanvasElement).clientWidth);
   };
+  const shineGuns = () => {
+    const glows = arsenal.busy ? arsenal.glows() : [];
+    if (glows.length === 0 && !glowing) return;
+    glowing = glows.length > 0;
+    for (const worn of [look, before]) {
+      if (worn === null) continue;
+      worn.pointCount = addGlows(worn.points, glows);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, worn.points.block);
+    }
+  };
+  const runGuns = (elapsed: number, unfolding: boolean) => {
+    arsenal.hold(unfolding || warpLayer.kind === 'warp');
+    const aimed = gunsAimed;
+    gunsAimed = arsenal.busy;
+    if (!gunsAimed && !aimed) return false;
+    if (live.animating) playing += elapsed;
+    const loop = live.animating ? time : 0;
+    arsenal.advance(elapsed, live.animating, spins, loop, playing);
+    gunsAimed = arsenal.busy;
+    const due = !lite && time - gunShadowAt >= GUN_SHADOW_SECONDS;
+    if (gunsAimed && live.animating && !due) return false;
+    gunShadowAt = time;
+    return true;
+  };
   const draw = (eye: Eye, seconds = 0) => {
+    const elapsed = Math.min(LONGEST_STEP, Math.max(0, seconds - time));
     glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
     time = seconds;
     for (const worn of [look, before]) if (worn !== null) lightSiege(worn, sieging.at(seconds));
@@ -785,7 +824,10 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     const looping = live.posing || (live.animating && siegeLoops());
     const hullPosed = spins !== null && (looping || shifting || clipsPending);
     if (hullPosed && spins !== null) poseSpins(spins, looping ? seconds : null, seconds);
-    if (colors !== null && (hullPosed || turretsShifting || turretsPending)) renderShadow();
+    const gunsMoved = runGuns(elapsed, turretsShifting);
+    shineGuns();
+    if (colors !== null && (hullPosed || turretsShifting || turretsPending || gunsMoved))
+      renderShadow();
     clipsPending = shifting;
     turretsPending = turretsShifting;
     const select = ghost.select(eye);
@@ -942,6 +984,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         layersMoving(seconds) ||
         turrets.moving(seconds) ||
         warping.moving(seconds) ||
+        throttle.moving(seconds) ||
+        gunsAimed !== arsenal.busy ||
         sieging.moving(seconds)
       );
     },
@@ -1038,7 +1082,17 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     setTurrets(placed: PlacedTurrets[]) {
       turrets.set(placed);
       turrets.pose(time, null);
+      arsenal.place(placed);
       if (colors !== null) renderShadow();
+    },
+    arm(turret: LoadedTurret, arms: Arms) {
+      arsenal.arm(turret, arms);
+    },
+    setGuns(slots: ReadonlySet<number>) {
+      arsenal.want(slots);
+    },
+    setThrottle(on: boolean, animate: boolean, seconds: number) {
+      throttle.start(on ? 1 : 0, seconds, animate ? THROTTLE_SECONDS : 0, seconds);
     },
     setEmblems(logos: Logos) {
       banners.wear(logos);

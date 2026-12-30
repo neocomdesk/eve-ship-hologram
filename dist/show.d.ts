@@ -1,5 +1,6 @@
 import type { ShipSet } from './ships.js';
 import type { Logos } from './banners.js';
+import type { ActiveModules, Arms } from './modules.js';
 import { type IdlePose, type Skin } from './skin.js';
 import { type SkinTransition } from './skinSwitch.js';
 import { type StanceEntry } from './stances.js';
@@ -24,6 +25,10 @@ export interface ShowOptions {
     padding?: number;
     skinTransition?: SkinTransition;
     turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
+    active?: ActiveModules;
+    animateActive?: boolean;
+    arms?: (file: string) => Promise<Arms | null>;
+    driven?: (modules: ReadonlyArray<number>) => Promise<boolean>;
 }
 export interface ShownShip {
     applySkin: (skin: Skin, animate: boolean, quiet?: boolean) => Promise<void> | void;
@@ -34,6 +39,7 @@ export interface ShownShip {
     setEmblems: (logos: Logos) => void;
     setHighSlots: (slots: HighSlots) => void;
     setSubsystems: (subsystems: ReadonlyArray<number>) => void;
+    setActive: (active: ActiveModules, animate: boolean) => void;
     setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
     setPadding: (padding: number) => void;
     capture: () => Promise<Blob>;
@@ -46,5 +52,5 @@ interface PosedScene {
     setPose(idle: IdlePose): number;
 }
 export declare function poseBeforeSkin(pose: Promise<IdlePose | null>, signal: AbortSignal, scene: PosedScene, posed: (reach: number) => void): Promise<void>;
-export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, sieges, siege, highSlots, subsystems, transparent, padding, skinTransition, turrets, }: ShowOptions): Promise<ShownShip>;
+export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, sieges, siege, highSlots, subsystems, transparent, padding, skinTransition, turrets, active, animateActive, arms, driven, }: ShowOptions): Promise<ShownShip>;
 export {};

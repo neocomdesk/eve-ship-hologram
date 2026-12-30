@@ -70,14 +70,14 @@ describe("turretPlacements", () => {
   it("counts each kind of weapon on its own, skipping other modules", () => {
     const placed = turretPlacements([12265, 486], index, mounts);
     expect([...placed.keys()]).toEqual([0]);
-    expect(xs(placed.get(0)!)).toEqual([1, 2]);
+    expect(xs(placed.get(0)!.rows)).toEqual([1, 2]);
   });
 
   it("numbers launchers by launcher order, not by high slot", () => {
     const own = { ...mounts, locator_launcher_: [mount(1, 7), mount(2, 9)] };
     const placed = turretPlacements([486, 486, 2410, 2410], index, own);
-    expect(xs(placed.get(0)!)).toEqual([1, 2, 3, 4]);
-    expect(xs(placed.get(1)!)).toEqual([7, 9]);
+    expect(xs(placed.get(0)!.rows)).toEqual([1, 2, 3, 4]);
+    expect(xs(placed.get(1)!.rows)).toEqual([7, 9]);
   });
 
   it("puts the first bomb launcher on locator_bomb_ group 1 in any slot", () => {
@@ -91,7 +91,7 @@ describe("turretPlacements", () => {
     };
     const own = { ...mounts, locator_bomb_: [mount(1, 6)] };
     expect(
-      xs(turretPlacements([2410, 2410, 2410, 27914], bombs, own).get(2)!),
+      xs(turretPlacements([2410, 2410, 2410, 27914], bombs, own).get(2)!.rows),
     ).toEqual([6]);
   });
 
@@ -101,7 +101,7 @@ describe("turretPlacements", () => {
       index,
       mounts,
     );
-    expect(xs(placed.get(0)!)).toEqual([1, 2, 3, 4]);
+    expect(xs(placed.get(0)!.rows)).toEqual([1, 2, 3, 4]);
   });
 
   it("draws nothing for an unknown type, an empty slot or a slot past the mounts", () => {

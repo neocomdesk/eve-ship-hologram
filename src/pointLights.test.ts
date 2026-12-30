@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addGlows,
   blendPointLights,
   MAX_LIGHT_PROFILES,
   MAX_POINT_LIGHTS,
@@ -219,5 +220,19 @@ describe('blendPointLights', () => {
       [0, 0, 0.3],
       [0, 0.1, 0],
     ]);
+  });
+});
+
+describe('addGlows', () => {
+  it('lights the free places after the ship lights, and no more than there are', () => {
+    const packed = packPointLights([...light(1), ...light(2)]);
+    const glow = { spot: [3, 0, 0, 0.5], hue: [4, 2, 0] };
+    expect(addGlows(packed, [glow])).toBe(3);
+    expect([...packed.spots.subarray(8, 12)]).toEqual([3, 0, 0, 0.5]);
+    expect([...packed.hues.subarray(8, 11)]).toEqual([4, 2, 0]);
+    expect([...packed.aims.subarray(8, 12)]).toEqual([0, 0, 0, -1]);
+    expect(packed.count).toBe(2);
+    expect(addGlows(packed, Array(99).fill(glow))).toBe(MAX_POINT_LIGHTS);
+    expect(addGlows(packed, [])).toBe(2);
   });
 });

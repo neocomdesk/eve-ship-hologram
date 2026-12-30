@@ -1,0 +1,133 @@
+import { createBattery, type GunMount, type HullPose, type Shot } from './battery.ts';
+import type { Program } from './gl.ts';
+import type { GunRig } from './gunRig.ts';
+import { lineOfFire, type Solid } from './lineOfFire.ts';
+import type { Arms } from './modules.ts';
+import type { PointGlow } from './pointLights.ts';
+import { placedVertices, type Posed } from './pose.ts';
+import { createStretchLayer } from './stretchLayer.ts';
+import { targetAt } from './target.ts';
+import type { TurretLayer } from './turretLayer.ts';
+import type { LoadedTurret, PlacedTurrets } from './turretLoad.ts';
+import { INSTANCE_FLOATS } from './turrets.ts';
+import { gunVertices } from './weapon.ts';
+
+const PART = INSTANCE_FLOATS - 1;
+const HULL_STRIDE = 8;
+const POSED_FOR = 1;
+
+export interface ArsenalHull extends Solid {
+  centre: ArrayLike<number>;
+  size: number;
+  radius: number;
+}
+
+const mountsOf = ({ mounts: { data, count } }: PlacedTurrets): GunMount[] =>
+  Array.from({ length: count }, (_, i) => {
+    const row = data.subarray(i * INSTANCE_FLOATS, (i + 1) * INSTANCE_FLOATS);
+    return { matrix: row.subarray(0, 16), part: row[PART]! };
+  });
+
+export function createArsenal(
+  gl: WebGL2RenderingContext,
+  hull: ArsenalHull,
+  layer: Pick<TurretLayer, 'arm' | 'aim'>
+) {
+  const solid: Solid = { vertexData: hull.vertexData, indices: hull.indices };
+  const clearOf = lineOfFire(solid);
+  let posed: Posed | null = null;
+  let posedAt = -Infinity;
+  let clock = 0;
+  const clear = (from: ArrayLike<number>, to: ArrayLike<number>) => {
+    if (posed && clock - posedAt > POSED_FOR) {
+      solid.vertexData = placedVertices(posed, hull.vertexData, HULL_STRIDE);
+      posedAt = clock;
+    }
+    return clearOf(from, to);
+  };
+  const manned = () => createBattery([], { clear });
+  let battery = manned();
+  let placed: PlacedTurrets[] = [];
+  let rigs = new Map<LoadedTurret, GunRig[]>();
+  let slots: ReadonlySet<number> = new Set();
+  let shots: Shot[] = [];
+  let stretches: ReturnType<typeof createStretchLayer> | null = null;
+
+  return {
+    place(next: PlacedTurrets[]) {
+      placed = next;
+      battery = manned();
+      battery.want(slots);
+      rigs = new Map();
+      shots = [];
+      layer.aim(null);
+    },
+    arm(turret: LoadedTurret, arms: Arms) {
+      const own = placed.find((candidate) => candidate.turret === turret);
+      const vertices = gunVertices(arms.weapon.rig, turret.mesh.vertices);
+      if (!own || !vertices || rigs.has(turret)) return;
+      stretches ??= createStretchLayer(gl, hull);
+      stretches.load(arms);
+      layer.arm(turret, vertices);
+      const mounts = mountsOf(own);
+      const taken: GunRig[] = [];
+      for (const slot of new Set(own.mounts.slots)) {
+        const held = mounts.flatMap((_, i) => (own.mounts.slots[i] === slot ? [i] : []));
+        const made = battery.add({
+          slot,
+          weapon: arms.weapon,
+          cycle: own.cycles?.[held[0]!] ?? 0,
+          mounts: held.map((i) => mounts[i]!),
+        });
+        held.forEach((i, at) => (taken[i] = made[at]!));
+      }
+      rigs.set(turret, taken);
+    },
+    want(next: ReadonlySet<number>) {
+      slots = next;
+      battery.want(next);
+    },
+    hold: (on: boolean) => battery.hold(on),
+    get busy() {
+      return battery.busy;
+    },
+    advance(elapsed: number, moving: boolean, pose: Posed | null, loop: number, seconds: number) {
+      posed = pose;
+      clock = seconds;
+      const hullPose: HullPose = pose;
+      shots = battery.advance(
+        elapsed,
+        moving,
+        hullPose,
+        (after) => targetAt(seconds + after, hull.radius, hull.centre),
+        loop
+      );
+      layer.aim(battery.busy ? rigs : null);
+    },
+    draw(select: (program: Program) => void, fill: number) {
+      stretches?.draw(select, shots, fill);
+    },
+    glows(): PointGlow[] {
+      return shots.flatMap(({ weapon, stretches: fired }) =>
+        fired.flatMap(({ from, light, stretch, time }) => {
+          const lamp = weapon.look.stretches[stretch]!.light;
+          if (!light || !lamp || time < 0) return [];
+          const [amplitude = 0] = lamp.noise;
+          const level = light.brightness * lamp.radius * (amplitude ? amplitude / 2 : 1);
+          return level > 0
+            ? [
+                {
+                  spot: [
+                    ...from.map((value, axis) => (value - hull.centre[axis]!) / hull.size),
+                    lamp.radius / hull.size,
+                  ],
+                  hue: light.color.map((value) => value * level),
+                },
+              ]
+            : [];
+        })
+      );
+    },
+  };
+}
+
