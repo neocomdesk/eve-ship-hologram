@@ -24,6 +24,7 @@ export declare const strayed: ({ spots, riders }: PackedPointLights, binned: Flo
 export declare function lightTable(grid: LightGrid, lights: PackedPointLights, count: number, held?: Uint32Array<ArrayBuffer>): Uint32Array<ArrayBuffer>;
 export declare function createLightTable(gl: WebGL2RenderingContext, unit: number): {
     bind: () => void;
+    release: () => void;
     write(grid: LightGrid, lights: PackedPointLights, count?: number): void;
     drop: () => void;
 };

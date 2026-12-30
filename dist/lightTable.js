@@ -135,18 +135,20 @@ export function createLightTable(gl, unit) {
     let table;
     let rows = 0;
     let listed = null;
-    const bind = () => {
+    const hold = (held) => {
         gl.activeTexture(gl.TEXTURE0 + unit);
-        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.bindTexture(gl.TEXTURE_2D, held);
         gl.activeTexture(gl.TEXTURE0);
     };
+    const release = () => hold(null);
     const send = (first, last, from) => {
         const words = from.subarray(first * ROW_WORDS, last * ROW_WORDS);
         const kind = [gl.RGBA_INTEGER, gl.UNSIGNED_INT];
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, first, TABLE_WIDTH, last - first, ...kind, words);
     };
     return {
-        bind,
+        bind: () => hold(texture),
+        release,
         write(grid, lights, count = lights.count) {
             gl.activeTexture(gl.TEXTURE0 + unit);
             gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -169,7 +171,7 @@ export function createLightTable(gl, unit) {
                 else
                     send(0, used, table);
             }
-            gl.activeTexture(gl.TEXTURE0);
+            release();
         },
         drop: () => gl.deleteTexture(texture),
     };

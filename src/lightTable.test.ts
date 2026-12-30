@@ -199,4 +199,13 @@ describe('createLightTable', () => {
     table.write(gridOver(box), lights);
     expect(whole()).toBe(true);
   });
+
+  it('leaves its unit free for layers that read it as plain light', () => {
+    const last = () => calls.splice(0).findLast(({ name }) => name === 'bindTexture')?.args[1];
+    table.write(gridOver(box), lights);
+    expect(last()).toBeNull();
+    table.bind();
+    table.release();
+    expect(last()).toBeNull();
+  });
 });

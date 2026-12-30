@@ -168,18 +168,20 @@ export function createLightTable(gl: WebGL2RenderingContext, unit: number) {
   let table: Uint32Array<ArrayBuffer> | undefined;
   let rows = 0;
   let listed: { lights: PackedPointLights; spots: Float32Array } | null = null;
-  const bind = () => {
+  const hold = (held: WebGLTexture | null) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.bindTexture(gl.TEXTURE_2D, held);
     gl.activeTexture(gl.TEXTURE0);
   };
+  const release = () => hold(null);
   const send = (first: number, last: number, from: Uint32Array) => {
     const words = from.subarray(first * ROW_WORDS, last * ROW_WORDS);
     const kind = [gl.RGBA_INTEGER, gl.UNSIGNED_INT] as const;
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, first, TABLE_WIDTH, last - first, ...kind, words);
   };
   return {
-    bind,
+    bind: () => hold(texture),
+    release,
     write(grid: LightGrid, lights: PackedPointLights, count = lights.count) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -199,7 +201,7 @@ export function createLightTable(gl: WebGL2RenderingContext, unit: number) {
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
         } else send(0, used, table);
       }
-      gl.activeTexture(gl.TEXTURE0);
+      release();
     },
     drop: () => gl.deleteTexture(texture),
   };

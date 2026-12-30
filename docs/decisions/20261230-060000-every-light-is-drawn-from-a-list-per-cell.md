@@ -10,6 +10,8 @@ _Recorded 2026-12-30. Replaces the 64 light cap of `20261215-130000`._
 - **One `RGBA32UI` texture** holds the lists, the lights and the light profiles, read with `texelFetch`. Plain WebGL2 has
   it on every device; it needs no float texture filtering, no extension and one of the 16 fragment texture units (the
   hull shader now uses 15). A uniform block would not fit: 16 KB is all a phone must give.
+- **The table leaves its unit** after each write and once the hull is drawn. A particle layer with one map still has
+  samplers on that unit, and WebGL drops a draw whose plain sampler finds an unsigned texture there.
 - **Lists are in the order the lights came,** so the sum is the old one: with the old 64 lights the picture is the same.
 - **A light on a moving part** is listed with 0.02 of the hull to spare. Until it strays further only the light rows are
   sent again; then the lists are made again (under 1 ms). A siege change finds the places of both sets once and only

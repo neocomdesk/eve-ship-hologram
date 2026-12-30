@@ -766,6 +766,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       turrets.draw();
       opaques.draw();
     }
+    worn.pointTable.release();
     gl.disable(gl.CULL_FACE);
   };
   const childrenFill = () => (veil.lit > CHILDREN_SHOWN ? fill * fill : 0);
