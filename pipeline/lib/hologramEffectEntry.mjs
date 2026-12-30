@@ -19,9 +19,9 @@ const layerMaps = (layer) => [
 export function effectTextures(draws) {
   return [
     ...new Set(
-      draws.flatMap(({ layers, distortion = [], traffic = [] }) => [
+      draws.flatMap(({ layers, distortion = [], traffic = [], lines = [] }) => [
         ...[...layers, ...distortion].flatMap(layerMaps),
-        ...traffic.map(({ map }) => map),
+        ...[...traffic, ...lines].map(({ map }) => map),
       ])
     ),
   ];
@@ -260,6 +260,26 @@ function writtenTraffic({ traffic = [] }, files, centre, size) {
   };
 }
 
+function writtenLines({ lines = [] }, files, centre, size) {
+  const drawn = lines.filter(({ map }) => files.has(map));
+  if (drawn.length === 0) return {};
+  const scaled = (value) => round5(value / size);
+  return {
+    lines: drawn.map(({ map, rows }) => ({
+      map: files.get(map),
+      rows: rows.map(({ across, along, at, segments, width, light, flat }) => [
+        ...across.map(scaled),
+        ...along.map(scaled),
+        ...at.map((value, axis) => scaled(value - centre[axis])),
+        segments,
+        width,
+        ...light.map(round4),
+        round4(flat),
+      ]),
+    })),
+  };
+}
+
 function writtenLive({ flares, halos = [], turned = [] }, list, centre, size) {
   const lists = [flares, halos, turned];
   const moving = flareLive([...lists.flatMap(plain), ...lists.flatMap(gentle)], list, centre, size);
@@ -342,6 +362,7 @@ export function effectEntry(given, meshes, files, centre, size) {
           ...(layer.haze ? { haze: [...layer.haze.map(round5), round5(size)] } : {}),
       })),
       ...writtenTraffic(draws, files, centre, size),
+      ...writtenLines(draws, files, centre, size),
       ...flaresByProfile(draws.flares, draws.halos ?? [], draws.turned ?? [], centre, size),
       ...writtenLive(draws, list, centre, size),
       ...(dark ? { spares: dark.entry } : {}),
@@ -385,6 +406,7 @@ const ENTRY_LISTS = [
   'halos',
   'turned',
   'traffic',
+  'lines',
   'gleams',
 ];
 

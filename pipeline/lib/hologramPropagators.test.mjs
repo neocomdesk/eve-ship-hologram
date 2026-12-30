@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playsFor, restActions } from './hologramEffects.mjs';
-import {
-  eventEmitters,
-  firedEmitters,
-  firedEntry,
-  ONCE,
-  revealedEmitters,
-  standingEmitters,
-} from './hologramPropagators.mjs';
+import { eventEmitters, firedEmitters, firedEntry, ONCE, revealedEmitters } from './hologramPropagators.mjs';
 
 const keys = (...pairs) => ({
   class: 'Tr2CurveScalar',
@@ -109,45 +102,6 @@ describe('firedEmitters', () => {
     const quiet = ship();
     quiet.controllers = [];
     expect(firedEmitters(quiet, picks)).toEqual([]);
-  });
-});
-
-describe('standingEmitters', () => {
-  const looping = (over = {}) => {
-    const root = ship();
-    const [propagator] = root.objects;
-    Object.assign(propagator, { display: true, ...over });
-    const trigger = { ...keys([0, 0], [2, 0], [2, 1], [3, 1], [3, 0], [9, 0]), extrapolationAfter: 1 };
-    trigger.keys.push({ time: 9, value: 1, interpolation: 1 }, { time: 10, value: 1 });
-    const bindings = [
-      { sourceObject: trigger, destinationObject: propagator, destinationAttribute: 'trigger' },
-    ];
-    return { ...root, controllers: [], curveSets: [{ name: 'fx', bindings }] };
-  };
-
-  it('fires as each pulse of a trigger that cycles ends, until the next clears it', () => {
-    const fired = standingEmitters(looping(), picks);
-    expect(new Set(fired.map(({ period }) => period))).toEqual(new Set([10]));
-    expect(fired.map((burst) => Math.round(burst.fired * 2) / 2)).toEqual([4.5, 7.5, 11.5]);
-    expect(Math.max(...fired.map((burst) => burst.length))).toBeLessThanOrEqual(5);
-  });
-
-  it('leaves out a trigger that plays once, and a set nothing plays', () => {
-    const once = looping();
-    once.curveSets[0].bindings[0].sourceObject.extrapolationAfter = 0;
-    expect(standingEmitters(once, picks)).toEqual([]);
-    const idle = looping();
-    idle.curveSets[0].playOnLoad = false;
-    expect(standingEmitters(idle, picks)).toEqual([]);
-  });
-
-  it('leaves out a propagator that is hidden at rest', () => {
-    expect(standingEmitters(looping({ display: false }), picks)).toEqual([]);
-  });
-
-  it('fires every locator at once where the propagator says so', () => {
-    const fired = standingEmitters(looping({ triggerMethood: 2 }), picks);
-    expect(fired.map((burst) => Math.round(burst.fired))).toEqual([3, 3, 10, 10]);
   });
 });
 

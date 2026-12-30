@@ -1,4 +1,5 @@
 import { readDistortion, type Distortion } from './distortion.ts';
+import { isLines, type LineDraw } from './lines.ts';
 import { isTraffic, type TrafficDraw } from './traffic.ts';
 import { sum } from './math.ts';
 import { isMotion, packedMotion, type EffectMotion, type PackedMotion } from './motion.ts';
@@ -103,6 +104,7 @@ export interface EffectDraws<Texture> {
   cubeLayers?: EffectLayer<Texture>[];
   volumeLayers?: EffectLayer<Texture>[];
   traffic?: TrafficDraw<Texture>[];
+  lines?: LineDraw<Texture>[];
   flares: number[][];
   halos?: number[][];
   turned?: number[][];
@@ -135,6 +137,7 @@ export const layersOf = <Texture>({
 export const texturesOf = <Texture>(set: EffectDraws<Texture>): Texture[] => [
   ...layersOf(set).flatMap(layerMaps),
   ...(set.traffic ?? []).map((flight) => flight.map),
+  ...(set.lines ?? []).map((line) => line.map),
   ...(set.distortion?.layers.flatMap(({ maps }) => maps) ?? []),
 ];
 
@@ -297,6 +300,7 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
     cubeLayers = [],
     volumeLayers = [],
     traffic = [],
+    lines = [],
     flares,
     halos = [],
     turned = [],
@@ -306,12 +310,12 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
   if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer)) return null;
   if (!listOf(shadedLayers, isLayer) || !listOf(insideLayers, isLayer)) return null;
   if (!listOf(cubeLayers, isLayer) || !listOf(volumeLayers, isLayer)) return null;
-  if (!listOf(traffic, isTraffic)) return null;
+  if (!listOf(traffic, isTraffic) || !listOf(lines, isLines)) return null;
   if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers))) return null;
   const rows = { flares, halos, turned, gleams };
   const added = { cubeLayers, volumeLayers };
   const later = { alphaLayers, moreLayers, shadedLayers, insideLayers, ...added };
-  const lists = { layers, ...later, traffic, ...rows };
+  const lists = { layers, ...later, traffic, lines, ...rows };
   const { distortion: bends, signals, flareLive, spares } = entry as Record<string, unknown>;
   const dark = readEffectDraws(spares);
   const distortion = readDistortion(bends);
@@ -480,6 +484,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
   flareRuns: number[];
   flareLive: (LiveRuns & { row: number })[];
   traffic: (TrafficDraw<Texture> & { warp: number })[];
+  lines: (LineDraw<Texture> & { warp: number })[];
 } {
   const sets = KINDS.flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
   const meshes = sets.flatMap((set) => set.meshes);
@@ -575,6 +580,9 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
     flareLive,
     traffic: sets.flatMap((set) =>
       (set.traffic ?? []).map((flight) => ({ ...flight, warp: set.warp ?? 0 }))
+    ),
+    lines: sets.flatMap((set) =>
+      (set.lines ?? []).map((line) => ({ ...line, warp: set.warp ?? 0 }))
     ),
     flareRuns: KINDS.map((kind) =>
       sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))

@@ -273,6 +273,9 @@ it; none stops the build.
 - An effect set with `signals` flickers: `live` on a layer and `flareLive` on the set say which numbers follow which
   signal, `drift` replaces a layer's `scrolls`, and `spares` holds what is dark at rest
   (`decisions/20261230-081000-effects-flicker-as-their-curves-say.md`).
+- An effect set's `lines` are the circles of a line set, drawn as ribbons: the map across them, and fifteen numbers a
+  circle (two spokes, middle, segments, width in pixels, colour, and how much it covers what is behind it). In the viewer
+  a Vexor has thin green rings round its pylons.
 - `pointCones` has an entry for each hull and faction whose kept lights include a lamp with a light profile
   (the Perseverance, `orede1_t2c`, among them): the hull's lamps light a cone on the plating below them.
 - One ship from each faction family still looks right against the in-game render. The colours are CCP's own:

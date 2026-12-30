@@ -81,6 +81,7 @@ import {
   pickEffects,
   parseFactionGroups,
 } from './lib/hologramEffects.mjs';
+import { eightBit } from './lib/hologramFloatTexture.mjs';
 import {
   moreLightLists,
   ownWaves,
@@ -558,7 +559,7 @@ async function textureManifest(kind, paths, prefix = '') {
     const source = resPath.replace(/#(alpha|cube[0-5]|volume(-[xyzw]{3})?)$/, '');
     try {
       const file = join(raw, `${kind}_${listed.length}.dds`);
-      await writeFile(file, await open(source));
+      await writeFile(file, eightBit(await open(source)));
       listed.push({
         name: `${prefix}${planeFileName(source)}${resPath.slice(source.length).replace('#', '-')}`,
         resPath,

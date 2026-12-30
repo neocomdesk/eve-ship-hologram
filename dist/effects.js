@@ -1,4 +1,5 @@
 import { readDistortion } from "./distortion.js";
+import { isLines } from "./lines.js";
 import { isTraffic } from "./traffic.js";
 import { sum } from "./math.js";
 import { isMotion, packedMotion } from "./motion.js";
@@ -21,6 +22,7 @@ export const layersOf = ({ layers, alphaLayers = [], moreLayers = [], shadedLaye
 export const texturesOf = (set) => [
     ...layersOf(set).flatMap(layerMaps),
     ...(set.traffic ?? []).map((flight) => flight.map),
+    ...(set.lines ?? []).map((line) => line.map),
     ...(set.distortion?.layers.flatMap(({ maps }) => maps) ?? []),
 ];
 export const layerMaps = ({ maps, second, glass, motion, cube, volume, }) => [
@@ -119,7 +121,7 @@ const isBlended = (value) => isLayer(value) && typeof value.alpha === 'number';
 export function readEffectDraws(entry) {
     if (typeof entry !== 'object' || entry === null)
         return null;
-    const { meshes, layers, alphaLayers = [], moreLayers = [], shadedLayers = [], insideLayers = [], cubeLayers = [], volumeLayers = [], traffic = [], flares, halos = [], turned = [], gleams = [], } = entry;
+    const { meshes, layers, alphaLayers = [], moreLayers = [], shadedLayers = [], insideLayers = [], cubeLayers = [], volumeLayers = [], traffic = [], lines = [], flares, halos = [], turned = [], gleams = [], } = entry;
     if (!listOf(meshes, isMesh) || !listOf(layers, isLayer))
         return null;
     if (!listOf(alphaLayers, isBlended) || !listOf(moreLayers, isLayer))
@@ -128,14 +130,14 @@ export function readEffectDraws(entry) {
         return null;
     if (!listOf(cubeLayers, isLayer) || !listOf(volumeLayers, isLayer))
         return null;
-    if (!listOf(traffic, isTraffic))
+    if (!listOf(traffic, isTraffic) || !listOf(lines, isLines))
         return null;
     if (![flares, halos, turned, gleams].every((rows) => listOf(rows, numbers)))
         return null;
     const rows = { flares, halos, turned, gleams };
     const added = { cubeLayers, volumeLayers };
     const later = { alphaLayers, moreLayers, shadedLayers, insideLayers, ...added };
-    const lists = { layers, ...later, traffic, ...rows };
+    const lists = { layers, ...later, traffic, lines, ...rows };
     const { distortion: bends, signals, flareLive, spares } = entry;
     const dark = readEffectDraws(spares);
     const distortion = readDistortion(bends);
@@ -291,6 +293,7 @@ export function packEffects(given) {
         flareCount: flares.length,
         flareLive,
         traffic: sets.flatMap((set) => (set.traffic ?? []).map((flight) => ({ ...flight, warp: set.warp ?? 0 }))),
+        lines: sets.flatMap((set) => (set.lines ?? []).map((line) => ({ ...line, warp: set.warp ?? 0 }))),
         flareRuns: KINDS.map((kind) => sum(sets.filter((set) => (set.warp ?? 0) === kind).map((set) => flaresOf(set).length))),
     };
 }

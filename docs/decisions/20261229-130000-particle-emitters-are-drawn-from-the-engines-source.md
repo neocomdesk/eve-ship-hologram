@@ -7,4 +7,3 @@ _Recorded 2026-12-29._
 - **Slow frames drop the emitters before the fog and flames.**
 - **Not reproduced on GPU particles:** soft depth, fog volume lighting, sorting and the fade under two pixels.
 - **Left undrawn, and named by the build:** a system an effect propagator fires on an event (`20261229-140000-propagators-an-idle-ship-fires-are-drawn.md`), a CPU system drawn with another shader than the two above, a force other than drag, attraction and a push, a system its containers scale to nothing at rest (the Triglavian side ports), a GPU emitter that only emits when told to, a splash whose rate curve does not loop and is shorter than its particles live, and a hull's emitters past 4096 particles.
-- **`EveChildLineSet` stays undrawn.** Its brightness is a distance curve on `lines3d.fx` ribbons over `EveCurveLineSet` geometry, neither of which is read; five hulls carry one.

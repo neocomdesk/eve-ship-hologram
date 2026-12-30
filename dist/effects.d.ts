@@ -1,4 +1,5 @@
 import { type Distortion } from './distortion.js';
+import { type LineDraw } from './lines.js';
 import { type TrafficDraw } from './traffic.js';
 import { type EffectMotion, type PackedMotion } from './motion.js';
 export declare const EFFECT_VERTEX_FLOATS = 8;
@@ -91,6 +92,7 @@ export interface EffectDraws<Texture> {
     cubeLayers?: EffectLayer<Texture>[];
     volumeLayers?: EffectLayer<Texture>[];
     traffic?: TrafficDraw<Texture>[];
+    lines?: LineDraw<Texture>[];
     flares: number[][];
     halos?: number[][];
     turned?: number[][];
@@ -202,6 +204,9 @@ export declare function packEffects<Texture>(given: readonly EffectDraws<Texture
         row: number;
     })[];
     traffic: (TrafficDraw<Texture> & {
+        warp: number;
+    })[];
+    lines: (LineDraw<Texture> & {
         warp: number;
     })[];
 };
