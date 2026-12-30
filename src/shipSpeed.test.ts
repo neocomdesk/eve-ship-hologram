@@ -7,9 +7,9 @@ const CORMORANT = [4.5, 250, 4.726] as const;
 describe('warpExit', () => {
   const exit = warpExit(CORMORANT);
 
-  it('decelerates in warp from the end of the tunnel until it drops out', () => {
-    expect(exit.dropsOut).toBeCloseTo(Math.log((1e-5 * 3 * 149597870700 * 4.5) / 100) / 1.5, 3);
-    expect(exit.speedRatio(0)).toBeGreaterThan(1000);
+  it('drops out two seconds after being asked, braking from the speed the tunnel ends at', () => {
+    expect(exit.dropsOut).toBe(2);
+    expect(exit.speedRatio(0)).toBeCloseTo((1e-5 * 3 * 149597870700 * 4.5) / 250, 3);
     expect(exit.speedRatio(exit.dropsOut)).toBeCloseTo(100 / 250);
   });
 
@@ -17,10 +17,10 @@ describe('warpExit', () => {
     expect(exit.speedRatio(exit.dropsOut + 4.726)).toBeCloseTo((100 / 250) * Math.exp(-1));
   });
 
-  it('drops a slow ship out at half its top speed, and caps the deceleration', () => {
-    const slow = warpExit([9, 80, 10]);
+  it('drops a slow ship out at half its top speed, just as soon', () => {
+    const slow = warpExit([1.5, 80, 40]);
     expect(slow.speedRatio(slow.dropsOut)).toBeCloseTo(0.5);
-    expect(slow.dropsOut).toBeCloseTo(Math.log((1e-5 * 3 * 149597870700 * 9) / 40) / 2, 3);
+    expect(slow.dropsOut).toBe(2);
   });
 });
 
@@ -45,7 +45,7 @@ describe('leaving warp as the ship flies it', () => {
   it('keeps flames, lamps and colour until the ship drops out, then moves the hull', () => {
     const warp = flown();
     expect(warp.set(false, true, 6, 10)).toBeCloseTo(10 + dropsOut);
-    const held = 10 + dropsOut - 2;
+    const held = 10 + dropsOut - 0.5;
     expect([warp.engines(held), warp.lamps(held), warp.colour(held), warp.body(held)]).toEqual([
       1, 1, 1, 1,
     ]);
