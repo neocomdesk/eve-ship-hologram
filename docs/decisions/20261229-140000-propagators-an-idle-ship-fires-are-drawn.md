@@ -14,7 +14,7 @@ Read from `EveChildEffectPropagator` and `EveChildInstanceContainer` (`carboneng
   sphere's curve ends at 5 s, and their emitters start at 4.99 s.
 - **What an event fires, and what only siege or warp shows,** is in
   `20261229-160000-siege-and-warp-play-what-the-game-fires.md`.
-- **Not drawn though something fires it:** a burst fired once as the ship appears (`mf4_t1`, `uw_mm01`, `mbc3_fn`),
+- **Not drawn though something fires it:** a burst fired once as the ship appears (`mf4_t1`, `uw_mm01`),
   and `soctb1`'s `bdo` set, which no hull's faction wears.
 - **Nothing sets the trigger of the carriers' automaton traffic** (`triggerMethood` 2 on `gca2_t1`, `mca2_t1`,
   `mca2_t2`), so it is not drawn.

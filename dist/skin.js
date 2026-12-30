@@ -1,11 +1,12 @@
 import { readFlight } from "./shipSpeed.js";
 import { readDistortion } from "./distortion.js";
-import { texturesOf, readEffectDraws, } from "./effects.js";
+import { texturesOf, readEffectDraws, withSpares, } from "./effects.js";
 import { readAreaLooks } from "./areaLooks.js";
 import { readBanners } from "./banners.js";
 import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
 import { emitterFiles, readEmitters, withEmitterMaps, withFired, } from "./emitters.js";
+import { isLines } from "./lines.js";
 import { readLookLights, wornLights } from "./lookLights.js";
 import { readSpotlights } from "./spotlights.js";
 import { fixedColors, fixedEffect } from "./materialFixes.js";
@@ -382,14 +383,20 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         siegeSets,
         areaSets,
         speedSets,
-    ]).then(async ([loaded, ridden, more, warp, siege, areas, flown]) => {
-        const speed = flown && { ...flown, warp: flown.warp ?? flown.fast };
-        const sets = [
+    ]).then(async ([loaded, ridden, more, warpLit, sieged, areas, flown]) => {
+        const speed = flown && {
+            ...flown,
+            fast: withSpares(flown.fast),
+            warp: withSpares(flown.warp ?? flown.fast),
+        };
+        const warp = warpLit && withSpares(warpLit);
+        const siege = sieged && withSpares(sieged);
+        const sets = withSpares([
             ...(loaded ?? []),
             ...(more ?? []),
             ...(areas ?? []),
             ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
-        ];
+        ]);
         const files = [
             ...new Set([
                 ...sets,
@@ -536,6 +543,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     };
     const drawn = ({ distortion, ...set }) => ({
         ...set,
+        spares: undefined,
         distortion: bent(distortion),
         layers: withMaps(set.layers),
         alphaLayers: withMaps(set.alphaLayers ?? []),
@@ -547,6 +555,10 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         traffic: (set.traffic ?? []).flatMap((flight) => {
             const map = found([flight.map]);
             return map ? [{ ...flight, map: map[0] }] : [];
+        }),
+        lines: (set.lines ?? []).flatMap((line) => {
+            const map = isLines(line) ? found([line.map]) : null;
+            return map ? [{ ...line, map: map[0] }] : [];
         }),
     });
     const effects = effectLoad.sets.map(drawn);
@@ -629,6 +641,10 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
             spotCones: moreInSiege?.spotCones,
         }
         : listedSiegeLights;
+    const wavesFrom = (table) => {
+        const waves = table?.looks?.[hull ?? '']?.[faction ?? ''];
+        return waves && { ...waves, signals: table?.signals };
+    };
     const listedLights = {
         pointLights: worn('pointLights', skins?.pointLights?.[hull ?? '']?.[faction ?? '']),
         pointCones: worn('pointCones', skins?.pointCones?.[hull ?? '']?.[faction ?? '']),
@@ -636,10 +652,12 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         spotCones: worn('spotCones', skins?.spotCones?.[hull ?? '']?.[faction ?? '']),
         planeLights: worn('planeLights', skins?.planeLights?.[hull ?? '']?.[faction ?? '']),
         lightInners: worn('lightInners', skins?.lightInners?.[hull ?? '']?.[faction ?? '']),
+        lightWaves: worn('lightWaves', wavesFrom(skins?.lightWaves)),
     };
-    const { pointLights, pointCones, spotLights, spotCones, planeLights, lightInners, } = moreLights ?? listedLights;
+    const { pointLights, pointCones, spotLights, spotCones, planeLights, lightInners, lightWaves, } = moreLights ?? listedLights;
     const riding = (await ridersEntry);
     const siegeRiders = effectLoad.siege?.find((set) => set.group === 'riders');
+    const listedSiegeWaves = siegeWorn('lightWavesInSiege', wavesFrom(skins?.lightWavesInSiege));
     const siege = {
         effects: siegeEffects,
         fog: siegeFog,
@@ -649,10 +667,12 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         lightInners: moreLights
             ? (moreInSiege ?? moreLights).lightInners
             : (siegeWorn('lightInnersInSiege', skins?.lightInnersInSiege?.[hull ?? '']?.[faction ?? '']) ?? lightInners),
+        lightWaves: moreLights ? (moreInSiege ?? moreLights).lightWaves : (listedSiegeWaves ?? lightWaves),
         ...riderLampsOf(siegeRiders),
     };
     const sieged = [siege.effects, siege.fog, siege.flames, siege.emitters].some((part) => part !== null) ||
         Object.values(siegeLights).some((part) => part !== undefined) ||
+        siege.lightWaves !== lightWaves ||
         events.siege.emitters.length > 0;
     const foggy = new Set([
         ...emitterFiles(emitters),
@@ -767,6 +787,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         spotCones,
         planeLights,
         lightInners,
+        lightWaves,
         ...riderLampsOf(riding),
         opaques: await wantedOpaques,
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,

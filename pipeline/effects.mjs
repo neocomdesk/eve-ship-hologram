@@ -11,12 +11,15 @@ import {
   playsAt,
   REFERENCE,
   restEffect,
+  sourceAt,
   SMART_LIGHT_SET,
   QUAD_MESH,
   quadMesh,
 } from './lib/hologramEffects.mjs';
 import { unpackFrame, unpackNormal } from './mesh.mjs';
 import { profileSamples, restLights } from './lib/hologramPointLights.mjs';
+import { enliven, sampled, tabled } from './lib/hologramLive.mjs';
+import { liveSignals } from './lib/hologramSignals.mjs';
 import { restSmartLights } from './lib/hologramSmartLights.mjs';
 
 const WARP_STEP = 0.25;
@@ -35,6 +38,36 @@ function tangentsOf(vertex) {
     binormal: vertex.get('Binormal')?.slice(0, 3) ?? [0, 1, 0],
   };
 }
+const attributeOf = (binding) => sourceAt(binding, 0);
+const LIGHT = /Light$/;
+const UNMOVED = ['unfit', 'blinks', 'changes'];
+
+function animated(known, place, { clocks, colors, drawn }, draw) {
+  const { live, still } = liveSignals({ sets: clocks, colors, attributeOf });
+  if (live.length === 0) return still.length;
+  const table = tabled(live.map(({ signal }) => signal));
+  if (table.length === 0) return still.length;
+  const { visits, ...lists } = drawn;
+  const signals = live.map(({ name, axis, signal }) => [name, axis, signal]);
+  const key = JSON.stringify([place, signals, lists]);
+  const before = known.get(key);
+  if (before) {
+    Object.assign(drawn, before.lists);
+    return still.length + before.held;
+  }
+  let held = 0;
+  const born = enliven(sampled(draw, live, drawn), table, (what) => {
+    if (UNMOVED.includes(what)) held += 1;
+  });
+  for (const [list, item] of born) lists[list].push(item);
+  known.set(key, { lists, held });
+  return still.length + held;
+}
+
+function lightSignals(sets, colors) {
+  const wanted = (target) => LIGHT.test(target.class ?? '');
+  return Map.groupBy(liveSignals({ sets, colors, attributeOf, wanted }).live, ({ target }) => target);
+}
 const black = (path) => path.replace(/\.red$/i, '.black');
 
 const referencesOf = (root) =>
@@ -45,6 +78,7 @@ const referencesOf = (root) =>
 
 export function createEffectReader(open, readGr2) {
   const known = new Map();
+  const moved = new Map();
   const profiles = new Map();
   const playedBy = async (path, held) => {
     const bytes = await open(black(path));
@@ -81,16 +115,17 @@ export function createEffectReader(open, readGr2) {
     const played = await playedAtRest([...controllers, ...referencesOf(root)], held);
     try {
       assertDriversRead(root);
-      restEffect(root, played, colors, held);
-      return { root, played, atRest: true };
+      const { clocks } = restEffect(root, played, colors, held);
+      return { root, played, atRest: true, clocks };
     } catch {
       return { root: parseEffectParts(bytes), played, atRest: false };
     }
   };
   return {
     async lights(controllers, item, colors, states, parts, held) {
-      const { root, played, atRest } = await settledFile(controllers, item, colors, held);
-      return restLights(root, item, played, colors, states, atRest, parts, held);
+      const { root, played, atRest, clocks } = await settledFile(controllers, item, colors, held);
+      const live = atRest ? lightSignals(clocks, colors) : undefined;
+      return restLights(root, item, played, colors, states, atRest, parts, held, live);
     },
     profile(path) {
       if (!profiles.has(path)) profiles.set(path, open(path).then(profileSamples));
@@ -110,8 +145,12 @@ export function createEffectReader(open, readGr2) {
       const root = parseEffectParts(await open(black(item.redFilePath)));
       const played = await playedAtRest([...controllers, ...referencesOf(root)], held);
       assertDriversRead(root);
-      const { flickers, lacking } = restEffect(root, played, colors, held);
+      const { lacking, clocks } = restEffect(root, played, colors, held);
       const drawn = effectDraws(root, item, states, parts);
+      const place = [item, states, parts];
+      const flickers = animated(moved, place, { clocks, colors, drawn }, () =>
+        effectDraws(root, item, states, parts)
+      );
       const uncoloured = lacking.map((name) => `the colour ${name}, which no faction has`);
       const traffic = [];
       const unread = [];

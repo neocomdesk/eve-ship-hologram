@@ -8,7 +8,7 @@ import { type FogDraw, type Particles } from './fog.js';
 import { type EmitterSet } from './emitters.js';
 import type { GlowSet } from './glows.js';
 import type { MoveEntry } from './moves.js';
-import type { LightInners } from './pointLights.js';
+import type { LightInners, LightWaves } from './pointLights.js';
 import type { StanceEntry } from './stances.js';
 import type { SpinEntry } from './spins.js';
 import { type SpotlightSet } from './spotlights.js';
@@ -136,6 +136,7 @@ export interface Skin {
     planeLights: unknown;
     riderLamps: unknown;
     lightInners: LightInners | undefined;
+    lightWaves: LightWaves | undefined;
     riderLampInners: unknown;
     spotCones: unknown;
     riderLampCones: unknown;
@@ -158,6 +159,10 @@ export declare const PARTICLE_EVENTS: {
     readonly warpExit: "emittersOnWarpExit";
 };
 export type ParticleEvent = keyof typeof PARTICLE_EVENTS;
+interface WaveTable {
+    signals?: unknown;
+    looks?: Record<string, Record<string, LightWaves>>;
+}
 export interface SiegeLook {
     effects: EffectSet<ImageBitmap>[] | null;
     fog: FogDraw<ImageBitmap>[] | null;
@@ -168,6 +173,7 @@ export interface SiegeLook {
     spotLights: unknown;
     riderLamps: unknown;
     lightInners: LightInners | undefined;
+    lightWaves: LightWaves | undefined;
     riderLampInners: unknown;
     spotCones: unknown;
     riderLampCones: unknown;
@@ -183,6 +189,8 @@ interface SkinIndex {
     spotConesInSiege?: Record<string, Record<string, unknown>>;
     lightInners?: Record<string, Record<string, LightInners>>;
     lightInnersInSiege?: Record<string, Record<string, LightInners>>;
+    lightWaves?: WaveTable;
+    lightWavesInSiege?: WaveTable;
     fogInSiege?: Record<string, Record<string, unknown>>;
     flamesInSiege?: Record<string, Record<string, unknown>>;
     emittersInSiege?: Record<string, Record<string, unknown>>;

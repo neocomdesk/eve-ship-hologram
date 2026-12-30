@@ -624,6 +624,7 @@ describe('loadSkin', () => {
       pointLights: { mf4_t1: { minmatarbase: 'short' } },
       spotLightsInSiege: { mf4_t1: { minmatarbase: 'short in siege' } },
       lightInners: { mf4_t1: { minmatarbase: { points: [1] } } },
+      lightWaves: { signals: ['t'], looks: { mf4_t1: { minmatarbase: { points: 'short waves' } } } },
       riderSets: { mf4_t1__minmatarbase: 'riders-mf4_t1.1' },
     };
     const files: Record<string, unknown> = {
@@ -632,7 +633,9 @@ describe('loadSkin', () => {
         spotLights: 'spots',
         spotCones: 'profiles',
         lightInners: { points: [2] },
+        lightWaves: 'waves',
         siege: {
+          lightWaves: 'waves in siege',
           pointLights: 'every in siege',
           spotLights: 'spots in siege',
           spotCones: 'profiles in siege',
@@ -665,6 +668,7 @@ describe('loadSkin', () => {
       spotLights: 'spots',
       spotCones: 'profiles',
       lightInners: { points: [2] },
+      lightWaves: 'waves',
       riderLamps: 'all',
       riderLampInners: 'cores',
       riderLampCones: 'all profiles',
@@ -672,6 +676,7 @@ describe('loadSkin', () => {
         pointLights: 'every in siege',
         spotLights: 'spots in siege',
         spotCones: 'profiles in siege',
+        lightWaves: 'waves in siege',
       },
     });
     expect((await lit('lights-mf4_t1.1', false))?.siege).toBeNull();
@@ -679,7 +684,11 @@ describe('loadSkin', () => {
       pointLights: 'short',
       spotLights: undefined,
       lightInners: { points: [1] },
-      siege: { spotLights: 'short in siege' },
+      lightWaves: { signals: ['t'], points: 'short waves' },
+      siege: {
+        spotLights: 'short in siege',
+        lightWaves: { signals: ['t'], points: 'short waves' },
+      },
     });
   });
 

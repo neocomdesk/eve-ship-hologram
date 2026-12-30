@@ -1,3 +1,4 @@
+import { flareLive, layerLive, signalList } from './hologramLive.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 
 export const EFFECT_VERTEX_CAP = 4096;
@@ -18,9 +19,9 @@ const layerMaps = (layer) => [
 export function effectTextures(draws) {
   return [
     ...new Set(
-      draws.flatMap(({ layers, distortion = [], traffic = [] }) => [
+      draws.flatMap(({ layers, distortion = [], traffic = [], lines = [] }) => [
         ...[...layers, ...distortion].flatMap(layerMaps),
-        ...traffic.map(({ map }) => map),
+        ...[...traffic, ...lines].map(({ map }) => map),
       ])
     ),
   ];
@@ -105,9 +106,10 @@ const gentleRow = (row, part = 0) =>
     return row[i] ?? (i === PART_AT ? part : 0);
   });
 
+const plain = (list) => list.filter((flare) => !flare.gentle);
+const gentle = (list) => list.filter((flare) => flare.gentle);
+
 export function flaresByProfile(flares, halos, turned, centre, size) {
-  const plain = (list) => list.filter((flare) => !flare.gentle);
-  const gentle = (list) => list.filter((flare) => flare.gentle);
   const gleams = [
     ...gentle(flares).map((flare) => gentleRow(flareHead(flare, centre, size), flare.part)),
     ...haloRows(gentle(halos), centre, size).map((row) => gentleRow(row)),
@@ -122,13 +124,14 @@ export function flaresByProfile(flares, halos, turned, centre, size) {
   };
 }
 
-const writtenHalf = ({ alpha, maps, color, fresnel, transforms, scrolls }, files) => ({
+const writtenHalf = ({ alpha, maps, color, fresnel, transforms, scrolls, drift }, files) => ({
   alpha: round4(alpha),
   maps: maps.map((map) => files.get(map)),
   color: color.map(round4),
   fresnel: fresnel.map(round4),
   transforms: transforms.flat().map(round4),
   scrolls: scrolls.flat().map(round4),
+  ...(drift ? { drift: drift.flat().map(round4) } : {}),
 });
 
 const writtenGlass = ({ maps, diffuse, fresnel, gloss, glow }, files) => ({
@@ -257,7 +260,53 @@ function writtenTraffic({ traffic = [] }, files, centre, size) {
   };
 }
 
-export function effectEntry(draws, meshes, files, centre, size) {
+function writtenLines({ lines = [] }, files, centre, size) {
+  const drawn = lines.filter(({ map }) => files.has(map));
+  if (drawn.length === 0) return {};
+  const scaled = (value) => round5(value / size);
+  return {
+    lines: drawn.map(({ map, rows }) => ({
+      map: files.get(map),
+      rows: rows.map(({ across, along, at, segments, width, light, flat }) => [
+        ...across.map(scaled),
+        ...along.map(scaled),
+        ...at.map((value, axis) => scaled(value - centre[axis])),
+        segments,
+        width,
+        ...light.map(round4),
+        round4(flat),
+      ]),
+    })),
+  };
+}
+
+function writtenLive({ flares, halos = [], turned = [] }, list, centre, size) {
+  const lists = [flares, halos, turned];
+  const moving = flareLive([...lists.flatMap(plain), ...lists.flatMap(gentle)], list, centre, size);
+  return {
+    ...(list.signals.length > 0 ? { signals: list.signals } : {}),
+    ...(moving.length > 0 ? { flareLive: moving } : {}),
+  };
+}
+
+const SPARED = ['layers', 'flares', 'halos', 'turned'];
+const isSpare = ({ spare, live, light }) =>
+  spare !== false && Boolean(spare || (live && light?.every((value) => value <= 0)));
+
+function sparesApart(draws) {
+  const spares = {};
+  const rest = { ...draws };
+  for (const name of SPARED) {
+    spares[name] = (draws[name] ?? []).filter(isSpare).map((item) => ({ ...item, spare: false }));
+    if (spares[name].length > 0) rest[name] = draws[name].filter((item) => !isSpare(item));
+  }
+  return [rest, SPARED.some((name) => spares[name].length > 0) ? spares : null];
+}
+
+export function effectEntry(given, meshes, files, centre, size) {
+  const [draws, spares] = sparesApart(given);
+  const dark = spares && effectEntry(spares, meshes, files, centre, size);
+  const list = signalList();
   const complete = (layer) =>
     meshes.has(layer.mesh) && layerMaps(layer).every((map) => files.has(map));
   const kept = draws.layers.filter(complete);
@@ -265,7 +314,8 @@ export function effectEntry(draws, meshes, files, centre, size) {
   const bent = warped.filter(complete);
   const { used, taken, spans } = meshesTaken(kept, meshes);
   return {
-    lost: draws.layers.length - kept.length + warped.length - bent.length,
+    lost:
+      draws.layers.length - kept.length + warped.length - bent.length + (dark?.lost ?? 0),
     entry: {
       ...(bent.length > 0
         ? { distortion: distortionEntry(bent, meshes, files, centre, size) }
@@ -290,6 +340,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           fresnel: layer.fresnel.map(round4),
           transforms: layer.transforms.flat().map(layer.volume ? round5 : round4),
           scrolls: layer.scrolls.flat().map(round4),
+          ...(layer.drift ? { drift: layer.drift.flat().map(round4) } : {}),
           ...(layer.part ? { part: layer.part } : {}),
           ...(layer.soft
             ? { soft: layer.soft.map((value) => Number((value / size).toPrecision(5))) }
@@ -299,6 +350,7 @@ export function effectEntry(draws, meshes, files, centre, size) {
           ...(layer.far ? { far: layer.far } : {}),
           ...(layer.long ? { long: layer.long } : {}),
           ...(layer.place ? { place: layer.place } : {}),
+          ...(layer.live ? { live: layerLive(layer, list, centre, size) } : {}),
           ...(layer.later ? { perVertex: layer.perVertex ?? layer.twoSided ? 1 : 0 } : {}),
           ...(layer.second ? { second: writtenHalf(layer.second, files) } : {}),
           ...(layer.glass ? { glass: writtenGlass(layer.glass, files) } : {}),
@@ -310,7 +362,10 @@ export function effectEntry(draws, meshes, files, centre, size) {
           ...(layer.haze ? { haze: [...layer.haze.map(round5), round5(size)] } : {}),
       })),
       ...writtenTraffic(draws, files, centre, size),
+      ...writtenLines(draws, files, centre, size),
       ...flaresByProfile(draws.flares, draws.halos ?? [], draws.turned ?? [], centre, size),
+      ...writtenLive(draws, list, centre, size),
+      ...(dark ? { spares: dark.entry } : {}),
     },
   };
 }
@@ -351,11 +406,14 @@ const ENTRY_LISTS = [
   'halos',
   'turned',
   'traffic',
+  'lines',
   'gleams',
 ];
 
 const shown = (entry) =>
-  ENTRY_LISTS.some((list) => entry[list]?.length > 0) || entry.distortion !== undefined;
+  ENTRY_LISTS.some((list) => entry[list]?.length > 0) ||
+  entry.distortion !== undefined ||
+  entry.spares !== undefined;
 
 export function effectEntries(picked, meshes, files) {
   const effects = {};
@@ -373,17 +431,7 @@ export function effectEntries(picked, meshes, files) {
       const { entry, lost } = effectEntry(draws, meshes, files, centre, size);
       if (lost > 0)
         problems.add(`${hull}: ${lost} effect layers lack a mesh or a texture, so are not drawn`);
-      const vertices = entryVertices(
-        draws.layers.some(({ spare }) => spare)
-          ? effectEntry(
-              { ...draws, layers: draws.layers.filter(({ spare }) => !spare) },
-              meshes,
-              files,
-              centre,
-              size
-            ).entry
-          : entry
-      );
+      const vertices = entryVertices(entry);
       if (carried + vertices <= EFFECT_VERTEX_CAP) {
         carried += vertices;
         if (shown(entry)) entries.push({ group, ...entry });

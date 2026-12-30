@@ -4,6 +4,7 @@ import {
   EFFECT_VERTEX_CAP,
   MORE_VERTEX_CAP,
   assertDriversRead,
+  clockOf,
   effectDraws,
   write,
   uberLayer,
@@ -430,7 +431,7 @@ describe('write', () => {
 describe('restEffect', () => {
   it('lets a controller set the strength its looping curves are played at', () => {
     const { root, fresnel, quad, mesh } = drivenEffect();
-    expect(restEffect(root, NORMAL)).toEqual({ flickers: 1, lacking: [] });
+    expect(restEffect(root, NORMAL)).toMatchObject({ lacking: [] });
     expect(fresnel.value).toEqual([1.625, 3, 0.5, 0]);
     expect(quad.brightness).toBeCloseTo(0.15);
     expect(quad.translation).toEqual([-6, 0, 0]);
@@ -463,16 +464,13 @@ describe('restEffect', () => {
     expect(quad.brightness).toBe(0);
   });
 
-  it('holds a curve that moves at rest still, and counts it', () => {
-    const moving = drivenEffect().root;
-    const played = [
-      {
-        class: 'Tr2ActionPlayCurveSet',
-        curveSetName: 'ShipStandard',
-        rangeName: 'Warp',
-      },
-    ];
-    expect(restEffect(moving, played).flickers).toBeGreaterThan(0);
+  it('gives the time its curves are at while the ship rests', () => {
+    expect(restEffect(drivenEffect().root, NORMAL).clocks.map(({ at }) => at)).toContain('t');
+    const loop = clockOf({}, { from: 2, to: 6, looped: true, named: true });
+    expect(loop).toEqual(['+', ['wrap', 't', 4], 2]);
+    expect(clockOf({}, { from: 0, to: 4, looped: false })).toBe('t');
+    expect(clockOf({ scale: 2 }, { from: 0, to: 4, looped: false })).toEqual(['*', 't', 2]);
+    expect(clockOf({ scale: 2 }, { from: 1, to: 4, looped: false, named: true })).toBe(4);
   });
 
   it('refuses an effect driven by what the ship does', () => {
@@ -496,7 +494,7 @@ describe('restEffect', () => {
       class: 'EveChildContainer',
       curveSets: [{ name: 'chain', curves: [one], bindings: links }],
     };
-    expect(restEffect(chained)).toEqual({ flickers: 0, lacking: [] });
+    expect(restEffect(chained).lacking).toEqual([]);
     expect(quad.brightness).toBe(2);
     const grows = {
       class: 'Tr2CurveScalar',
@@ -556,7 +554,7 @@ describe('effectDraws', () => {
   });
 
   it('leaves out what hangs on a moving part, and takes a bone not written for the first', () => {
-    expect(effectDraws(held(undefined), {}, ['moving', 'still'])).toEqual({
+    expect(effectDraws(held(undefined), {}, ['moving', 'still'])).toMatchObject({
       layers: [],
       flares: [],
       halos: [],
@@ -601,7 +599,7 @@ describe('effectDraws', () => {
     expect(effectDraws(held(1), {}, ['still', 'moving'], [0, 0]).skipped).toEqual([
       'what sits on a moving part',
     ]);
-    expect(effectDraws(held(1), { translation: [0, 0, 4] }, ['still', 'moving'], [0, 5])).toEqual({
+    expect(effectDraws(held(1), { translation: [0, 0, 4] }, ['still', 'moving'], [0, 5])).toMatchObject({
       layers: [],
       flares: [],
       halos: [],

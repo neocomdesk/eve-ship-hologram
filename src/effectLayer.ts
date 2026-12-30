@@ -20,7 +20,9 @@ import {
   createTextureMemo,
   type Program,
 } from './gl.ts';
+import { createLive, flareWrites, layerWrites } from './live.ts';
 import { loopAt, type PackedMotion } from './motion.ts';
+import { createLines } from './lineLayer.ts';
 import { createTraffic } from './trafficLayer.ts';
 import { cubeShaders, volumeShaders } from './deepShaders.ts';
 import { hazeShaders, motionShaders, twoColorShaders } from './motionShaders.ts';
@@ -155,6 +157,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
   const cubed = createProgram(gl, cubeShaders);
   const volumed = createProgram(gl, volumeShaders);
   const traffic = createTraffic(gl, ...TRAFFIC_UNITS);
+  const lines = createLines(gl, TRAFFIC_UNITS[0]);
   const located = <Name extends string>(program: Program, names: readonly Name[]) =>
     Object.fromEntries(names.map((name) => [name, program.uniform(name)])) as Record<
       Name,
@@ -446,6 +449,12 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
     let flareCount = 0;
     let flares: Float32Array<ArrayBuffer> = new Float32Array();
     let flareRuns = [0, 0, 0];
+    let live = createLive([]);
+    let flaresLive = false;
+    const sendFlares = () => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, flares);
+    };
     return {
       set(sets: readonly EffectDraws<ImageBitmap>[]) {
         textures.clear();
@@ -456,7 +465,9 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, packed.indices, gl.STATIC_DRAW);
         gl.bindVertexArray(null);
         gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
-        gl.bufferData(gl.ARRAY_BUFFER, packed.flares, gl.STATIC_DRAW);
+        flares = packed.flares;
+        flaresLive = packed.flareLive.length > 0;
+        gl.bufferData(gl.ARRAY_BUFFER, flares, flaresLive ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
         const uploaded = ([one, two, mask]: [ImageBitmap, ImageBitmap, ImageBitmap]) =>
           [textures.of(one), textures.of(two), textures.of(mask)] as [
             WebGLTexture,
@@ -485,15 +496,26 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
           },
         }));
         flareCount = packed.flareCount;
-        flares = packed.flares;
-        if (flying) traffic.set(packed.traffic, (image) => textures.of(image));
+        live = createLive([
+          ...layers.flatMap((layer) =>
+            layer.live
+              ? [{ signals: layer.live.signals, writes: layerWrites(layer, layer.live.runs) }]
+              : []
+          ),
+          ...packed.flareLive.map(({ signals, runs, row }) => ({
+            signals,
+            writes: flareWrites(flares, row, FLARE_FLOATS, runs),
+          })),
+        ]);
+        if (flying) {
+          traffic.set(packed.traffic, (image) => textures.of(image));
+          lines.set(packed.lines, (image) => textures.of(image));
+        }
         flareRuns = packed.flareRuns;
       },
       pose(change: (layers: readonly PackedLayer<unknown>[], flares: Float32Array) => void) {
         change(layers, flares);
-        if (flareCount === 0) return;
-        gl.bindBuffer(gl.ARRAY_BUFFER, flareBuffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, flares);
+        if (flareCount > 0) sendFlares();
       },
       draw(
         select: (program: Program) => void,
@@ -507,7 +529,9 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
         const chosen = layers.filter(({ solid, blended }) => (solid || blended) === under);
         const flaring = under ? 0 : flareCount;
         const flights = under || !flying ? 0 : traffic.sets;
-        if (chosen.length === 0 && flaring === 0 && flights === 0) return;
+        const ribbons = under || !flying ? 0 : lines.sets;
+        if (chosen.length === 0 && flaring === 0 && flights === 0 && ribbons === 0) return;
+        if (live.apply(time) && flaresLive) sendFlares();
         addingLight(gl, true);
         if (chosen.length > 0) {
           select(mesh);
@@ -609,6 +633,10 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
           select(traffic.program);
           traffic.draw(time, (kind) => fill * warpWeight(kind, warp, siege, flight), PLANE_COVER);
         }
+        if (ribbons > 0) {
+          select(lines.program);
+          lines.draw((kind) => fill * warpWeight(kind, warp, siege, flight), PLANE_COVER);
+        }
         if (flaring > 0) {
           gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
           gl.bindTexture(gl.TEXTURE_2D, copyDepth().texture);
@@ -635,7 +663,7 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
   };
   return {
     ...batch(true),
-    programs: [mesh, flare, glass, motion, twoColor, hazed, cubed, volumed, traffic.program],
+    programs: [mesh, flare, glass, motion, twoColor, hazed, cubed, volumed, traffic.program, lines.program],
     setSun(towards: [number, number, number]) {
       gl.useProgram(glass.program);
       gl.uniform3fv(glass.uniform('keyDirection'), towards);

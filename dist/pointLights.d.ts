@@ -1,3 +1,4 @@
+import { type Live } from './live.js';
 import type { Posed } from './pose.js';
 export declare const SPARE_LIGHTS = 64;
 export declare const MAX_POINT_LIGHTS: number;
@@ -22,6 +23,13 @@ export interface PackedPointLights {
     profiles: Float32Array;
     spreads: Float32Array;
     riders: RiderLamp[];
+    live: Pick<Live, 'apply'> | null;
+}
+export interface LightWaves {
+    signals?: unknown;
+    points?: unknown;
+    spots?: unknown;
+    planes?: unknown;
 }
 export interface SpotCones {
     spots?: unknown;
@@ -38,7 +46,7 @@ export interface PointGlow {
     hue: number[];
     inner: number;
 }
-export declare function packPointLights(entry: unknown, cones?: unknown, spotEntry?: unknown, riderEntry?: unknown, planeEntry?: unknown, extraEntry?: unknown, inners?: LightInners, spotCones?: SpotCones): PackedPointLights;
+export declare function packPointLights(entry: unknown, cones?: unknown, spotEntry?: unknown, riderEntry?: unknown, planeEntry?: unknown, extraEntry?: unknown, inners?: LightInners, spotCones?: SpotCones, waves?: LightWaves): PackedPointLights;
 export declare function addGlows({ count, spots, hues, aims, spreads }: PackedPointLights, glows: PointGlow[]): number;
 export declare function pointLightFade(from: PackedPointLights, to: PackedPointLights): (along: number) => PackedPointLights;
 export declare function placeRiderLamps({ spots, aims, riders }: PackedPointLights, { turns, shifts }: Pick<Posed, 'turns' | 'shifts'>, centre: ArrayLike<number>, size: number): void;

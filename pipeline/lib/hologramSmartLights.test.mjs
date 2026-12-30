@@ -701,6 +701,29 @@ describe('pickSmartLights', () => {
     expect(smartLights.lit.navy.layers).toHaveLength(1);
   });
 
+  it('reads the light profile of a lamp that rides a part, and names one it cannot read', async () => {
+    const riding = (profile) => ({ ...part.lamps[0], part: 2, profile });
+    const { riders, problems } = await pickSmartLights({
+      reader: {
+        smartLights: async () => ({ ...part, lamps: [riding('cone.dds'), riding('gone.dds')] }),
+        profile: async (path) => {
+          if (path === 'gone.dds') throw new Error('a light profile that is not there');
+          return [0.5];
+        },
+      },
+      picks: { lit: pick('file') },
+      types: [['lit', 'navy']],
+      factionGroups: { navy: ['primary'] },
+      factionColors: { navy: COLORS },
+    });
+    expect(riders.lit.navy.lamps.map(({ profile, curve }) => [profile, curve])).toEqual([
+      ['cone.dds', [0.5]],
+    ]);
+    expect(problems).toEqual([
+      'smart lights drawn without a light profile that is not there on 1 hulls (lit)',
+    ]);
+  });
+
   it('keeps the lights of the ship in warp only where warp changes them', async () => {
     const tinted = { ...part, flares: part.flares.map((flare) => ({ ...flare, light: [1, 0, 0] })) };
     const warpReader = {

@@ -317,6 +317,23 @@ describe('pointLightFade', () => {
     expect(fade(0.75)).toBe(before);
     expect(before.hues[0]).toBeCloseTo(0.7, 5);
   });
+
+  it('keeps the lights pulsing as they fade, each list on its own waves', () => {
+    const swaying = (level: number, rate: number) =>
+      packPointLights([0, 0, 0, 1, level, 0, 0], null, null, null, null, null, {}, {}, {
+        signals: [['*', 't', rate]],
+        points: [[0, 0, 0, 1]],
+      });
+    const [from, to] = [swaying(1, 2), swaying(10, 3)];
+    from.live!.apply(5);
+    const mid = pointLightFade(from, to)(0.25);
+    expect(mid.live!.apply(2)).toBe(true);
+    expect(mid.hues[0]).toBeCloseTo(0.75 * 4 + 0.25 * 60);
+    expect(mid.live!.apply(2)).toBe(false);
+    expect(mid.live!.apply(0)).toBe(true);
+    expect(mid.hues[0]).toBeCloseTo(0.75 + 2.5);
+    expect(pointLightFade(rest, siege)(0.5).live).toBeNull();
+  });
 });
 
 describe('addGlows', () => {
@@ -331,5 +348,28 @@ describe('addGlows', () => {
     expect(packed.count).toBe(2);
     expect(addGlows(packed, Array(99).fill(glow))).toBe(2 + SPARE_LIGHTS);
     expect(addGlows(packed, [])).toBe(2);
+  });
+});
+
+describe('light waves', () => {
+  const lights = [0, 0, 0, 1, 4, 2, 0, 0, 0, 1, 1, 6, 6, 6];
+  const waves = { signals: ['t', ['*', 't', 2]], points: [[1, 0.5, 0, 0.25, 1, 1]] };
+  const packed = () =>
+    packPointLights(lights, null, null, null, null, null, {}, {}, waves);
+
+  it('sways the light a wave names and leaves the others, their places and their reach', () => {
+    const { live, hues, spots } = packed();
+    const before = [...spots];
+    expect(live?.apply(2)).toBe(true);
+    expect([...hues.subarray(0, 8)]).toEqual([4, 2, 0, 0, 30, 30, 30, 0]);
+    expect([...spots]).toEqual(before);
+    live?.apply(0);
+    expect([...hues.subarray(4, 7)]).toEqual([6, 6, 6]);
+  });
+
+  it('holds every light still without waves it can read', () => {
+    expect(packPointLights(lights).live).toBeNull();
+    const odd = { signals: ['t'], points: ['x', [0], [0, 'a', 0, 1]] };
+    expect(packPointLights(lights, null, null, null, null, null, {}, {}, odd).live).toBeNull();
   });
 });

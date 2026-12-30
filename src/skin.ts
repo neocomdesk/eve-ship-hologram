@@ -4,6 +4,7 @@ import { readDistortion, type Distortion } from './distortion.ts';
 import {
   texturesOf,
   readEffectDraws,
+  withSpares,
   type EffectDraws,
   type EffectLayer,
   type EffectSet,
@@ -19,9 +20,10 @@ import {
   withFired,
   type EmitterSet,
 } from './emitters.ts';
+import { isLines } from './lines.ts';
 import type { GlowSet } from './glows.ts';
 import type { MoveEntry } from './moves.ts';
-import type { LightInners } from './pointLights.ts';
+import type { LightInners, LightWaves } from './pointLights.ts';
 import type { StanceEntry } from './stances.ts';
 import type { SpinEntry } from './spins.ts';
 import { readLookLights, wornLights, type HullLights } from './lookLights.ts';
@@ -240,6 +242,7 @@ export interface Skin {
   planeLights: unknown;
   riderLamps: unknown;
   lightInners: LightInners | undefined;
+  lightWaves: LightWaves | undefined;
   riderLampInners: unknown;
   spotCones: unknown;
   riderLampCones: unknown;
@@ -271,6 +274,11 @@ const eachEvent = <Value>(of: (key: string, event: ParticleEvent) => Value) =>
     ])
   ) as Record<ParticleEvent, Value>;
 
+interface WaveTable {
+  signals?: unknown;
+  looks?: Record<string, Record<string, LightWaves>>;
+}
+
 interface RiderLampSet {
   lamps?: unknown;
   lampInners?: unknown;
@@ -300,6 +308,7 @@ interface LightLists {
   spotCones?: unknown;
   planeLights?: unknown;
   lightInners?: LightInners;
+  lightWaves?: LightWaves;
 }
 
 type MoreLights = LightLists & { siege?: LightLists };
@@ -314,6 +323,7 @@ export interface SiegeLook {
   spotLights: unknown;
   riderLamps: unknown;
   lightInners: LightInners | undefined;
+  lightWaves: LightWaves | undefined;
   riderLampInners: unknown;
   spotCones: unknown;
   riderLampCones: unknown;
@@ -359,6 +369,8 @@ interface SkinIndex {
   spotConesInSiege?: Record<string, Record<string, unknown>>;
   lightInners?: Record<string, Record<string, LightInners>>;
   lightInnersInSiege?: Record<string, Record<string, LightInners>>;
+  lightWaves?: WaveTable;
+  lightWavesInSiege?: WaveTable;
   fogInSiege?: Record<string, Record<string, unknown>>;
   flamesInSiege?: Record<string, Record<string, unknown>>;
   emittersInSiege?: Record<string, Record<string, unknown>>;
@@ -749,14 +761,20 @@ export async function loadSkin(
     areaSets,
     speedSets,
   ]).then(
-    async ([loaded, ridden, more, warp, siege, areas, flown]) => {
-      const speed = flown && { ...flown, warp: flown.warp ?? flown.fast };
-      const sets: EffectSet<string>[] = [
+    async ([loaded, ridden, more, warpLit, sieged, areas, flown]) => {
+      const speed = flown && {
+        ...flown,
+        fast: withSpares(flown.fast),
+        warp: withSpares(flown.warp ?? flown.fast),
+      };
+      const warp = warpLit && withSpares(warpLit);
+      const siege = sieged && withSpares(sieged);
+      const sets = withSpares<EffectSet<string>>([
         ...(loaded ?? []),
         ...(more ?? []),
         ...(areas ?? []),
         ...(ridden ? [{ ...ridden, group: 'riders' }] : []),
-      ];
+      ]);
       const files = [
         ...new Set(
           [
@@ -931,6 +949,7 @@ export async function loadSkin(
   };
   const drawn = <Set extends EffectDraws<string>>({ distortion, ...set }: Set) => ({
     ...set,
+    spares: undefined,
     distortion: bent(distortion),
     layers: withMaps(set.layers),
     alphaLayers: withMaps(set.alphaLayers ?? []),
@@ -942,6 +961,10 @@ export async function loadSkin(
     traffic: (set.traffic ?? []).flatMap((flight) => {
       const map = found([flight.map]);
       return map ? [{ ...flight, map: map[0]! }] : [];
+    }),
+    lines: (set.lines ?? []).flatMap((line) => {
+      const map = isLines(line) ? found([line.map]) : null;
+      return map ? [{ ...line, map: map[0]! }] : [];
     }),
   });
   const effects = effectLoad.sets.map(drawn);
@@ -1037,6 +1060,10 @@ export async function loadSkin(
         spotCones: moreInSiege?.spotCones,
       }
     : listedSiegeLights;
+  const wavesFrom = (table: WaveTable | undefined): LightWaves | undefined => {
+    const waves = table?.looks?.[hull ?? '']?.[faction ?? ''];
+    return waves && { ...waves, signals: table?.signals };
+  };
   const listedLights: LightLists = {
     pointLights: worn('pointLights', skins?.pointLights?.[hull ?? '']?.[faction ?? '']),
     pointCones: worn('pointCones', skins?.pointCones?.[hull ?? '']?.[faction ?? '']),
@@ -1044,6 +1071,7 @@ export async function loadSkin(
     spotCones: worn('spotCones', skins?.spotCones?.[hull ?? '']?.[faction ?? '']),
     planeLights: worn('planeLights', skins?.planeLights?.[hull ?? '']?.[faction ?? '']),
     lightInners: worn('lightInners', skins?.lightInners?.[hull ?? '']?.[faction ?? '']),
+    lightWaves: worn('lightWaves', wavesFrom(skins?.lightWaves)),
   };
   const {
     pointLights,
@@ -1052,11 +1080,13 @@ export async function loadSkin(
     spotCones,
     planeLights,
     lightInners,
+    lightWaves,
   } = moreLights ?? listedLights;
   const riding = (await ridersEntry) as RiderLampSet | null;
   const siegeRiders = effectLoad.siege?.find((set) => set.group === 'riders') as
     | RiderLampSet
     | undefined;
+  const listedSiegeWaves = siegeWorn('lightWavesInSiege', wavesFrom(skins?.lightWavesInSiege));
   const siege: SiegeLook = {
     effects: siegeEffects,
     fog: siegeFog,
@@ -1069,11 +1099,13 @@ export async function loadSkin(
           'lightInnersInSiege',
           skins?.lightInnersInSiege?.[hull ?? '']?.[faction ?? '']
         ) ?? lightInners),
+    lightWaves: moreLights ? (moreInSiege ?? moreLights).lightWaves : (listedSiegeWaves ?? lightWaves),
     ...riderLampsOf(siegeRiders),
   };
   const sieged =
     [siege.effects, siege.fog, siege.flames, siege.emitters].some((part) => part !== null) ||
     Object.values(siegeLights).some((part) => part !== undefined) ||
+    siege.lightWaves !== lightWaves ||
     events.siege.emitters.length > 0;
   const foggy = new Set([
     ...emitterFiles(emitters),
@@ -1189,6 +1221,7 @@ export async function loadSkin(
     spotCones,
     planeLights,
     lightInners,
+    lightWaves,
     ...riderLampsOf(riding),
     opaques: await wantedOpaques,
     occlusion:

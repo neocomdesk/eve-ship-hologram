@@ -192,6 +192,7 @@ interface PaintLook {
   finishes: Finishes<WebGLTexture>['sets'];
   pointCount: number;
   pointTable: LightTable;
+  pointsStale: boolean;
   points: PackedPointLights;
   restPoints: PackedPointLights;
   siegePoints: PackedPointLights | null;
@@ -453,14 +454,22 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
           : (worn.siegeFade ??= pointLightFade(restPoints, siegePoints))(along);
     worn.pointCount = worn.points.count;
     if (lastPosed !== null) placeRiderLamps(worn.points, lastPosed, hull.centre, hull.size);
-    worn.pointTable.write(lightGrid, worn.points);
+    worn.pointsStale = true;
+  };
+  const swayLights = (worn: PaintLook, seconds: number) => {
+    if (worn.points.live?.apply(live.animating ? seconds : 0)) worn.pointsStale = true;
+  };
+  const sendLights = (worn: PaintLook) => {
+    if (!worn.pointsStale) return;
+    worn.pointsStale = false;
+    worn.pointTable.write(lightGrid, worn.points, worn.pointCount);
   };
   const placeLamps = (posed: Posed) => {
     lastPosed = posed;
     for (const worn of [look, before]) {
       if (worn === null || worn.points.riders.length === 0) continue;
       placeRiderLamps(worn.points, posed, hull.centre, hull.size);
-      worn.pointTable.write(lightGrid, worn.points, worn.pointCount);
+      worn.pointsStale = true;
     }
   };
   const poseSpins = (posed: Posed, seconds: number | null, now: number | null = seconds) => {
@@ -532,7 +541,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         planeLights,
         extra,
         { ...inners, extra: extraInners },
-        spotCones
+        spotCones,
+        skin.lightWaves
       ),
       siege: siege
         ? packPointLights(
@@ -552,7 +562,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
             {
               spots: siege.spotLights === undefined ? spotCones.spots : siege.spotCones,
               riders: siege.riderLamps ? siege.riderLampCones : spotCones.riders,
-            }
+            },
+            siege.lightWaves
           )
         : null,
     });
@@ -562,7 +573,6 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     const bannerLights = skin.banners ?? { lights: [], inners: [] };
     const { rest: points, siege: siegePoints } = packed(banners.lights(bannerLights));
     const pointTable = createLightTable(gl, LIGHT_UNIT);
-    pointTable.write(lightGrid, points);
     const pattern = createPatterns(gl, programs.skin, openEverywhere);
     pattern.set(skin.pattern, skin.design?.blend);
     return {
@@ -586,6 +596,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       ),
       pointCount: points.count,
       pointTable,
+      pointsStale: true,
       points,
       restPoints: points,
       siegePoints,
@@ -603,7 +614,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     worn.pointsAt = 0;
     worn.points = rest;
     worn.pointCount = worn.points.count;
-    worn.pointTable.write(lightGrid, worn.points);
+    worn.pointsStale = true;
   };
   const dropLook = (worn: PaintLook | null) => {
     if (worn === null) return;
@@ -866,7 +877,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     for (const worn of [look, before]) {
       if (worn === null) continue;
       worn.pointCount = addGlows(worn.points, glows);
-      worn.pointTable.write(lightGrid, worn.points, worn.pointCount);
+      worn.pointsStale = true;
     }
   };
   const runGuns = (elapsed: number, unfolding: boolean) => {
@@ -888,7 +899,11 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     const elapsed = Math.min(LONGEST_STEP, Math.max(0, seconds - time));
     glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
     time = seconds;
-    for (const worn of [look, before]) if (worn !== null) lightSiege(worn, sieging.at(seconds));
+    for (const worn of [look, before]) {
+      if (worn === null) continue;
+      lightSiege(worn, sieging.at(seconds));
+      swayLights(worn, seconds);
+    }
     const shifting = layersMoving(seconds);
     const turretsShifting = turrets.moving(seconds);
     turrets.pose(seconds, live.animating ? seconds : null);
@@ -900,6 +915,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     veil = cloak.veil();
     const gunsMoved = runGuns(elapsed, turretsShifting);
     shineGuns();
+    for (const worn of [look, before]) if (worn !== null) sendLights(worn);
     if (
       colors !== null &&
       (hullPosed || turretsShifting || turretsPending || gunsMoved || shadowStale)
