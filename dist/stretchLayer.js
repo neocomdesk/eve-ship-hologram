@@ -1,11 +1,11 @@
-import { addingLight, createDepthCopy, createProgram, createRow, createTexture, } from "./gl.js";
+import { addingLight, createProgram, createRow, createTexture, depthCopy, } from "./gl.js";
 import { drawnQuads, STRETCH_SHADERS } from "./stretchShaders.js";
 import { isWeaponKind, weaponMaps } from "./weaponKinds.js";
 const DEPTH_UNIT = 5;
 const CLAMPED = ['FalloffMap', 'StretchFalloffMap', 'ShotsMap'];
 export function createStretchLayer(gl, { centre, size }) {
     const array = gl.createVertexArray();
-    const copyDepth = createDepthCopy(gl);
+    const sceneDepth = depthCopy(gl);
     const kinds = new Map();
     const textures = new Map();
     const kindOf = (kind) => {
@@ -51,7 +51,7 @@ export function createStretchLayer(gl, { centre, size }) {
             const shots = all.filter(({ weapon }) => isWeaponKind(weapon.look.kind));
             if (shots.length === 0 || fill <= 0)
                 return;
-            const { texture: depth, width, height } = copyDepth();
+            const { texture: depth, width, height } = sceneDepth.take();
             addingLight(gl, true);
             gl.bindVertexArray(array);
             gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);

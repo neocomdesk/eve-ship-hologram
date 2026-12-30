@@ -1,5 +1,5 @@
 import { PACKED_FLOATS, SPRITE_FLOATS, boosterSprites, packBoosters, } from "./boosters.js";
-import { createDepthCopy, createProgram, createTexture, createVolume } from "./gl.js";
+import { createProgram, createTexture, createVolume, depthCopy } from "./gl.js";
 import { boosterFlameShaders, boosterSpriteShaders, closeFlameShaders } from "./shaders.js";
 const FLOAT_BYTES = 4;
 const BOX_VERTICES = 36;
@@ -43,7 +43,7 @@ export function createBoosterLayer(gl, hull) {
     gl.uniform1i(closeFlame.uniform('closeNoise'), 3);
     const sprites = instanced(gl, SPRITE_FLOATS);
     const boxes = instanced(gl, PACKED_FLOATS);
-    const copyDepth = createDepthCopy(gl);
+    const sceneDepth = depthCopy(gl);
     let shown = null;
     let spriteCount = 0;
     let boxCount = 0;
@@ -124,7 +124,7 @@ export function createBoosterLayer(gl, hull) {
         draw(select, time, fill, warp, throttle) {
             if (shown === null)
                 return;
-            const { texture: depth, width, height } = copyDepth();
+            const { texture: depth, width, height } = sceneDepth.take();
             gl.enable(gl.CULL_FACE);
             const drawn = shown.close ? closeFlame : flame;
             select(drawn);

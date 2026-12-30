@@ -1,4 +1,4 @@
-import { createDepthCopy } from "./gl.js";
+import { depthCopy } from "./gl.js";
 import { LIGHT_VALUES, packLights } from "./lights.js";
 const BYTES = LIGHT_VALUES * 4;
 const FOLLOWS = 7;
@@ -13,7 +13,7 @@ export function createLightLayer(gl, program) {
         gl.vertexAttribDivisor(attribute, 1);
     }
     gl.bindVertexArray(null);
-    const copyDepth = createDepthCopy(gl);
+    const sceneDepth = depthCopy(gl);
     let packed = new Float32Array(0);
     const count = () => packed.length / LIGHT_VALUES;
     const upload = () => {
@@ -34,7 +34,7 @@ export function createLightLayer(gl, program) {
             if (count() === 0)
                 return;
             gl.activeTexture(gl.TEXTURE1);
-            const { texture: depth } = copyDepth();
+            const { texture: depth } = sceneDepth.take();
             gl.bindTexture(gl.TEXTURE_2D, depth);
             gl.activeTexture(gl.TEXTURE0);
             select(program);

@@ -123,12 +123,16 @@ export function createTextureMemo(gl) {
         },
     };
 }
-export function createDepthCopy(gl) {
+function createDepthCopy(gl) {
     const texture = gl.createTexture();
     const framebuffer = gl.createFramebuffer();
     let size = '';
-    return () => {
+    let stale = true;
+    const take = () => {
         const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+        if (!stale && size === `${width}x${height}`)
+            return { texture, width, height };
+        stale = false;
         const drawing = gl.getParameter(gl.FRAMEBUFFER_BINDING);
         if (size !== `${width}x${height}`) {
             size = `${width}x${height}`;
@@ -147,6 +151,14 @@ export function createDepthCopy(gl) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, drawing);
         return { texture, width, height };
     };
+    return { take, spoil: () => void (stale = true) };
+}
+const depthCopies = new WeakMap();
+export function depthCopy(gl) {
+    let copy = depthCopies.get(gl);
+    if (!copy)
+        depthCopies.set(gl, (copy = createDepthCopy(gl)));
+    return copy;
 }
 export function addingLight(gl, on) {
     if (on) {

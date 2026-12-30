@@ -1,4 +1,4 @@
-import { addingLight, createDepthCopy, createProgram } from "./gl.js";
+import { addingLight, createProgram, depthCopy } from "./gl.js";
 import { HAZE_FLOATS, packHaze } from "./haze.js";
 import { hazeShaders } from "./hazeShaders.js";
 import { BOOSTER_ALWAYS_ON, BOOSTER_WARP } from "./shaders.js";
@@ -7,7 +7,7 @@ const BYTES = HAZE_FLOATS * 4;
 const BOX_VERTICES = 36;
 export function createHazeLayer(gl) {
     const haze = createProgram(gl, hazeShaders);
-    const copyDepth = createDepthCopy(gl);
+    const sceneDepth = depthCopy(gl);
     const buffer = gl.createBuffer();
     const vertexArray = gl.createVertexArray();
     gl.bindVertexArray(vertexArray);
@@ -30,7 +30,7 @@ export function createHazeLayer(gl) {
             if (count === 0)
                 return;
             gl.activeTexture(gl.TEXTURE0);
-            const { texture } = copyDepth();
+            const { texture } = sceneDepth.take();
             gl.bindTexture(gl.TEXTURE_2D, texture);
             addingLight(gl, true);
             gl.disable(gl.DEPTH_TEST);

@@ -1,5 +1,5 @@
 import { ramp, warpMix, warpRampLength, warpSequence } from "./warpMix.js";
-import { createFlatTexture, createPlainTexture, createProgram, createTexture, } from "./gl.js";
+import { createFlatTexture, createPlainTexture, createProgram, createTexture, depthCopy, } from "./gl.js";
 import { MAX_DECALS, packDecalBoxes } from "./decals.js";
 import { MAX_ENGINES } from "./engines.js";
 import { areaDraws, groupedDraws, shownRuns } from "./areaDraws.js";
@@ -102,6 +102,7 @@ export const SCENE_SHADERS = [
     emitterShaders,
 ];
 export function createScene(gl, { hull, whole }, ghost) {
+    const sceneDepth = depthCopy(gl);
     const programs = {
         skin: createProgram(gl, skinShaders),
         shadow: createProgram(gl, shadowShaders),
@@ -670,6 +671,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         drawPaint(select, look, false);
         if (before !== null)
             drawPaint(select, before, true);
+        sceneDepth.spoil();
         const scroll = live.animating ? time : 0;
         const { look: hiding } = cloak;
         const veiled = { veil, time: scroll, fill: fill * fill, hull: glowRuns, posed: spins };

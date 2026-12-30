@@ -1,4 +1,4 @@
-import { addingLight, createProgram, createTexture, createVolume } from "./gl.js";
+import { addingLight, createProgram, createTexture, createVolume, depthCopy } from "./gl.js";
 import { launchMissile, MISSILE_MAPS, PUFF_FLOATS, puffsAlong, turnedFrom, } from "./missile.js";
 import { missileLightShaders, missileShaders, trailShaders } from "./missileShaders.js";
 import { createPuffRing } from "./puffs.js";
@@ -7,6 +7,7 @@ const FLOAT_BYTES = 4;
 const BOX_CORNERS = 14;
 const BIRTH = 3;
 export function createMissileLayer(gl, { centre, size }, random = Math.random) {
+    const sceneDepth = depthCopy(gl);
     const stocks = new Map();
     let launched = new WeakMap();
     let flying = [];
@@ -209,8 +210,10 @@ export function createMissileLayer(gl, { centre, size }, random = Math.random) {
             if (fill <= 0 || (flying.length === 0 && !smoking()))
                 return;
             const ready = made();
-            if (flying.length > 0)
+            if (flying.length > 0) {
                 drawBodies(select, ready, fill);
+                sceneDepth.spoil();
+            }
             gl.enable(gl.BLEND);
             gl.depthMask(false);
             drawTrails(select, ready, fill);
