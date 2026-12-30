@@ -298,7 +298,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             scene.setAlive(alive);
         wake();
     };
-    const wear = (full, skin, animate, quiet) => {
+    const wear = (full, skin, animate, quiet, sweeps) => {
         if (signal.aborted) {
             closeSkin(skin);
             return;
@@ -317,7 +317,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         }
         animated = animate;
         alive = animate;
-        const step = nextSkinStep(full.skinned, animate, switching);
+        const step = nextSkinStep(full.skinned, sweeps, switching);
         if (switching?.pending)
             closeSkin(switching.pending);
         camera.refit(full.setSkin(skin, alive, step.keep));
@@ -466,14 +466,14 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 wake();
             });
         },
-        applySkin(skin, animate, quiet = false) {
+        applySkin(skin, animate, quiet = false, sweeps = animate) {
             if (scene) {
-                wear(scene, skin, animate, quiet);
+                wear(scene, skin, animate, quiet, sweeps);
                 return;
             }
             return built.then(() => {
                 if (scene)
-                    wear(scene, skin, animate, quiet);
+                    wear(scene, skin, animate, quiet, sweeps);
                 else
                     closeSkin(skin);
             });

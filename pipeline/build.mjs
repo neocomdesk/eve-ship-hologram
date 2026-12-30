@@ -109,6 +109,7 @@ import { readTurretModels } from './turrets.mjs';
 import { moduleTextures, readModuleLooks, writeModuleLooks } from './modules.mjs';
 import { weaponTextures, writeWeapons } from './weapons.mjs';
 import { planPaints, writePaints } from './paints.mjs';
+import { planDesigns, writeDesigns } from './designs.mjs';
 import { hazeEntries } from './lib/hologramHaze.mjs';
 import { lookLightsEntry, lookLightsProblems, pickLookLights } from './lib/hologramLookLights.mjs';
 import { recordName, wornLooks } from './lib/hologramPaints.mjs';
@@ -439,6 +440,7 @@ const paintPlan = await planPaints({
   readSurface,
   problems,
 });
+const designPlan = await planDesigns({ tables, types, exists, readSurface, problems });
 const typePairs = Object.values(types);
 const typeKeys = new Set(typePairs.map(([hull, faction]) => `${hull}__${faction}`));
 for (const faction of new Set(paintPlan.skinPairs.map(([, name]) => name))) {
@@ -623,6 +625,7 @@ const planeManifest = await textureManifest('plane', [
     ...(bannerLook?.maps ?? []),
   ]),
 ]);
+const maskManifest = await textureManifest('mask', designPlan.masks, 'mask-');
 const normalMapManifest = await textureManifest('normal', [
   ...new Set(Object.values(shipHulls).flatMap((hull) => hull.normalMaps)),
 ]);
@@ -1059,6 +1062,8 @@ execFileSync(
     join(out, 'effects'),
     join(raw, 'volumes.json'),
     join(out, 'effects'),
+    join(raw, 'masks.json'),
+    join(out, 'planes'),
   ],
   { stdio: 'inherit' }
 );
@@ -1556,6 +1561,11 @@ const paintIndex = await writePaints({
   surfaces: surfaceFiles,
   problems,
 });
+const designIndex = await writeDesigns({
+  plan: designPlan,
+  maskFiles: await textureFiles('mask', maskManifest, 'planes'),
+  out,
+});
 for (const [hull, parts] of Object.entries(hulls)) {
   hulls[hull] = parts.map((name) => (name === null ? null : (hashed.get(name) ?? null)));
 }
@@ -1650,6 +1660,7 @@ await writeFile(
     subsystems,
     opaqueParts,
     paints: paintIndex,
+    designs: designIndex,
     blockedMaterials: hullBlocked,
   })
 );

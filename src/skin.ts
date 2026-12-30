@@ -27,6 +27,7 @@ import type { SpinEntry } from './spins.ts';
 import { readLookLights, wornLights, type HullLights } from './lookLights.ts';
 import { readSpotlights, type SpotlightSet } from './spotlights.ts';
 import { fixedColors, fixedEffect } from './materialFixes.ts';
+import type { DesignLook } from './designs.ts';
 import { wornColors, type Paint, type PatternLayer } from './paints.ts';
 import { loadOpaques, type PlacedTurrets } from './turretLoad.ts';
 import type { Subsystems } from './turrets.ts';
@@ -244,6 +245,7 @@ export interface Skin {
   riderLampCones: unknown;
   occlusion: { map: ImageBitmap; vertices: number } | null;
   pattern: PatternLayer<ImageBitmap>[];
+  design?: DesignLook | null;
   opaques: PlacedTurrets[];
   omitted: SkinDetail;
 }
@@ -424,6 +426,7 @@ interface SkinIndex {
   subsystems?: Subsystems;
   opaqueParts?: Record<string, Record<string, string>>;
   paints?: string;
+  designs?: string;
   blockedMaterials?: Record<string, Record<string, number>>;
 }
 
@@ -1111,6 +1114,11 @@ export async function loadSkin(
   });
   const finished = new Set(finishSets.flatMap((set) => set?.maps ?? []));
   for (const map of finishMaps.values()) if (map && !finished.has(map)) map.close();
+  const laid = (paint?.pattern ?? []).map((layer, i) => ({ ...layer, mask: bitmap(settledPattern[i]!) }));
+  const firstLost = laid.findIndex(({ mask }) => mask === null);
+  const kept = paint?.design && firstLost >= 0 ? laid.slice(0, firstLost) : laid;
+  const pattern = kept.flatMap(({ mask, ...layer }) => (mask ? [{ ...layer, mask }] : []));
+  for (const { mask } of laid) if (mask && !pattern.some((layer) => layer.mask === mask)) mask.close();
   const omitted: SkinDetail = {
     siege:
       !detail.siege &&
@@ -1185,9 +1193,7 @@ export async function loadSkin(
     opaques: await wantedOpaques,
     occlusion:
       shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
-    pattern: (paint?.pattern ?? []).flatMap((layer, i) => {
-      const mask = bitmap(settledPattern[i]!);
-      return mask ? [{ ...layer, mask }] : [];
-    }),
+    pattern,
+    design: paint?.design ?? null,
   };
 }

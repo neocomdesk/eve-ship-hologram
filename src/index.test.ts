@@ -237,7 +237,7 @@ describe('createHologram', () => {
     expect(options).toMatchObject({ signal, stance: 'defense', glide: false });
     await expect(options.pose).resolves.toMatchObject({ spins: null, lights: [] });
     await expect(options.stances).resolves.toBeNull();
-    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), true, false));
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), true, false, true));
     view.setStance('propulsion');
     expect(setStance).toHaveBeenLastCalledWith('propulsion', true);
     await expect(options.warps).resolves.toBeNull();
@@ -267,7 +267,7 @@ describe('createHologram', () => {
     await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
     view.setSiege(true);
     await vi.waitFor(() =>
-      expect(applySkin).toHaveBeenLastCalledWith(expect.any(Object), true, true)
+      expect(applySkin).toHaveBeenLastCalledWith(expect.any(Object), true, true, true)
     );
     view.setExpanded(true);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -287,12 +287,55 @@ describe('createHologram', () => {
     await expect(bare.hasWarp(587)).resolves.toBe(true);
   });
 
+  it('wears a SKINR design, and reads the design file only then', async () => {
+    const own = { diffuse: [0, 0, 0], fresnel: [0, 0, 0], dust: [0, 0, 0], gloss: 1 };
+    const coat = { ...own, gloss: 7 };
+    answer({
+      ...SKINS,
+      factions: { minmatarbase: { glow: [1, 0, 0], materials: [own, own, own, own] } },
+      designs: 'designs.ab12',
+    });
+    const others = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('paints/designs.ab12.json')
+        ? {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              types: { 587: 500002 },
+              slots: { 500002: [4, 3, 2, 1] },
+              materials: { 10: coat },
+              patterns: {},
+            }),
+          }
+        : others(url)
+    );
+    const asked = () => fetchMock.mock.calls.filter(([url]) => url.includes('designs.')).length;
+    const worn = () => applySkin.mock.lastCall![0].colors.materials.map((m: { gloss: number }) => m.gloss);
+    const design = {
+      ship_type_id: 587,
+      layout: { slots: [{ id: 1, configuration: { nanocoating: { id: 10 } } }] },
+    };
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587);
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
+    expect(asked()).toBe(0);
+    await view.setDesign(design, false);
+    expect(applySkin).toHaveBeenLastCalledWith(expect.any(Object), true, false, false);
+    expect(worn()).toEqual([1, 1, 1, 7]);
+    await view.setDesign({ ...design, ship_type_id: 1 });
+    expect(worn()).toEqual([1, 1, 1, 1]);
+    applySkin.mockClear();
+    await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, { design });
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalled());
+    expect(worn()).toEqual([1, 1, 1, 7]);
+  });
+
   it('fills in at once when not animated, and keeps the bare hull without a skin', async () => {
     answer();
     await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
       animate: false,
     });
-    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), false, false));
+    await vi.waitFor(() => expect(applySkin).toHaveBeenCalledWith(expect.any(Object), false, false, false));
 
     applySkin.mockClear();
     answer({ ...SKINS, types: {} });

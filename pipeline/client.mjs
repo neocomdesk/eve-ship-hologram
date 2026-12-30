@@ -56,6 +56,9 @@ export async function readHullTables() {
       'skins.jsonl',
       'skinMaterials.jsonl',
       'graphicMaterialSets.jsonl',
+      'skinrComponents.jsonl',
+      'skinrSlotsToMaterials.jsonl',
+      'skinrSlotConfigurations.jsonl',
     ],
     USER_AGENT
   );
@@ -67,6 +70,9 @@ export async function readHullTables() {
     skins: rows(files['skins.jsonl']),
     skinMaterials: rows(files['skinMaterials.jsonl']),
     materialSets: rows(files['graphicMaterialSets.jsonl']),
+    designComponents: rows(files['skinrComponents.jsonl']),
+    designSlots: rows(files['skinrSlotsToMaterials.jsonl']),
+    designLimits: rows(files['skinrSlotConfigurations.jsonl']),
   };
 }
 

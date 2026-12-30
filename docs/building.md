@@ -83,6 +83,7 @@ out/
   modules/        <look>.<hash>.json       what a running module plays on the ship
   paints/         index.<hash>.json        every type's CCP SKINs
                   <material set>.<hash>.json   one SKIN's look
+                  designs.<hash>.json          what SKINR designs are made of
   backdrop/       nebula-0..5.webp, sky-<race>-0..5.webp, grid.webp   the scene behind and below the ship
 ```
 
@@ -122,6 +123,11 @@ numbering. A released viewer does not read the key. See `decisions/20261229-1400
 
 `banners.<hull>.<faction>` in `skins.json` holds the hull's alliance and corporation logo banners and their lights,
 and `bannerLook` the banner shader's textures (under `planes/`) and parameters. A released viewer reads neither.
+
+`designs` in `skins.json` names `paints/designs.<hash>.json`, what the viewer needs to draw any player-made SKINR design:
+`types` (type to faction, for the types that take designs), `slots` (faction to the hull material each of the four
+paint slots is), `materials` and `patterns` by component ID. A pattern names its mask, `planes/mask-<name>.<hash>.webp`.
+A released viewer does not read the key. See `decisions/20261230-080000-skinr-designs-are-worn-as-the-client-maps-them.md`.
 
 ## When to rebuild
 

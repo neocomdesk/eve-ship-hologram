@@ -54,7 +54,7 @@ export interface ShowOptions {
 }
 
 export interface ShownShip {
-  applySkin: (skin: Skin, animate: boolean, quiet?: boolean) => Promise<void> | void;
+  applySkin: (skin: Skin, animate: boolean, quiet?: boolean, sweeps?: boolean) => Promise<void> | void;
   setStance: (kind: string, animate: boolean) => void;
   setWarp: (warp: boolean, animate: boolean) => void;
   setSiege: (siege: boolean, animate: boolean) => void;
@@ -416,7 +416,8 @@ export async function showShip(
     full: ReturnType<typeof createScene>,
     skin: Skin,
     animate: boolean,
-    quiet: boolean
+    quiet: boolean,
+    sweeps: boolean
   ) => {
     if (signal.aborted) {
       closeSkin(skin);
@@ -434,7 +435,7 @@ export async function showShip(
     }
     animated = animate;
     alive = animate;
-    const step = nextSkinStep(full.skinned, animate, switching);
+    const step = nextSkinStep(full.skinned, sweeps, switching);
     if (switching?.pending) closeSkin(switching.pending);
     camera.refit(full.setSkin(skin, alive, step.keep));
     full.setOpaques(skin.opaques);
@@ -570,13 +571,13 @@ export async function showShip(
         wake();
       });
     },
-    applySkin(skin, animate, quiet = false) {
+    applySkin(skin, animate, quiet = false, sweeps = animate) {
       if (scene) {
-        wear(scene, skin, animate, quiet);
+        wear(scene, skin, animate, quiet, sweeps);
         return;
       }
       return built.then(() => {
-        if (scene) wear(scene, skin, animate, quiet);
+        if (scene) wear(scene, skin, animate, quiet, sweeps);
         else closeSkin(skin);
       });
     },

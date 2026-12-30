@@ -619,6 +619,8 @@ uniform vec3 patternDiffuse[2];
 uniform vec3 patternFresnel[2];
 uniform float patternGloss[2];
 uniform float patterned;
+uniform int patternBlend;
+uniform float flatMaterial;
 uniform samplerCube nebula;
 uniform sampler2D normalMap;
 uniform sampler2D skin;
@@ -804,6 +806,15 @@ float patternCover(sampler2D mask, vec2 at, vec2 border) {
   return texture(mask, at).r * kept.x * kept.y * patterned;
 }
 
+vec2 blended(vec2 cover) {
+  float both = cover.x * cover.y;
+  if (patternBlend == 1) return vec2(max(cover.x - cover.y, 0.0), 0.0);
+  if (patternBlend == 2) return vec2(cover.x + cover.y - 2.0 * both, 0.0);
+  if (patternBlend == 3) return vec2(cover.x, both);
+  if (patternBlend == 4) return vec2(cover.x, cover.y - both);
+  return cover;
+}
+
 float woven(float material) {
   if (finishKind != 1) return material;
   float weight = clamp(1.031915 - abs(material * 3.191489), 0.0, 1.0);
@@ -837,10 +848,10 @@ void main() {
   vec3 dust = vec3(0.0);
   float gloss = 0.0;
   vec3 heat = vec3(0.0);
-  vec2 cover = vec2(
+  vec2 cover = blended(vec2(
     patternCover(patternMask0, patternAt.xy, patternBorder.xy),
-    patternCover(patternMask1, patternAt.zw, patternBorder.zw));
-  float material = woven(paint.a);
+    patternCover(patternMask1, patternAt.zw, patternBorder.zw)));
+  float material = woven(flatMaterial < 0.0 ? paint.a : flatMaterial);
   float detailed = 0.0;
   for (int i = 0; i < 4; i++) {
     float share = clamp(1.0319 - 3.1915 * abs(material - float(i) / 3.0), 0.0, 1.0);

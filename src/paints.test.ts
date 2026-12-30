@@ -77,6 +77,13 @@ describe('patternUniforms', () => {
     expect(sent.source).toEqual([4, 0]);
     expect(sent.gloss).toEqual([9, 0]);
   });
+
+  it('names the blend of two layers, and none for a layer on its own', () => {
+    const two = [{ ...layer, rows }, { ...layer, rows }] as never[];
+    const modes = ['normal', 'subtract', 'exclusion', 'nested', 'nested_inverted'] as const;
+    expect(modes.map((mode) => patternUniforms(two, mode).blend)).toEqual([0, 1, 2, 3, 4]);
+    expect(patternUniforms(two.slice(1), 'subtract').blend).toBe(0);
+  });
 });
 
 const BASE = 'https://ships.example/v3/';

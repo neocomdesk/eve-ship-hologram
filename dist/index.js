@@ -2,6 +2,7 @@ import { loadLogos } from "./banners.js";
 import { loadFaces } from "./load.js";
 import { showShip } from "./show.js";
 import { fetchShipIndex, folders, readHologram } from "./ships.js";
+import { designSource } from "./designs.js";
 import { paintSource } from "./paints.js";
 import { hasClips, hasDirtMap, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from "./skin.js";
 import { armsLoader, moduleGroups, } from "./modules.js";
@@ -15,6 +16,7 @@ export function createHologram(urls) {
     const base = resolved.baseUrl;
     const skins = skinSource(base);
     const paints = paintSource(skins);
+    const designs = designSource(skins);
     let ships = null;
     const loadShips = () => (ships ??= fetchShipIndex(base).then((index) => readHologram(index, resolved), (error) => {
         ships = null;
@@ -33,7 +35,7 @@ export function createHologram(urls) {
         skinsFor: (typeId) => paints.choices(typeId).catch(() => []),
         modulesFor: (typeId, fit) => moduleGroups(skins, typeId, fit).catch(() => []),
         async show(canvas, typeId, options = {}) {
-            const { signal = new AbortController().signal, animate = true, particles = true, skin, background = 'default', emblems, ...rest } = options;
+            const { signal = new AbortController().signal, animate = true, particles = true, skin = null, design = null, background = 'default', emblems, ...rest } = options;
             const release = skins.hold();
             let set;
             let shown;
@@ -58,19 +60,22 @@ export function createHologram(urls) {
             }
             const detail = { siege: !rest.compact || rest.siege === true, bends: !rest.compact };
             let omitted = { siege: false, bends: false };
-            let chosen = skin;
+            const paintOf = ({ skin, design }, loading) => {
+                if (design != null)
+                    return designs.paint(typeId, design);
+                return skin == null ? Promise.resolve(null) : paints.paint(typeId, skin, loading);
+            };
+            let chosen = { skin, design };
             let latest = Promise.resolve();
             let wearing = new AbortController();
             signal.addEventListener('abort', () => wearing.abort(), { once: true });
-            const wear = (materialSetId, quiet = false) => {
-                chosen = materialSetId;
+            const wear = (choice, animateIt = animate, quiet = false) => {
+                chosen = choice;
                 wearing.abort();
                 const request = (wearing = new AbortController());
                 const loading = request.signal;
-                const paint = materialSetId == null
-                    ? Promise.resolve(null)
-                    : paints.paint(typeId, materialSetId, loading).catch(() => null);
-                return paint
+                return paintOf(choice, loading)
+                    .catch(() => null)
                     .then((worn) => loadSkin(skins, typeId, shown.partCount, loading, particles, worn, { ...detail }))
                     .then((loaded) => {
                     if (!loaded)
@@ -81,10 +86,10 @@ export function createHologram(urls) {
                         return;
                     }
                     omitted = loaded.omitted;
-                    return shown.applySkin(loaded, animate, quiet);
+                    return shown.applySkin(loaded, animate, quiet, animateIt);
                 }, () => undefined);
             };
-            latest = wear(skin);
+            latest = wear(chosen);
             const load = (more) => {
                 Object.assign(detail, more);
                 const awaited = latest;
@@ -92,7 +97,7 @@ export function createHologram(urls) {
                     if (awaited !== latest || signal.aborted)
                         return;
                     if ((detail.siege && omitted.siege) || (detail.bends && omitted.bends))
-                        latest = wear(chosen, true);
+                        latest = wear(chosen, animate, true);
                 });
             };
             let logos = new AbortController();
@@ -145,7 +150,8 @@ export function createHologram(urls) {
                 setHighSlots: (slots) => shown.setHighSlots(slots),
                 setSubsystems: (ids) => shown.setSubsystems(ids),
                 setActive: (active, animateIt = animate) => shown.setActive(active, animateIt),
-                setSkin: (materialSetId) => signal.aborted ? Promise.resolve() : (latest = wear(materialSetId)),
+                setSkin: (materialSetId) => signal.aborted ? Promise.resolve() : (latest = wear({ skin: materialSetId })),
+                setDesign: (next, animateIt = animate) => signal.aborted ? Promise.resolve() : (latest = wear({ design: next }, animateIt)),
                 setEmblems: (next) => (signal.aborted ? Promise.resolve() : emblazon(next)),
                 setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
                 setPadding: (padding) => shown.setPadding(padding),

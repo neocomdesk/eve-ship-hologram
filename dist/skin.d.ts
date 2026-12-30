@@ -12,6 +12,7 @@ import type { LightInners } from './pointLights.js';
 import type { StanceEntry } from './stances.js';
 import type { SpinEntry } from './spins.js';
 import { type SpotlightSet } from './spotlights.js';
+import type { DesignLook } from './designs.js';
 import { type Paint, type PatternLayer } from './paints.js';
 import { type PlacedTurrets } from './turretLoad.js';
 import type { Subsystems } from './turrets.js';
@@ -143,6 +144,7 @@ export interface Skin {
         vertices: number;
     } | null;
     pattern: PatternLayer<ImageBitmap>[];
+    design?: DesignLook | null;
     opaques: PlacedTurrets[];
     omitted: SkinDetail;
 }
@@ -260,6 +262,7 @@ interface SkinIndex {
     subsystems?: Subsystems;
     opaqueParts?: Record<string, Record<string, string>>;
     paints?: string;
+    designs?: string;
     blockedMaterials?: Record<string, Record<string, number>>;
 }
 export interface SkinSource {

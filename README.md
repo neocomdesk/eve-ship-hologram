@@ -153,6 +153,7 @@ file cannot be loaded. Options:
 | `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. A strategic cruiser draws its high slot modules on its subsystems' mounts, so without them it draws none (see `setSubsystems`) |
 | `active`   | none      | the fitted modules that are running from the start (see `setActive`)                             |
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
+| `design`   | `null`    | a player-made SKINR design to wear, as ESI returns it (see `setDesign`); it goes before `skin` |
 | `emblems`  | none      | `{ allianceId, corporationId }` whose logos the hull's banners show, read from `images.evetech.net`; without an ID that logo is not drawn (see `setEmblems`) |
 | `sun`      | `null`    | `{ direction, height }` in degrees: where the sun stands; `null` is the game's fitting scene (see `setSun`) |
 | `dirt`     | `null`    | How dirty the hull is, from -2 (just cleaned) to 0.7 (the game's most); `null` is 0, as the fitting window shows it (see `setDirt`) |
@@ -241,11 +242,18 @@ reveal from the hologram always uses `'blocks'`.
   overrides, its pattern and its texture variant. Decals and logos, effects, point and smart lights and fog stay
   the type's own.
 
+- `setDesign(design, animate?)`: wear a player-made SKINR design, or `null` for the type's own paint. Pass the answer of
+  ESI's public `GET /cosmetics/skinr/{skinr_id}` as it came; `ship_type_id` in it names the hull to show it on. It
+  replaces the paint with the same transition as `setSkin`; `animate: false` puts it on at once. The viewer
+  checks every field it reads: a malformed design, or one for another hull, leaves the type's own paint, and a
+  material or pattern the build does not know is left out. The first design loads `paints/designs.<hash>.json`, and
+  each its one or two pattern masks; a page that shows none loads neither.
+
 ### `hologram.skinsFor(typeId) → Promise<SkinChoice[]>`
 
 The type's CCP SKINs, sorted by name: `{ skinId, name, materialSetId }` (`name` in English). Empty for a type with
 none, or a build from before SKINs. Pass `materialSetId` to `show(..., { skin })` or `setSkin`; it is what stays
-the same between builds, so keep that to remember a choice. SKINR player designs are not listed.
+the same between builds, so keep that to remember a choice. SKINR player designs are not listed: see `setDesign`.
 
 ### `hologram.modulesFor(typeId, { highSlots?, modules?, subsystems? }) → Promise<ModuleGroup[]>`
 
@@ -294,6 +302,8 @@ Each layer degrades on its own:
 | a subsystem's mounts (`subsystems` in `skins.json`)          | that subsystem's slots are left out                            |
 | the SKIN index or a SKIN's file (`paints/`)                 | `skinsFor` is empty, or the type wears its own paint           |
 | a SKIN's pattern mask                                        | the SKIN without that pattern layer                            |
+| the design file (`paints/designs.<hash>.json`)                | a SKINR design is not worn: the type's own paint               |
+| a SKINR design's pattern mask                                | the design without that pattern and the one laid after it      |
 | a hull and skin from different builds                       | the skin is skipped (part counts differ) or painted in one material |
 | the WebGL context, later                                    | `onLost` is called                                             |
 

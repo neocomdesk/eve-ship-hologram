@@ -699,6 +699,13 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
     for (const map of finishMaps.values())
         if (map && !finished.has(map))
             map.close();
+    const laid = (paint?.pattern ?? []).map((layer, i) => ({ ...layer, mask: bitmap(settledPattern[i]) }));
+    const firstLost = laid.findIndex(({ mask }) => mask === null);
+    const kept = paint?.design && firstLost >= 0 ? laid.slice(0, firstLost) : laid;
+    const pattern = kept.flatMap(({ mask, ...layer }) => (mask ? [{ ...layer, mask }] : []));
+    for (const { mask } of laid)
+        if (mask && !pattern.some((layer) => layer.mask === mask))
+            mask.close();
     const omitted = {
         siege: !detail.siege &&
             SIEGE_KEYS.some((key) => worn(key, key === 'effectsInSiege' ? skins?.[key]?.[own] : skins?.[key]?.[hull ?? '']?.[faction ?? '']) !== undefined),
@@ -763,9 +770,7 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         ...riderLampsOf(riding),
         opaques: await wantedOpaques,
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
-        pattern: (paint?.pattern ?? []).flatMap((layer, i) => {
-            const mask = bitmap(settledPattern[i]);
-            return mask ? [{ ...layer, mask }] : [];
-        }),
+        pattern,
+        design: paint?.design ?? null,
     };
 }

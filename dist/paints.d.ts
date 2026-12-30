@@ -1,3 +1,4 @@
+import type { DesignLook } from './designs.js';
 import type { SkinColors, SkinMaterial, SkinSource } from './skin.js';
 export interface SkinChoice {
     skinId: number;
@@ -20,6 +21,7 @@ export interface Paint {
     surfaces: Record<string, string>;
     pattern: PatternLayer<string>[];
     look: Record<string, unknown> | null;
+    design?: DesignLook;
 }
 interface PaintFile {
     colors?: SkinColors;

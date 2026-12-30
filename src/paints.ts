@@ -1,3 +1,4 @@
+import type { DesignLook } from './designs.ts';
 import type { AreaColors, SkinColors, SkinMaterial, SkinSource } from './skin.ts';
 
 export interface SkinChoice {
@@ -23,6 +24,7 @@ export interface Paint {
   surfaces: Record<string, string>;
   pattern: PatternLayer<string>[];
   look: Record<string, unknown> | null;
+  design?: DesignLook;
 }
 
 interface PaintIndex {

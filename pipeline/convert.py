@@ -292,6 +292,11 @@ def backdrop(entry, out):
         saved(image, out, lossless=True)
 
 
+def pattern_mask(entry, out):
+    cover = red_plane(entry["file"], sizeof(entry["file"]))
+    saved(Image.fromarray(np.dstack([cover] * 3), "RGB"), out, quality=60, method=6)
+
+
 KINDS = (
     (texture_set, None),
     (decal_atlas, "decals"),
@@ -302,6 +307,7 @@ KINDS = (
     (backdrop, None),
     (fog_texture, "fog texture"),
     (volume, "volume texture"),
+    (pattern_mask, "pattern mask"),
 )
 
 

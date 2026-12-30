@@ -56,6 +56,7 @@ import { BOOSTER_ALWAYS_ON, engineShaders, lightShaders, shadowShaders, skinShad
 import { emitterShaders } from "./emitterShaders.js";
 const SHADOW_SIZE = 2048;
 const TURRET_PAINT = -1;
+const DARK_HULL = 4;
 const FINISH_UNIT = 13;
 const FINISH_MAPS = 3;
 const SAILED = 1;
@@ -413,7 +414,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         const pointTable = createLightTable(gl, LIGHT_UNIT);
         pointTable.write(lightGrid, points);
         const pattern = createPatterns(gl, programs.skin, openEverywhere);
-        pattern.set(skin.pattern);
+        pattern.set(skin.pattern, skin.design?.blend);
         return {
             sets: skin.sets.map((image) => (image ? createTexture(gl, [image]) : null)),
             normals: skin.normals.map((image) => (image ? createTexture(gl, [image]) : null)),
@@ -426,6 +427,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             decalBuffer: uniformBuffer(packDecalBoxes(decals?.items ?? [], decals?.repeats)),
             occlusion: shading ? createFlatTexture(gl, shading) : null,
             pattern,
+            dark: skin.design?.dark ?? null,
             looks: skin.areaLooks?.looks ?? [PLAIN_LOOK],
             dustNoise: skin.noise?.dust ? createTexture(gl, [skin.noise.dust]) : null,
             heatNoise: skin.noise?.heat ? createTexture(gl, [skin.noise.heat]) : null,
@@ -490,7 +492,7 @@ export function createScene(gl, { hull, whole }, ghost) {
     const drawPaint = (select, worn, old) => {
         if (veil.hidden >= 1)
             return;
-        const { colors: hullPaint, paints, pattern } = worn;
+        const { colors: hullPaint, paints, pattern, dark } = worn;
         if (fill < 1 || sweep < 1)
             gl.enable(gl.CULL_FACE);
         select(programs.skin);
@@ -500,7 +502,6 @@ export function createScene(gl, { hull, whole }, ghost) {
             if (key === painted)
                 return;
             painted = key;
-            pattern.patterned(type !== TURRET_PAINT);
             const { materials, glow } = type === TURRET_PAINT
                 ? { ...hullPaint, materials: turretMaterials(hullPaint) }
                 : (hullPaint.areas?.[type] ?? hullPaint);
@@ -517,6 +518,9 @@ export function createScene(gl, { hull, whole }, ghost) {
             gl.uniform3fv(programs.skin.uniform('slotDust'), sent.dust);
             gl.uniform1fv(programs.skin.uniform('slotGloss'), sent.gloss);
             const { cut, paint: paintScale, heat, tone } = worn.looks[index] ?? PLAIN_LOOK;
+            pattern.patterned(type !== TURRET_PAINT && !(cut && dark !== null));
+            const flat = dark !== null && type === DARK_HULL ? dark / 3 : -1;
+            gl.uniform1f(programs.skin.uniform('flatMaterial'), flat);
             const heatColour = heat && (tone === WHITE_HEAT ? WHITE : hullPaint.heat?.[tone]);
             gl.uniform3fv(programs.skin.uniform('glowColor'), heatColour || sent.glow);
             gl.uniform1f(programs.skin.uniform('cutout'), cut ? 1 : 0);
