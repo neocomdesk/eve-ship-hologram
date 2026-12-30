@@ -465,6 +465,25 @@ describe('hazeLights', () => {
     expect(hazeLights([hazeSet({ visibilityGroup: 'fx' })], colors, ['fx']).lights).toHaveLength(2);
   });
 
+  it('dims a light that follows the engines to their idle level', () => {
+    const lit = (over) =>
+      hazeLights([{ items: [{ lights: [{}], ...over }] }], colors, ['primary']).lights[0];
+    close(
+      lit({ boosterGainInfluence: true }).light,
+      lit({}).light.map((value) => value / 2)
+    );
+  });
+
+  it('keeps a fifth of a light whose glowing sphere fills its reach, as the shader does', () => {
+    const level = (innerScaleMultiplier) =>
+      hazeLights(
+        [{ items: [{ lights: [{ innerScaleMultiplier, outerScaleMultiplier: 0.9 }] }] }],
+        colors,
+        ['primary']
+      ).lights[0].light[2];
+    expect(level(0.85)).toBeCloseTo(level(0.1) / 5);
+  });
+
   it('names the lights it leaves out', () => {
     const item = (over, light = {}) => ({ colorType: 12, lights: [light], ...over });
     const { lights, skipped } = hazeLights(
@@ -472,7 +491,6 @@ describe('hazeLights', () => {
         {
           items: [
             item({ boneIndex: 3 }),
-            item({ boosterGainInfluence: true }),
             item({}, { saturation: 0.5 }),
             item({ colorType: 14 }),
             item({ unreadable: true }),
@@ -490,7 +508,6 @@ describe('hazeLights', () => {
       'a haze light it could not read',
       'a haze light of the faction colour Reactor, which the faction lacks',
       'a haze light on a moving part',
-      'a haze light that follows the engines',
       'a haze light whose colour is thinned',
     ]);
   });

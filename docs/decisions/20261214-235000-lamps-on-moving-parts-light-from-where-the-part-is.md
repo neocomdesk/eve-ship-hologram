@@ -10,8 +10,6 @@ _Recorded 2026-12-14. Part of neocom-desk #7482, item 1. Follows `20261214-23300
   does, and the block's place and aim rows are rewritten with `bufferSubData`. No uniform is added and the pixel
   loop is unchanged. A still or reduced-motion ship (`animate: false`) is posed once, so its lamps are placed once;
   a moving one only while the scene is drawing, so the draw-only-while-moving loop and the slow-frame drop are kept.
-- **A lamp lights the still hull only**, as every lamp does (`lampLit`): nothing shadows a light, so a lamp on a
-  moving part does not light the part it rides.
 - **No new key.** `riderSets` and its `lamps` are from `20261214-233000`; an older client never read them and draws
   as before.
 - **Checked** on the Navitas (`gf2_t1`, 6 lamps on parts 1–6), the Naglfar (`mdn1_t1`, 2) and the Wolf

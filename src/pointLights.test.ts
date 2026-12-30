@@ -137,11 +137,9 @@ describe('the point lights of the hull shader', () => {
     expect(fragment).not.toContain('cappedLight');
   });
 
-  it('lights only the still hull, not the parts that move, as nothing shadows a light', () => {
+  it('keeps the lights fixed to the hull off the parts that move, as nothing shadows them, and lets the lights that ride a part reach them', () => {
     expect(skinShaders[0]).toContain('lampLit = bone < 0.5 ? 1.0 : 0.0;');
-    expect(skinShaders[1]).toContain(
-      'light += lampLit * pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);'
-    );
+    expect(skinShaders[1]).toContain('dot(normal, toLight) * max(lampLit, pointSpreads[i].z)');
   });
 });
 
@@ -155,6 +153,7 @@ describe('packPointLights with lamps on moving parts', () => {
     expect(packed.count).toBe(1);
     expect([...packed.spots.slice(0, 4)]).toEqual([1, 0, 0, 0.5]);
     expect(packed.riders).toEqual([{ slot: 0, part: 3, spot: [1, 0, 0], aim: [1, 0, 0] }]);
+    expect(packed.spreads[2]).toBe(1);
   });
 
   it('drops a riding lamp with no part or a part that is not a whole number', () => {

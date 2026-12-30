@@ -754,7 +754,7 @@ vec3 pointLit(vec3 normal, vec3 toEye, float minified, vec3 diffuse, vec3 fresne
     float span = length(away);
     if (span >= spot.w || span <= 0.0) continue;
     vec3 toLight = away / span;
-    float nl = dot(normal, toLight);
+    float nl = dot(normal, toLight) * max(lampLit, pointSpreads[i].z);
     if (nl <= 0.0) continue;
     float rim = 1.0 / (spot.w * size + 0.001);
     float fall = clamp((1.0 / (span * size + 0.001) - rim) / (NEAREST_LIGHT - rim), 0.0, 1.0) * NEAREST_LIGHT;
@@ -921,7 +921,7 @@ void main() {
   vec3 light = shaded(diffuse, fresnel, gloss, minified, normal, toEye, keyDirection, key, ambient) * clean;
   if (dirt > 0.0) light += shaded(dustyDiffuse, dustyFresnel, dustyGloss, minified, normal, toEye, keyDirection, key, ambient) * dirt;
   light *= mix(open, max(open, SPUN_OPEN), spun);
-  if (pointCount > 0) light += lampLit * pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
+  if (pointCount > 0) light += pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
 
   float glowing = finish.a;
   if (heated > 0.5) {

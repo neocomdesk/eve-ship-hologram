@@ -16,6 +16,7 @@ import {
 } from './hologramEffects.mjs';
 import { COLOR_TYPE_NAMES, round4, round5 } from './hologramSkins.mjs';
 import { saturated } from '../../src/lights.ts';
+import { BOOSTER_ALWAYS_ON } from '../../src/shaders.ts';
 
 export const POINT_LIGHT_CAP = 64;
 export const POINT_LIGHT_FLOOR = 1;
@@ -303,10 +304,16 @@ export function restLights(
 
 const itemPart = (index, states, parts) => lightPart(index, states, parts, 0, IDENTITY);
 
+const GLOW_CEILING = 0.8;
+const INNER_SCALE = 1;
+const glowingShare = ({ innerScaleMultiplier: inner = INNER_SCALE, outerScaleMultiplier: outer = OUTER_SCALE }) =>
+  inner >= outer * GLOW_CEILING ? 1 - GLOW_CEILING : 1;
+
+const engineGain = (item) => (item.boosterGainInfluence ? BOOSTER_ALWAYS_ON : 1);
+
 function hazeSkipReason(item, light, name, colors, states, parts) {
   if (item.unreadable || !light || light.unreadable) return 'a haze light it could not read';
   if (itemPart(item.boneIndex, states, parts) === null) return 'a haze light on a moving part';
-  if (item.boosterGainInfluence) return 'a haze light that follows the engines';
   if ((light.saturation ?? 1) !== 1) return 'a haze light whose colour is thinned';
   if (!colors[name]) return `a haze light of the faction colour ${name}, which the faction lacks`;
   return null;
@@ -374,7 +381,7 @@ export function hazeLights(sets, colors, groups, states, parts) {
         }
         const lit = shining({
           color: colors[name],
-          brightness: light.intensity ?? 1,
+          brightness: (light.intensity ?? 1) * engineGain(item) * glowingShare(light),
           radius: (light.outerScaleMultiplier ?? OUTER_SCALE) * scale,
           noiseAmplitude: light.noiseAmplitude ?? 0,
         });
@@ -429,7 +436,7 @@ export function spotlightLights(sets, colors, groups, states, parts) {
       );
       const lit = shining({
         color,
-        brightness: (light.intensity ?? 1) * (item.coneIntensity?.[0] ?? 0),
+        brightness: (light.intensity ?? 1) * (item.coneIntensity?.[0] ?? 0) * engineGain(item),
         radius: (light.outerScaleMultiplier ?? 1) * scale[2],
         noiseAmplitude: light.noiseAmplitude ?? 0,
       });

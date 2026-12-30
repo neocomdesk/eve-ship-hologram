@@ -109,7 +109,7 @@ function packedLights(shown, curves) {
         spots.set(spot, i * 4);
         hues.set(hue, i * 4);
         aims.set(aim, i * 4);
-        spreads.set(spread, i * 4);
+        spreads.set([spread[0], spread[1], part ? 1 : 0, 0], i * 4);
         if (part)
             riders.push({ slot: i, part, spot: spot.slice(0, 3), aim: aim.slice(0, 3) });
     });
