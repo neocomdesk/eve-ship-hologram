@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { beamDraws, brightened, floatPeak } from './hologramBeams.mjs';
+import { beamDraws, brightened } from './hologramBeams.mjs';
+import { floatPeak } from './hologramFloatTexture.mjs';
 
 const UBER = 'res:/graphics/effect/managed/space/specialfx/ubershadertwosided.fx';
 const child = (name) => ({

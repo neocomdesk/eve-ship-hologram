@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { detailedMesh } from './boosters.mjs';
-import { beamEntry, beamLayers, brightened, floatPeak, parseBeam } from './lib/hologramBeams.mjs';
+import { beamEntry, beamLayers, brightened, parseBeam } from './lib/hologramBeams.mjs';
 import { effectMeshes, effectTextures } from './lib/hologramEffectEntry.mjs';
 import { ALPHA_MAP } from './lib/hologramEffectLayers.mjs';
+import { floatPeak } from './lib/hologramFloatTexture.mjs';
 import { missileLook, parseMissile } from './lib/hologramMissiles.mjs';
 import { skeletonPoses, vertexBones } from './lib/hologramSpins.mjs';
 import {

@@ -243,18 +243,6 @@ const shownOf = ({ samples }) => samples.find(Boolean);
 
 export const beamLayers = ({ layers }) => ({ layers: layers.map(shownOf) });
 
-const RGBA32F = 116;
-const DDS_HEADER = 128;
-
-export function floatPeak(bytes) {
-  if (bytes.toString('latin1', 0, 4) !== 'DDS ' || bytes.readUInt32LE(84) !== RGBA32F) return 1;
-  const texels = bytes.readUInt32LE(12) * bytes.readUInt32LE(16);
-  let peak = 1;
-  for (let i = 0; i < texels * 4; i++)
-    if (i % 4 < 3) peak = Math.max(peak, bytes.readFloatLE(DDS_HEADER + i * 4));
-  return peak;
-}
-
 export const brightened = (draws, peaks) => ({
   ...draws,
   layers: draws.layers.map((track) => ({

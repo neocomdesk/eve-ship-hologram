@@ -15,4 +15,5 @@ Read from `EveChildLineSet`, `EveCircle` and `EveCurveLineSet` (`carbonengine/tr
 - **Not drawn:** the Arazu, Lachesis and Tholos, whose lines are 0 pixels wide, and lines one pixel wide, those of the
   Salvation (drawn, they changed 43 pixels of 2.3 million) and the Metenox Moon Drill.
 - **The gradient is stored as floats.** `eightBit` packs it before `convert.py`, whose cache is keyed by its own source
-  and would otherwise be made again for every texture.
+  and would otherwise be made again for every texture. A texture brighter than white is stored against its peak, as the
+  beams expect (the miners' `v_leftweighted_01d.dds` reaches 4.917): refusing it left every mining laser without a beam.

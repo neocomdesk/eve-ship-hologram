@@ -104,7 +104,8 @@ import {
 } from './lib/hologramSpotlights.mjs';
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
-import { moduleIndex } from './lib/hologramModules.mjs';
+import { CLOAKS } from './lib/hologramCloaks.mjs';
+import { BURSTS, moduleIndex, OVERLAYS } from './lib/hologramModules.mjs';
 import { launcherMissiles } from './lib/hologramMissiles.mjs';
 import { firingCycles, isGun, toolKind } from './lib/hologramWeapons.mjs';
 import { subsystemEntry, subsystemHulls } from './lib/hologramSubsystems.mjs';
@@ -119,6 +120,7 @@ import { planPaints, writePaints } from './paints.mjs';
 import { planDesigns, writeDesigns } from './designs.mjs';
 import { hazeEntries } from './lib/hologramHaze.mjs';
 import { lookLightsEntry, lookLightsProblems, pickLookLights } from './lib/hologramLookLights.mjs';
+import { lostEffects } from './lib/lostEffects.mjs';
 import { missingFiles } from './lib/missingFiles.mjs';
 import { recordName, wornLooks } from './lib/hologramPaints.mjs';
 
@@ -1689,5 +1691,16 @@ console.log(
   `${Object.keys(hullSpins).length} hulls with turning parts, ${Object.keys(hullMoves).length} hulls with an idle pose or keyed parts (${loopedHulls} of them moving), ${otherwiseMoving} more whose parts move another way and stay still, ${heldBones} turning bones held still for what is attached to them, ${derivedCount} parts derived for what sits on a moving part off the ship's frame`
 );
 const missing = await missingFiles(out);
-for (const problem of [...problems, ...missing]) console.warn(problem);
-if (missing.length > 0) process.exitCode = 1;
+const lost = lostEffects({
+  tables,
+  files: turretFiles,
+  models: turretModels,
+  looks: [OVERLAYS, CLOAKS, BURSTS].flatMap(Object.keys),
+  written: Object.keys(moduleFiles.files),
+});
+const blocking = [...missing, ...lost];
+for (const problem of problems) console.warn(problem);
+if (blocking.length > 0) {
+  console.warn(`\nDO NOT UPLOAD THIS FOLDER: ${blocking.length} things are lost\n${blocking.join('\n')}`);
+  process.exitCode = 1;
+}

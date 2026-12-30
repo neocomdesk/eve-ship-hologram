@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { eightBit } from './hologramFloatTexture.mjs';
+import { eightBit, floatPeak } from './hologramFloatTexture.mjs';
 
 const texture = (values, format = 116) => {
   const bytes = Buffer.alloc(128 + values.length * 4);
+  bytes.write('DDS ', 0, 'latin1');
   bytes.writeUInt32LE(1, 12);
   bytes.writeUInt32LE(values.length / 4, 16);
   bytes.writeUInt32LE(format, 84);
@@ -18,8 +19,16 @@ describe('eightBit', () => {
     expect(made.readUInt32LE(88)).toBe(32);
   });
 
-  it('refuses a value eight bits cannot hold', () => {
-    expect(() => eightBit(texture([4, 0, 0, 1]))).toThrow('floats past');
+  it('stores a texture brighter than white against the peak its layers are brightened by', () => {
+    const bytes = texture([4, 2, -0.00001, 1, 1, 0, 0, 4]);
+    const made = eightBit(bytes);
+    expect([...made.subarray(128)]).toEqual([0, 128, 255, 255, 0, 0, 64, 255]);
+    expect(floatPeak(bytes)).toBe(4);
+    expect(floatPeak(made)).toBe(1);
+  });
+
+  it('refuses a value that is not a number', () => {
+    expect(() => eightBit(texture([NaN, 0, 0, 1]))).toThrow('not a number');
   });
 
   it('leaves any other texture as it is', () => {

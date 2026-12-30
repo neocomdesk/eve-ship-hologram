@@ -144,9 +144,16 @@ colours, and whether the lights and engine glows are there.
 
 ## Problem lines
 
-The build prints a summary and then a list of problems at the end. Each describes what the viewer does about
-it; none stops the build. Only `<file> names <name>, which was not written` makes it end with exit code 1: a file
-the build wrote points at one it did not, so do not upload that folder.
+The build prints a summary and then a list of problems. Each describes what the viewer does about it; none stops the
+build. Two kinds come last, under `DO NOT UPLOAD THIS FOLDER`, and make it end with exit code 1:
+
+- `<file> names <name>, which was not written`: a file the build wrote points at one it did not.
+- `no <group> fires any more: ...` or `the module look <name> was not written`: a whole module group of guns, launchers,
+  miners, tractor beams or salvagers lost its firing effect, or a cloak, burst or damage control lost its look. The
+  problem line of the turret, texture or module look above says why. One turret of a group that others still show is
+  only a problem line.
+
+The rest:
 
 - `SKIN faction <name>: ...`, `SKIN pattern <name>: ..., so it is not drawn` or `SKIN material set <id>: ...`: a SKIN
   the build lists without that part (a pattern, a material slot, a mask), or does not list at all (no faction file).
