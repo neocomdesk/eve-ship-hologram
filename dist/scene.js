@@ -389,13 +389,11 @@ export function createScene(gl, { hull, whole }, ghost) {
             ? skin.decals
             : null;
         const { pointLights, pointCones, spotLights, riderLamps, planeLights, siege } = skin;
+        const spotCones = { spots: skin.spotCones, riders: skin.riderLampCones };
         const engineLamps = skin.boosters ? boosterLamps(skin.boosters, hull.size, BOOSTER_ALWAYS_ON) : [];
         const inners = { ...skin.lightInners, riders: skin.riderLampInners };
         const packedWith = (extra, extraInners) => ({
-            rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra, {
-                ...inners,
-                extra: extraInners,
-            }),
+            rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra, { ...inners, extra: extraInners }, spotCones),
             siege: siege
                 ? packPointLights(siege.pointLights ?? pointLights, siege.pointLights === undefined ? pointCones : siege.pointCones, siege.spotLights ?? spotLights, siege.riderLamps ?? riderLamps, planeLights, extra, {
                     points: (siege.pointLights === undefined ? inners : siege.lightInners)?.points,
@@ -403,6 +401,9 @@ export function createScene(gl, { hull, whole }, ghost) {
                     planes: inners.planes,
                     riders: siege.riderLamps ? siege.riderLampInners : inners.riders,
                     extra: extraInners,
+                }, {
+                    spots: siege.spotLights === undefined ? spotCones.spots : siege.spotCones,
+                    riders: siege.riderLamps ? siege.riderLampCones : spotCones.riders,
                 })
                 : null,
         });

@@ -262,6 +262,7 @@ async function readHull(hullName) {
         };
         found.smart = {
           sets,
+          controllers: readControllers(hull),
           locatorSets: readLocatorSets(hull),
           centre,
           size,

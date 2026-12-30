@@ -257,8 +257,8 @@ it; none stops the build.
   the floor and the ceiling in
   `decisions/20261211-180650-point-lights-and-glow-decals-are-built-for.md`. Expected build lines:
   `point lights left out on N hulls (<three of them>): <reason>` for parts of a child file that are not read,
-  for the dimmest lights past the cap, for lights `too faint to show` (17 hulls), and for lights
-  the ship's state steers, other than a lamp with a light profile. `a light profile that is not a row of
+  for the dimmest lights past the cap, and for lights `too faint to show`. A light that the ship's state steers
+  is drawn as the rest state leaves it, and named only where the file's drivers cannot be read. `a light profile that is not a row of
   16-bit floats` and `a light of more than the 4 light profiles a hull may carry` should not appear.
 - `pointCones` has an entry for each hull and faction whose kept lights include a lamp with a light profile
   (the Perseverance, `orede1_t2c`, among them): the hull's lamps light a cone on the plating below them.
@@ -482,7 +482,7 @@ coordinates), `parts` (per `<hull>__<faction>` of the wearer, the hull's sets wi
 `pattern.hullMaterials` (per hull, a layer's own material where it differs from the layer's), and `looks` (per
 `<hull>__<faction>` of a wearer whose faction the SKIN replaces: what the SKIN faction changes, each key as the index
 keys it for that pair — `decals`, `decalSurfaces`, `planeTints`, `hazeTints`, `glowTints`, `effectSets`, `riderSets`, `spotlights`,
-`pointLights`, `pointCones`, `spotLights`, `smartLights`, `lookLights` — `null` where the SKIN faction has none; a key left out is
+`pointLights`, `pointCones`, `spotLights`, `spotCones`, `smartLights`, `lookLights` — `null` where the SKIN faction has none; a key left out is
 the type's own; `{}` changes nothing). Their decal atlases, effect and spotlight files are in `decals/` and
 `effects/`. `lookLights` names `effects/look-<hull>.<hash>.json`, which replaces the hull's own lights where the wearer's
 visibility groups differ from `primary`: `lamps`, `cones`, `planes` and `glows`, each present only when it changes. The
@@ -499,3 +499,8 @@ hull's space, then the index of its profile in `profiles`, or `0, 0, 0, -1` for 
 round. `profiles` holds at most 4 curves of 32 numbers: the light profile texture read from straight ahead to
 straight behind, evenly in `(1 − cos θ) / 2`. A client that cannot read an aim lights that light all round.
 See `decisions/20261214-060000-lamps-light-a-cone-along-their-profile.md`.
+
+`spotCones.<hull>.<faction>` (`spotConesInSiege` in siege, `lampCones` in a rider file) is `{ profiles, of }`,
+present when a kept spotlight has a light profile. `profiles` holds at most 8 curves like those of
+`pointCones`; `of` is one index into them for each light of `spotLights`, or -1. A client that ignores the key draws the
+cone alone. See `decisions/20261230-070000-spotlights-in-effect-files-light-the-hull.md`.

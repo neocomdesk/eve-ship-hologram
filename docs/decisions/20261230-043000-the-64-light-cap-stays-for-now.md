@@ -5,6 +5,8 @@ _Recorded 2026-12-30. Measured, not built._
 - **What is dropped.** With the caps raised to 512 a list: Nidhoggur 572 of 636 lights, Archon 672 of 736, Thanatos 123
   of 187, Chimera 91 of 155 (the first two hold more than 512 points, so more still). They are the small ones: strip,
   bay and sprite lights with a median reach of 0.03 to 0.07 of the hull. None is a deck pool.
+- **More hulls reach it since.** With the spotlights of effect files 108 hulls want more than 64; see
+  `20261230-070000-spotlights-in-effect-files-light-the-hull.md`.
 - **What it costs the picture.** From above 0.6% to 2% of the hull's pixels differ by more than 8 of 255. From below,
   where the bays are, 6% to 11%.
 - **Another choice of 64 does not help.** Ranking by brightness (today), by brightness times reach, or by brightness

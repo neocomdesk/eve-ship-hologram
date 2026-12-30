@@ -240,6 +240,8 @@ export interface Skin {
   riderLamps: unknown;
   lightInners: LightInners | undefined;
   riderLampInners: unknown;
+  spotCones: unknown;
+  riderLampCones: unknown;
   occlusion: { map: ImageBitmap; vertices: number } | null;
   pattern: PatternLayer<ImageBitmap>[];
   opaques: PlacedTurrets[];
@@ -270,6 +272,7 @@ const eachEvent = <Value>(of: (key: string, event: ParticleEvent) => Value) =>
 interface RiderLampSet {
   lamps?: unknown;
   lampInners?: unknown;
+  lampCones?: unknown;
 }
 
 export interface SiegeLook {
@@ -283,6 +286,8 @@ export interface SiegeLook {
   riderLamps: unknown;
   lightInners: LightInners | undefined;
   riderLampInners: unknown;
+  spotCones: unknown;
+  riderLampCones: unknown;
 }
 
 const SIEGE_KEYS = [
@@ -322,6 +327,7 @@ interface SkinIndex {
   pointLightsInSiege?: Record<string, Record<string, unknown>>;
   pointConesInSiege?: Record<string, Record<string, unknown>>;
   spotLightsInSiege?: Record<string, Record<string, unknown>>;
+  spotConesInSiege?: Record<string, Record<string, unknown>>;
   lightInners?: Record<string, Record<string, LightInners>>;
   lightInnersInSiege?: Record<string, Record<string, LightInners>>;
   fogInSiege?: Record<string, Record<string, unknown>>;
@@ -373,6 +379,7 @@ interface SkinIndex {
   pointLights?: Record<string, Record<string, unknown>>;
   pointCones?: Record<string, Record<string, unknown>>;
   spotLights?: Record<string, Record<string, unknown>>;
+  spotCones?: Record<string, Record<string, unknown>>;
   planeLights?: Record<string, Record<string, unknown>>;
   smartLights?: Record<string, Record<string, unknown>>;
   fog?: Record<string, Record<string, unknown>>;
@@ -992,6 +999,11 @@ export async function loadSkin(
       lightInners,
     riderLamps: siegeRiders?.lamps ?? null,
     riderLampInners: siegeRiders?.lampInners,
+    spotCones: siegeWorn(
+      'spotConesInSiege',
+      skins?.spotConesInSiege?.[hull ?? '']?.[faction ?? '']
+    ),
+    riderLampCones: siegeRiders?.lampCones,
   };
   const sieged =
     [siege.effects, siege.fog, siege.flames, siege.emitters].some((part) => part !== null) ||
@@ -1107,6 +1119,8 @@ export async function loadSkin(
     lightInners,
     riderLamps: riding?.lamps ?? null,
     riderLampInners: riding?.lampInners,
+    spotCones: worn('spotCones', skins?.spotCones?.[hull ?? '']?.[faction ?? '']),
+    riderLampCones: riding?.lampCones,
     opaques: await wantedOpaques,
     occlusion:
       shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,

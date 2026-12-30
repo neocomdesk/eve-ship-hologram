@@ -3,7 +3,7 @@ import {
   addGlows,
   blendPointLights,
   ENGINE_LAMP,
-  MAX_LIGHT_PROFILES,
+  HELD_PROFILES,
   MAX_POINT_LIGHTS,
   packPointLights,
   placeRiderLamps,
@@ -83,7 +83,7 @@ describe('packPointLights with cones', () => {
     expect([...packed.aims.slice(0, 8)]).toEqual([0, 1, 0, 0, 1, 0, 0, 1]);
     expect(packed.profiles[0]).toBe(0.5);
     expect(packed.profiles[PROFILE_SAMPLES]).toBe(1);
-    expect(packed.block).toHaveLength(MAX_POINT_LIGHTS * 16 + MAX_LIGHT_PROFILES * PROFILE_SAMPLES);
+    expect(packed.block).toHaveLength(MAX_POINT_LIGHTS * 16 + HELD_PROFILES * PROFILE_SAMPLES);
   });
 
   it('lights a lamp all round when its cone cannot be read', () => {
@@ -254,6 +254,42 @@ describe('placeRiderLamps', () => {
     placeRiderLamps(packed, stillPose(2), [1, 1, 1], 3);
     expect([...packed.spots.slice(0, 3)]).toEqual([1, 2, 3]);
     expect([...packed.aims.slice(0, 3)]).toEqual([0, 0, 1]);
+  });
+});
+
+describe('spotlights with a light profile', () => {
+  const curve = (value: number) => Array<number>(PROFILE_SAMPLES).fill(value);
+  const spot = (x: number, level: number) => [x, 0, 0, 0.5, level, 0, 0, 0, 0, 1, 0.5, 1];
+  const pack = (cones: unknown, entry = [...spot(1, 9), ...spot(2, 5)]) =>
+    packPointLights(undefined, undefined, entry, undefined, undefined, undefined, {}, { spots: cones });
+  const near = (values: Float32Array, expected: number[]) =>
+    expected.forEach((value, i) => expect(values[i]).toBeCloseTo(value, 5));
+
+  it('gives a spotlight both its cone and its profile', () => {
+    const packed = pack({ profiles: [curve(1), curve(2)], of: [1, -1] });
+    near(packed.aims.subarray(0, 8), [0, 0, 1, 0, 0, 0, 1, -1]);
+    near(packed.spreads.subarray(0, 2), [0.5, 1]);
+    expect([...packed.profiles.subarray(0, PROFILE_SAMPLES)]).toEqual(curve(2));
+  });
+
+  it('holds the point lights\' profiles beside its own, one slot for a curve both use', () => {
+    const packed = packPointLights(
+      [0, 0, 0, 1, 7, 0, 0],
+      { aims: [0, 1, 0, 0], profiles: [curve(3)] },
+      [...spot(1, 9), ...spot(2, 5)],
+      undefined,
+      undefined,
+      undefined,
+      {},
+      { spots: { profiles: [curve(3), curve(4)], of: [1, 0] } }
+    );
+    expect([3, 7, 11].map((at) => packed.aims[at])).toEqual([0, 1, 1]);
+  });
+
+  it('keeps the cone alone when the key is missing or cannot be read', () => {
+    for (const cones of [undefined, null, 'x', { of: [0] }, { profiles: [[1]], of: [0] }]) {
+      expect(pack(cones).aims[3]).toBe(-1);
+    }
   });
 });
 

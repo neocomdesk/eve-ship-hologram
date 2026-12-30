@@ -3,6 +3,7 @@ import { parseHull, readDecalSets } from '../blackLights.mjs';
 import { MAX_ENGINES } from '../../src/engines.ts';
 import {
   parseFactionColors,
+  factionColorSet,
   parseMaterialUsage,
   factionSet,
   insertedPath,
@@ -112,9 +113,24 @@ describe('parseFactionColors', () => {
       ['Primary', [0.696, 0.345, 0.172, 1]],
       ['Hull', [1.573, 4.657, 4.842, 1]],
     ]);
-    expect(parseFactionColors(file)).toEqual({
+    expect(parseFactionColors(file)).toMatchObject({
       Primary: [0.696, 0.345, 0.172],
       Hull: [1.573, 4.657, 4.842],
+    });
+  });
+
+  it("fills what a colour set leaves out with the engine's start values, black for most", () => {
+    const colors = parseFactionColors(colorSetFile([['PrimaryDockedFX', [0.1, 0.2, 0.3, 1]]]));
+    expect(colors).toEqual(factionColorSet({ PrimaryDockedFx: [0.1, 0.2, 0.3] }));
+    expect(Object.keys(colors)).toEqual(COLOR_TYPE_NAMES);
+    expect(colors).toMatchObject({
+      SecondaryFx: [0, 0, 0],
+      PrimaryHologram: [0, 0, 0],
+      PrimaryBillboard: [2.5, 2.5, 2.5],
+      PrimaryWarpFx: [1, 0.388, 0.2],
+      PrimaryAttackFx: [1, 0.094, 0.043],
+      PrimarySiegeFx: [1, 0.369, 0.176],
+      PrimaryDockedFx: [0.1, 0.2, 0.3],
     });
   });
 
@@ -125,7 +141,7 @@ describe('parseFactionColors', () => {
 });
 
 describe('spotlightColors', () => {
-  it('lists the three spotlight colours when the set has them all', () => {
+  it('lists the three spotlight colours', () => {
     const colors = {
       PrimarySpotlight: [1, 0.5, 0.25],
       SecondarySpotlight: [0.5, 0.5, 1],
@@ -136,7 +152,6 @@ describe('spotlightColors', () => {
       [0.5, 0.5, 1],
       [0.25, 1, 0.5],
     ]);
-    expect(spotlightColors({ PrimarySpotlight: [1, 0, 0] })).toBeNull();
   });
 });
 
@@ -851,8 +866,10 @@ describe('lightTones', () => {
 });
 
 describe('lightColorsOf', () => {
-  it('lists the faction colour of each colour type, black where it has none', () => {
-    const colors = lightColorsOf({ Primary: [0.2, 0.4, 0.6], Red: [1, 0, 0] });
+  it('lists the faction colour of each colour type', () => {
+    const colors = lightColorsOf(
+      factionColorSet({ Primary: [0.2, 0.4, 0.6], Red: [1, 0, 0] })
+    );
     expect(colors).toHaveLength(COLOR_TYPE_NAMES.length);
     expect(colors[0]).toEqual([0.2, 0.4, 0.6]);
     expect(colors[1]).toEqual([0, 0, 0]);

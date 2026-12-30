@@ -64,6 +64,7 @@ function bannerLight(item, position, rotation, scaling, centre, size) {
   const { light } = item;
   const lit = shining({
     brightness: light.intensity ?? 1,
+    color: [1, 1, 1],
     ...attachedReach(light, Math.max(...scaling), 1),
     noiseAmplitude: light.noiseAmplitude ?? 0,
   });

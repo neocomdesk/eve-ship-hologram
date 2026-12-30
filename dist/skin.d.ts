@@ -136,6 +136,8 @@ export interface Skin {
     riderLamps: unknown;
     lightInners: LightInners | undefined;
     riderLampInners: unknown;
+    spotCones: unknown;
+    riderLampCones: unknown;
     occlusion: {
         map: ImageBitmap;
         vertices: number;
@@ -165,6 +167,8 @@ export interface SiegeLook {
     riderLamps: unknown;
     lightInners: LightInners | undefined;
     riderLampInners: unknown;
+    spotCones: unknown;
+    riderLampCones: unknown;
 }
 export declare function hasDirtMap(source: SkinSource, typeId: number): Promise<boolean>;
 export declare function hasSiegeLook(source: SkinSource, typeId: number): Promise<boolean>;
@@ -174,6 +178,7 @@ interface SkinIndex {
     pointLightsInSiege?: Record<string, Record<string, unknown>>;
     pointConesInSiege?: Record<string, Record<string, unknown>>;
     spotLightsInSiege?: Record<string, Record<string, unknown>>;
+    spotConesInSiege?: Record<string, Record<string, unknown>>;
     lightInners?: Record<string, Record<string, LightInners>>;
     lightInnersInSiege?: Record<string, Record<string, LightInners>>;
     fogInSiege?: Record<string, Record<string, unknown>>;
@@ -234,6 +239,7 @@ interface SkinIndex {
     pointLights?: Record<string, Record<string, unknown>>;
     pointCones?: Record<string, Record<string, unknown>>;
     spotLights?: Record<string, Record<string, unknown>>;
+    spotCones?: Record<string, Record<string, unknown>>;
     planeLights?: Record<string, Record<string, unknown>>;
     smartLights?: Record<string, Record<string, unknown>>;
     fog?: Record<string, Record<string, unknown>>;

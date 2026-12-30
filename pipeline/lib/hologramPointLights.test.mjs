@@ -19,6 +19,7 @@ import {
   rides,
   unflownProblems,
 } from './hologramPointLights.mjs';
+import { factionColorSet } from './hologramSkins.mjs';
 import * as viewer from '../../src/pointLights';
 
 const scalar = (name, ...points) => ({
@@ -229,7 +230,7 @@ describe('restLights', () => {
     expect(plain).not.toHaveProperty('aim');
   });
 
-  it('takes a lamp the ship steers as the rest state left it, once that state is settled', () => {
+  it('takes a light the ship steers as the rest state left it, once that state is settled', () => {
     const lamp = point({ lightProfilePath: 'p.dds' });
     const other = point({ position: [5, 0, 0] });
     const steer = (light) => ({
@@ -244,8 +245,42 @@ describe('restLights', () => {
     const driven = 'a light driven by what the ship does';
     expect(restLights(root)).toEqual({ lights: [], skipped: [driven] });
     const settled = restLights(root, {}, [], {}, undefined, true);
-    expect(settled.lights.map(({ profile }) => profile)).toEqual(['p.dds']);
-    expect(settled.skipped).toEqual([driven]);
+    expect(settled.lights.map(({ profile }) => profile)).toEqual(['p.dds', undefined]);
+    expect(settled.skipped).toEqual([]);
+  });
+
+  it('takes a faction light its colour from the faction, thinned, as a point or a spotlight', () => {
+    const lamp = point({ class: 'Tr2FactionLight', factionColor: 1, outerAngle: 60 });
+    delete lamp.color;
+    const colors = factionColorSet({ Secondary: [0.5, 0.25, 0] });
+    const root = container({ lights: [lamp, { ...lamp, isSpotlight: true, saturation: 0 }] });
+    const [round, spot] = restLights(root, {}, [], colors).lights;
+    close(round.light, [10, 5, 0]);
+    expect(round).not.toHaveProperty('spread');
+    expect(spot.spread[0]).toBeCloseTo(0.5, 4);
+    expect(new Set(spot.light.map((value) => value.toFixed(3))).size).toBe(1);
+  });
+
+  it('leaves out a light that has no colour, or that only lights particles', () => {
+    const bare = point();
+    delete bare.color;
+    const root = container({ lights: [bare, point({ flags: 2 }), point({ flags: 3 })] });
+    expect(restLights(root)).toMatchObject({ lights: [{ radius: 10 }], skipped: [] });
+  });
+
+  it('gives a spotlight its aim, its half angles in degrees as cosines, and its profile', () => {
+    const lamp = point({
+      class: 'Tr2SpotLight',
+      rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2],
+      outerAngle: 60,
+      innerAngle: 45,
+      lightProfilePath: 'p.dds',
+    });
+    const { lights, skipped } = restLights(container({ lights: [lamp] }));
+    expect(skipped).toEqual([]);
+    close(lights[0].aim, [1, 0, 0]);
+    close(lights[0].spread, [0.5, Math.SQRT1_2]);
+    expect(lights[0].profile).toBe('p.dds');
   });
 
   it('names what it cannot settle and keeps the lights it can', () => {
@@ -260,7 +295,6 @@ describe('restLights', () => {
         tinted,
         driven,
         odd,
-        { class: 'Tr2SpotLight' },
         { unread: true },
       ],
       objects: [{ class: 'EveChildParticleSystem', unread: true }],
@@ -308,8 +342,7 @@ describe('restLights', () => {
         'a light driven by a part of its file that is not read',
         'a light driven by what the ship does',
         'a light it could not read',
-        'a light of the faction colour Hull, which the faction lacks',
-        'a spot light',
+        'a light of the colour Hull, which no faction has',
         'a light driven by a Tr2CurveScalarExpression',
         'whatever a part of its file that is not read lights',
       ].toSorted()
@@ -332,7 +365,7 @@ const hazeSet = (over = {}) => ({
 });
 
 describe('lights on a moving part', () => {
-  const colors = { Hull: [1, 1, 1], Primary: [1, 1, 1] };
+  const colors = factionColorSet({ Hull: [1, 1, 1], Primary: [1, 1, 1] });
   const states = ['still', 'moving', 'moving'];
   const parts = [0, 6, 0];
 
@@ -451,7 +484,7 @@ describe('lights on a moving part', () => {
 });
 
 describe('hazeLights', () => {
-  const colors = { Hull: [1, 0.5, 0], Primary: [0, 0, 2] };
+  const colors = factionColorSet({ Hull: [1, 0.5, 0], Primary: [0, 0, 2] });
 
   it('places each light of a shown haze set, as wide as its item and coloured by the faction', () => {
     const { lights, skipped } = hazeLights([hazeSet()], colors, ['primary']);
@@ -492,6 +525,15 @@ describe('hazeLights', () => {
     close(lit({ innerScaleMultiplier: 2 }).light, lit({}).light);
   });
 
+  it("thins a light's colour by its own saturation", () => {
+    const [plain, grey] = [{}, { saturation: 0 }].map(
+      (light) =>
+        hazeLights([{ items: [{ colorType: 12, lights: [light] }] }], colors, ['primary']).lights[0]
+    );
+    expect(new Set(plain.light).size).toBe(3);
+    expect(new Set(grey.light.map((value) => value.toFixed(4))).size).toBe(1);
+  });
+
   it('names the lights it leaves out', () => {
     const item = (over, light = {}) => ({ colorType: 12, lights: [light], ...over });
     const { lights, skipped } = hazeLights(
@@ -499,7 +541,6 @@ describe('hazeLights', () => {
         {
           items: [
             item({ boneIndex: 3 }),
-            item({}, { saturation: 0.5 }),
             item({ colorType: 14 }),
             item({ unreadable: true }),
             item({ boneIndex: 0xffffffff }),
@@ -514,9 +555,7 @@ describe('hazeLights', () => {
     expect(lights).toHaveLength(1);
     expect(skipped.toSorted()).toEqual([
       'a haze light it could not read',
-      'a haze light of the faction colour Reactor, which the faction lacks',
       'a haze light on a moving part',
-      'a haze light whose colour is thinned',
     ]);
   });
 });
@@ -698,6 +737,31 @@ describe('pickPointLights', () => {
       },
     });
     expect(problems).toEqual(['point lights left out on 1 hulls (hulk): a spot light']);
+  });
+
+  it('sorts a spotlight into the spot list, with its profile under a key of its own', async () => {
+    const spot = {
+      at: [1, 0, 0],
+      radius: 5,
+      light: [9, 9, 9],
+      aim: [0, 0, 1],
+      spread: [0.5, 1],
+      profile: 'a.dds',
+    };
+    const { pointLights, spotLights, spotCones, riders } = await pickPointLights({
+      reader: {
+        lights: async () => ({ lights: [spot, { ...spot, part: 2 }], skipped: [] }),
+        profile: async () => [1, 2],
+      },
+      picks: { hulk: pick() },
+      types: [['hulk', 'blue']],
+      factionGroups: { blue: ['primary'] },
+      factionColors: { blue: {} },
+    });
+    expect(pointLights).toEqual({});
+    expect(spotLights.hulk.blue).toEqual([0.1, 0, 0, 0.5, 9, 9, 9, 0, 0, 1, 0.5, 1]);
+    expect(spotCones.hulk.blue).toEqual({ profiles: [[1, 2]], of: [0] });
+    expect(riders.hulk.blue[0]).toMatchObject({ part: 2, curve: [1, 2] });
   });
 
   it('writes the cones of the lamps whose profile it could read, and names the rest', async () => {
@@ -940,7 +1004,7 @@ describe('profileSamples', () => {
 });
 
 describe('spriteLights', () => {
-  const colors = { Hull: [1, 0.5, 0], Primary: [0, 0, 2] };
+  const colors = factionColorSet({ Hull: [1, 0.5, 0], Primary: [0, 0, 2] });
   const item = (over = {}, light = {}) => ({
     position: [10, 20, 30],
     colorType: 12,
@@ -1000,14 +1064,13 @@ describe('spriteLights', () => {
     expect(lights).toHaveLength(1);
     expect(skipped.toSorted()).toEqual([
       'a sprite light it could not read',
-      'a sprite light of the faction colour Reactor, which the faction lacks',
       'a sprite light on a moving part',
     ]);
   });
 });
 
 describe('spotlightLights', () => {
-  const colors = { Hull: [1, 0.5, 0], PrimarySpotlight: [0, 0, 2] };
+  const colors = factionColorSet({ Hull: [1, 0.5, 0], PrimarySpotlight: [0, 0, 2] });
   const item = (over = {}, light = {}) => ({
     transform: [10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 40, 0, 1, 2, 3, 1],
     colorType: 12,
@@ -1075,14 +1138,13 @@ describe('spotlightLights', () => {
     expect(lights).toHaveLength(1);
     expect(skipped.toSorted()).toEqual([
       'a spotlight light it could not read',
-      'a spotlight light of the faction colour Reactor, which the faction lacks',
       'a spotlight light on a moving part',
     ]);
   });
 });
 
 describe('hullLights', () => {
-  const colors = { Primary: [1, 0.5, 0], WhiteSpotlight: [0, 0, 2] };
+  const colors = factionColorSet({ Primary: [1, 0.5, 0], WhiteSpotlight: [0, 0, 2] });
   const own = (items, over = {}) => hullLights([{ items, ...over }], colors, ['primary']);
 
   it("reads the lights a hull lists itself, as the engine's point and spot lights", () => {
@@ -1171,10 +1233,9 @@ describe('plane lights', () => {
     });
   });
 
-  it('leaves a hidden set dark and names a colour the faction lacks', () => {
+  it('leaves a hidden set dark, and one of a black faction colour, without a word', () => {
     expect(planeLights([set], {}, ['other'], [], []).lights).toEqual([]);
-    expect(planeLights([set], {}, ['primary'], [], []).skipped).toEqual([
-      'a plane light of the faction colour Primary, which the faction lacks',
-    ]);
+    const black = planeLights([set], factionColorSet({}), ['primary'], [], []);
+    expect(black).toEqual({ lights: [], skipped: [] });
   });
 });

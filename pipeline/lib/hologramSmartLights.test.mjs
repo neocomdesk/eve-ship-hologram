@@ -11,8 +11,12 @@ import {
   smartLightEntry,
   smartLightMeshes,
 } from './hologramSmartLights.mjs';
+import { factionColorSet } from './hologramSkins.mjs';
 
-const COLORS = { PrimaryLight: [1, 0.5, 0.25], PrimarySpotlight: [0.2, 0.4, 0.8] };
+const COLORS = factionColorSet({
+  PrimaryLight: [1, 0.5, 0.25],
+  PrimarySpotlight: [0.2, 0.4, 0.8],
+});
 const PRIMARY_LIGHT = 18;
 const PRIMARY_SPOTLIGHT = 36;
 const FORWARD = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];
@@ -128,17 +132,15 @@ describe('restSmartLights', () => {
 
   it('falls back to its own colour for a faction colour past the ones a faction has', () => {
     const { flares } = rest([
-      quad({ useFactionColor: true, factionColor: 43, customColor: [0, 1, 0, 1] }),
+      quad({ useFactionColor: true, factionColor: 44, customColor: [0, 1, 0, 1] }),
     ]);
     close(flares[0].light, [0, 0.5, 0]);
   });
 
-  it('leaves out a light whose faction colour the faction lacks, and says so', () => {
+  it('draws nothing, and says nothing, for a faction colour left at black', () => {
     const { flares, skipped } = rest([quad({ useFactionColor: true, factionColor: 19 })]);
     expect(flares).toEqual([]);
-    expect(skipped).toEqual([
-      'a light of the faction colour SecondaryLight, which the faction lacks',
-    ]);
+    expect(skipped).toEqual([]);
   });
 
   it('keeps a light that only goes dark when the ship docks or warps', () => {
@@ -480,6 +482,35 @@ describe('restSmartLights', () => {
     ]);
   });
 
+  it('holds noise at its mean', () => {
+    const noise = { class: 'EveSmartLightAttributeModifierNoise', noiseAmplitude: 1 };
+    const [plain, noisy] = [[], [noise]].map(
+      (attributeModifiers) =>
+        restSmartLights(file(lightSet([quad({ attributeModifiers })])), {}, SPOTS, COLORS).flares[0]
+    );
+    close(noisy.light, plain.light.map((value) => value / 2));
+  });
+
+  it('draws a set a curve drives as it stands once its file is settled', () => {
+    const lamp = { class: 'EveSmartLightPointLight', radius: 4, lightProfilePath: 'p.dds' };
+    const steered = [quad(), lamp];
+    const root = {
+      class: 'EveChildContainer',
+      curveSets: [
+        {
+          class: 'TriCurveSet',
+          bindings: steered.map((group) => ({ destinationObject: group })),
+        },
+      ],
+      objects: [lightSet(steered)],
+    };
+    const args = [root, {}, SPOTS, COLORS, undefined, undefined, false];
+    const { flares, lamps, skipped } = restSmartLights(...args, true);
+    expect([flares.length, lamps.length]).toEqual([1, 1]);
+    expect(lamps[0].profile).toBe('p.dds');
+    expect(skipped).toEqual([]);
+  });
+
   it('refuses every set of a file with a curve set it could not read', () => {
     const root = {
       class: 'EveChildContainer',
@@ -629,7 +660,7 @@ describe('pickSmartLights', () => {
     { class: 'EveSmartLightSpotLight', radius: 10, outerAngle: 30 },
   ]);
   const reader = {
-    smartLights: async (item) => {
+    smartLights: async (controllers, item) => {
       if (item.redFilePath === 'lost') throw new Error('it is not among the files');
       return item.redFilePath === 'none' ? { flares: [], beams: [], lamps: [], skipped: [] } : part;
     },
@@ -673,8 +704,8 @@ describe('pickSmartLights', () => {
   it('keeps the lights of the ship in warp only where warp changes them', async () => {
     const tinted = { ...part, flares: part.flares.map((flare) => ({ ...flare, light: [1, 0, 0] })) };
     const warpReader = {
-      smartLights: async (item) => ({
-        ...(await reader.smartLights(item)),
+      smartLights: async (controllers, item) => ({
+        ...(await reader.smartLights(controllers, item)),
         ...(item.redFilePath === 'file' ? { warp: tinted } : {}),
       }),
     };
