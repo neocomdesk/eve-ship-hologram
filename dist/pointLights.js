@@ -1,3 +1,4 @@
+import { createLive } from "./live.js";
 export const MAX_POINT_LIGHTS = 64;
 export const MAX_LIGHT_PROFILES = 4;
 export const HELD_PROFILES = 8;
@@ -56,6 +57,7 @@ function pointLit(entry, cones, inners) {
         const [x = 0, y = 0, z = 0, profile = -1] = aimAt(cones, at / LIGHT_FLOATS, curves.length);
         const inner = innerAt(inners, at / LIGHT_FLOATS, entry.length / LIGHT_FLOATS);
         lit.push({
+            row: at / LIGHT_FLOATS,
             spot: light.slice(0, 4),
             hue,
             aim: [x, y, z, -1],
@@ -85,6 +87,7 @@ function spotLit(entry, inners, cones, floats = SPOT_FLOATS) {
             continue;
         const curve = Array.isArray(of) ? curves[of[at / floats]] : undefined;
         lit.push({
+            row: at / floats,
             spot: [x, y, z, radius],
             hue: [r, g, b],
             aim: [ax / length, ay / length, az / length, -1],
@@ -108,6 +111,7 @@ function planeLit(entry, inners) {
         if (!shedsLight(radius, [r, g, b]) || !Number.isInteger(part) || part < 0)
             continue;
         lit.push({
+            row: at / PLANE_FLOATS,
             spot: [x, y, z, radius],
             hue: [r, g, b],
             aim: OMNI,
@@ -117,6 +121,25 @@ function planeLit(entry, inners) {
         });
     }
     return lit;
+}
+function waving(lit, waves, signals) {
+    if (!Array.isArray(waves) || !Array.isArray(signals))
+        return lit;
+    const byRow = new Map(waves.flatMap((wave) => {
+        if (!Array.isArray(wave) || !wave.every(finite))
+            return [];
+        const [row, offset, ...terms] = wave;
+        const sum = Array.from({ length: terms.length >> 1 }, (_, i) => [
+            '*',
+            signals[terms[i * 2]],
+            terms[i * 2 + 1],
+        ]).reduce((total, term) => ['+', total, term], offset);
+        return row !== undefined && Array.isArray(sum) ? [[row, sum]] : [];
+    }));
+    return lit.map((light) => {
+        const wave = light.row === undefined ? undefined : byRow.get(light.row);
+        return wave ? { ...light, wave } : light;
+    });
 }
 const brightest = (lit) => Math.max(...lit.hue) * glowShare(lit.inner);
 function packedLights(shown) {
@@ -139,7 +162,9 @@ function packedLights(shown) {
         return held.push(key) - 1;
     };
     const riders = [];
-    shown.forEach(({ spot, hue, aim: [x = 0, y = 0, z = 0], spread, inner, part, curve }, i) => {
+    const signals = [];
+    const writes = [];
+    shown.forEach(({ spot, hue, aim: [x = 0, y = 0, z = 0], spread, inner, part, curve, wave }, i) => {
         const aim = [x, y, z, curve ? profileOf(curve) : -1];
         spots.set(spot, i * 4);
         hues.set(hue, i * 4);
@@ -147,18 +172,24 @@ function packedLights(shown) {
         spreads.set([spread[0], spread[1], part ? 1 : 0, inner], i * 4);
         if (part)
             riders.push({ slot: i, part, spot: spot.slice(0, 3), aim: aim.slice(0, 3) });
+        if (!wave)
+            return;
+        const signal = signals.push(wave) - 1;
+        hue.forEach((held, axis) => writes.push({ into: hues, at: i * 4 + axis, signal, scale: held, offset: 0, held }));
     });
-    return { count: shown.length, block, spots, hues, aims, profiles, spreads, riders };
+    const live = writes.length > 0 ? createLive([{ signals, writes }]) : null;
+    return { count: shown.length, block, spots, hues, aims, profiles, spreads, riders, live };
 }
-export function packPointLights(entry, cones, spotEntry, riderEntry, planeEntry, extraEntry, inners = {}, spotCones = {}) {
+export function packPointLights(entry, cones, spotEntry, riderEntry, planeEntry, extraEntry, inners = {}, spotCones = {}, waves = {}) {
+    const { signals } = waves;
     const spotted = [
-        ...spotLit(spotEntry, inners.spots, spotCones.spots),
+        ...waving(spotLit(spotEntry, inners.spots, spotCones.spots), waves.spots, signals),
         ...spotLit(riderEntry, inners.riders, spotCones.riders, RIDER_FLOATS),
     ];
-    const lit = [...pointLit(entry, cones, inners.points), ...spotted];
+    const lit = [...waving(pointLit(entry, cones, inners.points), waves.points, signals), ...spotted];
     const own = (spotted.length > 0 ? lit.toSorted((a, b) => brightest(b) - brightest(a)) : lit).slice(0, MAX_POINT_LIGHTS);
     const added = [
-        ...planeLit(planeEntry, inners.planes),
+        ...waving(planeLit(planeEntry, inners.planes), waves.planes, signals),
         ...pointLit(extraEntry, null, inners.extra),
     ];
     const shown = [...own, ...added.slice(0, MAX_POINT_LIGHTS - own.length)];

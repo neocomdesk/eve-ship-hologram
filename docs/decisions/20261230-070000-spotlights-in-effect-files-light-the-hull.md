@@ -27,5 +27,4 @@ _Recorded 2026-12-30. Counts are over 513 hulls and 3,518 hull and look pairs._
   looks (up to 24%) and two that lose 2% or less. The Mercenary Den loses the most in its own look: half of its old
   light, for a little more new. The light grid of `20261230-043000-the-64-light-cap-stays-for-now.md` is what would
   keep them all.
-- **Not done.** The spotlights cast no shadow (390 of them ask for one). Pulsing lights are held at the mean of their
-  loop.
+- **Not done.** The spotlights cast no shadow (390 of them ask for one).

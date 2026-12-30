@@ -22,7 +22,7 @@ import {
 } from './emitters.ts';
 import type { GlowSet } from './glows.ts';
 import type { MoveEntry } from './moves.ts';
-import type { LightInners } from './pointLights.ts';
+import type { LightInners, LightWaves } from './pointLights.ts';
 import type { StanceEntry } from './stances.ts';
 import type { SpinEntry } from './spins.ts';
 import { readLookLights, wornLights, type HullLights } from './lookLights.ts';
@@ -240,6 +240,7 @@ export interface Skin {
   planeLights: unknown;
   riderLamps: unknown;
   lightInners: LightInners | undefined;
+  lightWaves: LightWaves | undefined;
   riderLampInners: unknown;
   spotCones: unknown;
   riderLampCones: unknown;
@@ -270,6 +271,11 @@ const eachEvent = <Value>(of: (key: string, event: ParticleEvent) => Value) =>
     ])
   ) as Record<ParticleEvent, Value>;
 
+interface WaveTable {
+  signals?: unknown;
+  looks?: Record<string, Record<string, LightWaves>>;
+}
+
 interface RiderLampSet {
   lamps?: unknown;
   lampInners?: unknown;
@@ -286,6 +292,7 @@ export interface SiegeLook {
   spotLights: unknown;
   riderLamps: unknown;
   lightInners: LightInners | undefined;
+  lightWaves: LightWaves | undefined;
   riderLampInners: unknown;
   spotCones: unknown;
   riderLampCones: unknown;
@@ -331,6 +338,8 @@ interface SkinIndex {
   spotConesInSiege?: Record<string, Record<string, unknown>>;
   lightInners?: Record<string, Record<string, LightInners>>;
   lightInnersInSiege?: Record<string, Record<string, LightInners>>;
+  lightWaves?: WaveTable;
+  lightWavesInSiege?: WaveTable;
   fogInSiege?: Record<string, Record<string, unknown>>;
   flamesInSiege?: Record<string, Record<string, unknown>>;
   emittersInSiege?: Record<string, Record<string, unknown>>;
@@ -993,6 +1002,11 @@ export async function loadSkin(
   };
   const riding = (await ridersEntry) as RiderLampSet | null;
   const lightInners = worn('lightInners', skins?.lightInners?.[hull ?? '']?.[faction ?? '']);
+  const wavesFrom = (table: WaveTable | undefined): LightWaves | undefined => {
+    const waves = table?.looks?.[hull ?? '']?.[faction ?? ''];
+    return waves && { ...waves, signals: table?.signals };
+  };
+  const lightWaves = worn('lightWaves', wavesFrom(skins?.lightWaves));
   const siegeRiders = effectLoad.siege?.find((set) => set.group === 'riders') as
     | RiderLampSet
     | undefined;
@@ -1005,6 +1019,7 @@ export async function loadSkin(
     lightInners:
       siegeWorn('lightInnersInSiege', skins?.lightInnersInSiege?.[hull ?? '']?.[faction ?? '']) ??
       lightInners,
+    lightWaves: siegeWorn('lightWavesInSiege', wavesFrom(skins?.lightWavesInSiege)) ?? lightWaves,
     riderLamps: siegeRiders?.lamps ?? null,
     riderLampInners: siegeRiders?.lampInners,
     spotCones: siegeWorn(
@@ -1125,6 +1140,7 @@ export async function loadSkin(
     spotLights: worn('spotLights', skins?.spotLights?.[hull ?? '']?.[faction ?? '']),
     planeLights: worn('planeLights', skins?.planeLights?.[hull ?? '']?.[faction ?? '']),
     lightInners,
+    lightWaves,
     riderLamps: riding?.lamps ?? null,
     riderLampInners: riding?.lampInners,
     spotCones: worn('spotCones', skins?.spotCones?.[hull ?? '']?.[faction ?? '']),

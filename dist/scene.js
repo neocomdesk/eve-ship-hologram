@@ -299,6 +299,13 @@ export function createScene(gl, { hull, whole }, ghost) {
         gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
         gl.bufferSubData(gl.UNIFORM_BUFFER, 0, worn.points.block);
     };
+    const swayLights = (worn, seconds) => {
+        const { live: waves, hues } = worn.points;
+        if (!waves?.apply(live.animating ? seconds : 0))
+            return;
+        gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
+        gl.bufferSubData(gl.UNIFORM_BUFFER, hues.byteOffset, hues);
+    };
     const placeLamps = (posed) => {
         lastPosed = posed;
         for (const worn of [look, before]) {
@@ -373,7 +380,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         const engineLamps = skin.boosters ? boosterLamps(skin.boosters, hull.size, BOOSTER_ALWAYS_ON) : [];
         const inners = { ...skin.lightInners, riders: skin.riderLampInners };
         const packedWith = (extra, extraInners) => ({
-            rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra, { ...inners, extra: extraInners }, spotCones),
+            rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra, { ...inners, extra: extraInners }, spotCones, skin.lightWaves),
             siege: siege
                 ? packPointLights(siege.pointLights ?? pointLights, siege.pointLights === undefined ? pointCones : siege.pointCones, siege.spotLights ?? spotLights, siege.riderLamps ?? riderLamps, planeLights, extra, {
                     points: (siege.pointLights === undefined ? inners : siege.lightInners)?.points,
@@ -384,7 +391,7 @@ export function createScene(gl, { hull, whole }, ghost) {
                 }, {
                     spots: siege.spotLights === undefined ? spotCones.spots : siege.spotCones,
                     riders: siege.riderLamps ? siege.riderLampCones : spotCones.riders,
-                })
+                }, siege.lightWaves)
                 : null,
         });
         const engineInners = Array(engineLamps.length / LIGHT_FLOATS).fill(0);
@@ -673,9 +680,12 @@ export function createScene(gl, { hull, whole }, ghost) {
     const draw = (eye, seconds = 0) => {
         glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
         time = seconds;
-        for (const worn of [look, before])
-            if (worn !== null)
-                lightSiege(worn, sieging.at(seconds));
+        for (const worn of [look, before]) {
+            if (worn === null)
+                continue;
+            lightSiege(worn, sieging.at(seconds));
+            swayLights(worn, seconds);
+        }
         const shifting = layersMoving(seconds);
         const turretsShifting = turrets.moving(seconds);
         turrets.pose(seconds, live.animating ? seconds : null);

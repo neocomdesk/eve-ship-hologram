@@ -298,3 +298,26 @@ describe('blendPointLights', () => {
     ]);
   });
 });
+
+describe('light waves', () => {
+  const lights = [0, 0, 0, 1, 4, 2, 0, 0, 0, 1, 1, 6, 6, 6];
+  const waves = { signals: ['t', ['*', 't', 2]], points: [[1, 0.5, 0, 0.25, 1, 1]] };
+  const packed = () =>
+    packPointLights(lights, null, null, null, null, null, {}, {}, waves);
+
+  it('sways the light a wave names and leaves the others, their places and their reach', () => {
+    const { live, hues, spots } = packed();
+    const before = [...spots];
+    expect(live?.apply(2)).toBe(true);
+    expect([...hues.subarray(0, 8)]).toEqual([4, 2, 0, 0, 30, 30, 30, 0]);
+    expect([...spots]).toEqual(before);
+    live?.apply(0);
+    expect([...hues.subarray(4, 7)]).toEqual([6, 6, 6]);
+  });
+
+  it('holds every light still without waves it can read', () => {
+    expect(packPointLights(lights).live).toBeNull();
+    const odd = { signals: ['t'], points: ['x', [0], [0, 'a', 0, 1]] };
+    expect(packPointLights(lights, null, null, null, null, null, {}, {}, odd).live).toBeNull();
+  });
+});

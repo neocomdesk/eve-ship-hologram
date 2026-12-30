@@ -39,6 +39,7 @@ function tangentsOf(vertex) {
   };
 }
 const attributeOf = (binding) => sourceAt(binding, 0);
+const LIGHT = /Light$/;
 const UNMOVED = ['unfit', 'blinks', 'changes'];
 
 function animated(known, place, { clocks, colors, drawn }, draw) {
@@ -63,6 +64,10 @@ function animated(known, place, { clocks, colors, drawn }, draw) {
   return still.length + held;
 }
 
+function lightSignals(sets, colors) {
+  const wanted = (target) => LIGHT.test(target.class ?? '');
+  return Map.groupBy(liveSignals({ sets, colors, attributeOf, wanted }).live, ({ target }) => target);
+}
 const black = (path) => path.replace(/\.red$/i, '.black');
 
 const referencesOf = (root) =>
@@ -110,16 +115,17 @@ export function createEffectReader(open, readGr2) {
     const played = await playedAtRest([...controllers, ...referencesOf(root)], held);
     try {
       assertDriversRead(root);
-      restEffect(root, played, colors, held);
-      return { root, played, atRest: true };
+      const { clocks } = restEffect(root, played, colors, held);
+      return { root, played, atRest: true, clocks };
     } catch {
       return { root: parseEffectParts(bytes), played, atRest: false };
     }
   };
   return {
     async lights(controllers, item, colors, states, parts, held) {
-      const { root, played, atRest } = await settledFile(controllers, item, colors, held);
-      return restLights(root, item, played, colors, states, atRest, parts, held);
+      const { root, played, atRest, clocks } = await settledFile(controllers, item, colors, held);
+      const live = atRest ? lightSignals(clocks, colors) : undefined;
+      return restLights(root, item, played, colors, states, atRest, parts, held, live);
     },
     profile(path) {
       if (!profiles.has(path)) profiles.set(path, open(path).then(profileSamples));

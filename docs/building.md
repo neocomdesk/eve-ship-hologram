@@ -259,6 +259,9 @@ it; none stops the build.
   for the dimmest lights past the cap, and for lights `too faint to show`. A light that the ship's state steers
   is drawn as the rest state leaves it, and named only where the file's drivers cannot be read. `a light profile that is not a row of
   16-bit floats` and `a light of more than the 4 light profiles a hull may carry` should not appear.
+- `lightWaves` (and `lightWavesInSiege`) lists how a hull's `pointLights`, `spotLights` and `planeLights` pulse:
+  `signals`, then per hull and faction rows of a light's index, an offset, and pairs of a signal and a scale. In the
+  viewer the smelters of a Raitaru glow in turn, and their light on the plating with them.
 - An effect set with `signals` flickers: `live` on a layer and `flareLive` on the set say which numbers follow which
   signal, `drift` replaces a layer's `scrolls`, and `spares` holds what is dark at rest
   (`decisions/20261230-081000-effects-flicker-as-their-curves-say.md`).

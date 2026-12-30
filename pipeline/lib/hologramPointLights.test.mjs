@@ -18,8 +18,12 @@ import {
   rideOf,
   rides,
   unflownProblems,
+  joinedWave,
+  waveOf,
+  wavesEntry,
 } from './hologramPointLights.mjs';
 import { factionColorSet } from './hologramSkins.mjs';
+import { signalAt } from '../../src/signals.ts';
 import * as viewer from '../../src/pointLights';
 
 const scalar = (name, ...points) => ({
@@ -617,6 +621,7 @@ describe('pointLightEntry', () => {
     expect(pointLightEntry([half], [0, 0, 0], 1)).toEqual({
       entry: [],
       inners: null,
+      waves: [],
       dropped: 0,
       faint: 1,
       profiled: 0,
@@ -1153,7 +1158,13 @@ describe('hullLights', () => {
       { radius: 10, brightness: 1, rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], outerAngle: 60 },
     ]);
     expect(skipped).toEqual([]);
-    expect(points).toEqual([{ at: [1, 2, 3], radius: 20, light: [5, 2.5, 0], inner: 0.25 }]);
+    expect(points).toMatchObject([
+      { at: [1, 2, 3], radius: 20, light: [5, 2.5, 0], inner: 0.25 },
+    ]);
+    expect(points[0].wave).toEqual({
+      offset: 0,
+      terms: [[['noise', ['*', 't', 1], 2, 2, 1], 2]],
+    });
     close(spots[0].aim, [1, 0, 0]);
     close(spots[0].spread, [0.5, 1]);
   });
@@ -1230,6 +1241,7 @@ describe('plane lights', () => {
     expect(planeLightEntry(lights, [0, 0, 0], 2)).toEqual({
       entry: [5, 0.5, 0, 3, 6, 6, 0, 0],
       inners: [0.5],
+      waves: [],
     });
   });
 
@@ -1237,5 +1249,49 @@ describe('plane lights', () => {
     expect(planeLights([set], {}, ['other'], [], []).lights).toEqual([]);
     const black = planeLights([set], factionColorSet({}), ['primary'], [], []);
     expect(black).toEqual({ lights: [], skipped: [] });
+  });
+});
+
+describe('waves', () => {
+  const pulse = ['loop', [0, 0, 2, 1, 4, 0], 't'];
+  const driven = (name, signal) => [{ name, axis: null, signal, at: signalAt(signal) }];
+  const light = { color: [2, 1, 0], brightness: 1, radius: 3 };
+  const at = ({ offset, terms }, time) =>
+    terms.reduce((sum, [signal, scale]) => sum + scale * signalAt(signal)(time), offset);
+
+  it('tells how bright a pulsing light is against what it is held at', () => {
+    const wave = waveOf(light, driven('brightness', pulse), 1, 3);
+    expect(at(wave, 2)).toBeCloseTo(2);
+    expect(at(wave, 4)).toBeCloseTo(0);
+  });
+
+  it('follows the noise of a light on top of its pulse', () => {
+    const noisy = { ...light, noiseAmplitude: 2, noiseFrequency: 3 };
+    const wave = waveOf(noisy, driven('brightness', pulse), 1, 6);
+    const noise = signalAt(['noise', 't', 2, 2, 1]);
+    expect(at(wave, 1.3)).toBeCloseTo((6 * 0.65 * 2 * noise(3.9)) / 6, 3);
+  });
+
+  it('gives no wave to a light that hardly moves, and says when it cannot follow one', () => {
+    expect(waveOf(light, driven('brightness', ['*', pulse, 0.01]), 1, 6)).toBeNull();
+    const both = [...driven('brightness', pulse), ...driven('radius', ['+', ['sin', 't'], 2])];
+    expect(waveOf({ ...light, scaleBrightness: false }, both, 1, 6)).not.toBeNull();
+    const odd = [...both, ...driven('noiseAmplitude', ['noise', 't', 1, 1, 1])];
+    expect(waveOf(light, odd, 1, 6)).toEqual({ unread: true });
+  });
+
+  it('adds up the waves of lights at one place by how bright each is', () => {
+    const one = { light: [3, 0, 0], wave: { offset: 0, terms: [[pulse, 1]] } };
+    const { wave } = joinedWave(one, { light: [1, 0, 0] });
+    expect(wave).toEqual({ offset: 0.25, terms: [[pulse, 0.75]] });
+    expect(joinedWave({ light: [1] }, { light: [1] })).toEqual({});
+  });
+
+  it('writes each signal once for every look that uses it', () => {
+    const looks = { a: { x: { points: [[3, 0.5, [[pulse, 0.123456]]]] } }, b: { y: { spots: [[0, 1, [[pulse, 1]]]] } } };
+    expect(wavesEntry(looks)).toEqual({
+      signals: [pulse],
+      looks: { a: { x: { points: [[3, 0.5, 0, 0.12346]] } }, b: { y: { spots: [[0, 1, 0, 1]] } } },
+    });
   });
 });

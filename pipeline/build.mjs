@@ -81,7 +81,7 @@ import {
   pickEffects,
   parseFactionGroups,
 } from './lib/hologramEffects.mjs';
-import { pickPointLights, unflownProblems } from './lib/hologramPointLights.mjs';
+import { ownWaves, pickPointLights, unflownProblems, wavesEntry } from './lib/hologramPointLights.mjs';
 import { derivedParts, derivedSpins } from './lib/hologramDerived.mjs';
 import { gatherRiders, riderEntries } from './lib/hologramRiders.mjs';
 import {
@@ -659,6 +659,7 @@ const {
   spotCones,
   planeLights,
   lightInners,
+  lightWaves,
   riders: lampRiders,
   problems: pointLightProblems,
 } = await pickPointLights({
@@ -1375,6 +1376,7 @@ const pointConesInSiege = conesOf(pointLightsInSiege, siegeLit.pointCones);
 const spotLightsInSiege = changed(siegeLit.spotLights, spotLights);
 const spotConesInSiege = conesOf(spotLightsInSiege, siegeLit.spotCones);
 const lightInnersInSiege = changed(siegeLit.lightInners, lightInners);
+const wavesInSiege = changed(siegeLit.lightWaves, lightWaves);
 const riderSets = {};
 for (const [key, entry] of Object.entries(riders)) {
   const text = JSON.stringify(entry);
@@ -1458,6 +1460,8 @@ const byHull = {
   planeLights,
   lightInners,
   lightInnersInSiege,
+  lightWaves,
+  lightWavesInSiege: wavesInSiege,
   smartLights,
   opaqueParts,
 };
@@ -1471,7 +1475,10 @@ const lookOf = (key) => {
       ])
     ),
     ...Object.fromEntries(
-      Object.entries(byHull).map(([field, map]) => [field, map[hull]?.[faction]])
+      Object.entries(byHull).map(([field, map]) => [
+        field,
+        field.startsWith('lightWaves') ? ownWaves(map[hull]?.[faction]) : map[hull]?.[faction],
+      ])
     ),
   };
 };
@@ -1567,6 +1574,8 @@ await writeFile(
     spotConesInSiege,
     lightInners,
     lightInnersInSiege,
+    lightWaves: wavesEntry(lightWaves),
+    lightWavesInSiege: wavesEntry(wavesInSiege),
     lookLights,
     fog,
     fogInWarp,

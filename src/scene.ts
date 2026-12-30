@@ -425,6 +425,12 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, worn.points.block);
   };
+  const swayLights = (worn: PaintLook, seconds: number) => {
+    const { live: waves, hues } = worn.points;
+    if (!waves?.apply(live.animating ? seconds : 0)) return;
+    gl.bindBuffer(gl.UNIFORM_BUFFER, worn.pointBuffer);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, hues.byteOffset, hues);
+  };
   const placeLamps = (posed: Posed) => {
     lastPosed = posed;
     for (const worn of [look, before]) {
@@ -505,7 +511,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         planeLights,
         extra,
         { ...inners, extra: extraInners },
-        spotCones
+        spotCones,
+        skin.lightWaves
       ),
       siege: siege
         ? packPointLights(
@@ -525,7 +532,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
             {
               spots: siege.spotLights === undefined ? spotCones.spots : siege.spotCones,
               riders: siege.riderLamps ? siege.riderLampCones : spotCones.riders,
-            }
+            },
+            siege.lightWaves
           )
         : null,
     });
@@ -806,7 +814,11 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   const draw = (eye: Eye, seconds = 0) => {
     glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
     time = seconds;
-    for (const worn of [look, before]) if (worn !== null) lightSiege(worn, sieging.at(seconds));
+    for (const worn of [look, before]) {
+      if (worn === null) continue;
+      lightSiege(worn, sieging.at(seconds));
+      swayLights(worn, seconds);
+    }
     const shifting = layersMoving(seconds);
     const turretsShifting = turrets.moving(seconds);
     turrets.pose(seconds, live.animating ? seconds : null);
