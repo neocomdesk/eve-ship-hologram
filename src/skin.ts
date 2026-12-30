@@ -20,6 +20,7 @@ import {
   withFired,
   type EmitterSet,
 } from './emitters.ts';
+import { isLines } from './lines.ts';
 import type { GlowSet } from './glows.ts';
 import type { MoveEntry } from './moves.ts';
 import type { LightInners, LightWaves } from './pointLights.ts';
@@ -919,6 +920,10 @@ export async function loadSkin(
     traffic: (set.traffic ?? []).flatMap((flight) => {
       const map = found([flight.map]);
       return map ? [{ ...flight, map: map[0]! }] : [];
+    }),
+    lines: (set.lines ?? []).flatMap((line) => {
+      const map = isLines(line) ? found([line.map]) : null;
+      return map ? [{ ...line, map: map[0]! }] : [];
     }),
   });
   const effects = effectLoad.sets.map(drawn);

@@ -2,6 +2,7 @@ import { applyPulse, EFFECT_VERTEX_FLOATS, FLARE_FLOATS, layerOffsets, packEffec
 import { addingLight, createDepthCopy, createProgram, createTextureMemo, } from "./gl.js";
 import { createLive, flareWrites, layerWrites } from "./live.js";
 import { loopAt } from "./motion.js";
+import { createLines } from "./lineLayer.js";
 import { createTraffic } from "./trafficLayer.js";
 import { cubeShaders, volumeShaders } from "./deepShaders.js";
 import { hazeShaders, motionShaders, twoColorShaders } from "./motionShaders.js";
@@ -134,6 +135,7 @@ export function createEffectLayer(gl, sky) {
     const cubed = createProgram(gl, cubeShaders);
     const volumed = createProgram(gl, volumeShaders);
     const traffic = createTraffic(gl, ...TRAFFIC_UNITS);
+    const lines = createLines(gl, TRAFFIC_UNITS[0]);
     const located = (program, names) => Object.fromEntries(names.map((name) => [name, program.uniform(name)]));
     const onTwoColor = located(twoColor, TWO_COLOR_UNIFORMS);
     const onHaze = located(hazed, HAZE_UNIFORMS);
@@ -385,7 +387,7 @@ export function createEffectLayer(gl, sky) {
         gl.uniform2fv(at.offsets2, layerOffsets({ ...half, clamp: false }, time));
     };
     return {
-        programs: [mesh, flare, glass, motion, twoColor, hazed, cubed, volumed, traffic.program],
+        programs: [mesh, flare, glass, motion, twoColor, hazed, cubed, volumed, traffic.program, lines.program],
         setSun(towards) {
             gl.useProgram(glass.program);
             gl.uniform3fv(glass.uniform('keyDirection'), towards);
@@ -432,13 +434,15 @@ export function createEffectLayer(gl, sky) {
                 })),
             ]);
             traffic.set(packed.traffic, (image) => textures.of(image));
+            lines.set(packed.lines, (image) => textures.of(image));
             flareRuns = packed.flareRuns;
         },
         draw(select, time, fill, warp = 0, under = false, siege = 0, flight) {
             const chosen = layers.filter(({ solid, blended }) => (solid || blended) === under);
             const flaring = under ? 0 : flareCount;
             const flying = under ? 0 : traffic.sets;
-            if (chosen.length === 0 && flaring === 0 && flying === 0)
+            const ribbons = under ? 0 : lines.sets;
+            if (chosen.length === 0 && flaring === 0 && flying === 0 && ribbons === 0)
                 return;
             follow(time);
             addingLight(gl, true);
@@ -548,6 +552,10 @@ export function createEffectLayer(gl, sky) {
             if (flying > 0) {
                 select(traffic.program);
                 traffic.draw(time, (kind) => fill * warpWeight(kind, warp, siege, flight), PLANE_COVER);
+            }
+            if (ribbons > 0) {
+                select(lines.program);
+                lines.draw((kind) => fill * warpWeight(kind, warp, siege, flight), PLANE_COVER);
             }
             if (flaring > 0) {
                 gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);

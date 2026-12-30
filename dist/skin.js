@@ -6,6 +6,7 @@ import { readBanners } from "./banners.js";
 import { readBoosters } from "./boosters.js";
 import { particleFiles, readFlames, readFog } from "./fog.js";
 import { emitterFiles, readEmitters, withEmitterMaps, withFired, } from "./emitters.js";
+import { isLines } from "./lines.js";
 import { readLookLights, wornLights } from "./lookLights.js";
 import { readSpotlights } from "./spotlights.js";
 import { fixedColors, fixedEffect } from "./materialFixes.js";
@@ -535,6 +536,10 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         traffic: (set.traffic ?? []).flatMap((flight) => {
             const map = found([flight.map]);
             return map ? [{ ...flight, map: map[0] }] : [];
+        }),
+        lines: (set.lines ?? []).flatMap((line) => {
+            const map = isLines(line) ? found([line.map]) : null;
+            return map ? [{ ...line, map: map[0] }] : [];
         }),
     });
     const effects = effectLoad.sets.map(drawn);

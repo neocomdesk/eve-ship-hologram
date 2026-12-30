@@ -107,6 +107,14 @@ describe('packEffects', () => {
     expect(packed!.rates[0]).toBe(0.5);
   });
 
+  it('carries the circles of a set with its kind, and refuses a row that is short', () => {
+    const lines = [{ map: 'g', rows: [Array(15).fill(1)] }];
+    const read = readEffectDraws({ meshes: [], layers: [], flares: [], lines });
+    expect(packEffects([{ ...read!, warp: 2 }]).lines).toEqual([{ ...lines[0], warp: 2 }]);
+    const short = [{ map: 'g', rows: [[1]] }];
+    expect(readEffectDraws({ meshes: [], layers: [], flares: [], lines: short })).toBeNull();
+  });
+
   it('draws what is dark at rest as a set of its own', () => {
     const spares = { meshes: [], layers: [], flares: [[1, 2]] };
     const sets = withSpares([{ group: 'a', meshes: [], layers: [], flares: [], spares }]);

@@ -1,6 +1,7 @@
 import { PARTICLE_CLASSES, parseFirst } from './hologramEffectFile.mjs';
 import { evaluate } from './hologramExpression.mjs';
 import { localOf, pastList, ridden, rideOf } from './hologramPointLights.mjs';
+import { lineSetRows } from './hologramLines.mjs';
 import { markClocks, markPulses } from './hologramPulses.mjs';
 import { cross } from './hologramSpins.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
@@ -607,6 +608,7 @@ export function effectDraws(root, placement = {}, states, parts) {
   const halos = [];
   const turned = [];
   const traffic = [];
+  const lines = [];
   const opaques = [];
   const distortion = [];
   const skipped = [];
@@ -746,6 +748,11 @@ export function effectDraws(root, placement = {}, states, parts) {
         const axes = sides.map((side) => side.map((value) => value * reach));
         turned.push({ at: rowOf(world, 3), axes, light, ...riding, ...gentle });
       }
+    } else if (node.class === 'EveChildLineSet') {
+      const { lines: drawn, skipped: why } = lineSetRows(node, world);
+      skipped.push(...why);
+      if (drawn && (part > 0 || halo || modifiers.length > 0)) skipped.push('lines that move or turn');
+      else if (drawn) lines.push({ ...drawn, later: true });
     } else if (node.class !== 'EveChildContainer') {
       if (node.class !== SMART_LIGHT_SET) skipped.push(`a ${node.class}`);
       return;
@@ -753,7 +760,7 @@ export function effectDraws(root, placement = {}, states, parts) {
     for (const child of node.objects ?? []) walk(child, world, part, loose, fading, spare);
   };
   walk(placed, IDENTITY);
-  const found = { layers, flares, halos, turned, distortion, traffic, opaques };
+  const found = { layers, flares, halos, turned, distortion, traffic, lines, opaques };
   return { ...found, skipped: [...new Set(skipped)], lights, visits };
 }
 
@@ -769,7 +776,7 @@ export function parseFactionGroups(bytes) {
 
 export const listed = (names) => `${names.length} hulls (${names.slice(0, 3).join(', ')})`;
 
-const DRAWN_LISTS = ['layers', 'flares', 'halos', 'turned', 'distortion', 'traffic'];
+const DRAWN_LISTS = ['layers', 'flares', 'halos', 'turned', 'distortion', 'traffic', 'lines'];
 
 export async function pickEffects({
   reader,
