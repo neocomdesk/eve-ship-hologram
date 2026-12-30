@@ -44,7 +44,7 @@ export type {
   PatternBlend,
   SkinDesign,
 } from './designs.ts';
-export type { ActiveModules, ModuleFit, ModuleGroup, ModuleKind } from './modules.ts';
+export type { ActiveModules, MissileSpeeds, ModuleFit, ModuleGroup, ModuleKind } from './modules.ts';
 export { STANCE_KINDS, type StanceKind } from './stances.ts';
 
 export type { SkinTransition } from './skinSwitch.ts';

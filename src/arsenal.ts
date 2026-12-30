@@ -6,7 +6,7 @@ import type { GunRig } from './gunRig.ts';
 import { lineOfFire, type Solid } from './lineOfFire.ts';
 import { createMissileLayer } from './missileLayer.ts';
 import type { ActiveModule } from './moduleLooks.ts';
-import type { Arms } from './modules.ts';
+import type { Arms, MissileSpeeds } from './modules.ts';
 import type { PointGlow } from './pointLights.ts';
 import type { Posed } from './pose.ts';
 import { createShipBeams } from './shipBeams.ts';
@@ -53,6 +53,7 @@ export function createArsenal(
   let placed: PlacedTurrets[] = [];
   let rigs = new Map<LoadedTurret, GunRig[]>();
   let slots: ReadonlySet<number> = new Set();
+  let speeds: MissileSpeeds | undefined;
   let shots: Shot[] = [];
   let stretches: ReturnType<typeof createStretchLayer> | null = null;
   const beams = createBeamLayer(batch, hull);
@@ -66,7 +67,7 @@ export function createArsenal(
     place(next: PlacedTurrets[]) {
       placed = next;
       battery = manned();
-      battery.want(slots);
+      battery.want(slots, speeds);
       rigs = new Map();
       shots = [];
       layer.aim(null);
@@ -95,9 +96,10 @@ export function createArsenal(
       }
       rigs.set(turret, taken);
     },
-    want(next: ReadonlySet<number>) {
+    want(next: ReadonlySet<number>, flown?: MissileSpeeds) {
       slots = next;
-      battery.want(next);
+      speeds = flown;
+      battery.want(next, flown);
     },
     run(modules: readonly ActiveModule[], moving: boolean) {
       running.run(modules, moving);

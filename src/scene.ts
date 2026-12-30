@@ -37,7 +37,7 @@ import { createPlaneLayer } from './planeLayer.ts';
 import { createArsenal } from './arsenal.ts';
 import { createCloak, type CloakLook, type Veil } from './cloak.ts';
 import { createCloakLayer } from './cloakLayer.ts';
-import type { Arms } from './modules.ts';
+import type { Arms, MissileSpeeds } from './modules.ts';
 import { createTurretLayer } from './turretLayer.ts';
 import type { LoadedTurret, PlacedTurrets } from './turretLoad.ts';
 import {
@@ -1199,8 +1199,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     arm(turret: LoadedTurret, arms: Arms) {
       arsenal.arm(turret, arms);
     },
-    setGuns(slots: ReadonlySet<number>) {
-      arsenal.want(slots);
+    setGuns(slots: ReadonlySet<number>, speeds?: MissileSpeeds) {
+      arsenal.want(slots, speeds);
     },
     setModules(modules: readonly ActiveModule[], animate: boolean) {
       fitted.run(modules, live.animating);

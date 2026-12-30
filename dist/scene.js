@@ -1046,8 +1046,8 @@ export function createScene(gl, { hull, whole }, ghost) {
         arm(turret, arms) {
             arsenal.arm(turret, arms);
         },
-        setGuns(slots) {
-            arsenal.want(slots);
+        setGuns(slots, speeds) {
+            arsenal.want(slots, speeds);
         },
         setModules(modules, animate) {
             fitted.run(modules, live.animating);

@@ -4,7 +4,7 @@ import type { Eye } from './camera.js';
 import type { ActiveModule } from './moduleLooks.js';
 import type { Files } from './load.js';
 import type { Logos } from './banners.js';
-import type { Arms } from './modules.js';
+import type { Arms, MissileSpeeds } from './modules.js';
 import type { LoadedTurret, PlacedTurrets } from './turretLoad.js';
 import { type IdlePose, type Skin } from './skin.js';
 import { type SunPosition } from './sun.js';
@@ -74,7 +74,7 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole }:
     setSweep(value: number, layers?: number): void;
     setTurrets(placed: PlacedTurrets[]): void;
     arm(turret: LoadedTurret, arms: Arms): void;
-    setGuns(slots: ReadonlySet<number>): void;
+    setGuns(slots: ReadonlySet<number>, speeds?: MissileSpeeds): void;
     setModules(modules: readonly ActiveModule[], animate: boolean): void;
     setThrottle(on: boolean, animate: boolean, seconds: number): void;
     setEmblems(logos: Logos): void;

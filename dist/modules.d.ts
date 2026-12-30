@@ -5,9 +5,11 @@ import type { HighSlots } from './turrets.js';
 import type { Spark } from './sparks.js';
 import { type Weapon } from './weapon.js';
 export type ModuleKind = 'guns' | ToolKind | BeamKind | ShipKind;
+export type MissileSpeeds = Readonly<Record<number, number>>;
 export interface ActiveModules {
     slots?: ReadonlyArray<number>;
     modules?: ReadonlyArray<number>;
+    speeds?: MissileSpeeds;
 }
 export interface ModuleGroup {
     kind: ModuleKind;

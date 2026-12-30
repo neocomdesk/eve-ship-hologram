@@ -1,4 +1,5 @@
 import { type GunRig } from './gunRig.js';
+import type { MissileSpeeds } from './modules.js';
 import type { Posed } from './pose.js';
 import { type PlayedStretch, type Weapon } from './weapon.js';
 export type Vec = [number, number, number];
@@ -22,6 +23,7 @@ export interface FiredStretch extends PlayedStretch {
 export interface Shot {
     firing: object;
     weapon: Weapon;
+    speed: number | undefined;
     to: Vec;
     stretches: FiredStretch[];
     since: number;
@@ -42,7 +44,7 @@ export interface BatteryNeeds {
 export type Battery = ReturnType<typeof createBattery>;
 export declare function createBattery(sets: GunSet[], { random, clear }?: BatteryNeeds): {
     add(set: GunSet): GunRig[];
-    want(slots: ReadonlySet<number>): void;
+    want(slots: ReadonlySet<number>, flown?: MissileSpeeds): void;
     hold(on: boolean): void;
     stow(): void;
     readonly busy: boolean;

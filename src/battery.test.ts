@@ -87,6 +87,19 @@ describe('createBattery', () => {
     expect(run(battery, 1.4)).toHaveLength(1);
   });
 
+  it('gives a shot the speed its slot has as it fires, and keeps it', () => {
+    const battery = createBattery([set()]);
+    const shots = (seconds: number) => {
+      run(battery, seconds);
+      return battery.advance(0.05, true, null, () => far);
+    };
+    battery.want(new Set([0]), { 0: 8600 });
+    expect(shots(1.1)).toMatchObject([{ speed: 8600 }]);
+    battery.want(new Set([0]), { 1: 5000 });
+    expect(shots(0.1)).toMatchObject([{ speed: 8600 }]);
+    expect(shots(2.9)[0]!.speed).toBeUndefined();
+  });
+
   it('is at rest at once when stowed', () => {
     const battery = createBattery([set()]);
     battery.want(new Set([0]));

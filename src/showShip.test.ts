@@ -125,18 +125,18 @@ describe('showShip before the full scene exists', () => {
     await vi.waitFor(() => expect(scene.setTurrets).toHaveBeenCalledWith(guns));
     expect(arms).not.toHaveBeenCalled();
     expect(scene.setThrottle).not.toHaveBeenCalled();
-    view.setActive({ slots: [0], modules: [440] }, true);
+    view.setActive({ slots: [0], modules: [440], speeds: { 0: 8600 } }, true);
     await vi.waitFor(() => expect(scene.arm).toHaveBeenCalledTimes(1));
     expect(arms.mock.calls).toEqual([['one']]);
     expect(scene.arm).toHaveBeenCalledWith(guns[0]!.turret, expect.anything());
-    expect(scene.setGuns).toHaveBeenLastCalledWith(new Set([0]));
+    expect(scene.setGuns).toHaveBeenLastCalledWith(new Set([0]), { 0: 8600 });
     expect(scene.setThrottle).toHaveBeenLastCalledWith(true, true, expect.any(Number));
     expect(scene.setModules).toHaveBeenLastCalledWith([expect.objectContaining({ id: 440 })], true);
     view.setActive({}, false);
     await vi.waitFor(() =>
       expect(scene.setThrottle).toHaveBeenLastCalledWith(false, false, expect.any(Number))
     );
-    expect(scene.setGuns).toHaveBeenLastCalledWith(new Set());
+    expect(scene.setGuns).toHaveBeenLastCalledWith(new Set(), undefined);
   });
 
   it('runs what is active from the start, and nothing once aborted', async () => {

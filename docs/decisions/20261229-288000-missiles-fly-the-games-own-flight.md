@@ -22,8 +22,9 @@ _Recorded 2026-12-30._
   light buffer keeps for the hull's edge.
 - **Launchers fire from the turret that faces the target most,** with no check of its arc or of the hull in the way: missiles
   home. A Leviathan's therefore cross the inside of its ring for some eight seconds before they are seen from the front.
-- **Ours: the speed.** It is the most common speed among the published missiles of the group, with no skills and no choice of
-  ammunition. A pilot's skills and hull raise it, so a recorded volley climbs away faster after its coast: a Drake's
+- **Ours: the speed.** Unless the page gives one for the slot (`speeds` of `setActive`), it is the most common speed among the
+  published missiles of the group, with no skills and no choice of ammunition. It is keyed by slot, since two launchers of a
+  type can hold different charges, and taken as the launcher fires. A pilot's skills and hull raise it, so a recorded volley climbs away faster after its coast: a Drake's
   heavy missiles fit about twice the listed speed best.
 - **Ours: the target** is the shared point of `src/target.ts`, not a damage locator on a ship. The missile's ball starts at the
   ship's centre and keeps one speed.

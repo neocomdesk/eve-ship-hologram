@@ -229,7 +229,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     };
     const runGuns = () => withScene((full) => {
         const firing = new Set(running.slots);
-        full.setGuns(firing);
+        full.setGuns(firing, running.speeds);
         wake();
         armGuns(full, firing).catch(console.error);
     });

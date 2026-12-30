@@ -1,5 +1,5 @@
 import { addingLight, createProgram, createTexture, createVolume, depthCopy } from "./gl.js";
-import { launchMissile, MISSILE_MAPS, PUFF_FLOATS, puffsAlong, turnedFrom, } from "./missile.js";
+import { atSpeed, launchMissile, MISSILE_MAPS, PUFF_FLOATS, puffsAlong, turnedFrom, } from "./missile.js";
 import { missileLightShaders, missileShaders, trailShaders } from "./missileShaders.js";
 import { createPuffRing } from "./puffs.js";
 const CAPACITY = 16384;
@@ -57,7 +57,7 @@ export function createMissileLayer(gl, { centre, size }, random = Math.random) {
             taken += count;
         }
     };
-    const launch = ({ firing, weapon, to, stretches }) => {
+    const launch = ({ firing, weapon, speed, to, stretches }) => {
         const stock = stocks.get(weapon);
         if (!stock)
             return;
@@ -69,7 +69,7 @@ export function createMissileLayer(gl, { centre, size }, random = Math.random) {
             gone.add(stretch);
             flying.push({
                 stock,
-                flight: launchMissile(stock.missile, { from, facing }, to, random),
+                flight: launchMissile(atSpeed(stock.missile, speed), { from, facing }, to, random),
                 carried: stock.smokes.map(() => 0),
             });
         }

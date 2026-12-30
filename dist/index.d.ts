@@ -7,7 +7,7 @@ export type { HologramUrls } from './ships.js';
 export type { Emblems, LogoKinds } from './banners.js';
 export type { SkinChoice } from './paints.js';
 export type { DesignGap, DesignPattern, DesignRefusal, DesignReport, PatternBlend, SkinDesign, } from './designs.js';
-export type { ActiveModules, ModuleFit, ModuleGroup, ModuleKind } from './modules.js';
+export type { ActiveModules, MissileSpeeds, ModuleFit, ModuleGroup, ModuleKind } from './modules.js';
 export { STANCE_KINDS, type StanceKind } from './stances.js';
 export type { SkinTransition } from './skinSwitch.js';
 import type { SkinTransition } from './skinSwitch.js';

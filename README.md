@@ -206,7 +206,7 @@ reveal from the hologram always uses `'blocks'`.
   game's: `DIRT.cleanest` (-2, just cleaned; the game leaves a third of the grime on), `DIRT.usual` (0, the fitting
   window) and `DIRT.dirtiest` (0.7, where a ship never cleaned ends up). A level beyond them stops at the nearest.
   Loads nothing. A hull without dirt stays as it is (see `hasDirt`).
-- `setActive({ slots?, modules? }, animate = options.animate)`: the fitted modules that are running now.
+- `setActive({ slots?, modules?, speeds? }, animate = options.animate)`: the fitted modules that are running now.
   `slots` holds high slot numbers (`0` is the first), `modules` type IDs. Each call replaces the whole set, so
   `setActive({})` stops everything, and a group from `modulesFor` can be passed as it is.
   - A slot with a turret: its turrets follow a point that circles the ship far away, and one of the slot's turrets
@@ -222,8 +222,9 @@ reveal from the hologram always uses `'blocks'`.
     beam from the edge of the hull to the same point. Two of one type show one beam. Warp, a cloak and
     `animate: false` hide them, and they fade over half a second when switched off.
   - A missile launcher looses its missiles at that point. Each leaves its tube in a flash of its launcher, turns and flies
-    there with its flame and smoke, at the speed most missiles of its size have, and is gone when it arrives: no explosion is drawn. Missiles
-    already flying finish after the launcher is switched off, but a jump to warp takes them
+    there with its flame and smoke, at the speed most missiles of its size have, or at the one `speeds` gives its high slot in metres a second
+    (`{ slots: [0], speeds: { 0: 8600 } }`, the pilot's own for the loaded charge), and is gone when it arrives: no explosion is drawn. Missiles
+    already flying keep their speed and finish after the launcher is switched off, but a jump to warp takes them
     away; a cloak does not, as in the game.
   - An afterburner or microwarpdrive: the engines burn at full and light the hull around them more.
   - A shield booster lights bands in the ship's shield in its race's colours at the start of each cycle, and a shield
