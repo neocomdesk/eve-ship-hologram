@@ -319,7 +319,17 @@ export function createScene(gl, { hull, whole }, ghost) {
         worn.pointCount = worn.points.count;
         if (lastPosed !== null)
             placeRiderLamps(worn.points, lastPosed, hull.centre, hull.size);
-        worn.pointTable.write(lightGrid, worn.points);
+        worn.pointsStale = true;
+    };
+    const swayLights = (worn, seconds) => {
+        if (worn.points.live?.apply(live.animating ? seconds : 0))
+            worn.pointsStale = true;
+    };
+    const sendLights = (worn) => {
+        if (!worn.pointsStale)
+            return;
+        worn.pointsStale = false;
+        worn.pointTable.write(lightGrid, worn.points, worn.pointCount);
     };
     const placeLamps = (posed) => {
         lastPosed = posed;
@@ -327,7 +337,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             if (worn === null || worn.points.riders.length === 0)
                 continue;
             placeRiderLamps(worn.points, posed, hull.centre, hull.size);
-            worn.pointTable.write(lightGrid, worn.points, worn.pointCount);
+            worn.pointsStale = true;
         }
     };
     const poseSpins = (posed, seconds, now = seconds) => {
@@ -392,7 +402,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         const engineLamps = skin.boosters ? boosterLamps(skin.boosters, hull.size, BOOSTER_ALWAYS_ON) : [];
         const inners = { ...skin.lightInners, riders: skin.riderLampInners };
         const packedWith = (extra, extraInners) => ({
-            rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra, { ...inners, extra: extraInners }, spotCones),
+            rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra, { ...inners, extra: extraInners }, spotCones, skin.lightWaves),
             siege: siege
                 ? packPointLights(siege.pointLights ?? pointLights, siege.pointLights === undefined ? pointCones : siege.pointCones, siege.spotLights ?? spotLights, siege.riderLamps ?? riderLamps, planeLights, extra, {
                     points: (siege.pointLights === undefined ? inners : siege.lightInners)?.points,
@@ -403,7 +413,7 @@ export function createScene(gl, { hull, whole }, ghost) {
                 }, {
                     spots: siege.spotLights === undefined ? spotCones.spots : siege.spotCones,
                     riders: siege.riderLamps ? siege.riderLampCones : spotCones.riders,
-                })
+                }, siege.lightWaves)
                 : null,
         });
         const engineInners = Array(engineLamps.length / LIGHT_FLOATS).fill(ENGINE_LAMP);
@@ -411,7 +421,6 @@ export function createScene(gl, { hull, whole }, ghost) {
         const bannerLights = skin.banners ?? { lights: [], inners: [] };
         const { rest: points, siege: siegePoints } = packed(banners.lights(bannerLights));
         const pointTable = createLightTable(gl, LIGHT_UNIT);
-        pointTable.write(lightGrid, points);
         const pattern = createPatterns(gl, programs.skin, openEverywhere);
         pattern.set(skin.pattern);
         return {
@@ -432,6 +441,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             finishes: (skin.finishes?.sets ?? []).map((set) => set && { ...set, maps: set.maps.map((map) => createTexture(gl, [map])) }),
             pointCount: points.count,
             pointTable,
+            pointsStale: true,
             points,
             restPoints: points,
             siegePoints,
@@ -449,7 +459,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         worn.pointsAt = 0;
         worn.points = rest;
         worn.pointCount = worn.points.count;
-        worn.pointTable.write(lightGrid, worn.points);
+        worn.pointsStale = true;
     };
     const dropLook = (worn) => {
         if (worn === null)
@@ -726,7 +736,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             if (worn === null)
                 continue;
             worn.pointCount = addGlows(worn.points, glows);
-            worn.pointTable.write(lightGrid, worn.points, worn.pointCount);
+            worn.pointsStale = true;
         }
     };
     const runGuns = (elapsed, unfolding) => {
@@ -752,9 +762,12 @@ export function createScene(gl, { hull, whole }, ghost) {
         const elapsed = Math.min(LONGEST_STEP, Math.max(0, seconds - time));
         glowClock += Math.max(0, seconds - time) * (1 - warping.body(seconds));
         time = seconds;
-        for (const worn of [look, before])
-            if (worn !== null)
-                lightSiege(worn, sieging.at(seconds));
+        for (const worn of [look, before]) {
+            if (worn === null)
+                continue;
+            lightSiege(worn, sieging.at(seconds));
+            swayLights(worn, seconds);
+        }
         const shifting = layersMoving(seconds);
         const turretsShifting = turrets.moving(seconds);
         turrets.pose(seconds, live.animating ? seconds : null);
@@ -767,6 +780,9 @@ export function createScene(gl, { hull, whole }, ghost) {
         veil = cloak.veil();
         const gunsMoved = runGuns(elapsed, turretsShifting);
         shineGuns();
+        for (const worn of [look, before])
+            if (worn !== null)
+                sendLights(worn);
         if (colors !== null &&
             (hullPosed || turretsShifting || turretsPending || gunsMoved || shadowStale))
             renderShadow();

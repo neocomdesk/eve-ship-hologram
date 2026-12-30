@@ -32,4 +32,3 @@ _Recorded 2026-12-14. Closes the spotlight and lamp gaps of the 2026-12-14 lit-s
   none of these lights. The shader's light block grows by one vector a light (the cone).
 - **Checked on** the Orca (hangar glow under the hull, intensity 15), Megathron, Typhoon, Raven, Rifter and
   Perseverance, before and after; only `spotLights` differs in the build.
-- **Not done.** The blink and noise of a light are held at their mean.

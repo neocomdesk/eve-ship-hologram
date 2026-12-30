@@ -2,6 +2,7 @@ import {
   AT_REST,
   compose,
   multiply,
+  restActions,
   restEffect,
   scalarAt,
   sourceAt,
@@ -17,6 +18,8 @@ const GPU_EMITTER = /^Tr2Gpu(Unique|Shared)Emitter$/;
 const LOCAL_LOCATORS = 0;
 const LOCATOR_SET = 1;
 const SPHERE_CURVE = 0;
+const ALL_AT_ONCE = 2;
+const CYCLE = 1;
 const STATE_TIME = /StateTime\(\)\s*>\s*([\d.]+)/;
 const MAX_STATES = 16;
 const TICK = 0.005;
@@ -244,7 +247,8 @@ function placesOf(node, { locatorSets, radius }) {
 }
 
 function burstsOf(node, frame, schedule, hull) {
-  if ((node.triggerMethood ?? SPHERE_CURVE) !== SPHERE_CURVE) return [];
+  const method = node.triggerMethood ?? SPHERE_CURVE;
+  if (method !== SPHERE_CURVE && method !== ALL_AT_ONCE) return [];
   const source = node.effect?.source;
   if (!source) return [];
   const [low, high] = [node.randScaleMin ?? 1, node.randScaleMax ?? 1];
@@ -252,11 +256,12 @@ function burstsOf(node, frame, schedule, hull) {
   const curve = node.triggerSphereRadiusCurve;
   const length = curve?.keys?.at(-1)?.time ?? 0;
   const waits = node.replayAfterDelay ? (node.stopToClearDelay ?? 0) : 0;
-  const cleared = node.skipCleanup ? Infinity : length + waits;
+  const cleared = node.skipCleanup || method === ALL_AT_ONCE ? Infinity : length + waits;
   const { locators, reach } = placesOf(node, hull);
   const bindings = bindingsOf(source);
   return locators.flatMap((locator) => {
-    const fired = reachedAt(curve, Math.hypot(...locator.position), reach);
+    const fired =
+      method === ALL_AT_ONCE ? 0 : reachedAt(curve, Math.hypot(...locator.position), reach);
     if (fired === null) return [];
     const placed = multiply(compose(scaling, locator.rotation, locator.position), frame);
     const until = Math.min(schedule.shown, cleared) - fired;
@@ -271,6 +276,9 @@ function burstsOf(node, frame, schedule, hull) {
   });
 }
 
+const isShown = ({ path }) =>
+  path.every(({ display }) => display !== false && display !== 0);
+
 function placedNodes(root, placement) {
   const nodes = [];
   const visit = (node, path, under) => {
@@ -283,6 +291,49 @@ function placedNodes(root, placement) {
   };
   visit(root, [], compose());
   return nodes;
+}
+
+function pulsesOf(binding, length) {
+  const rate = rateOf(binding);
+  const ends = [];
+  for (let time = TICK; time <= length + TICK / 2; time += TICK)
+    if (rate(Math.min(time, length) - TICK) !== 0 && (time > length - TICK || rate(time) === 0))
+      ends.push(Math.min(time, length));
+  return ends;
+}
+
+function standingPulses(nodes) {
+  const plays = nodes
+    .flatMap(({ node }) => node.controllers ?? [])
+    .flatMap((controller) => restActions(controller))
+    .flatMap(({ action }) => (action.class === PLAY && !action.rangeName ? action.curveSetName : []));
+  return nodes
+    .flatMap(({ node }) => node.curveSets ?? [])
+    .filter((set) => set && (set.playOnLoad !== false || plays.includes(set.name)))
+    .flatMap((set) => set.bindings ?? [])
+    .flatMap((binding) => {
+      const { sourceObject: curve, destinationObject, destinationAttribute } = binding ?? {};
+      if (destinationAttribute !== 'trigger' || curve?.extrapolationAfter !== CYCLE) return [];
+      const period = lengthOf(curve);
+      const ends = pulsesOf(binding, period);
+      return ends.map((at, i) => ({
+        target: destinationObject,
+        at,
+        shown: (ends[i + 1] ?? ends[0] + period) - at,
+        period,
+      }));
+    });
+}
+
+export function standingEmitters(root, { locatorSets, radius, placement = null }) {
+  const nodes = placedNodes(root, placement);
+  return standingPulses(nodes).flatMap(({ target, period, ...schedule }) => {
+    const propagator = nodes.find(({ node }) => node === target);
+    if (propagator?.node.class !== PROPAGATOR || target.skipCleanup) return [];
+    if (!isShown(propagator)) return [];
+    const bursts = burstsOf(target, propagator.frame, schedule, { locatorSets, radius });
+    return bursts.map((burst) => ({ ...burst, period }));
+  });
 }
 
 export function firedEmitters(root, { locatorSets, radius, placement = null }) {
@@ -410,7 +461,7 @@ function shownIn(root, options, { played, held }) {
   }
   return {
     nodes,
-    shown: nodes.map(({ path }) => path.every((node) => node.display !== false && node.display !== 0)),
+    shown: nodes.map(isShown),
   };
 }
 

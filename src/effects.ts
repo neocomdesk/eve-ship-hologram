@@ -41,6 +41,7 @@ export interface EffectLayer<Texture> {
   fresnel: number[];
   transforms: number[];
   scrolls: number[];
+  drift?: number[];
   part?: number;
   pulse?: Pulse;
   moves?: Moves;
@@ -58,6 +59,7 @@ export interface EffectLayer<Texture> {
   haze?: number[];
   cube?: EffectCube<Texture>;
   volume?: EffectVolume<Texture>;
+  live?: number[];
 }
 
 export interface EffectGlass<Texture> {
@@ -75,6 +77,7 @@ export interface EffectHalf<Texture> {
   fresnel: number[];
   transforms: number[];
   scrolls: number[];
+  drift?: number[];
 }
 
 export interface EffectCube<Texture> {
@@ -105,6 +108,9 @@ export interface EffectDraws<Texture> {
   turned?: number[][];
   gleams?: number[][];
   distortion?: Distortion<Texture>;
+  signals?: unknown[];
+  flareLive?: number[];
+  spares?: EffectDraws<Texture>;
   warp?: number;
 }
 
@@ -178,6 +184,9 @@ export const warpWeight = (
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
   group: string;
 }
+
+export const withSpares = <Set extends EffectSet<string>>(sets: readonly Set[]): EffectSet<string>[] =>
+  sets.flatMap(({ spares, ...set }) => (spares ? [set, { ...spares, group: set.group }] : [set]));
 
 const numbers = (value: unknown): value is number[] =>
   Array.isArray(value) && value.every((part) => typeof part === 'number');
@@ -303,8 +312,17 @@ export function readEffectDraws(entry: unknown): EffectDraws<string> | null {
   const added = { cubeLayers, volumeLayers };
   const later = { alphaLayers, moreLayers, shadedLayers, insideLayers, ...added };
   const lists = { layers, ...later, traffic, ...rows };
-  const distortion = readDistortion((entry as { distortion?: unknown }).distortion);
-  return { meshes, ...lists, ...(distortion ? { distortion } : {}) } as EffectDraws<string>;
+  const { distortion: bends, signals, flareLive, spares } = entry as Record<string, unknown>;
+  const dark = readEffectDraws(spares);
+  const distortion = readDistortion(bends);
+  return {
+    meshes,
+    ...lists,
+    ...(distortion ? { distortion } : {}),
+    ...(Array.isArray(signals) ? { signals } : {}),
+    ...(numbers(flareLive) ? { flareLive } : {}),
+    ...(dark ? { spares: dark } : {}),
+  } as EffectDraws<string>;
 }
 
 export interface PackedLayer<Texture> {
@@ -347,6 +365,12 @@ export interface PackedLayer<Texture> {
   haze: Float32Array | null;
   cube: PackedCube<Texture> | null;
   volume: PackedVolume<Texture> | null;
+  live: LiveRuns | null;
+}
+
+export interface LiveRuns {
+  signals: readonly unknown[];
+  runs: unknown;
 }
 
 export interface PackedCube<Texture> {
@@ -389,7 +413,11 @@ function volume([a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0]:
   return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
 }
 
-const moving = ({ transforms, scrolls }: { transforms: number[]; scrolls: number[] }): Moving => {
+const moving = ({
+  transforms,
+  scrolls: still,
+  drift: scrolls = still,
+}: Pick<EffectHalf<unknown>, 'transforms' | 'scrolls' | 'drift'>): Moving => {
   const scroll = (from: number) =>
     Float32Array.from(
       { length: MAPS * 2 },
@@ -450,6 +478,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
   flares: Float32Array<ArrayBuffer>;
   flareCount: number;
   flareRuns: number[];
+  flareLive: (LiveRuns & { row: number })[];
   traffic: (TrafficDraw<Texture> & { warp: number })[];
 } {
   const sets = KINDS.flatMap((kind) => given.filter((set) => (set.warp ?? 0) === kind));
@@ -506,6 +535,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
         haze: layer.haze ? Float32Array.from(layer.haze) : null,
         cube: packedCube(layer.cube),
         volume: packedVolume(layer.volume),
+        live: set.signals && layer.live ? { signals: set.signals, runs: layer.live } : null,
         pulse: layer.pulse ?? null,
         moves: layer.moves ?? null,
         far: layer.far ?? null,
@@ -523,6 +553,13 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
     ...(set.gleams ?? []),
   ];
   const flares = sets.flatMap(flaresOf);
+  let row = 0;
+  const flareLive = sets.flatMap((set) => {
+    const first = row;
+    row += flaresOf(set).length;
+    const { signals, flareLive: runs } = set;
+    return signals && runs ? [{ signals, runs, row: first }] : [];
+  });
   return {
     vertices,
     indices,
@@ -535,6 +572,7 @@ export function packEffects<Texture>(given: readonly EffectDraws<Texture>[]): {
       flares.flatMap((flare) => Array.from({ length: FLARE_FLOATS }, (_, i) => flare[i] ?? 0))
     ),
     flareCount: flares.length,
+    flareLive,
     traffic: sets.flatMap((set) =>
       (set.traffic ?? []).map((flight) => ({ ...flight, warp: set.warp ?? 0 }))
     ),

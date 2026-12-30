@@ -14,7 +14,9 @@ import {
   sourceAt,
   write,
 } from './hologramEffects.mjs';
+import { fitted, SAMPLE_TIMES, setAt, signalList, tabled } from './hologramLive.mjs';
 import { COLOR_TYPE_NAMES, round4, round5 } from './hologramSkins.mjs';
+import { signalAt } from '../../src/signals.ts';
 import { saturated } from '../../src/lights.ts';
 import { BOOSTER_ALWAYS_ON } from '../../src/shaders.ts';
 import { glowShare } from '../../src/pointLights.ts';
@@ -132,6 +134,61 @@ export function profileSamples(bytes) {
   });
 }
 
+const noiseOf = ({ noiseAmplitude = 0, noiseFrequency, noiseOctaves }) => ({
+  noiseAmplitude,
+  noiseFrequency,
+  noiseOctaves,
+});
+const NOISE_DAMPING = 2;
+export const noiseSignal = ({ noiseFrequency = 1, noiseOctaves = 1 }) => [
+  'noise',
+  ['*', 't', noiseFrequency],
+  NOISE_DAMPING,
+  NOISE_DAMPING,
+  noiseOctaves,
+];
+const noisy = (light) =>
+  light.noiseAmplitude ? { offset: 0, terms: [[noiseSignal(light), 1 / NOISE_MEAN]] } : null;
+const waved = (wave) => (wave ? { wave } : {});
+
+const LEAST_SWING = 0.05;
+export function waveOf(light, live, reach, held) {
+  const noise = light.noiseAmplitude ? noiseSignal(light) : null;
+  const table = tabled([...live.map(({ signal }) => signal), ...(noise ? [noise] : [])]);
+  if (table.length === 0 || !(held > 0)) return null;
+  const loud = noise && signalAt(noise);
+  const levels = SAMPLE_TIMES.map((time) => {
+    const now = { ...light };
+    if (loud) now.noiseAmplitude *= loud(time) / NOISE_MEAN;
+    setAt(live.map((one) => ({ ...one, target: now })), time);
+    return Math.max(...shining(now, reach).light);
+  });
+  if (Math.max(...levels) - Math.min(...levels) < LEAST_SWING * held) return null;
+  const fit = fitted(levels, table);
+  if (!fit) return { unread: true };
+  return { offset: fit.offset / held, terms: [[fit.signal, fit.scale / held]] };
+}
+
+export function joinedWave(one, other) {
+  if (!one.wave && !other.wave) return {};
+  const whole = brightnessOf(one) + brightnessOf(other);
+  const terms = new Map();
+  let offset = 0;
+  for (const lit of [one, other]) {
+    const share = brightnessOf(lit) / whole;
+    const wave = lit.wave ?? { offset: 1, terms: [] };
+    offset += wave.offset * share;
+    for (const [signal, scale] of wave.terms) {
+      const key = JSON.stringify(signal);
+      terms.set(key, [signal, scale * share + (terms.get(key)?.[1] ?? 0)]);
+    }
+  }
+  return { wave: { offset, terms: [...terms.values()] } };
+}
+
+export const wavesOf = (lights) =>
+  lights.flatMap(({ wave }, i) => (wave ? [[i, wave.offset, wave.terms]] : []));
+
 export const glowing = (inner) => (inner > 0 ? { inner } : {});
 
 export function shining(
@@ -141,6 +198,8 @@ export function shining(
     radius = 0,
     innerRadius = 0,
     noiseAmplitude = 0,
+    noiseFrequency,
+    noiseOctaves,
     scaleBrightness = true,
   },
   reach = OWN_SCALE
@@ -152,6 +211,7 @@ export function shining(
     radius: wide,
     light: color.slice(0, 3).map((value) => value * level),
     ...glowing(radius > 0 ? innerRadius / radius : 0),
+    ...waved(noisy({ noiseAmplitude, noiseFrequency, noiseOctaves })),
   };
 }
 
@@ -184,7 +244,7 @@ const written = (light, binding, time, colors, atRest) =>
     binding.offset ?? NO_OFFSET
   );
 
-function settled(light, bound, frame, colors, atRest) {
+function settled(light, bound, frame, colors, atRest, live) {
   const reach = reachOf(frame);
   const samples = bound.length > 0 ? SAMPLES : 1;
   const sum = { at: [0, 0, 0], radius: 0, light: [0, 0, 0] };
@@ -205,6 +265,8 @@ function settled(light, bound, frame, colors, atRest) {
     }
   }
   Object.assign(sum, glowing(sum.radius > 0 ? glow / sum.radius : 0));
+  const wave = live && waveOf(light, live, reach, brightnessOf(sum));
+  Object.assign(sum, wave?.unread ? { unmoved: true } : waved(wave));
   const { lightProfilePath: profile } = light;
   const cone = light.class === SPOT || light.isSpotlight === true;
   if (!profile && !cone) return sum;
@@ -284,13 +346,15 @@ function coloredIn(light, colors) {
   return color ? { ...light, color: saturated(color, light.saturation ?? 1) } : light;
 }
 
-function restLight(light, { bound, steered, blind, sourceless }, frame, colors, states, atRest) {
+function restLight(light, drivers, frame, colors, states, atRest, live) {
+  const { bound, steered, blind, sourceless } = drivers;
   if (!light || light.unread) throw new Error('a light it could not read');
   if (blind || sourceless.has(light)) throw new Error(UNREAD_DRIVER);
   const own = bound.filter(({ binding }) => binding.destinationObject === light);
   if (!atRest && (steered.has(light) || own.some(({ binding }) => steered.has(binding))))
     throw new Error('a light driven by what the ship does');
-  return settled(coloredIn(light, colors), own, frame, colors, atRest);
+  const waves = live && (live.get(light) ?? []);
+  return settled(coloredIn(light, colors), own, frame, colors, atRest, waves);
 }
 
 export function restLights(
@@ -301,7 +365,8 @@ export function restLights(
   states,
   atRest = false,
   parts,
-  held
+  held,
+  live
 ) {
   const drivers = restDrivers(partsOf(root), played, held);
   const lights = [];
@@ -330,7 +395,8 @@ export function restLights(
       try {
         const own = lightPart(light?.boneIndex, states, parts, part, frame);
         if (own === null) throw new Error('a light on a moving part');
-        const lit = restLight(light, drivers, frame, colors, states, atRest);
+        const { unmoved, ...lit } = restLight(light, drivers, frame, colors, states, atRest, live);
+        if (unmoved) skipped.add('the change of a light it could not follow, held at its mean');
         if (((light.flags ?? LIGHTS_SURFACES) & LIGHTS_SURFACES) === 0) continue;
         if (lit.radius > 0 && brightnessOf(lit) > 0) lights.push(tagged(lit, own));
       } catch (error) {
@@ -387,7 +453,7 @@ export function spriteLights(sets, colors, groups, states, parts) {
         color,
         brightness: light.intensity ?? 1,
         ...attachedReach(light, item.minScale?.[0] ?? 1),
-        noiseAmplitude: light.noiseAmplitude ?? 0,
+        ...noiseOf(light),
       });
       const at = (item.position ?? ORIGIN).map(
         (value, axis) => value + (light.translation ?? ORIGIN)[axis]
@@ -422,7 +488,7 @@ export function hazeLights(sets, colors, groups, states, parts) {
           color: saturated(colors[name].slice(0, 3), light.saturation ?? 1),
           brightness: (light.intensity ?? 1) * engineGain(item),
           ...attachedReach(light, scale),
-          noiseAmplitude: light.noiseAmplitude ?? 0,
+          ...noiseOf(light),
         });
         if (lit.radius > 0 && brightnessOf(lit) > 0)
           lights.push(
@@ -474,7 +540,7 @@ export function spotlightLights(sets, colors, groups, states, parts) {
         color,
         brightness: (light.intensity ?? 1) * (item.coneIntensity?.[0] ?? 0) * engineGain(item),
         ...attachedReach(light, scale[2], OWN_SCALE),
-        noiseAmplitude: light.noiseAmplitude ?? 0,
+        ...noiseOf(light),
       });
       const spread = [light.outerAngleMultiplier ?? 1, light.innerAngleMultiplier ?? 0.5].map(
         (times) => Math.cos(times * angle)
@@ -569,7 +635,7 @@ export function planeLights(sets, colors, groups, states, parts) {
           color,
           brightness: (light.intensity ?? 1) * (item.blinkMode ? FADE_MEAN : 1),
           ...attachedReach(light, Math.max(...(item.scaling ?? [1]))),
-          noiseAmplitude: light.noiseAmplitude ?? 0,
+          ...noiseOf(light),
         });
         const at = placedIn(
           light.translation ?? ORIGIN,
@@ -592,6 +658,7 @@ export function planeLightEntry(lights, centre, size, cap = POINT_LIGHT_CAP) {
   return {
     dropped: ranked.length - kept.length,
     inners: innersOf(kept),
+    waves: wavesOf(kept),
     entry: kept.flatMap(({ at, radius, light, part = 0 }) => [
       ...at.map((value, axis) => round5((value - centre[axis]) / size)),
       round5(radius / size),
@@ -622,6 +689,7 @@ export function spotLightEntry(lights, centre, size, cap = POINT_LIGHT_CAP) {
     dropped: ranked.length - kept.length,
     faint: lights.length - ranked.length,
     inners: innersOf(kept),
+    waves: wavesOf(kept),
     cones: spotCones(kept),
     entry: kept.flatMap(({ at, radius, light, aim, spread, part }) => [
       ...at.map((value, axis) => round5((value - centre[axis]) / size)),
@@ -639,8 +707,9 @@ function joinLights(lights) {
   for (const lit of lights) {
     const place =
       [...lit.at, lit.radius, lit.inner ?? 0, ...(lit.aim ?? [])].map(round4).join() + lit.profile;
-    const before = joined.get(place)?.light ?? [0, 0, 0];
-    joined.set(place, { ...lit, light: lit.light.map((value, i) => value + before[i]) });
+    const before = joined.get(place);
+    const light = lit.light.map((value, i) => value + (before?.light[i] ?? 0));
+    joined.set(place, { ...lit, light, ...(before ? joinedWave(before, lit) : {}) });
   }
   return [...joined.values()];
 }
@@ -687,6 +756,7 @@ export function pointLightEntry(
     profiled: kept.length - shown.length,
     cones,
     inners: innersOf(shown),
+    waves: wavesOf(shown),
     entry: shown.flatMap(({ at, radius, light }) => [
       ...at.map((value, axis) => round5((value - centre[axis]) / size)),
       round5(radius / size),
@@ -699,16 +769,17 @@ function lightLists({ points, spots, planes }, { centre, size }, cap, mostProfil
   const spotted = spotLightEntry(spots, centre, size, cap);
   const planed = planeLightEntry(planes, centre, size, cap);
   const pointed = pointLightEntry(points, centre, size, cap, mostProfiles);
-  const inners = Object.fromEntries(
-    Object.entries({ points: pointed.inners, spots: spotted.inners, planes: planed.inners }).filter(
-      ([, own]) => own !== null
-    )
-  );
+  const ofKind = (field, shown) => {
+    const own = Object.entries({ points: pointed[field], spots: spotted[field], planes: planed[field] });
+    const kept = own.filter(([, list]) => shown(list));
+    return kept.length > 0 ? Object.fromEntries(kept) : null;
+  };
   return {
     spotted,
     planed,
     pointed,
-    inners: Object.keys(inners).length > 0 ? inners : null,
+    inners: ofKind('inners', (list) => list !== null),
+    waves: ofKind('waves', (list) => list.length > 0),
     past: spotted.dropped + planed.dropped + pointed.dropped + pointed.profiled,
   };
 }
@@ -725,6 +796,7 @@ function everyLight(lit, frame, note) {
     ...(every.spotted.cones ? { spotCones: every.spotted.cones } : {}),
     planeLights: every.planed.entry,
     ...(every.inners ? { lightInners: every.inners } : {}),
+    ...(every.waves ? { lightWaves: ownWaves(every.waves) } : {}),
   };
 }
 
@@ -758,6 +830,7 @@ export async function pickPointLights({
   const spotConesOf = {};
   const planeSetLights = {};
   const lightInners = {};
+  const lightWaves = {};
   const everyLights = {};
   const left = new Map();
   const note = (what, hull) => left.set(what, (left.get(what) ?? new Set()).add(hull));
@@ -832,6 +905,7 @@ export async function pickPointLights({
       if (lists.spotted.cones) (spotConesOf[hull] ??= {})[faction] = lists.spotted.cones;
       if (lists.planed.entry.length > 0) (planeSetLights[hull] ??= {})[faction] = lists.planed.entry;
       if (lists.inners) (lightInners[hull] ??= {})[faction] = lists.inners;
+      if (lists.waves) (lightWaves[hull] ??= {})[faction] = lists.waves;
       if (entry.length > 0) (pointLights[hull] ??= {})[faction] = entry;
       if (cones) (pointCones[hull] ??= {})[faction] = cones;
       if (faint + lists.spotted.faint > 0) note(`too faint to show, under a level of ${POINT_LIGHT_FLOOR}`, hull);
@@ -850,6 +924,7 @@ export async function pickPointLights({
     spotCones: spotConesOf,
     planeLights: planeSetLights,
     lightInners,
+    lightWaves,
     everyLights,
     problems: [...left].map(
       ([what, names]) => `point lights left out on ${listed([...names])}: ${what}`
@@ -861,4 +936,37 @@ export function unflownProblems(what, names, flown) {
   const lost = names.filter((name) => !flown.has(name));
   if (lost.length === 0) return [];
   return [`${what} are switched off for ${lost.join(', ')}, which no ship flies: check the name`];
+}
+
+const five = (value) => Number(value.toPrecision(5));
+
+export function wavesEntry(looks) {
+  const list = signalList();
+  const written = Object.fromEntries(
+    Object.entries(looks).map(([hull, factions]) => [
+      hull,
+      Object.fromEntries(
+        Object.entries(factions).map(([faction, kinds]) => [
+          faction,
+          Object.fromEntries(
+            Object.entries(kinds).map(([kind, waves]) => [
+              kind,
+              waves.map(([light, offset, terms]) => [
+                light,
+                five(offset),
+                ...terms.flatMap(([signal, scale]) => [list.index(signal), five(scale)]),
+              ]),
+            ])
+          ),
+        ])
+      ),
+    ])
+  );
+  return { signals: list.signals, looks: written };
+}
+
+export function ownWaves(kinds) {
+  if (!kinds) return undefined;
+  const { signals, looks } = wavesEntry({ own: { own: kinds } });
+  return { signals, ...looks.own.own };
 }

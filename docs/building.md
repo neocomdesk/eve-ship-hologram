@@ -94,8 +94,8 @@ draw differently, with their cone and glow textures beside them.
 
 `moreLights.<hull>__<faction>` in `skins.json` names `effects/lights-<hull>.<hash>.json`, there only when the hull
 lights itself with more than the 64 lights of a kind, or the 4 light profiles, that `skins.json` lists for released
-viewers. It holds every light, in the shapes of `pointLights`, `pointCones`, `spotLights`, `spotCones`, `planeLights` and
-`lightInners`, and the same again under `siege` when siege changes them. A riders file does the same with `moreLamps`,
+viewers. It holds every light, in the shapes of `pointLights`, `pointCones`, `spotLights`, `spotCones`, `planeLights`,
+`lightInners` and `lightWaves` (with its own `signals`), and the same again under `siege` when siege changes them. A riders file does the same with `moreLamps`,
 `moreLampInners` and `moreLampCones`. A released viewer reads neither. See
 `decisions/20261230-060000-every-light-is-drawn-from-a-list-per-cell.md`.
 
@@ -191,8 +191,8 @@ it; none stops the build.
   `pipeline/lib/hologramHullEffects.mjs` does not draw. `a plane light ...` in the point light notes is a light on a
   plane set item that could not be placed or coloured.
 - `effects drawn without <part> on N hulls (<three of them>)`: the hulls are drawn, less that part. Expected
-  today for the four SoCT hulls: `their flicker, held at its middle value`. Any other part on one of them
-  is a regression. `the light they cast on the hull` prints only for a hull named in
+  today: `their flicker, held still`, for a driver the build could not read or follow. Any other part on one of the
+  four SoCT hulls is a regression. `the light they cast on the hull` prints only for a hull named in
   `POINT_LIGHTS_OFF` (today none) or one whose
   point lights could not be read; every other hull's child-file lights arrive under `pointLights` instead.
 - `point lights are switched off for <names>, which no ship flies: check the name` (or `glow decals are
@@ -267,6 +267,12 @@ it; none stops the build.
   for the dimmest lights past the cap, and for lights `too faint to show`. A light that the ship's state steers
   is drawn as the rest state leaves it, and named only where the file's drivers cannot be read. `a light profile that is not a row of
   16-bit floats` and `a light of more than the 4 light profiles a hull may carry` should not appear.
+- `lightWaves` (and `lightWavesInSiege`) lists how a hull's `pointLights`, `spotLights` and `planeLights` pulse:
+  `signals`, then per hull and faction rows of a light's index, an offset, and pairs of a signal and a scale. In the
+  viewer the smelters of a Raitaru glow in turn, and their light on the plating with them.
+- An effect set with `signals` flickers: `live` on a layer and `flareLive` on the set say which numbers follow which
+  signal, `drift` replaces a layer's `scrolls`, and `spares` holds what is dark at rest
+  (`decisions/20261230-081000-effects-flicker-as-their-curves-say.md`).
 - `pointCones` has an entry for each hull and faction whose kept lights include a lamp with a light profile
   (the Perseverance, `orede1_t2c`, among them): the hull's lamps light a cone on the plating below them.
 - One ship from each faction family still looks right against the in-game render. The colours are CCP's own:

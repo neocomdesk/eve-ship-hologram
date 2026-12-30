@@ -4,6 +4,7 @@ import {
   eventEmitters,
   EVENTS,
   firedEmitters,
+  standingEmitters,
   revealedEmitters,
 } from './lib/hologramPropagators.mjs';
 import { PARTICLE_SYSTEM, surveyEffect, warpPlays } from './lib/hologramParticles.mjs';
@@ -85,8 +86,9 @@ export function createParticleReader(open, exists) {
         const options = { played, warpPlayed, placement: item, rangesLoop };
         for (const row of surveyEffect(root, options))
           rows.push({ file, groups: [...groups], ...row });
-        for (const burst of firedEmitters(root, { locatorSets, radius, placement: item }))
-          fired.push({ groups: [...groups], ...burst });
+        for (const fires of [firedEmitters, standingEmitters])
+          for (const burst of fires(root, { locatorSets, radius, placement: item }))
+            fired.push({ groups: [...groups], ...burst });
         const sieged = { played: siegePlayed, warpPlayed, placement: item, rangesLoop, held: IN_SIEGE };
         for (const row of surveyEffect(parseEffectParts(bytes, PARTICLE_CLASSES), sieged))
           siegeRows.push({ file, groups: [...groups], ...row });

@@ -15,6 +15,10 @@ _Recorded 2026-12-30. Replaces the 64 light cap of `20261215-130000`._
   sent again; then the lists are made again (under 1 ms). A siege change finds the places of both sets once and only
   recolours them. Lights that come and go while playing (muzzle flashes) go in the 64 spare slots past `count` and are
   passed as `write(grid, lights, count)`, which lists again each time.
+- **A pulsing light changes its colour only** (`20261230-082000-pulsing-lights-pulse-with-their-lamps.md`), never its
+  place or reach, so its cells hold for the whole loop and only the light rows are sent, once a frame. What pulses,
+  rides, fades into siege or flashes in one frame is sent together. A hull with no pulsing light, and any hull at
+  `animate: false`, sends nothing.
 - **An engine's light grows up to four times** in reach at full burn, so it is listed at that reach
   (`MOST_ENGINE_GAIN`).
 - **A spot whose cone misses the pixel is skipped** before its highlight is worked out. This is what keeps the

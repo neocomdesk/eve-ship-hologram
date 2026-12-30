@@ -37,8 +37,22 @@ function tokens(text) {
   return found;
 }
 
-export function evaluate(text, { variables = {}, functions: given = {} } = {}) {
-  const functions = { ...BUILT_IN, ...given };
+const NUMBERS = {
+  apply: (sign, a, b) => APPLY[sign](a, b),
+  choose: (test, then, otherwise) => (test === 0 ? otherwise : then),
+};
+
+export function evaluate(text, given = {}) {
+  const value = readExpression(text, {
+    ...given,
+    functions: { ...BUILT_IN, ...given.functions },
+    algebra: NUMBERS,
+  });
+  if (!Number.isFinite(value)) throw new Error(`the expression ${text} has no finite value`);
+  return value;
+}
+
+export function readExpression(text, { variables = {}, functions = {}, algebra }) {
   const list = tokens(text);
   let at = 0;
   const fail = () => new Error(`the expression ${text} cannot be read`);
@@ -65,7 +79,7 @@ export function evaluate(text, { variables = {}, functions: given = {} } = {}) {
     const token = list[at];
     at += 1;
     if (token?.number !== undefined) return token.number;
-    if (token?.sign === '-') return -atom();
+    if (token?.sign === '-') return algebra.apply('*', -1, atom());
     if (token?.sign === '(') {
       const inner = whole();
       if (!takes(')')) throw fail();
@@ -83,7 +97,7 @@ export function evaluate(text, { variables = {}, functions: given = {} } = {}) {
     while (LEVELS[depth].includes(list[at]?.sign)) {
       const { sign } = list[at];
       at += 1;
-      value = APPLY[sign](value, level(depth + 1));
+      value = algebra.apply(sign, value, level(depth + 1));
     }
     return value;
   }
@@ -93,10 +107,9 @@ export function evaluate(text, { variables = {}, functions: given = {} } = {}) {
     const then = whole();
     if (!takes(':')) throw fail();
     const otherwise = whole();
-    return test === 0 ? otherwise : then;
+    return algebra.choose(test, then, otherwise);
   }
   const value = whole();
   if (at !== list.length) throw fail();
-  if (!Number.isFinite(value)) throw new Error(`the expression ${text} has no finite value`);
   return value;
 }
