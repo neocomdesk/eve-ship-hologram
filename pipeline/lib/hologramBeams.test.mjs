@@ -240,6 +240,12 @@ describe('shipBeamDraws', () => {
     expect(phases('EveStretch3')).toEqual({ ...pulse, paced: false, bounds: 1 });
   });
 
+  it('reaches along the back of its art in the old kind, not turned about as for a turret', () => {
+    const { layers } = shipBeamDraws(beam('EveStretch'));
+    const { frame } = layers[0].samples.find(Boolean);
+    expect([frame[10], frame[14]]).toEqual([2, 0.5]);
+  });
+
   it('refuses what is no stretch, or never pulses', () => {
     expect(() => shipBeamDraws({ class: 'EveTransform' })).toThrow('not a stretch');
     expect(() => shipBeamDraws({ ...beam('EveStretch'), curveSets: [] })).toThrow('no pulse');

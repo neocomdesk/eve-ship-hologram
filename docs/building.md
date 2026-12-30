@@ -472,7 +472,7 @@ metres) and `flares`. Each layer and flare has a `place`: its stretch, then 0 fo
 target. `moves` or `rows` hold a row a sample, or one row where nothing changes; `far` and `long` hold what to add with the
 camera 2 km away and with the target at 25 km. See `decisions/20261229-286000-mining-tractor-and-salvage-beams-are-sampled.md`.
 A vorton projector has such a file too, whose layers past the muzzle come from the arc file beside its firing effect, and a
-mutadaptive repairer's has a `hold`: the seconds that repeat once it is open.
+mutadaptive repairer's (470 kB, 100 gzipped) has a `hold`: the seconds that repeat once it is open.
 
 The modules that reach another ship without a turret have the same kind of file in `modules/` (`remoteArmor`, `warpScrambler`
 and so on), with `paced` (one pulse lasts the module's whole cycle, or it repeats at its own pace) and `bounds` (how far out

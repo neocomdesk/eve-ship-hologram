@@ -212,11 +212,13 @@ const holding = (object, placing) => ({
   objects: [{ class: 'EveChildContainer', ...placing, objects: [object] }],
 });
 
-const OLD_PLACINGS = {
+const TURRET_PLACINGS = {
   muzzle: { rotation: [-QUARTER, 0, 0, QUARTER] },
   span: { rotation: [0, 1, 0, 0], translation: [0, 0, 0.5] },
   end: { rotation: [QUARTER, 0, 0, QUARTER] },
 };
+const MODULE_PLACINGS = { ...TURRET_PLACINGS, span: { translation: [0, 0, 0.5] } };
+const TURRET = { phased: phasesOf, placings: TURRET_PLACINGS };
 
 const OBJECTS = { muzzle: 'sourceObject', span: 'stretchObject', end: 'destObject' };
 
@@ -274,7 +276,7 @@ const isStretch = (one) => !!one && !one.unread && STRETCHES.includes(one.class)
 const isLit = ({ samples }) =>
   samples.some((layer) => layer?.color.some((value) => value !== 0));
 
-export function beamDraws(effect, arcs = [], phased = phasesOf) {
+export function beamDraws(effect, arcs = [], { phased, placings } = TURRET) {
   const muzzles = effect?.stretch ?? [];
   const stretches = [...muzzles, ...arcs];
   if (muzzles.length === 0 || !stretches.every(isStretch)) return null;
@@ -287,7 +289,7 @@ export function beamDraws(effect, arcs = [], phased = phasesOf) {
       const object = stretch[name];
       if (!object || object.unread) return [];
       if (place === 'end') object.display = true;
-      const placing = stretch.class === 'EveStretch' ? OLD_PLACINGS[place] : {};
+      const placing = stretch.class === 'EveStretch' ? placings[place] : {};
       return [{ place: [at < muzzles.length ? at : 0, BEAM_PLACES.indexOf(place)], root: holding(object, placing) }];
     })
   );
@@ -325,14 +327,16 @@ export const parseBeam = (bytes, arcs = []) =>
 
 const SHIP_BOUNDS = { EveStretch: 1.2, EveStretch3: 1 };
 
+function pulseOf(_, sets) {
+  const length = round5(lastKeyOf(cycling(sets.find(({ name }) => name === 'play_start'))));
+  if (!(length > 0)) throw new Error('it has no pulse');
+  return { start: [0, length], repeats: true, times: rowTimes(0, length, STEP) };
+}
+
+const MODULE = { phased: pulseOf, placings: MODULE_PLACINGS };
+
 export function shipBeamDraws(stretch) {
-  const draws = beamDraws({ stretch: [stretch] }, [], (_, sets) => {
-    const length = round5(
-      lastKeyOf(cycling(sets.find(({ name }) => name === 'play_start')))
-    );
-    if (!(length > 0)) throw new Error('it has no pulse');
-    return { start: [0, length], repeats: true, times: rowTimes(0, length, STEP) };
-  });
+  const draws = beamDraws({ stretch: [stretch] }, [], MODULE);
   if (!draws) throw new Error('it is not a stretch the viewer draws');
   const { phases } = draws;
   const paced = stretch.class === 'EveStretch';

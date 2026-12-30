@@ -29,6 +29,9 @@ graphics table, the effect files and the engine's public source. All are drawn w
   `remoteBooster` (sensor, tracking), `scanner` (cargo, ship, data and relic analysers), `entosis`.
 - **From the hull's edge.** The client starts them where the way to the target leaves an ellipsoid about the ship: 1.2
   half sizes of its box for `LocatorStretchEffect`, 1 for `EveStretch3`, and its middle on a hull with a side of 10 m or less.
+- **The art of the old kind lies along -z.** `EveStretch::UpdateVisibility` turns the way by an arc from forward here, and uses
+  the muzzle's own transform for a turret. The meshes of all these module files run from 0 to -1, those of the turrets from 0
+  to 1, so the way is placed the other way round for a module.
 - **Pace.** `LocatorStretchEffect` stretches its one pulse over the module's cycle. `EveStretch3` (shield, armour and hull
   repair, target painter) repeats its pulse at its own three seconds.
 - **Ours:** two modules of one type share a beam, as their beams would lie on each other; a beam fades over half a second when
