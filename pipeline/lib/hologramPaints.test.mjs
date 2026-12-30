@@ -207,6 +207,9 @@ describe('patternRows', () => {
   it('is null without a box that has a y and z extent', () => {
     expect(patternRows(undefined)).toBeNull();
     expect(patternRows({ scaling: [1, 0, 1] })).toBeNull();
+    expect(patternRows({ scaling: [1, 1e-40, 1] })).toBeNull();
+    expect(patternRows({ scaling: [1, 1, -1e-9] })).toBeNull();
+    expect(patternRows({ scaling: [0, 1, -1] })).not.toBeNull();
   });
 });
 

@@ -98,6 +98,18 @@ describe('parseDesign', () => {
         }),
       ]),
     ],
+    ...[1e-40, -1e-9, 1e-7].map((x): [string, unknown] => [
+      `a scaling of ${x}, whose inverse a shader cannot hold`,
+      design([
+        pattern(5, 20, {
+          transform: {
+            position: { x: 0, y: 0, z: 0 },
+            rotation: { x: 0, y: 0, z: 0, w: 1 },
+            scaling: { x, y: 1, z: 1 },
+          },
+        }),
+      ]),
+    ]),
     [
       'a position that is not finite',
       design([

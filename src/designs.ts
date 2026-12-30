@@ -1,5 +1,5 @@
 import type { Paint, PatternLayer } from './paints.ts';
-import { patternRows } from './patternRows.ts';
+import { isFlat, patternRows } from './patternRows.ts';
 import type { SkinMaterial, SkinSource } from './skin.ts';
 
 export const PATTERN_BLENDS = ['normal', 'subtract', 'exclusion', 'nested', 'nested_inverted'] as const;
@@ -120,7 +120,7 @@ function patternOf(value: unknown): PlacedPattern {
   const placed = fields(transform);
   const rotation = numbersOf(placed.rotation, ['x', 'y', 'z', 'w']);
   const scaling = numbersOf(placed.scaling, ['x', 'y', 'z']);
-  if (Math.abs(Math.hypot(...rotation) - 1) > UNIT_SLACK || scaling.includes(0)) throw new TypeError();
+  if (Math.abs(Math.hypot(...rotation) - 1) > UNIT_SLACK || scaling.some(isFlat)) throw new TypeError();
   return {
     id: idOf(pattern.id),
     slots: PAINT_SLOTS.map((slot) => flagOf(shown[`slot${slot}`])),

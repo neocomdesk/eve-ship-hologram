@@ -5,6 +5,10 @@ export interface PatternTransform {
   isMirrored?: boolean;
 }
 
+const LEAST_SCALE = 1e-6;
+
+export const isFlat = (scale: number) => Math.abs(scale) < LEAST_SCALE;
+
 function rotationRows([x, y, z, w]: number[]) {
   const [i, j, k, r] = [x!, y!, z!, w!];
   return [
@@ -16,7 +20,7 @@ function rotationRows([x, y, z, w]: number[]) {
 
 export function patternRows(transform: PatternTransform | null | undefined): number[] | null {
   const { position = [0, 0, 0], scaling, rotation = [0, 0, 0, 1], isMirrored } = transform ?? {};
-  if (!scaling || scaling[1] === 0 || scaling[2] === 0) return null;
+  if (!scaling || isFlat(scaling[1]!) || isFlat(scaling[2]!)) return null;
   const turned = rotationRows(rotation);
   const row = (k: number) => {
     const axis = [0, 1, 2].map((i) => turned[i]![k]! / (2 * scaling[k]!));
