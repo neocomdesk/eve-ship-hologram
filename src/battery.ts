@@ -1,4 +1,5 @@
 import { bears, createGunRig, type GunRig } from './gunRig.ts';
+import type { MissileSpeeds } from './modules.ts';
 import type { Posed } from './pose.ts';
 import { loopEnds, lookSeconds, playedLook, type PlayedStretch, type Weapon } from './weapon.ts';
 
@@ -27,6 +28,7 @@ export interface FiredStretch extends PlayedStretch {
 export interface Shot {
   firing: object;
   weapon: Weapon;
+  speed: number | undefined;
   to: Vec;
   stretches: FiredStretch[];
   since: number;
@@ -99,6 +101,7 @@ interface Gun {
   firing: {
     barrel: number;
     since: number;
+    speed: number | undefined;
     ended: number | null;
     checked: number;
     position: number;
@@ -133,6 +136,7 @@ export function createBattery(
   });
   const guns = sets.map(manned);
   let wanted: ReadonlySet<number> = new Set();
+  let speeds: MissileSpeeds = {};
   let held = false;
   let still = true;
   let clock = 0;
@@ -184,6 +188,7 @@ export function createBattery(
     gun.firing = {
       barrel,
       since: clock,
+      speed: speeds[gun.set.slot],
       ended: null,
       checked: clock,
       position: gun.position,
@@ -251,6 +256,7 @@ export function createBattery(
       {
         firing,
         weapon,
+        speed: firing.speed,
         to: target,
         since,
         ended: firing.ended !== null && clock >= firing.ended ? clock - firing.ended : null,
@@ -280,8 +286,9 @@ export function createBattery(
       guns.push(gun);
       return gun.barrels.map(({ rig }) => rig);
     },
-    want(slots: ReadonlySet<number>) {
+    want(slots: ReadonlySet<number>, flown: MissileSpeeds = {}) {
       wanted = slots;
+      speeds = flown;
     },
     hold(on: boolean) {
       held = on;

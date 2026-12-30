@@ -189,6 +189,17 @@ describe('createHologram', () => {
     expect(setBackground).toHaveBeenLastCalledWith(null, true, false);
   });
 
+  it('asks for the studio a transparent background mirrors', async () => {
+    answer();
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587);
+    await view.setBackground('transparent');
+    const asked = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(asked.filter((url) => url.includes('studio'))).toEqual(
+      [0, 1, 2, 3, 4, 5].map((i) => `${BASE}backdrop/studio-${i}.webp`)
+    );
+    expect(setBackground).toHaveBeenLastCalledWith(null, true, true);
+  });
+
   it('does not hold show for the starting sky, and fades it in when it has loaded', async () => {
     answer();
     await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {

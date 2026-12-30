@@ -18,6 +18,13 @@ interface Backdrop {
   clear: boolean;
 }
 
+export interface KeptSky {
+  nebula: WebGLTexture;
+  ready: boolean;
+  backdrop: Backdrop;
+  padding: number;
+}
+
 function blankCube(gl: WebGL2RenderingContext) {
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_CUBE_MAP, texture);
@@ -41,7 +48,8 @@ function blankCube(gl: WebGL2RenderingContext) {
 export function createGhost(
   gl: WebGL2RenderingContext,
   { hull, normalMaps, grid }: Files,
-  clear: boolean
+  clear: boolean,
+  sky: KeptSky | null = null
 ) {
   const programs = {
     nebula: createProgram(gl, nebulaShaders),
@@ -51,7 +59,7 @@ export function createGhost(
   };
   const light = createLightBuffer(gl);
   const textures = {
-    nebula: blankCube(gl),
+    nebula: sky?.nebula ?? blankCube(gl),
     normalMaps: normalMaps.map((image) => createTexture(gl, [image])),
     grid: createTexture(gl, [grid]),
   };
@@ -80,11 +88,17 @@ export function createGhost(
   let pieces: ShownHull = hull;
   let partTriangles = pieces.parts.map(({ triangles }) => triangles);
   let triangleCount = partTriangles.reduce((sum, triangles) => sum + triangles, 0);
-  let backdrop: Backdrop = { sky: null, clear };
+  let backdrop: Backdrop = sky?.backdrop ?? { sky: null, clear };
   let backdropBefore: Backdrop | null = null;
   let backdropFadeStart: number | null = null;
-  let skyReady = false;
-  let padding = 0;
+  let skyReady = sky?.ready ?? false;
+  let padding = sky?.padding ?? 0;
+  const backdropMixAt = (seconds: number) => {
+    if (backdropBefore === null) return 1;
+    backdropFadeStart ??= seconds;
+    const raw = Math.min(1, (seconds - backdropFadeStart) / BACKDROP_FADE_SECONDS);
+    return raw * raw * (3 - 2 * raw);
+  };
   const dropSky = (old: Backdrop | null) => {
     if (old?.sky) gl.deleteTexture(old.sky);
   };
@@ -123,12 +137,7 @@ export function createGhost(
     gl.enable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);
-    let backdropMix = 1;
-    if (backdropBefore !== null) {
-      backdropFadeStart ??= seconds;
-      const raw = Math.min(1, (seconds - backdropFadeStart) / BACKDROP_FADE_SECONDS);
-      backdropMix = raw * raw * (3 - 2 * raw);
-    }
+    const backdropMix = backdropMixAt(seconds);
     const backdrops: [Backdrop, number][] =
       backdropBefore === null
         ? [[backdrop, 1]]
@@ -206,8 +215,15 @@ export function createGhost(
     draw(eye: Eye, seconds = 0) {
       ground(select(eye), seconds, 0, true);
     },
+    mirrored(seconds: number) {
+      const sky = backdrop.sky ?? (skyReady ? textures.nebula : null);
+      return { sky, mix: backdropMixAt(seconds) };
+    },
     shifting() {
       return backdropBefore !== null;
+    },
+    get sky(): KeptSky {
+      return { nebula: textures.nebula, ready: skyReady, backdrop, padding };
     },
     setSky(faces: ImageBitmap[]) {
       createTexture(gl, faces, textures.nebula);

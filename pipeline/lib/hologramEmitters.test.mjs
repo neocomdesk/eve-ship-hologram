@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { compose } from './hologramEffects.mjs';
 import { emitterEntries, emitterEntry, MAX_EMITTER_PARTICLES } from './hologramEmitters.mjs';
 
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1];
@@ -67,7 +68,7 @@ describe('emitterEntry', () => {
     });
   });
 
-  it('draws a one layer sprite system, pulled by its attractor', () => {
+  it('draws a one layer sprite system, pulled by its attractor and scaled as its shader asks', () => {
     const uniform = (elementType, customName, min, max) => ({
       class: 'Tr2RandomUniformAttributeGenerator',
       elementType,
@@ -119,6 +120,22 @@ describe('emitterEntry', () => {
       }
     );
     expect(emitterEntry([two]).emitters).toMatchObject([{ slots: 6, size: [5, 6, 9, 10] }]);
+
+    const scaled = (UseWorldScale, drawn = {}) => {
+      const [draw] = sprite.draws;
+      const parameters = { UseWorldScale: [UseWorldScale], VelocityStretch: [3] };
+      return emitterEntry([
+        { ...sprite, frame: compose([6, 6, 6]), draws: [{ ...draw, ...drawn, parameters }] },
+      ]).emitters[0];
+    };
+    expect(scaled(1)).toMatchObject({ size: [30, 36, 54, 60], stretch: 0.5 });
+    expect(scaled(0)).toMatchObject({ size: [5, 6, 9, 10], stretch: 3 });
+    const masked = {
+      shader: 'res:/graphics/effect/managed/space/specialfx/particles/dynamic/2layerdynmaskv2.fx',
+      textures: { TexMapLayer1: 'res:/a.dds', TexMapLayer2: 'res:/b.dds', MaskMap: 'res:/c.dds' },
+    };
+    expect(scaled(1, masked)).toMatchObject({ size: [30, 36, 54, 60], stretch: 0.08333 });
+    expect(scaled(0, masked)).toMatchObject({ size: [5, 6, 9, 10], stretch: 3 });
   });
 });
 

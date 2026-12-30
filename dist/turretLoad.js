@@ -15,7 +15,8 @@ export async function bitmap(url, signal) {
         premultiplyAlpha: 'none',
     });
 }
-export function turretIndex(source) {
+export function turretIndex(asked) {
+    const source = asked.root ?? asked;
     let loading = indexes.get(source);
     if (!loading) {
         loading = source.index().then(async (skins) => {

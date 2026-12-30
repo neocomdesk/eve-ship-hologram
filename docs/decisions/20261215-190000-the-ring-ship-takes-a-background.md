@@ -6,8 +6,8 @@ _Recorded 2026-12-15._
   `sky-<name>-0..5.webp`, beside `nebula-0..5.webp` in the backdrop folder; the page fetches them when the
   name is first asked for, so a page that never picks one downloads nothing more. A sky that cannot be fetched
   leaves the background as it was.
-- **A sky replaces what is drawn behind the ship, not the light on it.** The hull is still lit and reflects
-  the fitting scene's own cube, so a ship looks the same on every background and only the backdrop changes.
+- **The hull mirrors the background it stands in,** and takes its fill light from it; the sun stays. See
+  `20261230-120000-the-hull-mirrors-a-filtered-sky.md`, also for what a transparent background mirrors.
 - **Transparent draws neither the nebula nor the grid, and the canvas keeps an alpha channel.** The context
   is always created with alpha, since a page can switch to transparent after it starts. The finish pass writes
   the hull's coverage as alpha (premultiplied) instead of 1.

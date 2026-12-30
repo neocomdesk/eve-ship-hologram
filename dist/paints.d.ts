@@ -40,7 +40,7 @@ export declare function patternLayers(file: PaintFile['pattern'], hull: string):
 export declare function wornColors(colors: SkinColors, materials: Paint['materials'], blocked?: Record<string, number>): SkinColors;
 export interface Paints {
     choices(typeId: number): Promise<SkinChoice[]>;
-    paint(typeId: number, materialSetId: number, signal: AbortSignal): Promise<Paint | null>;
+    paint(typeId: number, materialSetId: number, signal: AbortSignal, body?: SkinSource): Promise<Paint | null>;
 }
 export declare function paintSource(skins: SkinSource): Paints;
 export {};

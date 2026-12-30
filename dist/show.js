@@ -1,10 +1,11 @@
 import { Camera } from "./camera.js";
 import { addControls } from "./controls.js";
-import { loadFiles } from "./load.js";
+import { closeFiles, loadFiles } from "./load.js";
 import { slowFrames } from "./fog.js";
 import { createScene, SCENE_SHADERS } from "./scene.js";
 import { createGhost, GHOST_SHADERS } from "./ghost.js";
 import { compileAhead } from "./gl.js";
+import { trackResources } from "./renew.js";
 import { moduleShaders } from "./moduleLayer.js";
 import { sparkShaders } from "./emitterShaders.js";
 import { MISSILE_SHADERS } from "./missileShaders.js";
@@ -33,19 +34,16 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, sieges, siege = false, highSlots, subsystems, transparent = false, padding = 0, sun = null, dirt = null, skinTransition = 'blocks', turrets, active = {}, arms, modules, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance: firstStance, warps, warp: firstWarp = false, sieges, siege: firstSiege = false, highSlots, subsystems, transparent = false, padding = 0, sun: firstSun = null, dirt: firstDirt = null, skinTransition = 'blocks', turrets, active = {}, arms, modules, }) {
     signal.throwIfAborted();
     const loading = loadFiles(hologram, typeId, signal);
-    const closeFiles = () => void loading.then(({ normalMaps, grid, nebula }) => {
-        for (const bitmap of [...normalMaps, grid])
-            bitmap.close();
-        void nebula.then((faces) => faces.forEach((face) => face.close()), () => undefined);
-    }, () => undefined);
+    const dropFiles = () => void loading.then(closeFiles, () => undefined);
     const gl = canvas.getContext('webgl2', { alpha: true, depth: false, antialias: false });
     if (gl === null) {
-        closeFiles();
+        dropFiles();
         throw new Error('This browser has no WebGL 2');
     }
+    const renew = trackResources(gl);
     const free = () => gl.getExtension('WEBGL_lose_context')?.loseContext();
     signal.addEventListener('abort', free, { once: true });
     canvas.addEventListener('webglcontextlost', (event) => {
@@ -64,11 +62,13 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             bitmap.close();
     }
     catch (error) {
-        closeFiles();
+        dropFiles();
         free();
         throw error;
     }
     ghost.setPadding(padding);
+    let loaders = { pose, stances, warps, sieges, turrets, modules };
+    let [stance, warp, siege, sun, dirt] = [firstStance, firstWarp, firstSiege, firstSun, firstDirt];
     let scene = null;
     const camera = new Camera(files.hull.radius / files.hull.size, glide);
     let frame;
@@ -171,8 +171,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             full.setDirt(dirt);
         if (isStanceKind(stance))
             full.setStance(stance, false, performance.now() / 1000);
-        const posed = pose
-            ? poseBeforeSkin(pose, signal, full, (reach) => {
+        const posed = loaders.pose
+            ? poseBeforeSkin(loaders.pose, signal, full, (reach) => {
                 camera.refit(reach);
                 wake();
             })
@@ -185,7 +185,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             if (!clips)
                 return;
             void Promise.all([clips, posed]).then(([entry]) => {
-                if (entry === null || signal.aborted)
+                if (entry === null || signal.aborted || full !== scene)
                     return;
                 const reach = set(entry);
                 if (reach !== null)
@@ -193,9 +193,9 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 wake();
             }, () => undefined);
         };
-        clipsFrom(stances, full.setStances);
-        clipsFrom(warps, full.setWarps);
-        clipsFrom(sieges, full.setSiegeEntry);
+        clipsFrom(loaders.stances, full.setStances);
+        clipsFrom(loaders.warps, full.setWarps);
+        clipsFrom(loaders.sieges, full.setSiegeEntry);
         wake();
     };
     let turretRequest = 0;
@@ -229,17 +229,17 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     };
     const runGuns = () => withScene((full) => {
         const firing = new Set(running.slots);
-        full.setGuns(firing);
+        full.setGuns(firing, running.speeds);
         wake();
         armGuns(full, firing).catch(console.error);
     });
     const runModules = (animate) => {
         runGuns();
-        if (!modules)
+        if (!loaders.modules)
             return;
         const request = ++moduleRequest;
         const current = () => !signal.aborted && request === moduleRequest && !gl.isContextLost();
-        void modules(running.modules ?? []).then(async (active) => {
+        void loaders.modules(running.modules ?? []).then(async (active) => {
             if (!current())
                 return;
             await compileAhead(gl, moduleShaders(active), signal);
@@ -255,18 +255,19 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             });
         }, console.error);
     };
+    const mountTurrets = (placed) => withScene((full) => {
+        full.setTurrets(placed);
+        placedTurrets = placed;
+        runGuns();
+    });
     const placeTurrets = () => {
-        if (!turrets)
+        if (!loaders.turrets)
             return;
         const request = ++turretRequest;
-        void turrets(fitSlots, fitSubsystems).then((placed) => {
+        void loaders.turrets(fitSlots, fitSubsystems).then((placed) => {
             if (signal.aborted || request !== turretRequest)
                 return;
-            withScene((full) => {
-                full.setTurrets(placed);
-                placedTurrets = placed;
-                runGuns();
-            });
+            mountTurrets(placed);
         }, () => undefined);
     };
     resize();
@@ -358,7 +359,45 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         wake();
     };
     return {
-        partCount: files.hull.parts.length,
+        get partCount() {
+            return files.hull.parts.length;
+        },
+        async setBody(next, nextLoaders, skin, logos, fitted, animate) {
+            fitSubsystems = fitted;
+            const slots = fitSlots;
+            const [placed] = await Promise.all([
+                nextLoaders.turrets?.(slots, fitted).catch(() => []) ?? [],
+                built,
+            ]);
+            const close = () => {
+                closeFiles(next);
+                for (const logo of logos)
+                    logo?.close();
+            };
+            if (signal.aborted || scene === null || gl.isContextLost()) {
+                close();
+                closeSkin(skin);
+                return;
+            }
+            if (switching?.pending)
+                closeSkin(switching.pending);
+            switching = null;
+            const { sky: kept } = ghost;
+            renew(new Set([kept.nebula, kept.backdrop.sky]));
+            files = next;
+            loaders = nextLoaders;
+            ghost = createGhost(gl, files, transparent, kept);
+            build(createScene(gl, files, ghost));
+            wear(scene, skin, animate, false, false);
+            scene.setEmblems(logos);
+            close();
+            turretRequest += 1;
+            if (slots === fitSlots && fitted === fitSubsystems)
+                mountTurrets(placed);
+            else
+                placeTurrets();
+            runModules(false);
+        },
         setExpanded(on) {
             if (signal.aborted)
                 return;
@@ -372,6 +411,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             if (signal.aborted || !isStanceKind(kind))
                 return;
             withScene((full) => {
+                stance = kind;
                 full.setStance(kind, animate, performance.now() / 1000);
                 wake();
             });
@@ -397,6 +437,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             if (signal.aborted)
                 return;
             withScene((full) => {
+                sun = next;
                 full.setSun(next);
                 wake();
             });
@@ -405,6 +446,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             if (signal.aborted)
                 return;
             withScene((full) => {
+                dirt = level;
                 full.setDirt(level);
                 wake();
             });
@@ -457,6 +499,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             if (signal.aborted)
                 return;
             withScene((full) => {
+                warp = on;
+                siege &&= !on;
                 full.setWarp(on ? 'warp' : 'rest', animate, performance.now() / 1000);
                 wake();
             });
@@ -465,6 +509,7 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
             if (signal.aborted)
                 return;
             withScene((full) => {
+                siege = on;
                 full.setSiege(on, animate, performance.now() / 1000);
                 wake();
             });

@@ -25,6 +25,7 @@ export function createArsenal(gl, hull, layer, batch) {
     let placed = [];
     let rigs = new Map();
     let slots = new Set();
+    let speeds;
     let shots = [];
     let stretches = null;
     const beams = createBeamLayer(batch, hull);
@@ -37,7 +38,7 @@ export function createArsenal(gl, hull, layer, batch) {
         place(next) {
             placed = next;
             battery = manned();
-            battery.want(slots);
+            battery.want(slots, speeds);
             rigs = new Map();
             shots = [];
             layer.aim(null);
@@ -68,9 +69,10 @@ export function createArsenal(gl, hull, layer, batch) {
             }
             rigs.set(turret, taken);
         },
-        want(next) {
+        want(next, flown) {
             slots = next;
-            battery.want(next);
+            speeds = flown;
+            battery.want(next, flown);
         },
         run(modules, moving) {
             running.run(modules, moving);

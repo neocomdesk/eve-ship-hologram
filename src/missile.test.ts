@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  atSpeed,
   launchMissile,
   PUFF_FLOATS,
   puffsAlong,
@@ -67,6 +68,14 @@ describe('readMissile', () => {
   });
 });
 
+describe('atSpeed', () => {
+  it('takes a speed over the listed one, unless it is missing or no speed', () => {
+    expect(atSpeed(missile(), 2000)).toEqual(missile({ speed: 2000 }));
+    for (const none of [undefined, 0, -5, NaN, Infinity])
+      expect(atSpeed(missile(), none)).toEqual(missile());
+  });
+});
+
 describe('launchMissile', () => {
   it('leaves along the tube and then turns to the target', () => {
     const { places, flight, seconds } = flown(missile(), [6000, 0, 0]);
@@ -85,6 +94,15 @@ describe('launchMissile', () => {
       const steps = places.slice(1).map((place, i) => far(place, places[i]!));
       expect(Math.max(...steps)).toBeLessThan(130);
     }
+  });
+
+  it('still turns to the target and meets it at a pilot’s higher speed', () => {
+    const quick = flown(atSpeed(missile(), 2000), [6000, 0, 0]);
+    expect(quick.seconds).toBeLessThan(flown(missile(), [6000, 0, 0]).seconds * 0.6);
+    expect(quick.flight.forward[0]).toBeGreaterThan(0.9);
+    expect(far(quick.flight.at, [6000, 0, 0])).toBeLessThan(100);
+    const steps = quick.places.slice(1).map((place, i) => far(place, quick.places[i]!));
+    expect(Math.max(...steps)).toBeLessThan(260);
   });
 
   it('goes out short of the target when it bursts at a distance', () => {

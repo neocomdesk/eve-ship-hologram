@@ -5,7 +5,7 @@ import type { ShipSet } from './ships.ts';
 import { gun } from './testGuns.ts';
 import type { PlacedTurrets } from './turretLoad.ts';
 
-const { scene, ghost, createScene } = vi.hoisted(() => {
+const { scene, ghost, createScene, renew, closeFiles } = vi.hoisted(() => {
   const scene = {
     skinned: false,
     foggy: false,
@@ -31,13 +31,16 @@ const { scene, ghost, createScene } = vi.hoisted(() => {
     setBackground: vi.fn(),
     setSky: vi.fn(),
   };
-  return { scene, ghost, createScene: vi.fn(() => scene) };
+  return { scene, ghost, createScene: vi.fn(() => scene), renew: vi.fn(), closeFiles: vi.fn() };
 });
 
 vi.mock('./scene.ts', () => ({ createScene, SCENE_SHADERS: [] }));
 vi.mock('./ghost.ts', () => ({ createGhost: () => ghost, GHOST_SHADERS: [] }));
 vi.mock('./gl.ts', () => ({ compileAhead: () => Promise.resolve(), LIGHT_SAMPLES: 4 }));
+vi.mock('./skin.ts', () => ({ skinBitmaps: () => [] }));
+vi.mock('./renew.ts', () => ({ trackResources: () => renew }));
 vi.mock('./load.ts', () => ({
+  closeFiles,
   loadFiles: () =>
     Promise.resolve({
       hull: { radius: 1, size: 1, parts: [] },
@@ -125,18 +128,18 @@ describe('showShip before the full scene exists', () => {
     await vi.waitFor(() => expect(scene.setTurrets).toHaveBeenCalledWith(guns));
     expect(arms).not.toHaveBeenCalled();
     expect(scene.setThrottle).not.toHaveBeenCalled();
-    view.setActive({ slots: [0], modules: [440] }, true);
+    view.setActive({ slots: [0], modules: [440], speeds: { 0: 8600 } }, true);
     await vi.waitFor(() => expect(scene.arm).toHaveBeenCalledTimes(1));
     expect(arms.mock.calls).toEqual([['one']]);
     expect(scene.arm).toHaveBeenCalledWith(guns[0]!.turret, expect.anything());
-    expect(scene.setGuns).toHaveBeenLastCalledWith(new Set([0]));
+    expect(scene.setGuns).toHaveBeenLastCalledWith(new Set([0]), { 0: 8600 });
     expect(scene.setThrottle).toHaveBeenLastCalledWith(true, true, expect.any(Number));
     expect(scene.setModules).toHaveBeenLastCalledWith([expect.objectContaining({ id: 440 })], true);
     view.setActive({}, false);
     await vi.waitFor(() =>
       expect(scene.setThrottle).toHaveBeenLastCalledWith(false, false, expect.any(Number))
     );
-    expect(scene.setGuns).toHaveBeenLastCalledWith(new Set());
+    expect(scene.setGuns).toHaveBeenLastCalledWith(new Set(), undefined);
   });
 
   it('runs what is active from the start, and nothing once aborted', async () => {
@@ -150,5 +153,51 @@ describe('showShip before the full scene exists', () => {
     stopped.abort();
     view.setActive({ slots: [0] }, true);
     expect(scene.setGuns).not.toHaveBeenCalled();
+  });
+
+  it('draws another body in the same context, with all that was asked for', async () => {
+    const { guns, options } = fitted();
+    const view = await show(undefined, { ...options, subsystems: [1] });
+    await view.capture();
+    view.setStance('sharpshooter', false);
+    view.setWarp(true, false);
+    view.setDirt(0.4);
+    Object.assign(ghost, { sky: { nebula: 'sky', backdrop: { sky: 'own' }, padding: 0 } });
+    Object.assign(scene, {
+      setPose: vi.fn(() => 1),
+      setSkin: vi.fn(() => 1),
+      setOpaques: vi.fn(),
+      setLayers: vi.fn(),
+      setSweep: vi.fn(),
+      setFill: vi.fn(),
+      setEmblems: vi.fn(),
+    });
+    vi.mocked(createScene).mockClear();
+    scene.setTurrets.mockClear();
+    const files = { hull: { radius: 2, size: 1, parts: [1, 2, 3] }, normalMaps: [] } as never;
+    const turrets = vi.fn(async () => guns.slice(1));
+    const logos = [null, null] as never;
+    const skin = { colors: {} } as never;
+    await view.setBody(files, { turrets }, skin, logos, [1, 2, 3, 4], true);
+    expect(renew).toHaveBeenCalledWith(new Set(['sky', 'own']));
+    expect(createScene).toHaveBeenCalledTimes(1);
+    expect(view.partCount).toBe(3);
+    expect(turrets).toHaveBeenCalledWith([486, 486], [1, 2, 3, 4]);
+    expect(scene.setTurrets).toHaveBeenCalledWith(guns.slice(1));
+    expect(scene.setStance).toHaveBeenLastCalledWith('sharpshooter', false, expect.any(Number));
+    expect(scene.setWarp).toHaveBeenLastCalledWith('warp', false, expect.any(Number));
+    expect(scene.setDirt).toHaveBeenLastCalledWith(0.4);
+    expect((scene as unknown as { setSkin: unknown }).setSkin).toHaveBeenCalledWith(skin, true, false);
+    expect(closeFiles).toHaveBeenCalledWith(files);
+  });
+
+  it('closes the files of a body that comes after the ship is gone', async () => {
+    const stopped = new AbortController();
+    const view = await show(stopped.signal);
+    stopped.abort();
+    const files = {} as never;
+    await view.setBody(files, {}, {} as never, [] as never, [], true);
+    expect(closeFiles).toHaveBeenCalledWith(files);
+    expect(renew).not.toHaveBeenCalled();
   });
 });

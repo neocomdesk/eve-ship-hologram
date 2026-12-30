@@ -201,10 +201,12 @@ export function spriteEmitter(emitter, row, look, fluid = false) {
   const placed = compose([1, 1, 1], sphere.rotation, sphere.position);
   const range = (g, axis = 0) => [g?.minRange[axis] ?? 0, g?.maxRange[axis] ?? 0];
   const reach = look.worldScaled ? reachOf(row.frame) : 1;
+  const shrinks = look.look.kind === 'mask' ? reach ** 2 : reach;
   const mass = uniform(MASS);
   return {
     emitter: {
       ...look.look,
+      stretch: round5(look.look.stretch / shrinks),
       life: rounded(lives),
       at: rounded(rowOf(row.frame, 3)),
       basis: rounded([0, 1, 2].flatMap((axis) => rowOf(row.frame, axis))),

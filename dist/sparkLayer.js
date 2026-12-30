@@ -1,16 +1,18 @@
 import { LITE_STEPS, NOISE_UNIT, nameUnits, remembering, setEmitter, STEPS } from "./emitterLayer.js";
 import { sparkShaders } from "./emitterShaders.js";
-import { addingLight, createProgram, createTextureMemo, drawOver } from "./gl.js";
+import { addingLight, createProgram, createTextureMemo, depthCopy, drawOver } from "./gl.js";
 import { createPuffRing } from "./puffs.js";
 import { rowAt, SPARK_FLOATS, sparkClock, sparkPlace, sparkSource } from "./sparks.js";
 const FLOAT_BYTES = 4;
 const COLUMNS = [0, 1, 2, 3];
 const GUNS = 8;
+const DEPTH_UNIT = NOISE_UNIT + 1;
 const [LEAST_ROOM, MOST_ROOM] = [64, 8192];
 const STILL = [0, 0, 0];
 export function createSparkLayer(gl, { centre, size }, random = Math.random) {
     const stocks = new Map();
     const textures = createTextureMemo(gl);
+    const sceneDepth = depthCopy(gl);
     let sources = new WeakMap();
     let program = null;
     let clock = 0;
@@ -20,6 +22,7 @@ export function createSparkLayer(gl, { centre, size }, random = Math.random) {
         program = remembering(createProgram(gl, sparkShaders));
         gl.useProgram(program.program);
         nameUnits(gl, program.uniform);
+        gl.uniform1i(program.uniform('sceneDepth'), DEPTH_UNIT);
         gl.uniform3f(program.uniform('centre'), centre[0], centre[1], centre[2]);
         gl.uniform1f(program.uniform('size'), size);
         return program;
@@ -141,12 +144,16 @@ export function createSparkLayer(gl, { centre, size }, random = Math.random) {
             if (fill <= 0 || !glowing())
                 return;
             const { uniform } = made();
+            gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
+            gl.bindTexture(gl.TEXTURE_2D, sceneDepth.take().texture);
             addingLight(gl, true);
             select(made());
             gl.uniform1f(uniform('time'), clock);
             gl.uniform1f(uniform('fill'), fill);
             gl.uniform1i(uniform('maxSteps'), lite ? LITE_STEPS : STEPS);
             all().forEach((stock, i) => drawStock(stock, i + 1));
+            gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
+            gl.bindTexture(gl.TEXTURE_2D, null);
             gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
             gl.bindTexture(gl.TEXTURE_3D, null);
             for (let unit = NOISE_UNIT - 1; unit >= 0; unit--) {

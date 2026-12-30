@@ -7,7 +7,7 @@ export type { HologramUrls } from './ships.js';
 export type { Emblems, LogoKinds } from './banners.js';
 export type { SkinChoice } from './paints.js';
 export type { DesignGap, DesignPattern, DesignRefusal, DesignReport, PatternBlend, SkinDesign, } from './designs.js';
-export type { ActiveModules, ModuleFit, ModuleGroup, ModuleKind } from './modules.js';
+export type { ActiveModules, MissileSpeeds, ModuleFit, ModuleGroup, ModuleKind } from './modules.js';
 export { STANCE_KINDS, type StanceKind } from './stances.js';
 export type { SkinTransition } from './skinSwitch.js';
 import type { SkinTransition } from './skinSwitch.js';
@@ -44,7 +44,7 @@ export interface ShipView {
     setSiege(siege: boolean, animate?: boolean): void;
     setExpanded(expanded: boolean): void;
     setHighSlots(slots: ReadonlyArray<number | null>): void;
-    setSubsystems(subsystems: ReadonlyArray<number>): void;
+    setSubsystems(subsystems: ReadonlyArray<number>): Promise<void>;
     setActive(active: ActiveModules, animate?: boolean): void;
     setSkin(materialSetId: number | null): Promise<void>;
     setDesign(design: SkinDesign | null, animate?: boolean): Promise<DesignReport | null>;

@@ -1,6 +1,7 @@
 import type { Shot, Vec } from './battery.ts';
 import { addingLight, createProgram, createTexture, createVolume, depthCopy, type Program } from './gl.ts';
 import {
+  atSpeed,
   launchMissile,
   MISSILE_MAPS,
   PUFF_FLOATS,
@@ -105,7 +106,7 @@ export function createMissileLayer(
       taken += count;
     }
   };
-  const launch = ({ firing, weapon, to, stretches }: Shot) => {
+  const launch = ({ firing, weapon, speed, to, stretches }: Shot) => {
     const stock = stocks.get(weapon);
     if (!stock) return;
     const gone = launched.get(firing) ?? new Set<number>();
@@ -115,7 +116,7 @@ export function createMissileLayer(
       gone.add(stretch);
       flying.push({
         stock,
-        flight: launchMissile(stock.missile, { from, facing }, to, random),
+        flight: launchMissile(atSpeed(stock.missile, speed), { from, facing }, to, random),
         carried: stock.smokes.map(() => 0),
       });
     }

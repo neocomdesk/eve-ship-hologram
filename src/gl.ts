@@ -19,6 +19,24 @@ function programsOf(gl: WebGL2RenderingContext) {
   return known;
 }
 
+export const madePrograms = (gl: WebGL2RenderingContext): Program[] => [
+  ...programsOf(gl).made.values(),
+];
+
+const kept = new WeakMap<WebGL2RenderingContext, Map<unknown, unknown>>();
+
+export function keptBy<Made>(
+  gl: WebGL2RenderingContext,
+  make: (gl: WebGL2RenderingContext) => Made
+): Made {
+  let own = kept.get(gl);
+  if (!own) kept.set(gl, (own = new Map()));
+  if (!own.has(make)) own.set(make, make(gl));
+  return own.get(make) as Made;
+}
+
+export const forgetKept = (gl: WebGL2RenderingContext) => void kept.delete(gl);
+
 function startProgram(gl: WebGL2RenderingContext, [vertex, fragment]: Shaders) {
   const program = gl.createProgram();
   const attach = (type: GLenum, source: string) => {
@@ -195,13 +213,7 @@ function createDepthCopy(gl: WebGL2RenderingContext) {
   return { take, spoil: () => void (stale = true) };
 }
 
-const depthCopies = new WeakMap<WebGL2RenderingContext, ReturnType<typeof createDepthCopy>>();
-
-export function depthCopy(gl: WebGL2RenderingContext) {
-  let copy = depthCopies.get(gl);
-  if (!copy) depthCopies.set(gl, (copy = createDepthCopy(gl)));
-  return copy;
-}
+export const depthCopy = (gl: WebGL2RenderingContext) => keptBy(gl, createDepthCopy);
 
 export function addingLight(gl: WebGL2RenderingContext, on: boolean) {
   if (on) {

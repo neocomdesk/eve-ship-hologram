@@ -19,9 +19,12 @@ export type ModuleKind = 'guns' | ToolKind | BeamKind | ShipKind;
 
 const AIMED_KINDS = [...TOOL_KINDS, ...BEAM_KINDS];
 
+export type MissileSpeeds = Readonly<Record<number, number>>;
+
 export interface ActiveModules {
   slots?: ReadonlyArray<number>;
   modules?: ReadonlyArray<number>;
+  speeds?: MissileSpeeds;
 }
 
 export interface ModuleGroup {

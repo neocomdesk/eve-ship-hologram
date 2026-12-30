@@ -58,6 +58,7 @@ export function createBattery(sets, { random = Math.random, clear = () => true }
     });
     const guns = sets.map(manned);
     let wanted = new Set();
+    let speeds = {};
     let held = false;
     let still = true;
     let clock = 0;
@@ -108,6 +109,7 @@ export function createBattery(sets, { random = Math.random, clear = () => true }
         gun.firing = {
             barrel,
             since: clock,
+            speed: speeds[gun.set.slot],
             ended: null,
             checked: clock,
             position: gun.position,
@@ -176,6 +178,7 @@ export function createBattery(sets, { random = Math.random, clear = () => true }
             {
                 firing,
                 weapon,
+                speed: firing.speed,
                 to: target,
                 since,
                 ended: firing.ended !== null && clock >= firing.ended ? clock - firing.ended : null,
@@ -204,8 +207,9 @@ export function createBattery(sets, { random = Math.random, clear = () => true }
             guns.push(gun);
             return gun.barrels.map(({ rig }) => rig);
         },
-        want(slots) {
+        want(slots, flown = {}) {
             wanted = slots;
+            speeds = flown;
         },
         hold(on) {
             held = on;

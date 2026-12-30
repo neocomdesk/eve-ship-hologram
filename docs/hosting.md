@@ -83,6 +83,9 @@ const cache = await caches.open('ships');
 await cache.addAll(shipFiles(index, { baseUrl }));
 ```
 
+The list has the standard body of a strategic cruiser, not the 324 bodies its subsystems make: offline, one that is
+not cached is drawn with the standard body.
+
 ## Mobile and performance
 
 - The canvas is drawn at twice its CSS width (for a sharp image), at most 2048 pixels square. A small canvas is

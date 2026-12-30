@@ -25,6 +25,7 @@ export function detailedMesh(meshes) {
 }
 
 export function hullFrame(hull) {
+  if (hull.frame) return hull.frame;
   return {
     centre: hull.shapeEllipsoidCenter ?? hull.boundingSphere.slice(0, 3),
     size: hull.shapeEllipsoidRadius

@@ -1,5 +1,5 @@
 import type { DesignLook } from './designs.ts';
-import type { AreaColors, SkinColors, SkinMaterial, SkinSource } from './skin.ts';
+import type { AreaColors, BodyPaint, SkinColors, SkinMaterial, SkinSource } from './skin.ts';
 
 export interface SkinChoice {
   skinId: number;
@@ -97,9 +97,24 @@ export function wornColors(
   return { ...colors, ...worn(colors), ...(types.size > 0 ? { areas } : {}) };
 }
 
+function onBody(file: PaintFile, body: BodyPaint | undefined): PaintFile {
+  if (!body) return file;
+  const { hulls, hullMaterials, ...worn } = body;
+  return {
+    ...file,
+    ...worn,
+    ...(file.pattern ? { pattern: { ...file.pattern, hulls, hullMaterials } } : {}),
+  };
+}
+
 export interface Paints {
   choices(typeId: number): Promise<SkinChoice[]>;
-  paint(typeId: number, materialSetId: number, signal: AbortSignal): Promise<Paint | null>;
+  paint(
+    typeId: number,
+    materialSetId: number,
+    signal: AbortSignal,
+    body?: SkinSource
+  ): Promise<Paint | null>;
 }
 
 export function paintSource(skins: SkinSource): Paints {
@@ -123,15 +138,18 @@ export function paintSource(skins: SkinSource): Paints {
       const list = (await readIndex())?.types?.[typeId] ?? [];
       return list.map(([skinId, name, materialSetId]) => ({ skinId, name, materialSetId }));
     },
-    async paint(typeId, materialSetId, signal) {
-      const [skinIndex, paints] = await Promise.all([skins.index(), readIndex()]);
+    async paint(typeId, materialSetId, signal, body = skins) {
+      const [skinIndex, paints] = await Promise.all([body.index(), readIndex()]);
       const [hull, faction] = skinIndex?.types[typeId] ?? [];
       const listed = paints?.types?.[typeId]?.some(([, , id]) => id === materialSetId);
       const file = paints?.files?.[materialSetId];
       if (hull === undefined || !listed || file === undefined) return null;
       const response = await fetch(`${skins.base}paints/${file}.json`, { signal });
       if (!response.ok) throw new Error(`paints/${file}.json: ${response.status}`);
-      const worn = (await response.json()) as PaintFile;
+      const worn = onBody(
+        (await response.json()) as PaintFile,
+        skinIndex?.bodyPaints?.[materialSetId]
+      );
       return {
         colors: worn.colors ?? null,
         materials: Array.isArray(worn.materials) && worn.materials.length === 4 ? worn.materials : null,

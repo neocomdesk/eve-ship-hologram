@@ -3,7 +3,17 @@ import { type Program } from './gl.js';
 import type { ShownHull } from './floatingPieces.js';
 import type { Files } from './load.js';
 export declare const GHOST_SHADERS: readonly [import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, import("./shaders.ts").Shaders];
-export declare function createGhost(gl: WebGL2RenderingContext, { hull, normalMaps, grid }: Files, clear: boolean): {
+interface Backdrop {
+    sky: WebGLTexture | null;
+    clear: boolean;
+}
+export interface KeptSky {
+    nebula: WebGLTexture;
+    ready: boolean;
+    backdrop: Backdrop;
+    padding: number;
+}
+export declare function createGhost(gl: WebGL2RenderingContext, { hull, normalMaps, grid }: Files, clear: boolean, sky?: KeptSky | null): {
     hull: Program;
     light: {
         texture: WebGLTexture;
@@ -26,9 +36,15 @@ export declare function createGhost(gl: WebGL2RenderingContext, { hull, normalMa
     readonly triangleCount: number;
     showPieces(next: ShownHull): void;
     draw(eye: Eye, seconds?: number): void;
+    mirrored(seconds: number): {
+        sky: WebGLTexture | null;
+        mix: number;
+    };
     shifting(): boolean;
+    readonly sky: KeptSky;
     setSky(faces: ImageBitmap[]): void;
     setBackground(faces: ImageBitmap[] | null, clear: boolean, fade: boolean): void;
     setPadding(value: number): void;
 };
 export type Ghost = ReturnType<typeof createGhost>;
+export {};

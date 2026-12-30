@@ -5,14 +5,21 @@ export interface ShipFiles {
 export interface ShipIndex {
     types: Record<string, string>;
     hulls: Record<string, ShipFiles>;
+    bodies?: Record<string, string>;
 }
 export interface Backdrop {
     nebula: string[];
     grid: string;
+    studio: string[];
     sky(name: string): string[];
 }
 export interface ShipSet {
     ship(typeId: number): ShipFiles | undefined;
+    files(named: ShipFiles): ShipFiles;
+    bodies(typeId: number): {
+        hull: string;
+        list: string;
+    } | undefined;
     backdrop: Backdrop;
 }
 export interface HologramUrls {

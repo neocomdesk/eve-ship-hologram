@@ -1,6 +1,7 @@
 import { loadLogos, logoKinds, type Emblems, type LogoKinds } from './banners.ts';
-import { loadFaces } from './load.ts';
-import { showShip, type ShownShip } from './show.ts';
+import { bodySource, type Body } from './bodies.ts';
+import { closeFiles, loadFaces, loadFiles } from './load.ts';
+import { showShip, type BodyLoaders, type ShownShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
 import {
   DesignRefused,
@@ -44,7 +45,7 @@ export type {
   PatternBlend,
   SkinDesign,
 } from './designs.ts';
-export type { ActiveModules, ModuleFit, ModuleGroup, ModuleKind } from './modules.ts';
+export type { ActiveModules, MissileSpeeds, ModuleFit, ModuleGroup, ModuleKind } from './modules.ts';
 export { STANCE_KINDS, type StanceKind } from './stances.ts';
 
 export type { SkinTransition } from './skinSwitch.ts';
@@ -84,7 +85,7 @@ export interface ShipView {
   setSiege(siege: boolean, animate?: boolean): void;
   setExpanded(expanded: boolean): void;
   setHighSlots(slots: ReadonlyArray<number | null>): void;
-  setSubsystems(subsystems: ReadonlyArray<number>): void;
+  setSubsystems(subsystems: ReadonlyArray<number>): Promise<void>;
   setActive(active: ActiveModules, animate?: boolean): void;
   setSkin(materialSetId: number | null): Promise<void>;
   setDesign(design: SkinDesign | null, animate?: boolean): Promise<DesignReport | null>;
@@ -109,12 +110,20 @@ export interface Hologram {
   show(canvas: HTMLCanvasElement, typeId: number, options?: ShowOptions): Promise<ShipView>;
 }
 
+function childOf(signal: AbortSignal) {
+  const child = new AbortController();
+  if (signal.aborted) child.abort();
+  signal.addEventListener('abort', () => child.abort(), { once: true, signal: child.signal });
+  return child;
+}
+
 export function createHologram(urls: HologramUrls): Hologram {
   const resolved = folders(urls);
   const base = resolved.baseUrl;
   const skins = skinSource(base);
   const paints = paintSource(skins);
   const designs = designSource(skins);
+  const bodyOf = bodySource(skins);
   let ships: Promise<ShipSet> | null = null;
   const loadShips = () =>
     (ships ??= fetchShipIndex(base).then(
@@ -152,22 +161,37 @@ export function createHologram(urls: HologramUrls): Hologram {
         emblems,
         ...rest
       } = options;
+      const loadersOf = ({ skins: source }: Body, loading: AbortSignal): BodyLoaders => ({
+        pose: loadIdlePose(source, typeId).catch(() => null),
+        stances: loadClips(source, typeId, loading).catch(() => null),
+        warps: loadClips(source, typeId, loading, 'warps').catch(() => null),
+        sieges: loadClips(source, typeId, loading, 'siege').catch(() => null),
+        turrets: turretLoader(source, typeId, loading),
+        modules: moduleLoader(source, typeId, loading),
+      });
       const release = skins.hold();
       let set: ShipSet;
       let shown: ShownShip;
+      let body: Body;
+      let wanted: Body;
+      let standing = childOf(signal);
       try {
         set = await loadShips();
-        shown = await showShip(canvas, set, typeId, {
-          ...rest,
-          transparent: background !== 'default',
-          signal,
-          pose: loadIdlePose(skins, typeId).catch(() => null),
-          stances: loadClips(skins, typeId, signal).catch(() => null),
-          warps: loadClips(skins, typeId, signal, 'warps').catch(() => null),
-          sieges: loadClips(skins, typeId, signal, 'siege').catch(() => null),
-          turrets: turretLoader(skins, typeId, signal),
-          arms: armsLoader(skins.base, signal),
-          modules: moduleLoader(skins, typeId, signal),
+        wanted = body = await bodyOf(set, typeId, rest.subsystems ?? []);
+        const draw = () =>
+          showShip(canvas, body.ships, typeId, {
+            ...rest,
+            transparent: background !== 'default',
+            signal,
+            arms: armsLoader(skins.base, signal),
+            ...loadersOf(body, standing.signal),
+          });
+        shown = await draw().catch(async (error: unknown) => {
+          if (body.name === null || signal.aborted) throw error;
+          standing.abort();
+          standing = childOf(signal);
+          wanted = body = await bodyOf(set, typeId, []);
+          return draw();
         });
       } finally {
         release();
@@ -175,34 +199,44 @@ export function createHologram(urls: HologramUrls): Hologram {
       const detail = { siege: !rest.compact || rest.siege === true, bends: !rest.compact };
       let omitted = { siege: false, bends: false };
       type Choice = Pick<ShowOptions, 'skin' | 'design'>;
-      const paintOf = ({ skin, design }: Choice, loading: AbortSignal) => {
+      const paintOf = ({ skin, design }: Choice, on: Body, loading: AbortSignal) => {
         if (design != null) return designs.paint(typeId, design);
-        return skin == null ? Promise.resolve(null) : paints.paint(typeId, skin, loading);
+        return skin == null ? Promise.resolve(null) : paints.paint(typeId, skin, loading, on.skins);
       };
       let chosen: Choice = { skin, design };
-      let painted: { choice: Choice; paint: Paint | null } | null = null;
+      let painted: { choice: Choice; body: Body; paint: Paint | null } | null = null;
+      let worn = emblems ?? null;
+      let fitted = rest.subsystems ?? [];
+      let fitting = 0;
+      let drawing: Promise<void> = Promise.resolve();
       let latest: Promise<DesignReport | null> = Promise.resolve(null);
       let wearing = new AbortController();
       signal.addEventListener('abort', () => wearing.abort(), { once: true });
       const wear = (
         choice: Choice,
         animateIt = animate,
-        standing: { report: DesignReport | null } | null = null
+        kept: { report: DesignReport | null } | null = null
       ) => {
         chosen = choice;
         wearing.abort();
         const request = (wearing = new AbortController());
         const loading = request.signal;
+        const target = wanted;
+        const files =
+          target === body ? null : loadFiles(target.ships, typeId, loading, false);
+        let used = false;
         let refusal: DesignRefusal | null = null;
         const report = (worn: Skin | null) =>
           choice.design == null || loading.aborted
             ? null
             : designReport(worn?.design ?? null, refusal);
         const paint =
-          painted?.choice === choice ? Promise.resolve(painted.paint) : paintOf(choice, loading);
+          painted?.choice === choice && painted.body === target
+            ? Promise.resolve(painted.paint)
+            : paintOf(choice, target, loading);
         return paint
           .then((found) => {
-            painted = { choice, paint: found };
+            painted = { choice, body: target, paint: found };
             return found;
           })
           .catch((error: unknown) => {
@@ -210,26 +244,53 @@ export function createHologram(urls: HologramUrls): Hologram {
               refusal = error instanceof DesignRefused ? error.reason : 'unavailable';
             return null;
           })
-          .then((worn) =>
-            loadSkin(skins, typeId, shown.partCount, loading, particles, worn, { ...detail })
-          )
-          .then(
-            async (loaded) => {
+          .then(async (worn) => {
+            const parts = files ? (await files).hull.parts.length : shown.partCount;
+            return loadSkin(target.skins, typeId, parts, loading, particles, worn, { ...detail });
+          })
+          .then(async (loaded) => {
+            const drop = () => {
+              for (const bitmap of loaded ? skinBitmaps(loaded) : []) bitmap?.close();
+            };
+            if (!files) {
               if (!loaded) return report(null);
+              await drawing;
               if (loading.aborted) {
-                for (const bitmap of skinBitmaps(loaded)) bitmap?.close();
+                drop();
                 return null;
               }
               omitted = loaded.omitted;
-              await shown.applySkin(loaded, animate, standing !== null, animateIt);
+              await shown.applySkin(loaded, animate, kept !== null, animateIt);
               return report(loaded);
-            },
-            () => {
-              if (standing) return standing.report;
-              refusal = 'unavailable';
-              return report(null);
             }
-          );
+            if (!loaded) throw new Error(`${target.name ?? 'the hull'} has no skin`);
+            const [next, emblazoned] = await Promise.all([files, loadLogos(worn ?? {}, loading)]);
+            if (loading.aborted) {
+              drop();
+              for (const logo of emblazoned) logo?.close();
+              return null;
+            }
+            omitted = loaded.omitted;
+            used = true;
+            body = target;
+            const before = standing;
+            standing = childOf(signal);
+            const loaders = loadersOf(target, standing.signal);
+            drawing = drawing
+              .then(() => shown.setBody(next, loaders, loaded, emblazoned, fitted, animate))
+              .finally(() => before.abort());
+            await drawing;
+            return report(loaded);
+          })
+          .catch(() => {
+            if (!loading.aborted) wanted = body;
+            if (kept) return kept.report;
+            refusal = 'unavailable';
+            return report(null);
+          })
+          .finally(() => {
+            if (!used) void files?.then(closeFiles, () => undefined);
+          });
       };
       latest = wear(chosen);
       const load = (more: Partial<typeof detail>) => {
@@ -244,6 +305,7 @@ export function createHologram(urls: HologramUrls): Hologram {
       let logos = new AbortController();
       signal.addEventListener('abort', () => logos.abort(), { once: true });
       const emblazon = async (next: Emblems | null) => {
+        worn = next;
         logos.abort();
         const request = (logos = new AbortController());
         const loaded = await loadLogos(next ?? {}, request.signal);
@@ -259,18 +321,20 @@ export function createHologram(urls: HologramUrls): Hologram {
       const back = async (next: Background, fade: boolean) => {
         backing.abort();
         const request = (backing = new AbortController());
-        if (next === 'default' || next === 'transparent') {
-          shown.setBackground(null, next === 'transparent', fade);
+        if (next === 'default') {
+          shown.setBackground(null, false, fade);
           return;
         }
-        const faces = await loadFaces(set.backdrop.sky(next), request.signal).catch(() => null);
+        const clear = next === 'transparent';
+        const files = clear ? set.backdrop.studio : set.backdrop.sky(next);
+        const faces = await loadFaces(files, request.signal).catch(() => null);
         if (request.signal.aborted) {
           for (const bitmap of faces ?? []) bitmap.close();
           return;
         }
-        shown.setBackground(faces, false, fade);
+        shown.setBackground(faces, clear, fade);
       };
-      if (background !== 'default' && background !== 'transparent') void back(background, animate);
+      if (background !== 'default') void back(background, animate);
       return {
         setStance: (stance, animateIt = animate) => shown.setStance(stance, animateIt),
         setWarp: (warp, animateIt = animate) => shown.setWarp(warp, animateIt),
@@ -283,7 +347,18 @@ export function createHologram(urls: HologramUrls): Hologram {
           shown.setExpanded(expanded);
         },
         setHighSlots: (slots) => shown.setHighSlots(slots),
-        setSubsystems: (ids) => shown.setSubsystems(ids),
+        setSubsystems: async (ids) => {
+          const request = ++fitting;
+          const next = await bodyOf(set, typeId, ids);
+          if (signal.aborted || request !== fitting) return;
+          fitted = ids;
+          if (next !== wanted) {
+            wanted = next;
+            await (latest = wear(chosen));
+            if (signal.aborted || request !== fitting) return;
+          }
+          if (body === wanted) shown.setSubsystems(ids);
+        },
         setActive: (active, animateIt = animate) => shown.setActive(active, animateIt),
         setSkin: async (materialSetId) => {
           if (!signal.aborted) await (latest = wear({ skin: materialSetId }));

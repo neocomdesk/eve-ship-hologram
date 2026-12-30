@@ -150,7 +150,7 @@ file cannot be loaded. Options:
 | `onLost`   | none      | called when the browser loses the WebGL context (a phone under memory pressure): show a fallback |
 | `particles` | `true`   | draw the ship's fog, flames and particle emitters; `false` skips them and their textures. When frames run slow the viewer drops the particle emitters first, then the fog and flames; a `compact` view draws half the emitter particles until `setExpanded(true)` |
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
-| `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. A strategic cruiser draws its high slot modules on its subsystems' mounts, so without them it draws none (see `setSubsystems`) |
+| `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. With all four the ship is drawn with the body they make; without them it has its standard body and no high slot modules (see `setSubsystems`) |
 | `active`   | none      | the fitted modules that are already running when the ship appears, with no start: a cloaked ship opens cloaked (see `setActive`) |
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
 | `design`   | `null`    | a player-made SKINR design to wear, as ESI returns it (see `setDesign`); it goes before `skin` |
@@ -190,23 +190,26 @@ reveal from the hologram always uses `'blocks'`.
   tactical modes and warp pose. A module with no model, a slot past the hull's groups, or a build from before
   turrets draws nothing.
 
-- `setSubsystems(subsystems)`: the fitted subsystem type IDs of a strategic cruiser (Tengu, Proteus, Loki,
-  Legion); the high slot modules are placed again on those subsystems' mounts. The hull's own mounts are empty,
-  so a strategic cruiser draws no turrets until its subsystems are given. A subsystem the build does not know, or
-  of another hull, is ignored; a subsystem left out also leaves out the offset it gives the ones after it.
-  Other hulls ignore the call.
+- `setSubsystems(subsystems) → Promise<void>`: the fitted subsystem type IDs of a strategic cruiser (Tengu, Proteus,
+  Loki, Legion). All four, one for each slot, draw the body they make, as the client does, with its own paint, lights,
+  engines, banners and turret mounts; the view, SKIN, logos, modules and modes stay as they are. The body on show stays
+  until the next one has loaded, and only the last of several quick calls is drawn; the promise resolves then. With fewer
+  than four, a subsystem the build does not know, or a build from before the bodies, the ship has its standard body, which
+  is what the client draws too. A body that does not load leaves the one on show.
+  The high slot modules are placed on the given subsystems' mounts; the standard hull has none of its own. A subsystem
+  left out also leaves out the offset it gives the ones after it. Other hulls ignore the call.
 
 - `setSun({ direction, height })`: move the sun around the ship, at once; `setSun(null)` puts it back. Degrees:
   `direction` is 0 ahead of the bow, 90 to starboard, 180 astern and 270 to port, and goes round; `height` runs from
   -90 (straight below) to 90 (straight above) and stops there. The exported `DEFAULT_SUN` (about 320 and 33) is where
   the sun rests, for a control's starting values. Call it on every pointer move of a drag: only the last call before a
-  frame is drawn. Sunlight, its highlights and the shadows move; the sky's light and reflections stay with the scene,
-  as no background lights the ship.
+  frame is drawn. Sunlight, its highlights and the shadows move; the sky's light and reflections come from the
+  background, which the ship mirrors.
 - `setDirt(level)`: show the hull dirtier or cleaner, at once; `setDirt(null)` puts it back. The levels are the
   game's: `DIRT.cleanest` (-2, just cleaned; the game leaves a third of the grime on), `DIRT.usual` (0, the fitting
   window) and `DIRT.dirtiest` (0.7, where a ship never cleaned ends up). A level beyond them stops at the nearest.
   Loads nothing. A hull without dirt stays as it is (see `hasDirt`).
-- `setActive({ slots?, modules? }, animate = options.animate)`: the fitted modules that are running now.
+- `setActive({ slots?, modules?, speeds? }, animate = options.animate)`: the fitted modules that are running now.
   `slots` holds high slot numbers (`0` is the first), `modules` type IDs. Each call replaces the whole set, so
   `setActive({})` stops everything, and a group from `modulesFor` can be passed as it is.
   - A slot with a turret: its turrets follow a point that circles the ship far away, and one of the slot's turrets
@@ -222,8 +225,9 @@ reveal from the hologram always uses `'blocks'`.
     beam from the edge of the hull to the same point. Two of one type show one beam. Warp, a cloak and
     `animate: false` hide them, and they fade over half a second when switched off.
   - A missile launcher looses its missiles at that point. Each leaves its tube in a flash of its launcher, turns and flies
-    there with its flame and smoke, at the speed most missiles of its size have, and is gone when it arrives: no explosion is drawn. Missiles
-    already flying finish after the launcher is switched off, but a jump to warp takes them
+    there with its flame and smoke, at the speed most missiles of its size have, or at the one `speeds` gives its high slot in metres a second
+    (`{ slots: [0], speeds: { 0: 8600 } }`, the pilot's own for the loaded charge), and is gone when it arrives: no explosion is drawn. Missiles
+    already flying keep their speed and finish after the launcher is switched off, but a jump to warp takes them
     away; a cloak does not, as in the game.
   - An afterburner or microwarpdrive: the engines burn at full and light the hull around them more.
   - A shield booster lights bands in the ship's shield in its race's colours at the start of each cycle, and a shield
@@ -325,6 +329,7 @@ Each layer degrades on its own:
 | the turret index, a hull's mounts, or a turret's mesh or paint | those turrets are left out                                   |
 | a gun's firing file or one of its textures                   | the turret stays at rest when its slot is switched on          |
 | a subsystem's mounts (`subsystems` in `skins.json`)          | that subsystem's slots are left out                            |
+| a strategic cruiser's body (`bodies/`, or its hull)          | the ship's standard body, or the body already on show          |
 | the SKIN index or a SKIN's file (`paints/`)                 | `skinsFor` is empty, or the type wears its own paint           |
 | a SKIN's pattern mask                                        | the SKIN without that pattern layer                            |
 | the design file (`paints/designs.<hash>.json`)                | a SKINR design is not worn: the type's own paint               |

@@ -39,6 +39,16 @@ export function wornColors(colors, materials, blocked = {}) {
     const areas = Object.fromEntries([...types].map((type) => [type, worn(colors.areas?.[type] ?? colors, blocked[type])]));
     return { ...colors, ...worn(colors), ...(types.size > 0 ? { areas } : {}) };
 }
+function onBody(file, body) {
+    if (!body)
+        return file;
+    const { hulls, hullMaterials, ...worn } = body;
+    return {
+        ...file,
+        ...worn,
+        ...(file.pattern ? { pattern: { ...file.pattern, hulls, hullMaterials } } : {}),
+    };
+}
 export function paintSource(skins) {
     let index = null;
     const readIndex = () => (index ??= skins
@@ -61,8 +71,8 @@ export function paintSource(skins) {
             const list = (await readIndex())?.types?.[typeId] ?? [];
             return list.map(([skinId, name, materialSetId]) => ({ skinId, name, materialSetId }));
         },
-        async paint(typeId, materialSetId, signal) {
-            const [skinIndex, paints] = await Promise.all([skins.index(), readIndex()]);
+        async paint(typeId, materialSetId, signal, body = skins) {
+            const [skinIndex, paints] = await Promise.all([body.index(), readIndex()]);
             const [hull, faction] = skinIndex?.types[typeId] ?? [];
             const listed = paints?.types?.[typeId]?.some(([, , id]) => id === materialSetId);
             const file = paints?.files?.[materialSetId];
@@ -71,7 +81,7 @@ export function paintSource(skins) {
             const response = await fetch(`${skins.base}paints/${file}.json`, { signal });
             if (!response.ok)
                 throw new Error(`paints/${file}.json: ${response.status}`);
-            const worn = (await response.json());
+            const worn = onBody((await response.json()), skinIndex?.bodyPaints?.[materialSetId]);
             return {
                 colors: worn.colors ?? null,
                 materials: Array.isArray(worn.materials) && worn.materials.length === 4 ? worn.materials : null,

@@ -8,6 +8,7 @@ function backdropOf({ backdropUrl }) {
     return {
         nebula: Array.from({ length: NEBULA_FACES }, (_, i) => `${backdropUrl}nebula-${i}.webp`),
         grid: `${backdropUrl}grid.webp`,
+        studio: Array.from({ length: NEBULA_FACES }, (_, i) => `${backdropUrl}studio-${i}.webp`),
         sky: (name) => Array.from({ length: NEBULA_FACES }, (_, i) => `${backdropUrl}sky-${name}-${i}.webp`),
     };
 }
@@ -24,6 +25,12 @@ export function readHologram(index, given) {
             const name = index.types[typeId];
             const hull = name === undefined ? undefined : index.hulls[name];
             return hull && hullFiles(urls.baseUrl, hull);
+        },
+        files: (named) => hullFiles(urls.baseUrl, named),
+        bodies(typeId) {
+            const hull = index.types[typeId];
+            const list = hull === undefined ? undefined : index.bodies?.[hull];
+            return hull === undefined || list === undefined ? undefined : { hull, list };
         },
         backdrop: backdropOf(urls),
     };

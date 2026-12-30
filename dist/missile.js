@@ -76,6 +76,7 @@ const SHORT = 1.6;
 const LEAST = 0.5;
 const SLACK = 0.1;
 const BALL = [0, 0, 0];
+export const atSpeed = (missile, speed) => speed !== undefined && speed > 0 && Number.isFinite(speed) ? { ...missile, speed } : missile;
 export function launchMissile({ speed, eject, acceleration, burst, wander: [reach = 0, pace = 0] }, { from, facing }, target, random) {
     const outward = unit(facing);
     const nominal = lengthOf(minus(target, BALL)) / speed;

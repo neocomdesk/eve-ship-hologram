@@ -48,6 +48,7 @@ export interface Flight extends Wake {
     done: boolean;
     step(elapsed: number, target: ArrayLike<number>): void;
 }
+export declare const atSpeed: (missile: Missile, speed: number | undefined) => Missile;
 export declare function launchMissile({ speed, eject, acceleration, burst, wander: [reach, pace] }: Missile, { from, facing }: {
     from: Point;
     facing: ArrayLike<number>;
