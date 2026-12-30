@@ -633,6 +633,7 @@ precision highp sampler2DShadow;
 uniform sampler2DShadow shadowMap;
 uniform vec3 shadowRight;
 uniform vec3 shadowUp;
+uniform vec3 keyDirection;
 uniform float time;
 uniform vec3 slotDiffuse[4];
 uniform vec3 slotFresnel[4];
@@ -684,6 +685,7 @@ const float AMBIENT_GAIN = 5.0;
 const float SHADOWED_SUN = 0.55;
 const float WRAP = 0.4;
 const float SPUN_SUN = 0.5;
+const vec3 SPUN_SKY = vec3(0.539, 0.539, 0.647);
 const float SPUN_OPEN = 0.6;
 const float SHADOW_BLUR = 3.5;
 const int SHADOW_TAPS = 2;
@@ -889,7 +891,6 @@ void main() {
   vec2 ddx = dFdx(at) * grid, ddy = dFdy(at) * grid;
   float minified = max(0.0, 0.5 * log2(max(max(dot(ddx, ddx), dot(ddy, ddy)), 1e-8)) + 1.0);
 
-  vec3 keyDirection = normalize(vec3(0.539, 0.539, 0.647));
   vec3 offset = point + normal * 0.004;
   vec3 lp = vec3(dot(offset, shadowRight), dot(offset, shadowUp), dot(offset, keyDirection)) / (shadowReach * 1.05);
   vec2 shadowAt = lp.xy * 0.5 + 0.5;
@@ -903,7 +904,7 @@ void main() {
   lit /= float((2 * SHADOW_TAPS + 1) * (2 * SHADOW_TAPS + 1));
   float spun = 1.0 - lampLit;
   float key = mix(max((dot(normal, keyDirection) + WRAP) / (1.0 + WRAP), 0.0) * mix(SHADOWED_SUN, 1.0, lit), SPUN_SUN, spun);
-  vec3 ambient = (surroundings(mix(normal, keyDirection, spun), 1.0) + AMBIENT_FLOOR) / PI * AMBIENT_GAIN;
+  vec3 ambient = (surroundings(mix(normal, SPUN_SKY, spun), 1.0) + AMBIENT_FLOOR) / PI * AMBIENT_GAIN;
   vec3 light = shaded(diffuse, fresnel, gloss, minified, normal, toEye, keyDirection, key, ambient) * clean;
   if (dirt > 0.0) light += shaded(dustyDiffuse, dustyFresnel, dustyGloss, minified, normal, toEye, keyDirection, key, ambient) * dirt;
   light *= mix(open, max(open, SPUN_OPEN), spun);
@@ -1229,6 +1230,7 @@ uniform vec3 slotDiffuse[4];
 uniform vec3 slotFresnel[4];
 uniform float slotGloss[4];
 uniform vec3 glowColor;
+uniform vec3 keyDirection;
 uniform float added;
 uniform float fill;
 out vec4 colour;
@@ -1254,7 +1256,6 @@ void main() {
   vec3 normal = detailedNormal(dot(face, toEye) < 0.0 ? -face : face, at, vec4(0.0));
   float facing = max(dot(normal, toEye), 0.0);
   float roughness = clamp(1.0 - texture(roughnessMap, at).r * gloss, 0.12, 1.0);
-  vec3 keyDirection = normalize(vec3(0.539, 0.539, 0.647));
   vec3 light = sheen(fresnel, roughness, normal, toEye, keyDirection) * SUN_LIGHT * max(dot(normal, keyDirection), 0.0);
   light += surroundings(reflect(-toEye, normal), roughness) * mirrored(fresnel, roughness, facing);
   light += diffuse * painted * (1.0 - 0.75 * facing);

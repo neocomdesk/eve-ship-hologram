@@ -7,6 +7,8 @@ export type { SkinChoice } from './paints.js';
 export { STANCE_KINDS, type StanceKind } from './stances.js';
 export type { SkinTransition } from './skinSwitch.js';
 import type { SkinTransition } from './skinSwitch.js';
+export { DEFAULT_SUN, type SunPosition } from './sun.js';
+import type { SunPosition } from './sun.js';
 export type Background = 'default' | 'transparent' | (string & {});
 export interface ShowOptions {
     signal?: AbortSignal;
@@ -26,6 +28,7 @@ export interface ShowOptions {
     padding?: number;
     skinTransition?: SkinTransition;
     emblems?: Emblems | null;
+    sun?: SunPosition | null;
 }
 export interface ShipView {
     setStance(stance: string, animate?: boolean): void;
@@ -38,6 +41,7 @@ export interface ShipView {
     setEmblems(emblems: Emblems | null): Promise<void>;
     setBackground(background: Background): Promise<void>;
     setPadding(padding: number): void;
+    setSun(sun: SunPosition | null): void;
     capture(): Promise<Blob>;
 }
 export interface Hologram {

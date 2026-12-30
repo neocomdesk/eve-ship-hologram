@@ -376,6 +376,10 @@ export function createEffectLayer(gl, sky) {
     };
     return {
         programs: [mesh, flare, glass, motion, twoColor, hazed, cubed, volumed, traffic.program],
+        setSun(towards) {
+            gl.useProgram(glass.program);
+            gl.uniform3fv(glass.uniform('keyDirection'), towards);
+        },
         set(sets) {
             textures.clear();
             const packed = packEffects(sets);

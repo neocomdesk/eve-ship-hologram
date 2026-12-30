@@ -17,6 +17,7 @@ import {
   type SkinTransition,
 } from './skinSwitch.ts';
 import { isStanceKind, type StanceEntry } from './stances.ts';
+import type { SunPosition } from './sun.ts';
 import type { PlacedTurrets } from './turretLoad.ts';
 import type { HighSlots } from './turrets.ts';
 
@@ -37,6 +38,7 @@ export interface ShowOptions {
   subsystems?: ReadonlyArray<number>;
   transparent?: boolean;
   padding?: number;
+  sun?: SunPosition | null;
   skinTransition?: SkinTransition;
   turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
 }
@@ -52,6 +54,7 @@ export interface ShownShip {
   setSubsystems: (subsystems: ReadonlyArray<number>) => void;
   setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
   setPadding: (padding: number) => void;
+  setSun: (sun: SunPosition | null) => void;
   capture: () => Promise<Blob>;
   partCount: number;
 }
@@ -122,6 +125,7 @@ export async function showShip(
     subsystems,
     transparent = false,
     padding = 0,
+    sun = null,
     skinTransition = 'blocks',
     turrets,
   }: ShowOptions
@@ -271,6 +275,7 @@ export async function showShip(
     scene = full;
     full.setTransition(skinTransition);
     full.setLite(lite());
+    if (sun) full.setSun(sun);
     if (isStanceKind(stance)) full.setStance(stance, false, performance.now() / 1000);
     const posed = pose
       ? poseBeforeSkin(pose, signal, full, (reach) => {
@@ -428,6 +433,13 @@ export async function showShip(
       if (signal.aborted) return;
       ghost.setPadding(value);
       wake();
+    },
+    setSun(next) {
+      if (signal.aborted) return;
+      withScene((full) => {
+        full.setSun(next);
+        wake();
+      });
     },
     async capture() {
       await built;

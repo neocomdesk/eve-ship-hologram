@@ -13,6 +13,8 @@ export { STANCE_KINDS, type StanceKind } from './stances.ts';
 
 export type { SkinTransition } from './skinSwitch.ts';
 import type { SkinTransition } from './skinSwitch.ts';
+export { DEFAULT_SUN, type SunPosition } from './sun.ts';
+import type { SunPosition } from './sun.ts';
 export type Background = 'default' | 'transparent' | (string & {});
 
 export interface ShowOptions {
@@ -33,6 +35,7 @@ export interface ShowOptions {
   padding?: number;
   skinTransition?: SkinTransition;
   emblems?: Emblems | null;
+  sun?: SunPosition | null;
 }
 
 export interface ShipView {
@@ -46,6 +49,7 @@ export interface ShipView {
   setEmblems(emblems: Emblems | null): Promise<void>;
   setBackground(background: Background): Promise<void>;
   setPadding(padding: number): void;
+  setSun(sun: SunPosition | null): void;
   capture(): Promise<Blob>;
 }
 
@@ -204,6 +208,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         setEmblems: (next) => (signal.aborted ? Promise.resolve() : emblazon(next)),
         setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
         setPadding: (padding) => shown.setPadding(padding),
+        setSun: (sun) => shown.setSun(sun),
         capture: () => shown.capture(),
       };
     },

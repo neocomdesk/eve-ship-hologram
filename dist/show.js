@@ -29,7 +29,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, sieges, siege = false, highSlots, subsystems, transparent = false, padding = 0, skinTransition = 'blocks', turrets, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance, warps, warp = false, sieges, siege = false, highSlots, subsystems, transparent = false, padding = 0, sun = null, skinTransition = 'blocks', turrets, }) {
     signal.throwIfAborted();
     const loading = loadFiles(hologram, typeId, signal);
     const closeFiles = () => void loading.then(({ normalMaps, grid, nebula }) => {
@@ -161,6 +161,8 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
         scene = full;
         full.setTransition(skinTransition);
         full.setLite(lite());
+        if (sun)
+            full.setSun(sun);
         if (isStanceKind(stance))
             full.setStance(stance, false, performance.now() / 1000);
         const posed = pose
@@ -327,6 +329,14 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 return;
             ghost.setPadding(value);
             wake();
+        },
+        setSun(next) {
+            if (signal.aborted)
+                return;
+            withScene((full) => {
+                full.setSun(next);
+                wake();
+            });
         },
         async capture() {
             await built;

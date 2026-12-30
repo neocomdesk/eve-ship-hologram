@@ -5,6 +5,7 @@ import type { Files } from './load.js';
 import type { Logos } from './banners.js';
 import type { PlacedTurrets } from './turretLoad.js';
 import { type IdlePose, type Skin } from './skin.js';
+import { type SunPosition } from './sun.js';
 import { type StanceEntry, type StanceKind, type WarpKind } from './stances.js';
 export declare const SCENE_SHADERS: readonly [import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, import("./shaders.ts").Shaders, readonly [`#version 300 es
 precision highp float;
@@ -55,6 +56,7 @@ void main() {
 export declare function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, ghost: Ghost): {
     draw: (eye: Eye, seconds?: number) => void;
     setPose: (idle: IdlePose) => number;
+    setSun: (sun: SunPosition | null) => void;
     setSiegeEntry: (entry: StanceEntry | null) => number | null;
     setSiege(on: boolean, animate: boolean, seconds: number): void;
     setStances: (entry: StanceEntry | null) => number | null;

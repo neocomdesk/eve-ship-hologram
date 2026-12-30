@@ -6,6 +6,7 @@ import { paintSource } from "./paints.js";
 import { hasClips, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from "./skin.js";
 import { turretLoader } from "./turretLoad.js";
 export { STANCE_KINDS } from "./stances.js";
+export { DEFAULT_SUN } from "./sun.js";
 export function createHologram(urls) {
     const resolved = folders(urls);
     const base = resolved.baseUrl;
@@ -139,6 +140,7 @@ export function createHologram(urls) {
                 setEmblems: (next) => (signal.aborted ? Promise.resolve() : emblazon(next)),
                 setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
                 setPadding: (padding) => shown.setPadding(padding),
+                setSun: (sun) => shown.setSun(sun),
                 capture: () => shown.capture(),
             };
         },

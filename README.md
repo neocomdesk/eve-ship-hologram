@@ -153,6 +153,7 @@ file cannot be loaded. Options:
 | `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. A strategic cruiser draws its high slot modules on its subsystems' mounts, so without them it draws none (see `setSubsystems`) |
 | `skin`     | `null`    | a CCP SKIN to wear, by its `materialSetId` from `skinsFor`; `null`, or one the type does not have, is the type's own paint |
 | `emblems`  | none      | `{ allianceId, corporationId }` whose logos the hull's banners show, read from `images.evetech.net`; without an ID that logo is not drawn (see `setEmblems`) |
+| `sun`      | `null`    | `{ direction, height }` in degrees: where the sun stands; `null` is the game's fitting scene (see `setSun`) |
 | `skinTransition` | `'blocks'` | how `setSkin` replaces one paint with another: see [SKIN transitions](#skin-transitions) |
 
 ### SKIN transitions
@@ -192,6 +193,12 @@ reveal from the hologram always uses `'blocks'`.
   of another hull, is ignored; a subsystem left out also leaves out the offset it gives the ones after it.
   Other hulls ignore the call.
 
+- `setSun({ direction, height })`: move the sun around the ship, at once; `setSun(null)` puts it back. Degrees:
+  `direction` is 0 ahead of the bow, 90 to starboard, 180 astern and 270 to port, and goes round; `height` runs from
+  -90 (straight below) to 90 (straight above) and stops there. The exported `DEFAULT_SUN` (about 320 and 33) is where
+  the sun rests, for a control's starting values. Call it on every pointer move of a drag: only the last call before a
+  frame is drawn. Sunlight, its highlights and the shadows move; the sky's light and reflections stay with the scene,
+  as no background lights the ship.
 - `setEmblems(emblems)`: show other logos on the hull's banners, or `null` for none. Each banner also lights the
   hull around it in its logo's average colour. A logo that cannot be loaded is left out.
 

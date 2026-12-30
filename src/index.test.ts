@@ -23,6 +23,7 @@ const setStance = vi.fn();
 const setWarp = vi.fn();
 const setSiege = vi.fn();
 const setBackground = vi.fn();
+const setSun = vi.fn();
 const capture = vi.fn();
 
 function answer(skins: unknown = SKINS, shipsOk = true) {
@@ -58,6 +59,7 @@ beforeEach(() => {
     setSiege,
     setExpanded: vi.fn(),
     setBackground,
+    setSun,
     capture,
   });
 });
@@ -111,6 +113,19 @@ describe('createHologram', () => {
     expect(setBackground).toHaveBeenLastCalledWith(null, false, true);
     await view.setBackground('transparent');
     expect(setBackground).toHaveBeenLastCalledWith(null, true, true);
+  });
+
+  it('starts with the sun it is given, moves it, and puts it back', async () => {
+    answer();
+    const low = { direction: 90, height: 5 };
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, {
+      sun: low,
+    });
+    expect(showShip.mock.calls[0]?.[3]).toMatchObject({ sun: low });
+    view.setSun({ direction: 180, height: 45 });
+    expect(setSun).toHaveBeenLastCalledWith({ direction: 180, height: 45 });
+    view.setSun(null);
+    expect(setSun).toHaveBeenLastCalledWith(null);
   });
 
   it('switches without a fade when the view is not animated', async () => {

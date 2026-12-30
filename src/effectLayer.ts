@@ -446,6 +446,10 @@ export function createEffectLayer(gl: WebGL2RenderingContext, sky: () => WebGLTe
   };
   return {
     programs: [mesh, flare, glass, motion, twoColor, hazed, cubed, volumed, traffic.program],
+    setSun(towards: [number, number, number]) {
+      gl.useProgram(glass.program);
+      gl.uniform3fv(glass.uniform('keyDirection'), towards);
+    },
     set(sets: readonly EffectDraws<ImageBitmap>[]) {
       textures.clear();
       const packed = packEffects(sets);

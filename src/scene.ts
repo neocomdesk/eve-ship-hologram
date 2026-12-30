@@ -63,6 +63,7 @@ import {
 import { createPatterns } from './patterns.ts';
 import { withSiege, type SiegeEntry } from './siege.ts';
 import { unpackSpins } from './spins.ts';
+import { sunAxes, type SunPosition } from './sun.ts';
 import {
   isShift,
   overlayParts,
@@ -132,21 +133,6 @@ const FINISH_MAPS = 3;
 const SAILED = 1;
 const DETAILED = 2;
 const FOG_FADE_SECONDS = 1.2;
-const KEY: [number, number, number] = (() => {
-  const raw = [0.539, 0.539, 0.647];
-  const length = Math.hypot(...raw);
-  return raw.map((value) => value / length) as [number, number, number];
-})();
-const SHADOW_RIGHT = (() => {
-  const raw = [KEY[2], 0, -KEY[0]];
-  const length = Math.hypot(...raw);
-  return raw.map((value) => value / length) as [number, number, number];
-})();
-const SHADOW_UP: [number, number, number] = [
-  KEY[1] * SHADOW_RIGHT[2] - KEY[2] * SHADOW_RIGHT[1],
-  KEY[2] * SHADOW_RIGHT[0] - KEY[0] * SHADOW_RIGHT[2],
-  KEY[0] * SHADOW_RIGHT[1] - KEY[1] * SHADOW_RIGHT[0],
-];
 const PLAIN_SURFACE = [200, 0, 0, 0];
 const OPEN_EVERYWHERE = [255, 255, 255, 255];
 const PLAIN_DECAL_SURFACE = [128, 128, 102, 255];
@@ -296,8 +282,6 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   gl.uniform1i(programs.skin.uniform('heatNoise'), HEAT_UNIT);
   for (let i = 0; i < FINISH_MAPS; i++)
     gl.uniform1i(programs.skin.uniform(`finishMap${i}`), FINISH_UNIT + i);
-  gl.uniform3fv(programs.skin.uniform('shadowRight'), SHADOW_RIGHT);
-  gl.uniform3fv(programs.skin.uniform('shadowUp'), SHADOW_UP);
   for (const followed of [
     programs.light,
     programs.engine,
@@ -315,9 +299,19 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   gl.useProgram(programs.shadow.program);
   gl.uniform3fv(programs.shadow.uniform('centre'), hull.centre);
   gl.uniform1f(programs.shadow.uniform('size'), hull.size);
-  gl.uniform3fv(programs.shadow.uniform('shadowRight'), SHADOW_RIGHT);
-  gl.uniform3fv(programs.shadow.uniform('shadowUp'), SHADOW_UP);
-  gl.uniform3fv(programs.shadow.uniform('keyDirection'), KEY);
+  let shadowStale = false;
+  const setSun = (sun: SunPosition | null) => {
+    const { towards, right, up } = sunAxes(sun);
+    for (const lit of [programs.skin, programs.shadow]) {
+      gl.useProgram(lit.program);
+      gl.uniform3fv(lit.uniform('keyDirection'), towards);
+      gl.uniform3fv(lit.uniform('shadowRight'), right);
+      gl.uniform3fv(lit.uniform('shadowUp'), up);
+    }
+    effects.setSun(towards);
+    shadowStale = true;
+  };
+  setSun(null);
   const shadowTexture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, shadowTexture);
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE);
@@ -461,6 +455,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     }
   };
   const renderShadow = () => {
+    shadowStale = false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFramebuffer);
     gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
     gl.disable(gl.BLEND);
@@ -785,7 +780,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     const looping = live.posing || (live.animating && siegeLoops());
     const hullPosed = spins !== null && (looping || shifting || clipsPending);
     if (hullPosed && spins !== null) poseSpins(spins, looping ? seconds : null, seconds);
-    if (colors !== null && (hullPosed || turretsShifting || turretsPending)) renderShadow();
+    if (colors !== null && (hullPosed || turretsShifting || turretsPending || shadowStale))
+      renderShadow();
     clipsPending = shifting;
     turretsPending = turretsShifting;
     const select = ghost.select(eye);
@@ -913,6 +909,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   return {
     draw,
     setPose,
+    setSun,
     setSiegeEntry: (entry: StanceEntry | null) => setClips(siegeLayer, entry),
     setSiege(on: boolean, animate: boolean, seconds: number) {
       let starts = seconds;

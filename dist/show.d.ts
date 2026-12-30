@@ -3,6 +3,7 @@ import type { Logos } from './banners.js';
 import { type IdlePose, type Skin } from './skin.js';
 import { type SkinTransition } from './skinSwitch.js';
 import { type StanceEntry } from './stances.js';
+import type { SunPosition } from './sun.js';
 import type { PlacedTurrets } from './turretLoad.js';
 import type { HighSlots } from './turrets.js';
 export interface ShowOptions {
@@ -22,6 +23,7 @@ export interface ShowOptions {
     subsystems?: ReadonlyArray<number>;
     transparent?: boolean;
     padding?: number;
+    sun?: SunPosition | null;
     skinTransition?: SkinTransition;
     turrets?: (slots: HighSlots, subsystems: ReadonlyArray<number>) => Promise<PlacedTurrets[]>;
 }
@@ -36,6 +38,7 @@ export interface ShownShip {
     setSubsystems: (subsystems: ReadonlyArray<number>) => void;
     setBackground: (faces: ImageBitmap[] | null, transparent: boolean, fade: boolean) => void;
     setPadding: (padding: number) => void;
+    setSun: (sun: SunPosition | null) => void;
     capture: () => Promise<Blob>;
     partCount: number;
 }
@@ -46,5 +49,5 @@ interface PosedScene {
     setPose(idle: IdlePose): number;
 }
 export declare function poseBeforeSkin(pose: Promise<IdlePose | null>, signal: AbortSignal, scene: PosedScene, posed: (reach: number) => void): Promise<void>;
-export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, sieges, siege, highSlots, subsystems, transparent, padding, skinTransition, turrets, }: ShowOptions): Promise<ShownShip>;
+export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance, warps, warp, sieges, siege, highSlots, subsystems, transparent, padding, sun, skinTransition, turrets, }: ShowOptions): Promise<ShownShip>;
 export {};
