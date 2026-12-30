@@ -3,11 +3,7 @@ import { ALPHA_MAP, VOLUME_MAP } from './hologramEffectLayers.mjs';
 import { curveValue } from './hologramEffects.mjs';
 import { round4, round5 } from './hologramSkins.mjs';
 import { attribute, bindingsOf, four, toolKind } from './hologramWeapons.mjs';
-import {
-  ARMOR_CONSTANTS,
-  SHIELD_CONSTANTS,
-  VOLUME_CONSTANTS,
-} from '../../src/moduleShaderNames.ts';
+import { SHIELD_CONSTANTS, VOLUME_CONSTANTS } from '../../src/moduleShaderNames.ts';
 
 const PROPULSION_GROUP = 46;
 const DURATION = 73;
@@ -19,8 +15,6 @@ const EFFECTS = new Map([
   [4936, ['shieldBooster']],
   [5230, ['shieldHardener']],
   [13096, ['shieldHardener']],
-  [5231, ['armorHardener']],
-  [4928, ['armorHardener']],
   [7012, ['damageControl', 'damageControl']],
   [6484, ['damageControl', 'damageControl']],
   [12916, ['damageControl', 'vanguardControl']],
@@ -94,8 +88,6 @@ export function moduleIndex({ types, dogma }) {
 
 export const DAMAGE_CLASSES = {
   EveSOFDataRaceDamage: {
-    armorImpactParameters: 'list',
-    armorImpactTextures: 'list',
     shieldImpactParameters: 'list',
     shieldImpactTextures: 'list',
   },
@@ -115,21 +107,11 @@ function part(parameters = [], textures = [], names, mapsOf) {
   return { constants: names.map((name) => four(values.get(name))), maps };
 }
 
-export function impactLook(damage) {
-  const shield = part(
-    damage?.shieldImpactParameters,
-    damage?.shieldImpactTextures,
-    SHIELD_CONSTANTS,
-    (map) => [channels(map('Layer3DMap'), 'xyw'), map('LayerRadMap')]
-  );
-  const armor = part(
-    damage?.armorImpactParameters,
-    damage?.armorImpactTextures,
-    ARMOR_CONSTANTS,
-    (map) => [channels(map('LayerAllMap'), 'www'), map('ArmorHardeningGradientMap')]
-  );
-  return shield && armor ? { shield, armor } : null;
-}
+export const shieldLook = (damage) =>
+  part(damage?.shieldImpactParameters, damage?.shieldImpactTextures, SHIELD_CONSTANTS, (map) => [
+    channels(map('Layer3DMap'), 'xyw'),
+    map('LayerRadMap'),
+  ]);
 
 export const OVERLAY_CLASSES = {
   ...EFFECT_CLASSES,

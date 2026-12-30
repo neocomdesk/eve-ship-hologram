@@ -180,7 +180,8 @@ uniform float covers;
 out vec4 colour;
 
 void main() {
-  vec4 lit = texture(atlas, uv, SHARPER) * tint;
+  vec4 texel = texture(atlas, uv, SHARPER);
+  vec4 lit = vec4(decoded(texel.rgb), texel.a) * tint;
   colour = vec4(encoded(lit.rgb), lit.a) * fill;
   if (covers > 0.0) colour = vec4(0.0, 0.0, 0.0, max(colour.r, max(colour.g, colour.b)) > 0.004 ? ${PLANE_COVER} : 0.0);
 }`,

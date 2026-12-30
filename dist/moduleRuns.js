@@ -5,7 +5,6 @@ export const kick = (along) => along <= 0 || along >= 1 ? 0 : Math.sin(Math.PI *
 export function createRuns() {
     let runs = [];
     let clock = 0;
-    let level = 0;
     let still = false;
     const strengthOf = ({ ended }) => ended === null ? 1 : Math.max(0, 1 - (clock - ended) / FADE_SECONDS);
     const intoCycle = ({ since, cycle }) => (clock - since) % cycle;
@@ -27,19 +26,11 @@ export function createRuns() {
             still = !moving;
             if (moving)
                 clock += elapsed;
-            const [run] = runs.filter(({ ended }) => ended === null);
-            if (run)
-                level = still ? 1 : Math.min(1, level + (elapsed * KICK_PART) / run.cycle);
-            else {
-                const last = runs[runs.length - 1];
-                level = still || !last ? 0 : Math.max(0, level - (elapsed * KICK_PART) / last.cycle);
-            }
-            runs = runs.filter((one) => one.ended === null || strengthOf(one) > 0 || level > 0);
+            runs = runs.filter((one) => one.ended === null || strengthOf(one) > 0);
         },
         get busy() {
             return runs.length > 0;
         },
-        level: () => level,
         kick() {
             if (still)
                 return runs.length > 0 ? 1 : 0;

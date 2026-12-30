@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hullShape, impactLook, moduleIndex, overlayLook } from './hologramModules.mjs';
+import { hullShape, moduleIndex, overlayLook, shieldLook } from './hologramModules.mjs';
 
 const dogma = (effects, attributes = {}) => ({
   dogmaEffects: effects.map((effectID) => ({ effectID, isDefault: true })),
@@ -21,6 +21,7 @@ describe('moduleIndex', () => {
       [43555, { groupID: 1770, published: true }],
       [482, { groupID: 54, published: true }],
       [11578, { groupID: 330, published: true }],
+      [11644, { groupID: 328, published: true }],
     ]),
     dogma: new Map([
       [434, dogma([6731], { 73: 10000 })],
@@ -32,6 +33,7 @@ describe('moduleIndex', () => {
       [43555, dogma([6733], { 73: 60000 })],
       [482, dogma([67], { 73: 60000 })],
       [11578, dogma([980, 5261])],
+      [11644, dogma([5231], { 73: 10000 })],
     ]),
   };
 
@@ -60,7 +62,7 @@ describe('moduleIndex', () => {
 
 const named = (values) => Object.entries(values).map(([name, value]) => ({ name, value }));
 
-describe('impactLook', () => {
+describe('shieldLook', () => {
   const damage = {
     shieldImpactParameters: named({
       ShieldFresnel: [1.25, 0, 0, 0],
@@ -78,30 +80,18 @@ describe('impactLook', () => {
       { name: 'Layer3DMap', resFilePath: 'res:/Shield.dds' },
       { name: 'LayerRadMap', resFilePath: 'res:/rad.dds' },
     ],
-    armorImpactParameters: named({
-      FresnelFactors: [0.1, -4, 0, 0],
-      ArmorHardenerTransform: [8, 9, 0.15, 0.1],
-      ArmorHardenerGradientTransform: [3, 2, 0.15, 0.2],
-      ArmorHardenerColor: [1, 2, 3, 1],
-    }),
-    armorImpactTextures: [
-      { name: 'LayerAllMap', resFilePath: 'res:/all.dds' },
-      { name: 'ArmorHardeningGradientMap', resFilePath: 'res:/grad.dds' },
-    ],
   };
 
   it('keeps what an unhurt ship shows', () => {
-    const { shield, armor } = impactLook(damage);
+    const shield = shieldLook(damage);
     expect(shield.constants).toHaveLength(10);
     expect(shield.constants[1]).toEqual([0.5, 0.25, 1, 1]);
     expect(shield.maps).toEqual(['res:/shield.dds#volume-xyw', 'res:/rad.dds']);
-    expect(armor.constants[3]).toEqual([1, 2, 3, 1]);
-    expect(armor.maps).toEqual(['res:/all.dds#volume-www', 'res:/grad.dds']);
   });
 
   it('gives nothing for a race whose damage lacks a map', () => {
-    expect(impactLook({ ...damage, shieldImpactTextures: [] })).toBeNull();
-    expect(impactLook(null)).toBeNull();
+    expect(shieldLook({ ...damage, shieldImpactTextures: [] })).toBeNull();
+    expect(shieldLook(null)).toBeNull();
   });
 });
 

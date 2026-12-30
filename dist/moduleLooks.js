@@ -1,10 +1,9 @@
 import { knownModules } from "./moduleKinds.js";
-import { ARMOR_CONSTANTS, SHIELD_CONSTANTS, VOLUME_CONSTANTS, } from "./moduleShaderNames.js";
+import { SHIELD_CONSTANTS, VOLUME_CONSTANTS, } from "./moduleShaderNames.js";
 import { cloakMaps, readCloak, withCloakTextures } from "./cloak.js";
 import { texturesOf } from "./effects.js";
 import { readPlayed, withTextures } from "./played.js";
 import { bitmap, json, turretIndex } from "./turretLoad.js";
-const PART_CONSTANTS = { shield: SHIELD_CONSTANTS.length, armor: ARMOR_CONSTANTS.length };
 const SHAPE_NUMBERS = 7;
 const MAPS = 2;
 const numbers = (value, count) => Array.isArray(value) && value.length === count && value.every(Number.isFinite);
@@ -36,14 +35,14 @@ export function moduleLoader(source, typeId, signal) {
         for (const loading of maps.values())
             loading.then((map) => map.close(), () => undefined);
     });
-    const readTank = async (kind, file) => {
+    const readShield = async (file) => {
         const tank = await json(`${base}modules/${file}.json`, signal);
         const [hull, race] = tank?.ships?.[typeId] ?? [];
-        const part = race === undefined ? undefined : tank?.races?.[race]?.[kind];
+        const part = race === undefined ? undefined : tank?.races?.[race]?.shield;
         const shape = hull === undefined ? undefined : tank?.shapes?.[hull];
-        if (!isPart(part, PART_CONSTANTS[kind]) || !numbers(shape, SHAPE_NUMBERS))
+        if (!isPart(part, SHIELD_CONSTANTS.length) || !numbers(shape, SHAPE_NUMBERS))
             return null;
-        return { kind, shape, ...(await withMaps(part)) };
+        return { kind: 'shield', shape, ...(await withMaps(part)) };
     };
     const readBurst = async (stored) => {
         const burst = readPlayed(stored);
@@ -81,7 +80,7 @@ export function moduleLoader(source, typeId, signal) {
     const lookOf = ({ look, file, starts }) => kept(looks, look, () => {
         if (starts)
             return readHiding(file, starts);
-        return look === 'shield' || look === 'armor' ? readTank(look, file) : readOverlay(file);
+        return look === 'shield' ? readShield(file) : readOverlay(file);
     });
     return async (modules) => {
         if (modules.length === 0)

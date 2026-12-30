@@ -1,7 +1,7 @@
 import { CLOAK_SHADERS } from "./cloakShaders.js";
 import { addingLight, createProgram, createTexture, createVolume } from "./gl.js";
 import { createRuns } from "./moduleRuns.js";
-import { armorShaders, overlayShaders, SHIELD_RINGS, SHIELD_SIDES, shieldShaders, } from "./moduleShaders.js";
+import { overlayShaders, SHIELD_RINGS, SHIELD_SIDES, shieldShaders, } from "./moduleShaders.js";
 import { poseLayers, scaledDraws } from "./played.js";
 import { playedLook } from "./weapon.js";
 const NEARER = -1;
@@ -9,7 +9,6 @@ const BURST_REACH = 3;
 const INDEX_BYTES = 4;
 const LOOK_SHADERS = {
     shield: shieldShaders,
-    armor: armorShaders,
     overlay: overlayShaders,
 };
 export const moduleShaders = (modules) => [
@@ -142,11 +141,6 @@ export function createModuleLayer(gl, batch, { centre, size, radius }) {
                 if (posed) {
                     gl.uniform4fv(program.uniform('boneTurns'), posed.turns);
                     gl.uniform3fv(program.uniform('boneShifts'), posed.shifts);
-                }
-                if (look.kind !== 'overlay') {
-                    gl.uniform1f(program.uniform('radius'), look.shape[6]);
-                    drawHull(program, textures[0], look.constants.flat(), fill * runs.level(), hull);
-                    continue;
                 }
                 for (const { time: since, strength } of runs.plays(look.length))
                     played(since).forEach(({ constants }, i) => drawHull(program, textures[i], constants, fill * strength, hull));

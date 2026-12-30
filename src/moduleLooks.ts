@@ -1,6 +1,5 @@
 import { knownModules, type KnownModule, type ShipKind } from './moduleKinds.ts';
 import {
-  ARMOR_CONSTANTS,
   SHIELD_CONSTANTS,
   VOLUME_CONSTANTS,
 } from './moduleShaderNames.ts';
@@ -17,7 +16,7 @@ export interface LookPart {
 }
 
 export type ModuleLook =
-  | ({ kind: 'shield' | 'armor'; shape: number[] } & LookPart)
+  | ({ kind: 'shield'; shape: number[] } & LookPart)
   | { kind: 'overlay'; length: number; layers: (LookPart & { curves: LookCurve[] })[] }
   | ({ kind: 'burst' } & Played<ImageBitmap>)
   | ({ kind: 'cloak' } & CloakLook<ImageBitmap>);
@@ -34,7 +33,6 @@ interface StoredPart {
   maps: string[];
 }
 
-const PART_CONSTANTS = { shield: SHIELD_CONSTANTS.length, armor: ARMOR_CONSTANTS.length };
 const SHAPE_NUMBERS = 7;
 const MAPS = 2;
 
@@ -50,7 +48,7 @@ const isPart = (part: Partial<StoredPart> | undefined, constants: number): part 
   part.maps.every((map) => typeof map === 'string');
 
 interface StoredTank {
-  races?: Record<string, Partial<Record<'shield' | 'armor', StoredPart>>>;
+  races?: Record<string, { shield?: StoredPart }>;
   shapes?: Record<string, number[]>;
   ships?: Record<string, [hull: string, race: string]>;
 }
@@ -91,13 +89,13 @@ export function moduleLoader(source: SkinSource, typeId: number, signal: AbortSi
       );
   });
 
-  const readTank = async (kind: 'shield' | 'armor', file: string): Promise<ModuleLook | null> => {
+  const readShield = async (file: string): Promise<ModuleLook | null> => {
     const tank = await json<StoredTank>(`${base}modules/${file}.json`, signal);
     const [hull, race] = tank?.ships?.[typeId] ?? [];
-    const part = race === undefined ? undefined : tank?.races?.[race]?.[kind];
+    const part = race === undefined ? undefined : tank?.races?.[race]?.shield;
     const shape = hull === undefined ? undefined : tank?.shapes?.[hull];
-    if (!isPart(part, PART_CONSTANTS[kind]) || !numbers(shape, SHAPE_NUMBERS)) return null;
-    return { kind, shape, ...(await withMaps(part)) };
+    if (!isPart(part, SHIELD_CONSTANTS.length) || !numbers(shape, SHAPE_NUMBERS)) return null;
+    return { kind: 'shield', shape, ...(await withMaps(part)) };
   };
   const readBurst = async (stored: StoredOverlay): Promise<ModuleLook | null> => {
     const burst = readPlayed(stored);
@@ -133,7 +131,7 @@ export function moduleLoader(source: SkinSource, typeId: number, signal: AbortSi
   const lookOf = ({ look, file, starts }: KnownModule) =>
     kept(looks, look!, () => {
       if (starts) return readHiding(file!, starts);
-      return look === 'shield' || look === 'armor' ? readTank(look, file!) : readOverlay(file!);
+      return look === 'shield' ? readShield(file!) : readOverlay(file!);
     });
 
   return async (modules: ReadonlyArray<number>): Promise<ActiveModule[]> => {

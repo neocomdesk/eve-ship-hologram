@@ -8,7 +8,7 @@ export interface LookPart {
     maps: ImageBitmap[];
 }
 export type ModuleLook = ({
-    kind: 'shield' | 'armor';
+    kind: 'shield';
     shape: number[];
 } & LookPart) | {
     kind: 'overlay';

@@ -4,7 +4,6 @@ import { addingLight, createProgram, createTexture, createVolume, type Program }
 import type { ActiveModule, LookPart, ModuleLook } from './moduleLooks.ts';
 import { createRuns, type Runs } from './moduleRuns.ts';
 import {
-  armorShaders,
   overlayShaders,
   SHIELD_RINGS,
   SHIELD_SIDES,
@@ -24,7 +23,6 @@ type HullKind = Exclude<LayerLook['kind'], 'burst'>;
 
 const LOOK_SHADERS: Record<HullKind, Shaders> = {
   shield: shieldShaders,
-  armor: armorShaders,
   overlay: overlayShaders,
 };
 
@@ -181,11 +179,6 @@ export function createModuleLayer(
         if (posed) {
           gl.uniform4fv(program.uniform('boneTurns'), posed.turns);
           gl.uniform3fv(program.uniform('boneShifts'), posed.shifts);
-        }
-        if (look.kind !== 'overlay') {
-          gl.uniform1f(program.uniform('radius'), look.shape[6]!);
-          drawHull(program, textures[0]!, look.constants.flat(), fill * runs.level(), hull);
-          continue;
         }
         for (const { time: since, strength } of runs.plays(look.length))
           played!(since).forEach(({ constants }, i) =>

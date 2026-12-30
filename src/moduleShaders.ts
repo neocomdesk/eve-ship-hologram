@@ -1,5 +1,5 @@
-import { SHIELD_CONSTANTS, ARMOR_CONSTANTS, VOLUME_CONSTANTS } from './moduleShaderNames.ts';
-import { common, edgeLight, PLANE_COVER, spin, storedLight, type Shaders } from './shaders.ts';
+import { SHIELD_CONSTANTS, VOLUME_CONSTANTS } from './moduleShaderNames.ts';
+import { common, edgeLight, PLANE_COVER, spin, type Shaders } from './shaders.ts';
 
 const constants = (names: readonly string[]) => `uniform vec4 constants[${names.length}];
 ${names.map((name, i) => `#define ${name} constants[${i}]`).join('\n')}
@@ -53,30 +53,6 @@ void main() {
   vec3 light = beat.rgb * density * BaseColor.rgb + beat.a * FxColor.rgb;
   float edge = edgeBy(normalize(eye - point), normalize(outward), FresnelFactors.xyz);
   colour = vec4(max(light * edge, 0.0) * fill, 0.0);
-}`,
-];
-
-export const armorShaders: Shaders = [
-  overHull,
-  `${common}
-in vec3 object;
-in vec3 point;
-in vec3 outward;
-in vec2 at;
-${sampling}
-${constants(ARMOR_CONSTANTS)}
-${edgeLight}
-${storedLight}
-
-void main() {
-  vec2 moved = fract(ArmorHardenerTransform.zw * time);
-  float density = texture(noise, object * ArmorHardenerTransform.x + moved.x).r
-    * texture(noise, object * ArmorHardenerTransform.y + moved.y).g;
-  vec4 slid = at.xyxy * ArmorHardenerGradientTransform.xxyy + fract(ArmorHardenerGradientTransform.zzww * time);
-  vec3 light = ArmorHardenerColor.rgb * density
-    * texture(ramp, slid.xy, SHARPER).rgb * texture(ramp, slid.zw, SHARPER).rgb;
-  float edge = edgeBy(normalize(eye - point), normalize(outward), FresnelFactors.xyz);
-  colour = vec4(encoded(light * edge * fill), 0.0);
 }`,
 ];
 

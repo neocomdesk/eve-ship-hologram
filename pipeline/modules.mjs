@@ -8,9 +8,9 @@ import {
   BURST_CLASSES,
   BURSTS,
   DAMAGE_CLASSES,
-  impactLook,
   OVERLAY_CLASSES,
   overlayLook,
+  shieldLook,
   OVERLAYS,
 } from './lib/hologramModules.mjs';
 import { playedDraws, playedEntry } from './lib/hologramPlayed.mjs';
@@ -21,15 +21,15 @@ const shownOf = ({ layers }) => ({ layers: layers.map((samples) => samples.find(
 
 export async function readModuleLooks({ open, races, readMesh }) {
   const problems = [];
-  const impacts = {};
+  const shields = {};
   for (const race of races) {
     try {
       const bytes = await open(`${RACES}${race}.black`);
-      const look = impactLook(parseFirst(bytes, 'EveSOFDataRaceDamage', DAMAGE_CLASSES));
-      if (look) impacts[race] = look;
-      else problems.push(`race ${race}: it names no shield or armour hardener look`);
+      const look = shieldLook(parseFirst(bytes, 'EveSOFDataRaceDamage', DAMAGE_CLASSES));
+      if (look) shields[race] = look;
+      else problems.push(`race ${race}: it names no shield look`);
     } catch (error) {
-      problems.push(`race ${race}: ${error.message}, so its shield and armour modules show nothing`);
+      problems.push(`race ${race}: ${error.message}, so its shield modules show nothing`);
     }
   }
   const overlays = {};
@@ -61,11 +61,11 @@ export async function readModuleLooks({ open, races, readMesh }) {
       problems.push(`module look ${name}: ${error.message}, so it is not drawn`);
     }
   }
-  return { impacts, overlays, cloaks, played, meshes, problems };
+  return { shields, overlays, cloaks, played, meshes, problems };
 }
 
-const partsOf = ({ impacts, overlays }) => [
-  ...Object.values(impacts).flatMap(({ shield, armor }) => [shield, armor]),
+const partsOf = ({ shields, overlays }) => [
+  ...Object.values(shields),
   ...Object.values(overlays).flatMap(({ layers }) => layers),
 ];
 
@@ -92,10 +92,10 @@ export async function writeModuleLooks({ looks, ships, shapes, veils, files, out
     written[name] = file;
   };
   const races = {};
-  for (const [race, { shield, armor }] of Object.entries(looks.impacts)) {
-    const found = { shield: converted(shield), armor: converted(armor) };
-    if (found.shield && found.armor) races[race] = found;
-    else problems.push(`race ${race}: a shield or armour texture could not be converted`);
+  for (const [race, look] of Object.entries(looks.shields)) {
+    const shield = converted(look);
+    if (shield) races[race] = { shield };
+    else problems.push(`race ${race}: a shield texture could not be converted`);
   }
   const known = Object.entries(ships).filter(([, [hull, race]]) => shapes[hull] && races[race]);
   await save('tank', { races, shapes, ships: Object.fromEntries(known) });

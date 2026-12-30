@@ -219,7 +219,7 @@ reveal from the hologram always uses `'blocks'`.
     already flying finish after the launcher is switched off, but a jump to warp takes them away.
   - An afterburner or microwarpdrive: the engines burn at full and light the hull around them more.
   - A shield booster lights bands in the ship's shield in its race's colours at the start of each cycle, and a shield
-    hardener arcs. An armour hardener glints over the hull, and a damage control sweeps it with its overlay. They
+    hardener arcs. A damage control sweeps the hull with its overlay. They
     play through warp and siege. With `animate: false` each shows one still moment.
   - The turrets hold fire in warp and resume after it. They keep firing through a change of SKIN, siege or tactical
     mode, and in a `compact` view. With `animate: false` in `show` they aim but do not fire.
@@ -229,7 +229,8 @@ reveal from the hologram always uses `'blocks'`.
     plays back. While it runs, the turrets hold fire and the lights, engines and other modules' effects go dark; whatever
     else is on comes back with the ship. A `compact` view leaves out the bent background.
   - A module's files are loaded the first time it is switched on. Modules the viewer cannot draw are ignored, armour
-    and hull repairers among them: the game shows those only where the ship is damaged.
+    and hull repairers among them, as the game shows those only where the ship is damaged, and armour hardeners, whose
+    glint is too faint to see.
 
 - `setEmblems(emblems)`: show other logos on the hull's banners, or `null` for none. Each banner also lights the
   hull around it in its logo's average colour. A logo that cannot be loaded is left out.
@@ -249,7 +250,7 @@ the same between builds, so keep that to remember a choice. SKINR player designs
 ### `hologram.modulesFor(typeId, { highSlots?, modules?, subsystems? }) → Promise<ModuleGroup[]>`
 
 What this ship and fit can show running: one `{ kind, highSlots, modules }` for each kind (`'guns'`, `'mining'`,
-`'tractorBeam'`, `'salvager'`, `'missiles'`, `'propulsion'`, `'shieldBooster'`, `'shieldHardener'`, `'armorHardener'`, `'damageControl'`, `'commandBurst'`, `'cloak'`), and none for a kind it cannot show, so a
+`'tractorBeam'`, `'salvager'`, `'missiles'`, `'propulsion'`, `'shieldBooster'`, `'shieldHardener'`, `'damageControl'`, `'commandBurst'`, `'cloak'`), and none for a kind it cannot show, so a
 page offers only the controls that do something. Pass the
 fit's high slots as in `highSlots`, and every fitted type ID as `modules`. Give a group to `setActive` to run it; to
 run two, join their lists. Empty with a build that predates it. It loads no weapon or module files.

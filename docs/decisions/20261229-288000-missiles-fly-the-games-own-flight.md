@@ -12,6 +12,10 @@ _Recorded 2026-12-30._
 - **The body, lights and trail are the game's shaders** (`missile.fx`, `lights.fx` and the GPU particle system's emit, update
   and draw passes), with the file's emitters. A puff's motion is solved from its birth, not stepped, with the turbulence
   taken where it was born.
+- **The particle atlas is an sRGB picture.** `quads.sm` marks `AtlasMap` with `Tr2sRGB`, so the game reads it as light, and
+  so does the trail. Each puff is then encoded and added to the buffer (source one, destination one minus alpha), and
+  its half width is a quarter of the size in the file. A rocket's flame is therefore wide beside a frigate: 7 m across
+  where it is brightest, at half a puff per metre.
 - **Smoke covers the page's background by its brightness,** as fog does. Its real cover would fall into the four steps the
   light buffer keeps for the hull's edge.
 - **Launchers fire from the turret that faces the target most,** with no check of its arc or of the hull in the way: missiles

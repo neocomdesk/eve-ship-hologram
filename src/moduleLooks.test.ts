@@ -26,7 +26,6 @@ beforeEach(() => {
       races: {
         minmatar: {
           shield: { constants: rows(10), maps: ['noise', 'beat'] },
-          armor: { constants: rows(4), maps: ['all', 'grad'] },
         },
       },
       shapes: { mf4_t1: [0, 0, 0, 10, 11, 12, 13] },

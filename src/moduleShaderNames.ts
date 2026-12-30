@@ -23,10 +23,3 @@ export const SHIELD_CONSTANTS = [
   'ShieldBoostingCenter',
   'ShieldBoostingTransform',
 ] as const;
-
-export const ARMOR_CONSTANTS = [
-  'FresnelFactors',
-  'ArmorHardenerTransform',
-  'ArmorHardenerGradientTransform',
-  'ArmorHardenerColor',
-] as const;

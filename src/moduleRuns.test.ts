@@ -53,27 +53,11 @@ describe('createRuns', () => {
     expect(runs.busy).toBe(false);
   });
 
-  it('rises over a quarter of the cycle and holds', () => {
-    const runs = createRuns();
-    runs.want([{ id: 1, cycle: 20 }], true);
-    runs.advance(2.5, true);
-    expect(runs.level()).toBeCloseTo(0.5);
-    runs.advance(30, true);
-    expect(runs.level()).toBe(1);
-    runs.want([], true);
-    runs.advance(2.5, true);
-    expect(runs.level()).toBeCloseTo(0.5);
-    runs.advance(3, true);
-    expect(runs.level()).toBe(0);
-    expect(runs.busy).toBe(false);
-  });
-
   it('stands at its brightest on a ship that keeps still', () => {
     const runs = createRuns();
     runs.want(boosters(1), false);
     runs.advance(5, false);
     expect(runs.kick()).toBe(1);
-    expect(runs.level()).toBe(1);
     expect(runs.plays(10)).toEqual([{ time: 2.5, strength: 1 }]);
     runs.want([], false);
     runs.advance(0, false);

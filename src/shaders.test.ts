@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { trailShaders } from './missileShaders.ts';
 import * as shaders from './shaders.ts';
 
 const stages = Object.entries(shaders).flatMap(([name, value]) =>
@@ -54,6 +55,11 @@ describe('the light buffer', () => {
       expect(shaders[name][1]).not.toContain('encoded(');
     }
   );
+
+  it('takes missile trails read as light and stored as display values', () => {
+    expect(trailShaders[1]).toContain('vec4(decoded(texel.rgb), texel.a) * tint');
+    expect(trailShaders[1]).toContain('encoded(lit.rgb)');
+  });
 
   it('is read back to light before the film curve', () => {
     expect(shaders.toneShaders[1]).toContain('film(decoded(here.rgb))');

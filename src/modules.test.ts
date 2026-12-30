@@ -13,7 +13,7 @@ const INDEX = {
     { ...MODEL, locator: 'locator_launcher_' },
   ],
   modules: {
-    kinds: { mining: [482], propulsion: [434, 440], shieldBooster: [400], armorHardener: [11644], damageControl: [3, 4] },
+    kinds: { mining: [482], propulsion: [434, 440], shieldBooster: [400], damageControl: [3, 4] },
     cycles: { 486: 3 },
     looks: { 3: 'damageControl', 4: 'vanguardControl' },
     files: { tank: 'tank.1', damageControl: 'damageControl.1' },
@@ -87,7 +87,6 @@ describe('moduleGroups', () => {
     expect(await moduleGroups(source, 587, fit)).toEqual([
       { kind: 'propulsion', highSlots: [], modules: [440] },
       { kind: 'shieldBooster', highSlots: [], modules: [400] },
-      { kind: 'armorHardener', highSlots: [], modules: [11644] },
       { kind: 'damageControl', highSlots: [], modules: [3] },
     ]);
   });

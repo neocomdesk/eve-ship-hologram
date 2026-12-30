@@ -12,7 +12,6 @@ export declare function createRuns(): {
     want(next: readonly RunningModule[], moving: boolean): void;
     advance(elapsed: number, moving: boolean): void;
     readonly busy: boolean;
-    level: () => number;
     kick(): number;
     plays(length: number): Play[];
 };
