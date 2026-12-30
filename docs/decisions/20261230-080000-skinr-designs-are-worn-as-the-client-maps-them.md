@@ -23,5 +23,8 @@ Read from the client's `cosmeticsManager` (the path a ship in space takes) and i
 - **Types under the "No custom skins" slot configuration are left out**, which are also the only ships without
   a projection in `cosm_blank_projection`.
 - **Checked** by running the client's own `quadv5`, `quadheatv5` and `quaddetailv5` pixel shaders beside ours on the same
-  masks: the paint they lay agrees to 0.00003 in every blend mode.
+  masks: the paint they lay agrees to 0.00003 in every blend mode, and past the mask's edge both when it repeats and when it holds its last pixel.
+- **skinr.space draws black where a `clamp-to-edge` pattern passes its edge.** The client's shader clamps the position
+  there and reads the edge pixel, so the viewer does too.
+- **The app learns what became of a design** by a fixed code, as a refused one looks like the type's own paint.
 - **Not done:** solid child meshes (the Orca's cranes) take the coats but no pattern, as with CCP SKINs. `quadoilv5` areas read no pattern in the game but wear one here, as they do with CCP SKINs.

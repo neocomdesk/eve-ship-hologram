@@ -1227,6 +1227,9 @@ export async function loadSkin(
     occlusion:
       shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
     pattern,
-    design: paint?.design ?? null,
+    design:
+      paint?.design && firstLost >= 0
+        ? { ...paint.design, missing: [...paint.design.missing, 'mask-unavailable'] }
+        : (paint?.design ?? null),
   };
 }

@@ -1,12 +1,12 @@
 import { type Emblems } from './banners.js';
 import { type HologramUrls } from './ships.js';
-import { type SkinDesign } from './designs.js';
+import { type DesignReport, type SkinDesign } from './designs.js';
 import { type SkinChoice } from './paints.js';
 import { type ActiveModules, type ModuleFit, type ModuleGroup } from './modules.js';
 export type { HologramUrls } from './ships.js';
 export type { Emblems } from './banners.js';
 export type { SkinChoice } from './paints.js';
-export type { DesignPattern, PatternBlend, SkinDesign } from './designs.js';
+export type { DesignGap, DesignPattern, DesignRefusal, DesignReport, PatternBlend, SkinDesign, } from './designs.js';
 export type { ActiveModules, ModuleFit, ModuleGroup, ModuleKind } from './modules.js';
 export { STANCE_KINDS, type StanceKind } from './stances.js';
 export type { SkinTransition } from './skinSwitch.js';
@@ -47,7 +47,8 @@ export interface ShipView {
     setSubsystems(subsystems: ReadonlyArray<number>): void;
     setActive(active: ActiveModules, animate?: boolean): void;
     setSkin(materialSetId: number | null): Promise<void>;
-    setDesign(design: SkinDesign | null, animate?: boolean): Promise<void>;
+    setDesign(design: SkinDesign | null, animate?: boolean): Promise<DesignReport | null>;
+    designReport(): Promise<DesignReport | null>;
     setEmblems(emblems: Emblems | null): Promise<void>;
     setBackground(background: Background): Promise<void>;
     setPadding(padding: number): void;

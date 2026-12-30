@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { designPaint, designSource, parseDesign, type DesignFile } from './designs.ts';
+import { designPaint, designReport, designSource, parseDesign, type DesignFile } from './designs.ts';
 import { skinSource, type SkinMaterial } from './skin.ts';
 
 const material = (value: number): SkinMaterial => ({
@@ -135,7 +135,7 @@ describe('designPaint', () => {
   });
 
   it('names the material the tech slot maps to for the dark hull areas', () => {
-    expect(worn([coat(1, 10)])?.design).toEqual({ blend: 'normal', dark: 0 });
+    expect(worn([coat(1, 10)])?.design).toEqual({ blend: 'normal', dark: 0, missing: [] });
   });
 
   it('lays a pattern where its flags say, through the same map', () => {
@@ -168,13 +168,34 @@ describe('designPaint', () => {
     expect(paint?.materials?.[3]).toEqual(own[3]);
     expect(paint?.materials?.[2]).toEqual(material(11));
     expect(paint?.pattern).toHaveLength(1);
+    expect(paint?.design?.missing).toEqual(['unknown-material', 'unknown-pattern']);
   });
 
   it('refuses another hull, and a hull that takes no design', () => {
     const parsed = parseDesign(design([coat(1, 10)]))!;
-    expect(designPaint(parsed, file, 588, own)).toBeNull();
-    expect(designPaint(parsed, { ...file, types: {} }, 587, own)).toBeNull();
-    expect(designPaint(parsed, { ...file, types: { 587: 7 } }, 587, own)).toBeNull();
+    const reason = (known: DesignFile, typeId: number) => () => designPaint(parsed, known, typeId, own);
+    expect(reason(file, 588)).toThrow(/other-hull/);
+    expect(reason({ ...file, types: {} }, 587)).toThrow(/hull-takes-no-design/);
+    expect(reason({ ...file, types: { 587: 7 } }, 587)).toThrow(/hull-takes-no-design/);
+  });
+
+  it('counts nothing missing that the client would not draw either', () => {
+    const subtracted = worn([pattern(5, 20), pattern(7, 21), coat(6, 12), coat(8, 99)], 'subtract');
+    expect(subtracted?.design?.missing).toEqual([]);
+    expect(worn([pattern(7, 99)])?.design?.missing).toEqual([]);
+  });
+});
+
+describe('designReport', () => {
+  const look = { blend: 'normal', dark: 0 } as const;
+  it('tells a whole design from one with parts left out and one refused', () => {
+    expect(designReport({ ...look, missing: [] }, null)).toEqual({ result: 'drawn' });
+    expect(designReport({ ...look, missing: ['mask-unavailable'] }, null)).toEqual({
+      result: 'partial',
+      missing: ['mask-unavailable'],
+    });
+    expect(designReport(null, 'other-hull')).toEqual({ result: 'refused', reason: 'other-hull' });
+    expect(designReport(null, null)).toEqual({ result: 'refused', reason: 'hull-unpainted' });
   });
 });
 
@@ -209,9 +230,11 @@ describe('designSource', () => {
   it('asks for nothing when the design is malformed or the build has none', async () => {
     answer({ ...skins, designs: undefined });
     const source = designSource(skinSource('https://ships.example/'));
-    expect(await source.paint(587, { nonsense: true })).toBeNull();
+    await expect(source.paint(587, { nonsense: true })).rejects.toMatchObject({ reason: 'malformed' });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(await source.paint(587, design([coat(1, 10)]))).toBeNull();
+    await expect(source.paint(587, design([coat(1, 10)]))).rejects.toMatchObject({
+      reason: 'no-designs',
+    });
     expect(asked()).toBe(0);
   });
 });

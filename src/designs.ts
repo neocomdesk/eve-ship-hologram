@@ -47,9 +47,31 @@ export interface ParsedDesign {
   patterns: Record<number, PlacedPattern>;
 }
 
+export type DesignRefusal =
+  | 'malformed'
+  | 'other-hull'
+  | 'hull-takes-no-design'
+  | 'no-designs'
+  | 'unavailable'
+  | 'hull-unpainted';
+export type DesignGap = 'unknown-material' | 'unknown-pattern' | 'mask-unavailable';
+export type DesignReport =
+  | { result: 'drawn' }
+  | { result: 'partial'; missing: DesignGap[] }
+  | { result: 'refused'; reason: DesignRefusal };
+
+export class DesignRefused extends Error {
+  readonly reason: DesignRefusal;
+  constructor(reason: DesignRefusal) {
+    super(`design refused: ${reason}`);
+    this.reason = reason;
+  }
+}
+
 export interface DesignLook {
   blend: PatternBlend;
   dark: number;
+  missing: DesignGap[];
 }
 
 export interface DesignFile {
@@ -137,16 +159,24 @@ export function parseDesign(value: unknown): ParsedDesign | null {
   }
 }
 
-function designLayers({ blend, coats, patterns }: ParsedDesign, file: DesignFile, order: number[]) {
+function designLayers(
+  { blend, coats, patterns }: ParsedDesign,
+  file: DesignFile,
+  order: number[],
+  missing: Set<DesignGap>
+) {
   const named = PATTERN_COATS.flatMap((slot) => coats[slot] ?? []);
   const layers: PatternLayer<string>[] = [];
   for (const [i, slot] of PATTERN_SLOTS.entries()) {
     const placed = patterns[slot];
-    const projected = placed && file.patterns[placed.id];
-    const rows = placed && patternRows(placed);
+    if (!placed) break;
+    const projected = file.patterns[placed.id];
+    const rows = patternRows(placed);
     const idle = i > 0 && FIRST_MATERIAL_ONLY.includes(blend);
     const coat = named[i];
     const material = idle || coat === undefined ? BARE : file.materials[coat];
+    if (!projected) missing.add('unknown-pattern');
+    if (!material) missing.add('unknown-material');
     if (!projected || !rows || !material) break;
     const targets: PatternLayer<string>['targets'] = [0, 0, 0, 0];
     placed.slots.forEach((on, at) => (targets[order[at]! - 1] = on ? 1 : 0));
@@ -160,27 +190,32 @@ export function designPaint(
   file: DesignFile,
   typeId: number,
   own: readonly SkinMaterial[]
-): Paint | null {
+): Paint {
   const order = file.slots[file.types[typeId] ?? ''];
-  if (design.typeId !== typeId || !order) return null;
+  if (design.typeId !== typeId) throw new DesignRefused('other-hull');
+  if (!order) throw new DesignRefused('hull-takes-no-design');
+  const missing = new Set<DesignGap>();
   const materials = own.map((material, i) => {
     const coat = design.coats[order.indexOf(i + 1) + 1];
-    return (coat === undefined ? undefined : file.materials[coat]) ?? material;
+    if (coat === undefined) return material;
+    if (!file.materials[coat]) missing.add('unknown-material');
+    return file.materials[coat] ?? material;
   });
+  const pattern = designLayers(design, file, order, missing);
   return {
     colors: null,
     materials,
     parts: null,
     normals: {},
     surfaces: {},
-    pattern: designLayers(design, file, order),
+    pattern,
     look: null,
-    design: { blend: design.blend, dark: order[TECH_SLOT - 1]! - 1 },
+    design: { blend: design.blend, dark: order[TECH_SLOT - 1]! - 1, missing: [...missing] },
   };
 }
 
 export interface Designs {
-  paint(typeId: number, design: unknown): Promise<Paint | null>;
+  paint(typeId: number, design: unknown): Promise<Paint>;
 }
 
 export function designSource(skins: SkinSource): Designs {
@@ -201,10 +236,19 @@ export function designSource(skins: SkinSource): Designs {
   return {
     async paint(typeId, value) {
       const design = parseDesign(value);
-      if (!design) return null;
+      if (!design) throw new DesignRefused('malformed');
       const [index, known] = await Promise.all([skins.index(), readFile()]);
+      if (!known) throw new DesignRefused('no-designs');
       const own = index?.factions[index.types[typeId]?.[1] ?? '']?.materials;
-      return known && own ? designPaint(design, known, typeId, own) : null;
+      if (!own) throw new DesignRefused('hull-takes-no-design');
+      return designPaint(design, known, typeId, own);
     },
   };
+}
+
+export function designReport(worn: DesignLook | null, refusal: DesignRefusal | null): DesignReport {
+  if (!worn) return { result: 'refused', reason: refusal ?? 'hull-unpainted' };
+  return worn.missing.length > 0
+    ? { result: 'partial', missing: worn.missing }
+    : { result: 'drawn' };
 }

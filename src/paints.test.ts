@@ -182,6 +182,32 @@ describe('loadSkin with a SKIN', () => {
     ]);
   });
 
+  it('counts the mask a design has lost, and leaves out the pattern after it', async () => {
+    const { loadSkin } = await import('./skin.ts');
+    fetchMock.mockImplementation(async (url: string) => {
+      const path = url.slice(BASE.length);
+      if (path === 'skins.json')
+        return json({
+          types: { 641: ['gb2_t1', 'gallentebase'] },
+          hulls: { gb2_t1: ['plain.1'] },
+          factions: { gallentebase: { glow: [0, 0, 1], materials: [1, 2, 3, 4].map(material) } },
+        });
+      return { ok: !path.includes('lost'), status: 200, blob: async () => ({ url: path }) };
+    });
+    const skin = await loadSkin(skinSource(BASE), 641, 1, new AbortController().signal, true, {
+      colors: null,
+      materials: null,
+      parts: null,
+      normals: {},
+      surfaces: {},
+      pattern: [{ ...layer, mask: 'lost', rows } as never, { ...layer, rows } as never],
+      look: null,
+      design: { blend: 'nested', dark: 0, missing: [] },
+    });
+    expect(skin?.pattern).toEqual([]);
+    expect(skin?.design?.missing).toEqual(['mask-unavailable']);
+  });
+
   it("wears the SKIN faction's own decals, tints and lights where its look names them, and the type's where not", async () => {
     const { loadSkin } = await import('./skin.ts');
     fetchMock.mockImplementation(async (url: string) => {

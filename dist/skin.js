@@ -792,6 +792,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         opaques: await wantedOpaques,
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
         pattern,
-        design: paint?.design ?? null,
+        design: paint?.design && firstLost >= 0
+            ? { ...paint.design, missing: [...paint.design.missing, 'mask-unavailable'] }
+            : (paint?.design ?? null),
     };
 }

@@ -248,6 +248,16 @@ reveal from the hologram always uses `'blocks'`.
   checks every field it reads: a malformed design, or one for another hull, leaves the type's own paint, and a
   material or pattern the build does not know is left out. The first design loads `paints/designs.<hash>.json`, and
   each its one or two pattern masks; a page that shows none loads neither.
+  Resolves to what became of it, or `null` when a later call replaced it or the design is `null`:
+  - `{ result: 'drawn' }`
+  - `{ result: 'partial', missing }`: drawn without some of it. `missing` holds `unknown-material` or
+    `unknown-pattern` (newer than the build) or `mask-unavailable` (a pattern's mask did not load).
+  - `{ result: 'refused', reason }`: the type's own paint stays. `malformed`; `other-hull`; `hull-takes-no-design`;
+    `no-designs` (the build has no design file); `unavailable` (it did not load, so trying again may help);
+    `hull-unpainted` (the hull could not be painted at all).
+
+- `designReport()`: the same answer for the design worn now, once it is on, for one given to `show`; `null`
+  without a design.
 
 ### `hologram.skinsFor(typeId) → Promise<SkinChoice[]>`
 

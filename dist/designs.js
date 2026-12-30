@@ -1,5 +1,12 @@
 import { patternRows } from "./patternRows.js";
 export const PATTERN_BLENDS = ['normal', 'subtract', 'exclusion', 'nested', 'nested_inverted'];
+export class DesignRefused extends Error {
+    reason;
+    constructor(reason) {
+        super(`design refused: ${reason}`);
+        this.reason = reason;
+    }
+}
 const PAINT_SLOTS = [1, 2, 3, 4];
 const TECH_SLOT = 4;
 const PATTERN_SLOTS = [5, 7];
@@ -83,16 +90,22 @@ export function parseDesign(value) {
         throw error;
     }
 }
-function designLayers({ blend, coats, patterns }, file, order) {
+function designLayers({ blend, coats, patterns }, file, order, missing) {
     const named = PATTERN_COATS.flatMap((slot) => coats[slot] ?? []);
     const layers = [];
     for (const [i, slot] of PATTERN_SLOTS.entries()) {
         const placed = patterns[slot];
-        const projected = placed && file.patterns[placed.id];
-        const rows = placed && patternRows(placed);
+        if (!placed)
+            break;
+        const projected = file.patterns[placed.id];
+        const rows = patternRows(placed);
         const idle = i > 0 && FIRST_MATERIAL_ONLY.includes(blend);
         const coat = named[i];
         const material = idle || coat === undefined ? BARE : file.materials[coat];
+        if (!projected)
+            missing.add('unknown-pattern');
+        if (!material)
+            missing.add('unknown-material');
         if (!projected || !rows || !material)
             break;
         const targets = [0, 0, 0, 0];
@@ -103,21 +116,29 @@ function designLayers({ blend, coats, patterns }, file, order) {
 }
 export function designPaint(design, file, typeId, own) {
     const order = file.slots[file.types[typeId] ?? ''];
-    if (design.typeId !== typeId || !order)
-        return null;
+    if (design.typeId !== typeId)
+        throw new DesignRefused('other-hull');
+    if (!order)
+        throw new DesignRefused('hull-takes-no-design');
+    const missing = new Set();
     const materials = own.map((material, i) => {
         const coat = design.coats[order.indexOf(i + 1) + 1];
-        return (coat === undefined ? undefined : file.materials[coat]) ?? material;
+        if (coat === undefined)
+            return material;
+        if (!file.materials[coat])
+            missing.add('unknown-material');
+        return file.materials[coat] ?? material;
     });
+    const pattern = designLayers(design, file, order, missing);
     return {
         colors: null,
         materials,
         parts: null,
         normals: {},
         surfaces: {},
-        pattern: designLayers(design, file, order),
+        pattern,
         look: null,
-        design: { blend: design.blend, dark: order[TECH_SLOT - 1] - 1 },
+        design: { blend: design.blend, dark: order[TECH_SLOT - 1] - 1, missing: [...missing] },
     };
 }
 export function designSource(skins) {
@@ -140,10 +161,21 @@ export function designSource(skins) {
         async paint(typeId, value) {
             const design = parseDesign(value);
             if (!design)
-                return null;
+                throw new DesignRefused('malformed');
             const [index, known] = await Promise.all([skins.index(), readFile()]);
+            if (!known)
+                throw new DesignRefused('no-designs');
             const own = index?.factions[index.types[typeId]?.[1] ?? '']?.materials;
-            return known && own ? designPaint(design, known, typeId, own) : null;
+            if (!own)
+                throw new DesignRefused('hull-takes-no-design');
+            return designPaint(design, known, typeId, own);
         },
     };
+}
+export function designReport(worn, refusal) {
+    if (!worn)
+        return { result: 'refused', reason: refusal ?? 'hull-unpainted' };
+    return worn.missing.length > 0
+        ? { result: 'partial', missing: worn.missing }
+        : { result: 'drawn' };
 }

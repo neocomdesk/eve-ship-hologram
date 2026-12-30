@@ -2,9 +2,26 @@ import { loadLogos, type Emblems } from './banners.ts';
 import { loadFaces } from './load.ts';
 import { showShip, type ShownShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
-import { designSource, type SkinDesign } from './designs.ts';
+import {
+  DesignRefused,
+  designReport,
+  designSource,
+  type DesignRefusal,
+  type DesignReport,
+  type SkinDesign,
+} from './designs.ts';
 import { paintSource, type SkinChoice } from './paints.ts';
-import { hasClips, hasDirtMap, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from './skin.ts';
+import {
+  hasClips,
+  hasDirtMap,
+  hasSiegeLook,
+  loadClips,
+  loadIdlePose,
+  loadSkin,
+  skinBitmaps,
+  skinSource,
+  type Skin,
+} from './skin.ts';
 import {
   armsLoader,
   moduleGroups,
@@ -18,7 +35,14 @@ import { turretLoader } from './turretLoad.ts';
 export type { HologramUrls } from './ships.ts';
 export type { Emblems } from './banners.ts';
 export type { SkinChoice } from './paints.ts';
-export type { DesignPattern, PatternBlend, SkinDesign } from './designs.ts';
+export type {
+  DesignGap,
+  DesignPattern,
+  DesignRefusal,
+  DesignReport,
+  PatternBlend,
+  SkinDesign,
+} from './designs.ts';
 export type { ActiveModules, ModuleFit, ModuleGroup, ModuleKind } from './modules.ts';
 export { STANCE_KINDS, type StanceKind } from './stances.ts';
 
@@ -62,7 +86,8 @@ export interface ShipView {
   setSubsystems(subsystems: ReadonlyArray<number>): void;
   setActive(active: ActiveModules, animate?: boolean): void;
   setSkin(materialSetId: number | null): Promise<void>;
-  setDesign(design: SkinDesign | null, animate?: boolean): Promise<void>;
+  setDesign(design: SkinDesign | null, animate?: boolean): Promise<DesignReport | null>;
+  designReport(): Promise<DesignReport | null>;
   setEmblems(emblems: Emblems | null): Promise<void>;
   setBackground(background: Background): Promise<void>;
   setPadding(padding: number): void;
@@ -153,30 +178,40 @@ export function createHologram(urls: HologramUrls): Hologram {
         return skin == null ? Promise.resolve(null) : paints.paint(typeId, skin, loading);
       };
       let chosen: Choice = { skin, design };
-      let latest: Promise<void> = Promise.resolve();
+      let latest: Promise<DesignReport | null> = Promise.resolve(null);
       let wearing = new AbortController();
       signal.addEventListener('abort', () => wearing.abort(), { once: true });
-      const wear = (choice: Choice, animateIt = animate, quiet = false): Promise<void> => {
+      const wear = (choice: Choice, animateIt = animate, quiet = false) => {
         chosen = choice;
         wearing.abort();
         const request = (wearing = new AbortController());
         const loading = request.signal;
+        let refusal: DesignRefusal | null = null;
+        const report = (worn: Skin | null) =>
+          choice.design == null || loading.aborted
+            ? null
+            : designReport(worn?.design ?? null, refusal);
         return paintOf(choice, loading)
-          .catch(() => null)
+          .catch((error: unknown) => {
+            if (choice.design != null)
+              refusal = error instanceof DesignRefused ? error.reason : 'unavailable';
+            return null;
+          })
           .then((worn) =>
             loadSkin(skins, typeId, shown.partCount, loading, particles, worn, { ...detail })
           )
           .then(
-            (loaded) => {
-              if (!loaded) return;
-              if (request.signal.aborted) {
+            async (loaded) => {
+              if (!loaded) return report(null);
+              if (loading.aborted) {
                 for (const bitmap of skinBitmaps(loaded)) bitmap?.close();
-                return;
+                return null;
               }
               omitted = loaded.omitted;
-              return shown.applySkin(loaded, animate, quiet, animateIt);
+              await shown.applySkin(loaded, animate, quiet, animateIt);
+              return report(loaded);
             },
-            () => undefined
+            () => report(null)
           );
       };
       latest = wear(chosen);
@@ -233,10 +268,12 @@ export function createHologram(urls: HologramUrls): Hologram {
         setHighSlots: (slots) => shown.setHighSlots(slots),
         setSubsystems: (ids) => shown.setSubsystems(ids),
         setActive: (active, animateIt = animate) => shown.setActive(active, animateIt),
-        setSkin: (materialSetId) =>
-          signal.aborted ? Promise.resolve() : (latest = wear({ skin: materialSetId })),
+        setSkin: async (materialSetId) => {
+          if (!signal.aborted) await (latest = wear({ skin: materialSetId }));
+        },
         setDesign: (next, animateIt = animate) =>
-          signal.aborted ? Promise.resolve() : (latest = wear({ design: next }, animateIt)),
+          signal.aborted ? Promise.resolve(null) : (latest = wear({ design: next }, animateIt)),
+        designReport: () => latest,
         setEmblems: (next) => (signal.aborted ? Promise.resolve() : emblazon(next)),
         setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
         setPadding: (padding) => shown.setPadding(padding),

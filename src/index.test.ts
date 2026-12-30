@@ -319,15 +319,35 @@ describe('createHologram', () => {
     const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587);
     await vi.waitFor(() => expect(applySkin).toHaveBeenCalledTimes(1));
     expect(asked()).toBe(0);
-    await view.setDesign(design, false);
+    expect(await view.designReport()).toBeNull();
+    expect(await view.setDesign(design, false)).toEqual({ result: 'drawn' });
+    expect(await view.designReport()).toEqual({ result: 'drawn' });
     expect(applySkin).toHaveBeenLastCalledWith(expect.any(Object), true, false, false);
     expect(worn()).toEqual([1, 1, 1, 7]);
-    await view.setDesign({ ...design, ship_type_id: 1 });
+    expect(await view.setDesign({ ...design, ship_type_id: 1 })).toEqual({
+      result: 'refused',
+      reason: 'other-hull',
+    });
     expect(worn()).toEqual([1, 1, 1, 1]);
+    const replaced = view.setDesign(design);
+    expect(await view.setDesign({ ...design, layout: { slots: [...design.layout.slots, { id: 2, configuration: { nanocoating: { id: 99 } } }] } })).toEqual({
+      result: 'partial',
+      missing: ['unknown-material'],
+    });
+    expect(await replaced).toBeNull();
+    await view.setSkin(null);
+    expect(await view.designReport()).toBeNull();
     applySkin.mockClear();
     await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, { design });
     await vi.waitFor(() => expect(applySkin).toHaveBeenCalled());
     expect(worn()).toEqual([1, 1, 1, 7]);
+  });
+
+  it('says a design is unavailable when its file cannot be read', async () => {
+    answer({ ...SKINS, designs: 'designs.ab12' });
+    const design = { ship_type_id: 587, layout: { slots: [] } };
+    const view = await createHologram({ baseUrl: BASE }).show({} as HTMLCanvasElement, 587, { design });
+    expect(await view.designReport()).toEqual({ result: 'refused', reason: 'unavailable' });
   });
 
   it('fills in at once when not animated, and keeps the bare hull without a skin', async () => {

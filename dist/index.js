@@ -2,9 +2,9 @@ import { loadLogos } from "./banners.js";
 import { loadFaces } from "./load.js";
 import { showShip } from "./show.js";
 import { fetchShipIndex, folders, readHologram } from "./ships.js";
-import { designSource } from "./designs.js";
+import { DesignRefused, designReport, designSource, } from "./designs.js";
 import { paintSource } from "./paints.js";
-import { hasClips, hasDirtMap, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource } from "./skin.js";
+import { hasClips, hasDirtMap, hasSiegeLook, loadClips, loadIdlePose, loadSkin, skinBitmaps, skinSource, } from "./skin.js";
 import { armsLoader, moduleGroups, } from "./modules.js";
 import { moduleLoader } from "./moduleLooks.js";
 import { turretLoader } from "./turretLoad.js";
@@ -66,7 +66,7 @@ export function createHologram(urls) {
                 return skin == null ? Promise.resolve(null) : paints.paint(typeId, skin, loading);
             };
             let chosen = { skin, design };
-            let latest = Promise.resolve();
+            let latest = Promise.resolve(null);
             let wearing = new AbortController();
             signal.addEventListener('abort', () => wearing.abort(), { once: true });
             const wear = (choice, animateIt = animate, quiet = false) => {
@@ -74,20 +74,29 @@ export function createHologram(urls) {
                 wearing.abort();
                 const request = (wearing = new AbortController());
                 const loading = request.signal;
+                let refusal = null;
+                const report = (worn) => choice.design == null || loading.aborted
+                    ? null
+                    : designReport(worn?.design ?? null, refusal);
                 return paintOf(choice, loading)
-                    .catch(() => null)
+                    .catch((error) => {
+                    if (choice.design != null)
+                        refusal = error instanceof DesignRefused ? error.reason : 'unavailable';
+                    return null;
+                })
                     .then((worn) => loadSkin(skins, typeId, shown.partCount, loading, particles, worn, { ...detail }))
-                    .then((loaded) => {
+                    .then(async (loaded) => {
                     if (!loaded)
-                        return;
-                    if (request.signal.aborted) {
+                        return report(null);
+                    if (loading.aborted) {
                         for (const bitmap of skinBitmaps(loaded))
                             bitmap?.close();
-                        return;
+                        return null;
                     }
                     omitted = loaded.omitted;
-                    return shown.applySkin(loaded, animate, quiet, animateIt);
-                }, () => undefined);
+                    await shown.applySkin(loaded, animate, quiet, animateIt);
+                    return report(loaded);
+                }, () => report(null));
             };
             latest = wear(chosen);
             const load = (more) => {
@@ -150,8 +159,12 @@ export function createHologram(urls) {
                 setHighSlots: (slots) => shown.setHighSlots(slots),
                 setSubsystems: (ids) => shown.setSubsystems(ids),
                 setActive: (active, animateIt = animate) => shown.setActive(active, animateIt),
-                setSkin: (materialSetId) => signal.aborted ? Promise.resolve() : (latest = wear({ skin: materialSetId })),
-                setDesign: (next, animateIt = animate) => signal.aborted ? Promise.resolve() : (latest = wear({ design: next }, animateIt)),
+                setSkin: async (materialSetId) => {
+                    if (!signal.aborted)
+                        await (latest = wear({ skin: materialSetId }));
+                },
+                setDesign: (next, animateIt = animate) => signal.aborted ? Promise.resolve(null) : (latest = wear({ design: next }, animateIt)),
+                designReport: () => latest,
                 setEmblems: (next) => (signal.aborted ? Promise.resolve() : emblazon(next)),
                 setBackground: (next) => (signal.aborted ? Promise.resolve() : back(next, animate)),
                 setPadding: (padding) => shown.setPadding(padding),

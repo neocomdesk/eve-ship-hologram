@@ -55,9 +55,25 @@ export interface ParsedDesign {
     coats: Record<number, number>;
     patterns: Record<number, PlacedPattern>;
 }
+export type DesignRefusal = 'malformed' | 'other-hull' | 'hull-takes-no-design' | 'no-designs' | 'unavailable' | 'hull-unpainted';
+export type DesignGap = 'unknown-material' | 'unknown-pattern' | 'mask-unavailable';
+export type DesignReport = {
+    result: 'drawn';
+} | {
+    result: 'partial';
+    missing: DesignGap[];
+} | {
+    result: 'refused';
+    reason: DesignRefusal;
+};
+export declare class DesignRefused extends Error {
+    readonly reason: DesignRefusal;
+    constructor(reason: DesignRefusal);
+}
 export interface DesignLook {
     blend: PatternBlend;
     dark: number;
+    missing: DesignGap[];
 }
 export interface DesignFile {
     types: Record<string, number>;
@@ -69,9 +85,10 @@ export interface DesignFile {
     }>;
 }
 export declare function parseDesign(value: unknown): ParsedDesign | null;
-export declare function designPaint(design: ParsedDesign, file: DesignFile, typeId: number, own: readonly SkinMaterial[]): Paint | null;
+export declare function designPaint(design: ParsedDesign, file: DesignFile, typeId: number, own: readonly SkinMaterial[]): Paint;
 export interface Designs {
-    paint(typeId: number, design: unknown): Promise<Paint | null>;
+    paint(typeId: number, design: unknown): Promise<Paint>;
 }
 export declare function designSource(skins: SkinSource): Designs;
+export declare function designReport(worn: DesignLook | null, refusal: DesignRefusal | null): DesignReport;
 export {};
