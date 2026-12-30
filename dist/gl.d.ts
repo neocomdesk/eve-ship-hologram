@@ -17,6 +17,7 @@ export declare function createDepthCopy(gl: WebGL2RenderingContext): () => {
     height: number;
 };
 export declare function addingLight(gl: WebGL2RenderingContext, on: boolean): void;
+export declare function drawOver(gl: WebGL2RenderingContext, covers: WebGLUniformLocation | null, count: number): void;
 export declare function createPlainTexture(gl: WebGL2RenderingContext, rgba: number[]): WebGLTexture;
 export declare function createFlatTexture(gl: WebGL2RenderingContext, image: ImageBitmap): WebGLTexture;
 export declare function createLightBuffer(gl: WebGL2RenderingContext): {

@@ -1,6 +1,6 @@
 import { firedClock, } from "./emitters.js";
 import { emitterShaders } from "./emitterShaders.js";
-import { addingLight, createProgram, createTextureMemo } from "./gl.js";
+import { addingLight, createProgram, createTextureMemo, drawOver } from "./gl.js";
 const NOISE_CELLS = 32;
 const NOISE_UNIT = 3;
 const UNIT_LAYERS = [1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0];
@@ -167,14 +167,7 @@ export function createEmitterLayer(gl, waits = false) {
                 });
                 gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
                 gl.bindTexture(gl.TEXTURE_3D, noises[i]);
-                if (emitter.kind === 'gpu' || emitter.factors[2] > 0) {
-                    gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-                    gl.uniform1f(uniform('darken'), 1);
-                    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-                    gl.blendFunc(gl.ONE, gl.ONE);
-                }
-                gl.uniform1f(uniform('darken'), 0);
-                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+                drawOver(gl, uniform('covers'), count);
             });
             gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
             gl.bindTexture(gl.TEXTURE_3D, null);

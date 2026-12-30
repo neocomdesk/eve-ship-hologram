@@ -10,7 +10,6 @@ import {
   smartLightEntries,
   smartLightEntry,
   smartLightMeshes,
-  WIDEST_FLARE,
 } from './hologramSmartLights.mjs';
 
 const COLORS = { PrimaryLight: [1, 0.5, 0.25], PrimarySpotlight: [0.2, 0.4, 0.8] };
@@ -733,26 +732,19 @@ describe('pickSmartLights', () => {
     expect(problems).toEqual(['big: 2 smart lights past the most a hull may carry']);
   });
 
-  it('narrows a flare wider than the hull can take to that width, and counts them', async () => {
-    const small = { ...pick('file'), size: 5 / WIDEST_FLARE - 0.01 };
-    const fits = { ...pick('file'), size: 5 / WIDEST_FLARE };
+  it('keeps a flare as wide as the game draws it, however small the hull', async () => {
     const { picked, problems } = await pickSmartLights({
       reader,
-      picks: { small, fits },
+      picks: { small: { ...pick('file'), size: 5 }, large: { ...pick('file'), size: 5000 } },
       types: [
         ['small', 'navy'],
-        ['fits', 'navy'],
+        ['large', 'navy'],
       ],
       factionGroups: { navy: ['primary'] },
       factionColors: { navy: COLORS },
     });
-    const [narrowed] = picked.small.factions.navy.flares;
-    expect(Math.max(...narrowed.size)).toBeCloseTo(WIDEST_FLARE * small.size, 9);
-    expect(narrowed.light).toEqual(picked.fits.factions.navy.flares[0].light);
-    expect(picked.small.factions.navy.beams).toHaveLength(1);
-    expect(problems).toContain(
-      `smart lights drawn with 1 flares narrowed to ${WIDEST_FLARE} of the hull on 1 hulls (small)`
-    );
+    expect(picked.small.factions.navy.flares).toEqual(picked.large.factions.navy.flares);
+    expect(problems).toEqual([]);
   });
 
   it('says when a set could not be read or the faction has no colours', async () => {

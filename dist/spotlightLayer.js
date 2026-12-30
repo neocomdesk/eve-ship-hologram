@@ -1,4 +1,4 @@
-import { createProgram, createTextureMemo } from "./gl.js";
+import { createDepthCopy, createProgram, createTextureMemo } from "./gl.js";
 import { spotlightConeShaders, spotlightGlowShaders } from "./shaders.js";
 import { packSpotlights, SPOTLIGHT_FLOATS } from "./spotlights.js";
 const ATTRIBUTES = SPOTLIGHT_FLOATS / 4;
@@ -9,6 +9,7 @@ export function createSpotlightLayer(gl) {
     const cone = createProgram(gl, spotlightConeShaders);
     const glow = createProgram(gl, spotlightGlowShaders);
     const textures = createTextureMemo(gl);
+    const copyDepth = createDepthCopy(gl);
     let drawn = [];
     const upload = (set) => {
         gl.bindBuffer(gl.ARRAY_BUFFER, set.buffer);
@@ -58,6 +59,9 @@ export function createSpotlightLayer(gl) {
         draw(select, fill) {
             if (drawn.length === 0)
                 return;
+            gl.activeTexture(gl.TEXTURE1);
+            const { texture: depth } = copyDepth();
+            gl.bindTexture(gl.TEXTURE_2D, depth);
             gl.activeTexture(gl.TEXTURE0);
             for (const [program, vertices] of [
                 [cone, CONE_VERTICES],
@@ -66,6 +70,10 @@ export function createSpotlightLayer(gl) {
                 select(program);
                 gl.uniform1f(program.uniform('fill'), fill);
                 gl.uniform1i(program.uniform('map'), 0);
+                if (program === glow) {
+                    gl.uniform1i(glow.uniform('sceneDepth'), 1);
+                    gl.disable(gl.DEPTH_TEST);
+                }
                 for (const set of drawn) {
                     gl.uniform1f(program.uniform('zOffset'), set.zOffset);
                     gl.bindTexture(gl.TEXTURE_2D, program === cone ? set.cone : set.glow);
@@ -73,6 +81,10 @@ export function createSpotlightLayer(gl) {
                     gl.drawArraysInstanced(gl.TRIANGLES, 0, vertices, set.packed.length / SPOTLIGHT_FLOATS);
                 }
             }
+            gl.enable(gl.DEPTH_TEST);
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, null);
+            gl.activeTexture(gl.TEXTURE0);
             gl.bindVertexArray(null);
         },
     };

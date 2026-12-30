@@ -115,6 +115,8 @@ export function createEffectLayer(gl, sky) {
     ['layer3', 'layer4', 'mask2'].forEach((name, unit) => gl.uniform1i(mesh.uniform(name), SECOND_UNIT + unit));
     const at = located(mesh, LAYER_UNIFORMS);
     const flareFill = flare.uniform('fill');
+    gl.useProgram(flare.program);
+    gl.uniform1i(flare.uniform('sceneDepth'), DEPTH_UNIT);
     const clamped = gl.createSampler();
     gl.samplerParameteri(clamped, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.samplerParameteri(clamped, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -406,6 +408,9 @@ export function createEffectLayer(gl, sky) {
                 traffic.draw(time, (kind) => fill * warpWeight(kind, warp, siege, flight), PLANE_COVER);
             }
             if (flaring > 0) {
+                gl.activeTexture(gl.TEXTURE0 + DEPTH_UNIT);
+                gl.bindTexture(gl.TEXTURE_2D, copyDepth().texture);
+                gl.disable(gl.DEPTH_TEST);
                 select(flare);
                 gl.bindVertexArray(flareArray);
                 let first = 0;
@@ -421,6 +426,8 @@ export function createEffectLayer(gl, sky) {
                     }
                     first += count;
                 });
+                gl.enable(gl.DEPTH_TEST);
+                gl.bindTexture(gl.TEXTURE_2D, null);
             }
             addingLight(gl, false);
         },

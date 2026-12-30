@@ -126,6 +126,18 @@ export function addingLight(gl, on) {
     gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
 }
+export function drawOver(gl, covers, count) {
+    const quads = () => gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    gl.colorMask(true, true, true, false);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1f(covers, 0);
+    quads();
+    gl.colorMask(false, false, false, true);
+    gl.uniform1f(covers, 1);
+    quads();
+    gl.colorMask(true, true, true, true);
+    gl.blendFunc(gl.ONE, gl.ONE);
+}
 export function createPlainTexture(gl, rgba) {
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);

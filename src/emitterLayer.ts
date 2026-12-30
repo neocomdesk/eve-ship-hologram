@@ -6,7 +6,7 @@ import {
   type SpriteEmitter,
 } from './emitters.ts';
 import { emitterShaders } from './emitterShaders.ts';
-import { addingLight, createProgram, createTextureMemo, type Program } from './gl.ts';
+import { addingLight, createProgram, createTextureMemo, drawOver, type Program } from './gl.ts';
 
 const NOISE_CELLS = 32;
 const NOISE_UNIT = 3;
@@ -185,14 +185,7 @@ export function createEmitterLayer(gl: WebGL2RenderingContext, waits = false) {
         });
         gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
         gl.bindTexture(gl.TEXTURE_3D, noises[i]!);
-        if (emitter.kind === 'gpu' || emitter.factors[2]! > 0) {
-          gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-          gl.uniform1f(uniform('darken'), 1);
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-          gl.blendFunc(gl.ONE, gl.ONE);
-        }
-        gl.uniform1f(uniform('darken'), 0);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+        drawOver(gl, uniform('covers'), count);
       });
       gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
       gl.bindTexture(gl.TEXTURE_3D, null);
