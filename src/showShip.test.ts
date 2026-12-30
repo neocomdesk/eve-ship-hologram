@@ -125,7 +125,7 @@ describe('showShip before the full scene exists', () => {
     await vi.waitFor(() => expect(scene.setTurrets).toHaveBeenCalledWith(guns));
     expect(arms).not.toHaveBeenCalled();
     expect(scene.setThrottle).not.toHaveBeenCalled();
-    view.setActive({ highSlots: [0], modules: [440] }, true);
+    view.setActive({ slots: [0], modules: [440] }, true);
     await vi.waitFor(() => expect(scene.arm).toHaveBeenCalledTimes(1));
     expect(arms.mock.calls).toEqual([['one']]);
     expect(scene.arm).toHaveBeenCalledWith(guns[0]!.turret, expect.anything());
@@ -142,11 +142,11 @@ describe('showShip before the full scene exists', () => {
   it('runs what is active from the start, and nothing once aborted', async () => {
     const { options } = fitted();
     const stopped = new AbortController();
-    const view = await show(stopped.signal, { ...options, active: { highSlots: [1] } });
+    const view = await show(stopped.signal, { ...options, active: { slots: [1] } });
     await vi.waitFor(() => expect(scene.arm).toHaveBeenCalledTimes(1));
     scene.setGuns.mockClear();
     stopped.abort();
-    view.setActive({ highSlots: [0] }, true);
+    view.setActive({ slots: [0] }, true);
     expect(scene.setGuns).not.toHaveBeenCalled();
   });
 });

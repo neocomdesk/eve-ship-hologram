@@ -206,8 +206,8 @@ reveal from the hologram always uses `'blocks'`.
   game's: `DIRT.cleanest` (-2, just cleaned; the game leaves a third of the grime on), `DIRT.usual` (0, the fitting
   window) and `DIRT.dirtiest` (0.7, where a ship never cleaned ends up). A level beyond them stops at the nearest.
   Loads nothing. A hull without dirt stays as it is (see `hasDirt`).
-- `setActive({ highSlots?, modules? }, animate = options.animate)`: the fitted modules that are running now.
-  `highSlots` holds high slot numbers (`0` is the first), `modules` type IDs. Each call replaces the whole set, so
+- `setActive({ slots?, modules? }, animate = options.animate)`: the fitted modules that are running now.
+  `slots` holds high slot numbers (`0` is the first), `modules` type IDs. Each call replaces the whole set, so
   `setActive({})` stops everything, and a group from `modulesFor` can be passed as it is.
   - A slot with a turret: its turrets follow a point that circles the ship far away, and one of the slot's turrets
     fires at that module's own rate, the one that faces the point best and whose shot does not cross the hull. A
@@ -268,7 +268,7 @@ the same between builds, so keep that to remember a choice. SKINR player designs
 
 ### `hologram.modulesFor(typeId, { highSlots?, modules?, subsystems? }) → Promise<ModuleGroup[]>`
 
-What this ship and fit can show running: one `{ kind, highSlots, modules }` for each kind (`'guns'`, `'mining'`,
+What this ship and fit can show running: one `{ kind, slots, modules }` for each kind (`'guns'`, `'mining'`,
 `'tractorBeam'`, `'salvager'`, `'missiles'`, `'propulsion'`, `'shieldBooster'`, `'shieldHardener'`, `'damageControl'`, `'commandBurst'`, `'cloak'`), and none for a kind it cannot show, so a
 page offers only the controls that do something. Pass the
 fit's high slots as in `highSlots`, and every fitted type ID as `modules`. Give a group to `setActive` to run it; to

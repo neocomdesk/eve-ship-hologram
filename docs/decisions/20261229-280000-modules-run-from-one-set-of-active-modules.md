@@ -2,7 +2,7 @@
 
 _Recorded 2026-12-29._
 
-- **One call says what runs.** `setActive({ highSlots, modules })` replaces the whole set; there is no start and stop
+- **One call says what runs.** `setActive({ slots, modules })` replaces the whole set; there is no start and stop
   per module. High slots are slots, not type IDs, because a ship can run two of four equal guns; everything else is a
   type ID. A kind added later (shields, repairers, mining, missiles) is a new `kind` from `modulesFor`, run by the same call.
 - **`modulesFor` names the kinds this ship and fit can show,** so a page shows a control only where it does something:

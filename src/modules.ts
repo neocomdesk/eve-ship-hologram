@@ -9,13 +9,13 @@ import { readWeapon, type Weapon } from './weapon.ts';
 export type ModuleKind = 'guns' | ToolKind | ShipKind;
 
 export interface ActiveModules {
-  highSlots?: ReadonlyArray<number>;
+  slots?: ReadonlyArray<number>;
   modules?: ReadonlyArray<number>;
 }
 
 export interface ModuleGroup {
   kind: ModuleKind;
-  highSlots: number[];
+  slots: number[];
   modules: number[];
 }
 
@@ -46,11 +46,11 @@ export async function moduleGroups(
   const groups: ModuleGroup[] = [
     ...(['guns', ...TOOL_KINDS] as const).map((kind) => {
       const own = armed.filter((slot) => kindOf(slot) === kind);
-      return { kind, highSlots: own, modules: [...new Set(own.map((slot) => highSlots[slot]!))] };
+      return { kind, slots: own, modules: [...new Set(own.map((slot) => highSlots[slot]!))] };
     }),
     ...SHIP_KINDS.map((kind) => ({
       kind,
-      highSlots: [],
+      slots: [],
       modules: known.filter((module) => module.kind === kind).map(({ id }) => id),
     })),
   ];

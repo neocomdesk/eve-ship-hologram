@@ -348,7 +348,7 @@ export async function showShip(
   };
   const runGuns = () =>
     withScene((full) => {
-      const firing = new Set(running.highSlots);
+      const firing = new Set(running.slots);
       full.setGuns(firing);
       wake();
       armGuns(full, firing).catch(console.error);
@@ -405,7 +405,7 @@ export async function showShip(
       });
   };
   if (highSlots) placeTurrets();
-  if (active.highSlots?.length || active.modules?.length) runModules(animateActive);
+  if (active.slots?.length || active.modules?.length) runModules(animateActive);
 
   const liven = () => {
     alive = animated;

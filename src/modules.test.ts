@@ -62,8 +62,8 @@ describe('moduleGroups', () => {
   it('names the kinds this ship and fit can show', async () => {
     const fit = { highSlots: [486, null, 2410], modules: [440, 1234] };
     expect(await moduleGroups(source, 587, fit)).toEqual([
-      { kind: 'guns', highSlots: [0], modules: [486] },
-      { kind: 'propulsion', highSlots: [], modules: [440] },
+      { kind: 'guns', slots: [0], modules: [486] },
+      { kind: 'propulsion', slots: [], modules: [440] },
     ]);
     expect(asked().filter((file) => /weapon|effects/.test(file))).toEqual([]);
   });
@@ -71,23 +71,23 @@ describe('moduleGroups', () => {
   it('leaves out a gun with no mount on the hull, a launcher and an unknown module', async () => {
     expect(
       await moduleGroups(source, 587, { highSlots: [2410, 486, 486, 486], modules: [1234] })
-    ).toEqual([{ kind: 'guns', highSlots: [1, 2], modules: [486] }]);
+    ).toEqual([{ kind: 'guns', slots: [1, 2], modules: [486] }]);
     expect(await moduleGroups(source, 587, {})).toEqual([]);
   });
 
   it('keeps what is aimed at an asteroid apart from the guns', async () => {
     expect(await moduleGroups(source, 587, { highSlots: [486, 482] })).toEqual([
-      { kind: 'guns', highSlots: [0], modules: [486] },
-      { kind: 'mining', highSlots: [1], modules: [482] },
+      { kind: 'guns', slots: [0], modules: [486] },
+      { kind: 'mining', slots: [1], modules: [482] },
     ]);
   });
 
   it('names what runs on the ship itself, in one order', async () => {
     const fit = { highSlots: [null], modules: [3, 11644, 400, 440, 400, 4] };
     expect(await moduleGroups(source, 587, fit)).toEqual([
-      { kind: 'propulsion', highSlots: [], modules: [440] },
-      { kind: 'shieldBooster', highSlots: [], modules: [400] },
-      { kind: 'damageControl', highSlots: [], modules: [3] },
+      { kind: 'propulsion', slots: [], modules: [440] },
+      { kind: 'shieldBooster', slots: [], modules: [400] },
+      { kind: 'damageControl', slots: [], modules: [3] },
     ]);
   });
 
