@@ -80,7 +80,12 @@ const STEADY = 1e-3;
 const MAX_PASSES = 16;
 const INTO_A_HELD_RANGE = 0.25;
 export const AT_REST = { ShipSpeed: () => 0, ShipMaxSpeed: () => 1 };
-const SETTLED = { ...AT_REST, StateTime: () => Infinity, CurveSetTime: () => 0 };
+const SETTLED = { StateTime: () => Infinity, CurveSetTime: () => 0 };
+const driven = (held) => ({
+  ...AT_REST,
+  ...(held?.speed === undefined ? {} : { ShipSpeed: () => held.speed }),
+  ...(held?.IsWarping === undefined ? {} : { IsAnimationPlaying: () => 0 }),
+});
 const midway = (from, to) => (from + to) / 2;
 const MEAN_NOISE = {
   fractal: () => 0.5,
@@ -91,17 +96,17 @@ const MEAN_NOISE = {
 };
 const EXPRESSION_NUMBERS = ['input1', 'input2', 'input3', 'input4'];
 
-function holds(condition, variables) {
+function holds(condition, variables, held) {
   try {
-    return evaluate(condition, { variables, functions: SETTLED }) !== 0;
+    return evaluate(condition, { variables, functions: { ...SETTLED, ...driven(held) } }) !== 0;
   } catch {
     return false;
   }
 }
 
-function standing(value, variables) {
+function standing(value, variables, held) {
   try {
-    return evaluate(value, { variables, functions: AT_REST });
+    return evaluate(value, { variables, functions: driven(held) });
   } catch {
     throw new Error(`a controller drives it by ${value}`);
   }
@@ -110,6 +115,8 @@ function standing(value, variables) {
 const SHIP_AT_REST = { ActivationStrength: 1 };
 
 export const IN_SIEGE = { InSiegeMode: 1 };
+export const AT_SPEED = { speed: 1e6 };
+export const IN_WARP = { speed: 1e6, IsWarping: 1 };
 
 const PLAY_SET = 'Tr2ActionPlayCurveSet';
 
@@ -144,7 +151,7 @@ function walkedActions(controller, held) {
     let state = machine.startState ?? machine.states?.[0];
     for (let hop = 0; state && hop < MAX_HOPS; hop++) {
       const taken = (state.transitions ?? []).find((transition) =>
-        holds(transition.condition ?? '', variables)
+        holds(transition.condition ?? '', variables, held)
       );
       const next = taken && machine.states.find((other) => other.name === taken.name);
       if (!next) break;
@@ -322,6 +329,8 @@ export function everyNode(root, childrenOf = (node) => node.objects ?? []) {
   return nodes;
 }
 
+const HELD_RANGE = /siege|^warp(loop)?$/i;
+
 function rangeOf(set, plays) {
   const whole = { from: 0, to: Math.max(0, ...(set.curves ?? []).map(lastKey)), looped: false };
   const ranges = playsFor(set, plays)
@@ -333,7 +342,7 @@ function rangeOf(set, plays) {
           from: range.startTime ?? 0,
           to: range.endTime ?? 0,
           looped: Boolean(range.looped),
-          sieged: /siege/i.test(range.name),
+          settles: HELD_RANGE.test(range.name),
         }
       );
     })
@@ -373,7 +382,16 @@ const boundValue = (binding, time, colors) =>
     ? colors[binding.sourceAttribute]
     : sourceAt(binding, time);
 
-export function restEffect(root, played = [], colors = {}, held) {
+export function progressOf(from, to, at) {
+  if (at.length !== from.length || to.length !== from.length) return null;
+  const span = to.map((value, i) => value - from[i]);
+  const whole = span.reduce((sum, value) => sum + value * value, 0);
+  if (whole === 0) return null;
+  const done = span.reduce((sum, value, i) => sum + value * (at[i] - from[i]), 0) / whole;
+  return Math.round(Math.min(Math.max(done, 0), 1) * 1000) / 1000;
+}
+
+export function restEffect(root, played = [], colors = {}, held, moment) {
   const nodes = everyNode(root);
   const steps = [];
   const plays = [...played];
@@ -386,7 +404,7 @@ export function restEffect(root, played = [], colors = {}, held) {
         if (action.curveSet)
           steps.push({
             set: action.curveSet,
-            time: standing(action.value, variables),
+            time: standing(action.value, variables, held),
           });
       } else if (!QUIET_ACTIONS.includes(action.class))
         throw new Error(`a controller's ${action.class} is not read`);
@@ -404,8 +422,14 @@ export function restEffect(root, played = [], colors = {}, held) {
       if (!curve || [INHERITS, MIXER, SHIP_FX, VARIABLE].includes(curve.class)) continue;
       if (curve.class === 'TriPerlinCurve' || moves(curve, from, to)) flickers += 1;
     }
-    const settledIn = held && range.sieged ? Math.max(0, Math.min(INTO_A_HELD_RANGE, (to - from) / 2)) : 0;
-    steps.push({ set, time: from + settledIn });
+    const settledIn = held && range.settles ? Math.max(0, Math.min(INTO_A_HELD_RANGE, (to - from) / 2)) : 0;
+    const timed = moment && set.ranges?.find((other) => other.name === moment.range);
+    steps.push({
+      set,
+      time: timed
+        ? Math.min((timed.startTime ?? 0) + moment.at, timed.endTime ?? 0)
+        : from + settledIn,
+    });
   }
   const bound = steps.flatMap(({ set, time }) =>
     bindingsOf(set)

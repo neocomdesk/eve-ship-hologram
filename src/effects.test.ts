@@ -73,7 +73,7 @@ describe('packEffects', () => {
       set({ warp: 1, flares: [flare(2), flare(2)] }),
     ]);
     expect(layers.map((layer) => layer.warp)).toEqual([0, 1, 2]);
-    expect(flareRuns).toEqual([1, 2, 1, 0, 0]);
+    expect(flareRuns).toEqual([1, 2, 1, 0, 0, 0, 0, 0, 0]);
     expect([0, 1, 2, 3].map((i) => flares[i * FLARE_FLOATS])).toEqual([1, 2, 2, 3]);
   });
 
@@ -251,7 +251,7 @@ describe('turned flares', () => {
     const packed = packEffects([readEffectDraws(entry)!]);
     expect(packed.flareCount).toBe(2);
     expect(packed.flares[FLARE_FLOATS]).toBe(2);
-    expect(packed.flareRuns).toEqual([2, 0, 0, 0, 0]);
+    expect(packed.flareRuns).toEqual([2, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
 
   it('are refused when they are not rows of numbers', () => {
@@ -268,7 +268,7 @@ describe('halo flares', () => {
     const packed = packEffects([read]);
     expect(packed.flareCount).toBe(2);
     expect(packed.flares[FLARE_FLOATS]).toBe(2);
-    expect(packed.flareRuns).toEqual([2, 0, 0, 0, 0]);
+    expect(packed.flareRuns).toEqual([2, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
 
   it('are refused when they are not rows of numbers', () => {
@@ -345,5 +345,21 @@ describe('glass layers', () => {
     expect(
       readEffectDraws(set({ moreLayers: [layer({ glass: { ...glass, gloss: [] } })] }))
     ).toBeNull();
+  });
+});
+
+describe('speed driven sets', () => {
+  const kinds = (flight: { speed: number; colour: number }, siege = 0) =>
+    [5, 6, 7, 8].map((kind) => warpWeight(kind, 0, siege, flight));
+
+  it('crossfades from stopped to fast, then to the warp colour', () => {
+    expect(kinds({ speed: 0, colour: 0 })).toEqual([1, 0, 0, 0]);
+    expect(kinds({ speed: 1, colour: 0 })).toEqual([0, 1, 0, 0]);
+    expect(kinds({ speed: 1, colour: 0.25 })).toEqual([0, 0.75, 0.25, 0]);
+  });
+
+  it('shows the siege set only while stopped', () => {
+    expect(kinds({ speed: 0, colour: 0 }, 1)).toEqual([0, 0, 0, 1]);
+    expect(kinds({ speed: 1, colour: 0 }, 1)).toEqual([0, 1, 0, 0]);
   });
 });

@@ -12,9 +12,12 @@ _Recorded 2026-12-14._
   textured with the set's `coneTextureResPath` (u across, v along, 1 at the source) and dimmed by how edge-on the
   plane is, `|dot(to eye, plane normal)|`.
 - **Each spotlight has a sprite and a flare at its source** (`spotlightglowpool.fx`, CCP's 2 sprite quads): the sprite
-  is `spriteScale.x` square, the flare `spriteScale.y × spriteScale.z`, both camera-facing and shrunk by how far the
-  spotlight faces away (`max(0.15, facing)` for the sprite, `facing` for the flare), textured with the set's
-  `glowTextureResPath`.
+  is `spriteScale.x` square, the flare `spriteScale.y × spriteScale.z`, both shrunk by how far the spotlight faces
+  away (`max(0.15, facing)` for the sprite, `facing` for the flare), textured with the set's `glowTextureResPath`.
+  Both are laid in the camera's plane at the source's own depth, as the disassembled vertex shader does, so the hull
+  hides what lies behind it. They are not pulled toward the eye: that drew each one whole, over the hull it sits on.
+  The colour's alpha in the shader is the ship's activation strength (1 at rest), and the other factor is the booster
+  gain of items with `boosterGainInfluence`; neither dims a resting lamp.
 - **Colours are CCP's** (`EveSOF.SetupSpotlightSets`). On a SOF6 hull: the faction colour of the item's colour type
   (the hull colour when it names none), as `modifyColor(colour, saturation × 0.75, 0.5) × coneIntensity` for the
   cone, `(saturation, 1) × flareIntensity` for the flare and `(saturation × 0.9, 0.75) × spriteIntensity` for the
@@ -31,6 +34,5 @@ _Recorded 2026-12-14._
 - **A spotlight follows a bone only where it is one of the old cones** (the first 8 of the first `primary` set), by
   that cone's rider slot, which only the T3 destroyers' stances fill. The rest are drawn where the hull is bound.
   Giving them their own riders would change what `moves` holds for a client from before.
-- **Not done.** CCP tests a flare's source against the depth buffer with 16 taps and draws it over the hull edge; this
-  draws it with the depth test, pulled toward the eye by half its size. Booster gain (`boosterGainInfluence`) and the
+- **Not done.** Booster gain (`boosterGainInfluence`) and the
   scene fog are ignored. The light each spotlight casts on the hull (`EveSpotlightSet` `lightData`) is not cast.

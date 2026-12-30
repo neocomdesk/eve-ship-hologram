@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   blendPointLights,
-  cappedLight,
   MAX_LIGHT_PROFILES,
   MAX_POINT_LIGHTS,
   packPointLights,
   placeRiderLamps,
-  POINT_KNEE,
-  POINT_PEAK,
   PROFILE_SAMPLES,
 } from './pointLights.ts';
 import { placeBone, stillPose } from './pose.ts';
@@ -131,50 +128,19 @@ describe('packPointLights with spotlight lights', () => {
   });
 });
 
-describe('cappedLight', () => {
-  const most = (light: readonly number[]) => Math.max(...light);
-
-  it('leaves darkness and any light up to the knee as it is', () => {
-    expect(cappedLight([0, 0, 0])).toEqual([0, 0, 0]);
-    expect(cappedLight([0.1, 0.3, POINT_KNEE])).toEqual([0.1, 0.3, POINT_KNEE]);
-  });
-
-  it('is continuous at the knee', () => {
-    expect(most(cappedLight([0, 0, POINT_KNEE + 1e-6]))).toBeCloseTo(POINT_KNEE, 5);
-  });
-
-  it('keeps rising past the knee and never passes the peak', () => {
-    const levels = [0.6, 0.8, 1, 2, 8, 100, 5000].map((level) => most(cappedLight([level, 0, 0])));
-    for (let i = 1; i < levels.length; i++)
-      expect(levels[i]).toBeGreaterThanOrEqual(levels[i - 1]!);
-    expect(levels[0]).toBeGreaterThan(POINT_KNEE);
-    expect(levels[0]).toBeLessThan(0.6);
-    expect(Math.max(...levels)).toBeLessThanOrEqual(POINT_PEAK);
-    expect(levels.at(-1)).toBeCloseTo(POINT_PEAK, 6);
-  });
-
-  it('limits a light of one colour as it does a white one, by its brightest channel', () => {
-    expect(most(cappedLight([40, 0, 0]))).toBeCloseTo(most(cappedLight([40, 40, 40])), 9);
-  });
-
-  it('keeps the hue: every channel is scaled alike', () => {
-    const [red, green, blue] = cappedLight([3, 1.5, 0.75]) as [number, number, number];
-    expect(red / green).toBeCloseTo(2, 9);
-    expect(green / blue).toBeCloseTo(2, 9);
-  });
-
-  it('is the limit the hull shader applies, with the same knee and peak', () => {
+describe('the point lights of the hull shader', () => {
+  it('falls off as the game does: 1 / d - 1 / radius, with d in metres, and no gain or ceiling', () => {
     const fragment = skinShaders[1];
-    expect(fragment).toContain(`const float POINT_KNEE = ${POINT_KNEE.toFixed(4)};`);
-    expect(fragment).toContain(`const float POINT_PEAK = ${POINT_PEAK.toFixed(4)};`);
-    expect(fragment).toContain('float most = max(shed.r, max(shed.g, shed.b));');
-    expect(fragment).toContain('return cappedLight(lit * surface * (POINT_GAIN / PI));');
+    expect(fragment).toContain('float rim = 1.0 / (spot.w * size + 0.001);');
+    expect(fragment).toContain('(1.0 / (span * size + 0.001) - rim)');
+    expect(fragment).not.toContain('POINT_GAIN');
+    expect(fragment).not.toContain('cappedLight');
   });
 
   it('lights only the still hull, not the parts that move, as nothing shadows a light', () => {
     expect(skinShaders[0]).toContain('lampLit = bone < 0.5 ? 1.0 : 0.0;');
     expect(skinShaders[1]).toContain(
-      'light += lampLit * pointLit((diffuse + fresnel) * clean + (dustyDiffuse + dustyFresnel) * dirt, normal);'
+      'light += lampLit * pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);'
     );
   });
 });

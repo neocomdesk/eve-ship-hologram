@@ -21,7 +21,7 @@ function programsOf(gl) {
     shared.set(gl, made);
     return made;
 }
-export function createFogLayer(gl, over = false) {
+export function createFogLayer(gl) {
     const { motion, masked } = programsOf(gl);
     const array = gl.createVertexArray();
     const buffer = gl.createBuffer();
@@ -109,7 +109,6 @@ export function createFogLayer(gl, over = false) {
                 select(motion);
                 common(motion, time, fill);
                 gl.uniform1f(motion.uniform('turnBias'), 0);
-                gl.uniform1f(motion.uniform('legacy'), over ? 0 : 1);
                 for (const group of motions) {
                     const { atlas, brightness, look, glowLook, drag, flow, glow } = group.draw;
                     bindGroup(group);
@@ -125,7 +124,7 @@ export function createFogLayer(gl, over = false) {
                     gl.uniform1f(motion.uniform('loop'), shape[4]);
                     gl.uniform3fv(motion.uniform('glowLook'), glow ? glowLook : NO_GLOW);
                     gl.uniform1f(motion.uniform('drag'), drag ?? 0);
-                    passes(over, motion, group.count);
+                    passes(true, motion, group.count);
                 }
             }
             if (masks.length > 0) {

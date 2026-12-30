@@ -2,8 +2,6 @@ import type { Posed } from './pose.js';
 export declare const MAX_POINT_LIGHTS = 64;
 export declare const MAX_LIGHT_PROFILES = 4;
 export declare const PROFILE_SAMPLES = 32;
-export declare const POINT_KNEE = 0.55;
-export declare const POINT_PEAK = 0.8;
 export interface PackedPointLights {
     count: number;
     block: Float32Array;
@@ -23,4 +21,3 @@ export interface RiderLamp {
 export declare function packPointLights(entry: unknown, cones?: unknown, spotEntry?: unknown, riderEntry?: unknown, planeEntry?: unknown, extraEntry?: unknown): PackedPointLights;
 export declare function blendPointLights(from: PackedPointLights, to: PackedPointLights, along: number): PackedPointLights;
 export declare function placeRiderLamps({ spots, aims, riders }: PackedPointLights, { turns, shifts }: Pick<Posed, 'turns' | 'shifts'>, centre: ArrayLike<number>, size: number): void;
-export declare function cappedLight(shed: readonly number[]): number[];

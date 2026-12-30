@@ -648,6 +648,33 @@ describe('loadSkin', () => {
     ]);
   });
 
+  it('tags the sets the ship in flight changes: stopped, at speed, in warp', async () => {
+    const served = {
+      ...index,
+      effectSets: { mf4_t1__minmatarbase: 'mf4_t1.77' },
+      effectsInWarp: { mf4_t1__minmatarbase: 'speed-mf4_t1.11' },
+    };
+    const set = (group: string, x: number) => ({ group, meshes: [], flares: [[x]], layers: [] });
+    const sets: Record<string, unknown> = {
+      'mf4_t1.77': [set('fx', 1)],
+      'speed-mf4_t1.11': { step: 1, into: [0, 1], fast: [set('fx', 2)], warp: [set('fx', 3)] },
+    };
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('skins.json')) return json(served);
+      const name = url.match(/effects\/(.+)\.json$/)?.[1];
+      if (name) return json(sets[name]);
+      return { ok: true, blob: async () => new Blob() };
+    });
+    const { loadSkin, skinEffects } = await freshSkin();
+    const skin = await loadSkin(587, 2, new AbortController().signal);
+    expect(skin?.speed).toMatchObject({ step: 1, into: [0, 1] });
+    expect(skinEffects(skin!).map((drawn) => [drawn.flares[0]![0], drawn.warp])).toEqual([
+      [1, 5],
+      [2, 6],
+      [3, 7],
+    ]);
+  });
+
   it('ignores smart lights that are not an effect set, and fetches nothing for them', async () => {
     const good = { meshes: [], flares: [[2]], layers: [smartLayer(['s.55'])] };
     for (const lights of [

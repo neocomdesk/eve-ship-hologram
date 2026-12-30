@@ -1,4 +1,4 @@
-import { addingLight, createProgram, type Program } from './gl.ts';
+import { addingLight, createDepthCopy, createProgram, type Program } from './gl.ts';
 import { HAZE_FLOATS, packHaze } from './haze.ts';
 import { hazeShaders } from './hazeShaders.ts';
 import { BOOSTER_ALWAYS_ON, BOOSTER_WARP } from './shaders.ts';
@@ -9,6 +9,7 @@ const BOX_VERTICES = 36;
 
 export function createHazeLayer(gl: WebGL2RenderingContext) {
   const haze = createProgram(gl, hazeShaders);
+  const copyDepth = createDepthCopy(gl);
   const buffer = gl.createBuffer();
   const vertexArray = gl.createVertexArray();
   gl.bindVertexArray(vertexArray);
@@ -29,7 +30,11 @@ export function createHazeLayer(gl: WebGL2RenderingContext) {
     },
     draw(select: (program: Program) => void, fill: number, inWarp: number) {
       if (count === 0) return;
+      gl.activeTexture(gl.TEXTURE0);
+      const { texture } = copyDepth();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
       addingLight(gl, true);
+      gl.disable(gl.DEPTH_TEST);
       select(haze);
       gl.uniform1f(haze.uniform('fill'), fill);
       gl.uniform1f(
@@ -38,7 +43,9 @@ export function createHazeLayer(gl: WebGL2RenderingContext) {
       );
       gl.bindVertexArray(vertexArray);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, BOX_VERTICES, count);
+      gl.bindTexture(gl.TEXTURE_2D, null);
       addingLight(gl, false);
+      gl.enable(gl.DEPTH_TEST);
     },
   };
 }

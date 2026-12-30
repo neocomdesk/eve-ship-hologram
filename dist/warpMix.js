@@ -25,19 +25,47 @@ export const ramp = () => {
         moving: (seconds) => seconds - since < length,
     };
 };
+const sampled = (samples, step, since) => {
+    const along = Math.max(0, since / step);
+    const at = Math.min(samples.length - 1, Math.floor(along));
+    const next = Math.min(samples.length - 1, at + 1);
+    return samples[at] + (samples[next] - samples[at]) * Math.min(1, along - at);
+};
 export const warpSequence = () => {
     const engines = ramp();
     const body = ramp();
+    let timing = {};
+    let flight = { to: 0, since: 0, held: 0, animate: false };
+    const colour = (seconds) => {
+        const { to, since, held, animate } = flight;
+        if (!animate)
+            return to;
+        const samples = to ? timing.into : timing.outOf;
+        if (!samples?.length)
+            return to ? engines.at(seconds) : held * engines.at(seconds);
+        const done = sampled(samples, timing.step ?? 1, seconds - since);
+        return to ? held + (1 - held) * done : held * done;
+    };
+    const coloured = (seconds) => {
+        const samples = flight.to ? timing.into : timing.outOf;
+        return (!flight.animate ||
+            seconds - flight.since >= ((samples?.length ?? 1) - 1) * (timing.step ?? 1));
+    };
     return {
         engines: engines.at,
         body: body.at,
+        colour,
+        tune(next) {
+            timing = next;
+        },
         set(inWarp, animate, clipLength, seconds) {
             const target = inWarp ? 1 : 0;
             const lead = animate ? WARP_ENGINE_SECONDS : 0;
+            flight = { to: target, since: seconds, held: colour(seconds), animate };
             engines.start(target, seconds, lead, seconds);
             body.start(target, seconds + lead, warpRampLength(animate, clipLength), seconds);
             return seconds + lead;
         },
-        moving: (seconds) => engines.moving(seconds) || body.moving(seconds),
+        moving: (seconds) => engines.moving(seconds) || body.moving(seconds) || !coloured(seconds),
     };
 };

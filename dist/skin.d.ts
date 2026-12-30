@@ -1,3 +1,4 @@
+import type { WarpTiming } from './warpMix.js';
 import { type EffectDraws, type EffectSet } from './effects.js';
 import { type AreaLooks } from './areaLooks.js';
 import { type Banners } from './banners.js';
@@ -73,6 +74,10 @@ export interface Finishes<Map> {
     }) | null)[];
     runs: number[][];
 }
+export interface SpeedEffects<Texture> extends WarpTiming {
+    fast: EffectSet<Texture>[];
+    warp: EffectSet<Texture>[];
+}
 export declare function skinEffects(skin: Skin): readonly EffectDraws<ImageBitmap>[];
 export declare function recessShading(occlusion: Skin['occlusion'], vertices: number, tallest: number): ImageBitmap | null;
 export interface Skin {
@@ -111,6 +116,7 @@ export interface Skin {
     effects: EffectSet<ImageBitmap>[];
     smartLights: EffectDraws<ImageBitmap> | null;
     warpLights: EffectSet<ImageBitmap>[] | null;
+    speed: SpeedEffects<ImageBitmap> | null;
     fog: FogDraw<ImageBitmap>[];
     warpFog: FogDraw<ImageBitmap>[] | null;
     flames: Particles<ImageBitmap>;
@@ -209,6 +215,7 @@ interface SkinIndex {
     riderSets?: Record<string, string>;
     moreEffects?: Record<string, string>;
     smartLightsInWarp?: Record<string, string>;
+    effectsInWarp?: Record<string, string>;
     spotlights?: Record<string, string>;
     lookLights?: Record<string, string>;
     pointLights?: Record<string, Record<string, unknown>>;

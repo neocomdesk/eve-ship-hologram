@@ -74,7 +74,9 @@ import {
   effectMeshes,
   effectTextures,
   listed,
+  AT_SPEED,
   IN_SIEGE,
+  IN_WARP,
   pickEffects,
   parseFactionGroups,
 } from './lib/hologramEffects.mjs';
@@ -674,6 +676,22 @@ const siegeDrawn = await pickEffects({
   pointLit: Object.keys(lightPicks),
   held: IN_SIEGE,
 });
+const speedDrawn = [];
+for (const held of [AT_SPEED, IN_WARP])
+  speedDrawn.push(
+    await pickEffects({
+      reader: effectReader,
+      picks: effectPicks,
+      types: lookPairs,
+      factionGroups,
+      factionColors,
+      bones: hullBones,
+      parts: hullBoneParts,
+      pointLit: Object.keys(lightPicks),
+      held,
+    })
+  );
+const [fastDrawn, warpDrawn] = speedDrawn;
 const siegeLit = await pickPointLights({
   reader: effectReader,
   picks: lightPicks,
@@ -734,6 +752,14 @@ const siegeRiderPicks = gatherRiders({
   lamps: siegeLit.riders,
   frames: { ...smartPicks, ...effectPicks, ...lightPicks },
 });
+const speedRiderPicks = speedDrawn.map(({ riders }) =>
+  gatherRiders({
+    effects: riders,
+    smart: smartRiders,
+    lamps: lampRiders,
+    frames: { ...smartPicks, ...effectPicks, ...lightPicks },
+  })
+);
 const smartParts = smartLightMeshes({
   ...smartPicked,
   ...Object.fromEntries(Object.entries(smartInWarp).map(([hull, pick]) => [`${hull}__warp`, pick])),
@@ -748,6 +774,14 @@ const smartParts = smartLightMeshes({
       `${key}__siege`,
       { factions: { all: { beams: pick.layers } } },
     ])
+  ),
+  ...Object.fromEntries(
+    speedRiderPicks.flatMap((picks, i) =>
+      Object.entries(picks).map(([key, pick]) => [
+        `${key}__speed${i}`,
+        { factions: { all: { beams: pick.layers } } },
+      ])
+    )
   ),
 });
 const particleRows = createParticleReader(open, exists);
@@ -908,7 +942,7 @@ try {
   problems.push(`booster noise: ${error.message}, so every hull keeps the old engine glow`);
 }
 await writeFile(join(raw, 'fogs.json'), JSON.stringify([...fogManifest, ...boosterManifest]));
-const drawnEffects = [effectDraws, siegeDrawn.picked].flatMap(Object.values).flatMap((pick) =>
+const drawnEffects = [effectDraws, siegeDrawn.picked, fastDrawn.picked, warpDrawn.picked].flatMap(Object.values).flatMap((pick) =>
   pick.sets.map((set) => set.draws)
 );
 const effectGeometry = new Map();
@@ -1244,26 +1278,58 @@ for (const key of new Set([...Object.keys(effectsMore), ...Object.keys(smartMore
   await writeFile(join(out, 'effects', `${name}.json`), text);
   moreEffects[key] = name;
 }
-const siegeEntries = effectEntries(siegeDrawn.picked, effectGeometry, effectFiles);
-const { riders: siegeRiders } = riderEntries(
-  siegeRiderPicks,
-  effectGeometry,
-  effectFiles,
-  (key) => (siegeEntries.carried[key] ?? 0) + (smartVertices[key] ?? 0)
-);
+const heldEntries = (drawn, picks) => {
+  const entries = effectEntries(drawn.picked, effectGeometry, effectFiles);
+  const { riders: ridden } = riderEntries(
+    picks,
+    effectGeometry,
+    effectFiles,
+    (key) => (entries.carried[key] ?? 0) + (smartVertices[key] ?? 0)
+  );
+  return { sets: entries.effects, more: entries.more, ridden };
+};
+const setsOf = ({ sets, more, ridden }, key) => [
+  ...(sets[key] ?? []),
+  ...(more[key] ?? []),
+  ...(ridden[key] ? [{ group: 'riders', ...ridden[key] }] : []),
+];
+const keysOf = (...held) => new Set(held.flatMap(Object.values).flatMap(Object.keys));
+const atRest = { sets: effects, more: effectsMore, ridden: riders };
+const [fast, inWarp] = speedDrawn.map((drawn, i) => heldEntries(drawn, speedRiderPicks[i]));
+const effectsInWarp = {};
+const warpTimings = new Map();
+async function warpTiming(key) {
+  const [hull, faction] = key.split('__');
+  const pick = effectPicks[hull];
+  for (const set of pick.sets) {
+    if (!factionGroups[faction]?.includes(set.visibilityGroup) || set.unreadable) continue;
+    for (const item of set.items) {
+      const timing = await effectReader.warpTiming(pick.controllers, item, factionColors[faction]);
+      if (timing) return timing;
+    }
+  }
+  return {};
+}
+for (const key of keysOf(atRest, fast, inWarp)) {
+  const rested = JSON.stringify(setsOf(atRest, key));
+  const moving = setsOf(fast, key);
+  const warping = setsOf(inWarp, key);
+  const colored = JSON.stringify(moving) !== JSON.stringify(warping);
+  if (!colored && JSON.stringify(moving) === rested) continue;
+  if (colored && !warpTimings.has(key)) warpTimings.set(key, await warpTiming(key));
+  const text = JSON.stringify({
+    fast: moving,
+    ...(colored ? { warp: warping, ...warpTimings.get(key) } : {}),
+  });
+  const name = `speed-${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
+  await writeFile(join(out, 'effects', `${name}.json`), text);
+  effectsInWarp[key] = name;
+}
+const siegeHeld = heldEntries(siegeDrawn, siegeRiderPicks);
 const effectsInSiege = {};
-for (const key of new Set(
-  [effects, effectsMore, riders, siegeEntries.effects, siegeEntries.more, siegeRiders].flatMap(
-    Object.keys
-  )
-)) {
-  const setsOf = (sets, more, ridden) => [
-    ...(sets[key] ?? []),
-    ...(more[key] ?? []),
-    ...(ridden[key] ? [{ group: 'riders', ...ridden[key] }] : []),
-  ];
-  const text = JSON.stringify(setsOf(siegeEntries.effects, siegeEntries.more, siegeRiders));
-  if (text === JSON.stringify(setsOf(effects, effectsMore, riders))) continue;
+for (const key of keysOf(atRest, siegeHeld)) {
+  const text = JSON.stringify(setsOf(siegeHeld, key));
+  if (text === JSON.stringify(setsOf(atRest, key))) continue;
   const name = `siege-${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
   await writeFile(join(out, 'effects', `${name}.json`), text);
   effectsInSiege[key] = name;
@@ -1464,6 +1530,7 @@ await writeFile(
     riderSets,
     moreEffects,
     smartLightsInWarp,
+    effectsInWarp,
     effectsInSiege,
     pointLightsInSiege,
     pointConesInSiege,

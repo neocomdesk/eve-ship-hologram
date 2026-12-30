@@ -71,7 +71,11 @@ export interface EffectDraws<Texture> {
 export declare const layersOf: <Texture>({ layers, alphaLayers, moreLayers, shadedLayers, insideLayers, }: EffectDraws<Texture>) => EffectLayer<Texture>[];
 export declare const texturesOf: <Texture>(set: EffectDraws<Texture>) => Texture[];
 export declare const layerMaps: <Texture>({ maps, second, glass, motion }: EffectLayer<Texture>) => Texture[];
-export declare const warpWeight: (kind: number, warp: number, siege?: number) => number;
+export interface Flight {
+    speed: number;
+    colour: number;
+}
+export declare const warpWeight: (kind: number, warp: number, siege?: number, { speed, colour }?: Flight) => number;
 export interface EffectSet<Texture> extends EffectDraws<Texture> {
     group: string;
 }

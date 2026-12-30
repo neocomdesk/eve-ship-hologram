@@ -3,7 +3,7 @@ import { MAX_ENGINES } from "./engines.js";
 import { cardGlowGlsl } from "./cardGlow.js";
 import { LIGHT_SAMPLES } from "./gl.js";
 import { GLOWS_PER_DRAW } from "./glows.js";
-import { MAX_LIGHT_PROFILES, MAX_POINT_LIGHTS, POINT_KNEE, POINT_PEAK, PROFILE_SAMPLES, } from "./pointLights.js";
+import { MAX_LIGHT_PROFILES, MAX_POINT_LIGHTS, PROFILE_SAMPLES, } from "./pointLights.js";
 import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from "./pose.js";
 import { warpLightGlsl } from "./warpMix.js";
 export const BOOSTER_ALWAYS_ON = 0.5;
@@ -90,6 +90,15 @@ vec3 turned(vec3 arm) {
 
 vec3 placed(vec3 position) {
   return placedBy(position, int(bone));
+}
+`;
+export const storedLight = `
+vec3 encoded(vec3 linear) {
+  linear = max(linear, vec3(1e-35));
+  return mix(pow(linear, vec3(1.0 / 2.4)) * 1.055 - 0.055, linear * 12.92, lessThan(linear, vec3(0.0031308)));
+}
+vec3 decoded(vec3 stored) {
+  return mix(pow((stored + 0.055) / 1.055, vec3(2.4)), stored / 12.92, lessThanEqual(stored, vec3(0.04045)));
 }
 `;
 const film = `
@@ -337,13 +346,11 @@ void main() {
   vec3 toEye = normalize(eye - source);
   float facing = dot(toEye, normalize(axis));
   vec2 extent = quad == 0 ? sprite.xx * min(max(0.15, facing), 1.0) : sprite.yz * clamp(facing, 0.0, 1.0);
-  vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));
-  vec3 up = cross(toEye, side);
-  vec2 offset = (corner - 0.5) * extent;
-  vec3 point = source + toEye * max(extent.x, extent.y) * 0.5 + side * offset.x + up * offset.y;
+  vec3 seen = view * (source - eye);
+  seen.xy += (corner - 0.5) * extent;
   at = vec2(corner.x, 1.0 - corner.y);
   hue = quad == 0 ? spriteHue.rgb : flareHue.rgb;
-  gl_Position = project(point);
+  gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
 }`,
     spotlightFragment,
 ];
@@ -464,7 +471,7 @@ const reflecting = `const float PI = 3.14159265;
 const float BACKDROP_EXPOSURE = 1.5;
 const float MIRROR_LODS = 6.0;
 const float BACKDROP_LODS = 1.585;
-const vec3 SUN_LIGHT = vec3(2.0) * 0.6667;
+const vec3 SUN_LIGHT = vec3(2.0);
 
 vec3 detailedNormal(vec3 smoothed, vec2 at, vec4 relief) {
   vec3 normal = normalize(smoothed);
@@ -614,6 +621,7 @@ uniform float before;
 uniform vec2 span;
 uniform float grain;
 uniform float shadowReach;
+uniform float size;
 uniform int pointCount;
 layout(std140) uniform PointLights {
   vec4 pointSpots[${MAX_POINT_LIGHTS}];
@@ -623,11 +631,9 @@ layout(std140) uniform PointLights {
   vec4 pointSpreads[${MAX_POINT_LIGHTS}];
 };
 out vec4 colour;
+${storedLight}
 
-const float POINT_GAIN = 0.2;
-const float POINT_CORE = 8.0;
-const float POINT_KNEE = ${POINT_KNEE.toFixed(4)};
-const float POINT_PEAK = ${POINT_PEAK.toFixed(4)};
+const float NEAREST_LIGHT = 1000.0;
 const int PROFILE_SAMPLES = ${PROFILE_SAMPLES};
 const float PAINT_GLOSS = 0.4;
 const vec3 PAINT_FRESNEL = vec3(0.039);
@@ -655,13 +661,6 @@ vec3 turnedAbout(vec3 v, vec3 axis, float angle) {
   return v * cos(angle) + cross(axis, v) * sin(angle) + axis * dot(axis, v) * (1.0 - cos(angle));
 }
 
-vec3 cappedLight(vec3 shed) {
-  float most = max(shed.r, max(shed.g, shed.b));
-  if (most <= POINT_KNEE) return shed;
-  float room = POINT_PEAK - POINT_KNEE;
-  return shed * ((POINT_KNEE + room * (1.0 - exp((POINT_KNEE - most) / room))) / most);
-}
-
 float profileAt(int index) {
   return dot(pointProfiles[index / 4], picking(index % 4));
 }
@@ -682,21 +681,41 @@ float spread(int i, vec3 toLight) {
   return inside * inside;
 }
 
-vec3 pointLit(vec3 surface, vec3 normal) {
+vec3 pointBounce(vec3 diffuse, vec3 fresnel, float roughness, float nl, float nv, float nh, float lh, float grazing) {
+  float a = min(roughness * roughness, 1.0);
+  float spread = nh * nh * (a * a - 1.0) + 1.0;
+  float seen = 0.5 / max(nl * (nv * (1.0 - a) + a) + nv * (nl * (1.0 - a) + a), 1e-5);
+  vec3 mirrored = schlick(fresnel, lh);
+  float horizon = clamp((1.0 - a) * grazing * 10.0 + 1.0, 0.0, 1.0);
+  return ((1.0 - mirrored) * diffuse + mirrored * (a * a * seen / (spread * spread))) * horizon;
+}
+
+vec3 pointLit(vec3 normal, vec3 toEye, float minified, vec3 diffuse, vec3 fresnel, float gloss, float clean, vec3 dustyDiffuse, vec3 dustyFresnel, float dustyGloss, float dirt) {
   vec3 lit = vec3(0.0);
+  vec3 face = normalize(smoothNormal);
+  float nv = abs(dot(normal, toEye)) + 1e-5;
+  float roughness = clamp(1.0 - gloss + minified * 0.06, 0.12, 1.0);
+  float dustyRoughness = clamp(1.0 - dustyGloss + minified * 0.06, 0.12, 1.0);
   for (int i = 0; i < ${MAX_POINT_LIGHTS}; i++) {
     if (i >= pointCount) break;
     vec4 spot = pointSpots[i];
     vec3 away = spot.xyz - point;
-    float span = dot(away, away);
-    float far = span / (spot.w * spot.w);
-    if (far >= 1.0 || span <= 0.0) continue;
-    vec3 toLight = away * inversesqrt(span);
-    float near = 1.0 - far;
-    float shed = near * near / (1.0 + POINT_CORE * far) * max(dot(normal, toLight), 0.0);
-    lit += pointHues[i].rgb * shed * aimed(pointAims[i], toLight) * spread(i, toLight);
+    float span = length(away);
+    if (span >= spot.w || span <= 0.0) continue;
+    vec3 toLight = away / span;
+    float nl = dot(normal, toLight);
+    if (nl <= 0.0) continue;
+    float rim = 1.0 / (spot.w * size + 0.001);
+    float fall = clamp((1.0 / (span * size + 0.001) - rim) / (NEAREST_LIGHT - rim), 0.0, 1.0) * NEAREST_LIGHT;
+    vec3 halfway = normalize(toLight + toEye);
+    float nh = max(dot(normal, halfway), 0.0);
+    float lh = max(dot(toLight, halfway), 0.0);
+    float grazing = dot(face, toLight);
+    vec3 bounced = pointBounce(diffuse, fresnel, roughness, nl, nv, nh, lh, grazing) * clean;
+    if (dirt > 0.0) bounced += pointBounce(dustyDiffuse, dustyFresnel, dustyRoughness, nl, nv, nh, lh, grazing) * dirt;
+    lit += pointHues[i].rgb * bounced * (fall * nl * aimed(pointAims[i], toLight) * spread(i, toLight));
   }
-  return cappedLight(lit * surface * (POINT_GAIN / PI));
+  return lit;
 }
 
 vec3 shaded(vec3 diffuse, vec3 fresnel, float gloss, float minified, vec3 normal, vec3 toEye, vec3 keyDirection, float key, vec3 ambient) {
@@ -851,7 +870,7 @@ void main() {
   vec3 light = shaded(diffuse, fresnel, gloss, minified, normal, toEye, keyDirection, key, ambient) * clean;
   if (dirt > 0.0) light += shaded(dustyDiffuse, dustyFresnel, dustyGloss, minified, normal, toEye, keyDirection, key, ambient) * dirt;
   light *= mix(open, max(open, SPUN_OPEN), spun);
-  if (pointCount > 0) light += lampLit * pointLit((diffuse + fresnel) * clean + (dustyDiffuse + dustyFresnel) * dirt, normal);
+  if (pointCount > 0) light += lampLit * pointLit(normal, toEye, minified, diffuse, fresnel, gloss, clean, dustyDiffuse, dustyFresnel, dustyGloss, dirt);
 
   float glowing = finish.a;
   if (heated > 0.5) {
@@ -864,7 +883,7 @@ void main() {
   float edge = smoothstep(0.035, 0.0, behind) * (1.0 - before);
   light += SCAN * edge * 1.1;
   light += SCAN * rim * 0.5 * smoothstep(0.85, 1.0, fill) * smoothstep(1.0, 0.9, fill) * (1.0 - before);
-  colour = vec4(light, 1.0);
+  colour = vec4(encoded(light), 1.0);
 }`,
 ];
 export const planeShaders = [
@@ -949,6 +968,7 @@ uniform vec3 hues[${GLOWS_PER_DRAW}];
 uniform float fill;
 uniform float warp;
 out vec4 colour;
+${storedLight}
 
 const float TURN = 6.2831853;
 const float FACING = 0.35;
@@ -997,7 +1017,7 @@ void main() {
     vec2 slid = spun(slidPlace(at, look.zw, moved[i].xy) - 0.5, moved[i]) + 0.5;
     float level = textureGrad(glow, slid, spun(atX * still, moved[i]), spun(atY * still, moved[i])).r;
     vec3 hue = mix(hues[i], ${warpLightGlsl} * max(hues[i].r, max(hues[i].g, hues[i].b)), warp);
-    light += hue * (pow(level, GLOW_POWER) * cover);
+    light += encoded(hue * (pow(level, GLOW_POWER) * cover));
   }
   colour = vec4(light * fill, 0.0);
 }`,
@@ -1166,6 +1186,7 @@ uniform vec3 glowColor;
 uniform float added;
 uniform float fill;
 out vec4 colour;
+${storedLight}
 
 ${reflecting}
 void main() {
@@ -1193,7 +1214,7 @@ void main() {
   light += diffuse * painted * (1.0 - 0.75 * facing);
   light += pow(texture(glowMap, at).r, 2.4) * glowColor;
   vec3 shaded = mix(light / (1.01 - painted), light, shares.x);
-  colour = vec4(shaded * (added > 0.0 ? fill : 1.0), (1.0 - painted) * fill);
+  colour = vec4(encoded(shaded) * (added > 0.0 ? fill : 1.0), (1.0 - painted) * fill);
 }`,
 ];
 export const flareShaders = [
@@ -1250,6 +1271,7 @@ void main() {
 export const toneShaders = [
     fullScreen,
     `${common}
+${storedLight}
 ${film}
 uniform sampler2D light;
 out vec4 colour;
@@ -1259,21 +1281,10 @@ const float PLANE_COVER = ${PLANE_COVER};
 
 void main() {
   vec4 here = texelFetch(light, ivec2(gl_FragCoord.xy), 0);
-  if (here.a <= 0.0) discard;
   float hull = floor(here.a * SAMPLES + 0.25) / SAMPLES;
   float sheet = max(here.a - hull, 0.0) / PLANE_COVER;
-  float lit = hull + sheet;
-  vec3 toned = pow(film(here.rgb / lit), vec3(1.0 / DISPLAY_GAMMA));
-  colour = vec4(toned * lit, hull + sheet * max(toned.r, max(toned.g, toned.b)));
-}`,
-];
-export const copyShaders = [
-    fullScreen,
-    `${common}
-uniform sampler2D light;
-out vec4 colour;
-void main() {
-  colour = texelFetch(light, ivec2(gl_FragCoord.xy), 0);
+  vec3 toned = pow(film(decoded(here.rgb)), vec3(1.0 / DISPLAY_GAMMA));
+  colour = vec4(toned, min(hull + sheet * max(toned.r, max(toned.g, toned.b)), 1.0));
 }`,
 ];
 const particleVertex = `${common}
@@ -1294,7 +1305,6 @@ uniform vec2 atlas;
 uniform float loop;
 uniform float drag;
 uniform float turnBias;
-uniform float legacy;
 out vec2 at;
 out vec2 cells[2];
 out float blend;
@@ -1357,7 +1367,7 @@ void main() {
   }
   mat3 basis = mat3(vec3(a0.w, a1.xy), vec3(a1.zw, a2.x), a2.yzw);
   vec3 seen = view * (a0.xyz + basis * (aim * reach) - eye);
-  seen.xy += mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * ((at - 0.5) * size * (legacy > 0.0 ? 2.0 : 1.0));
+  seen.xy += mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * ((at - 0.5) * size);
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
   float frames = atlas.x * atlas.y;
   float frame = lived * frames;
@@ -1392,7 +1402,6 @@ uniform vec2 atlas;
 uniform vec4 look;
 uniform vec3 glowLook;
 uniform float brightness;
-uniform float legacy;
 ${particleOut}
 const float CELL_EDGE = 0.02;
 
@@ -1400,22 +1409,13 @@ vec2 inCell(vec2 uv, vec2 cell) {
   return (cell + mix(vec2(CELL_EDGE), vec2(1.0 - CELL_EDGE), clamp(uv, 0.0, 1.0))) / atlas;
 }
 
-vec3 linear(vec3 stored) {
-  return mix(pow((stored + 0.055) / 1.055, vec3(2.4)), stored / 12.92, lessThanEqual(stored, vec3(0.04045)));
-}
-
+${storedLight}
 float remap(float value, float low, float high) {
   float span = high - low;
   return clamp((value - low) / (abs(span) < 1e-6 ? 1e-6 : span), 0.0, 1.0);
 }
 
 void main() {
-  if (legacy > 0.0) {
-    vec4 smoke = mix(texture(flipbook, inCell(at, cells[0])), texture(flipbook, inCell(at, cells[1])), blend);
-    vec4 tint = texture(ramp, vec2(lived, 0.5));
-    shine(tint.rgb * smoke.rgb * tint.a * brightness, 0.0);
-    return;
-  }
   vec2 uv = vec2(at.x, 1.0 - at.y);
   vec2 shiftA = vec2(0.0);
   vec2 shiftB = vec2(0.0);
@@ -1429,13 +1429,13 @@ void main() {
     blend
   );
   if (heat.y <= 0.0) discard;
-  heat.x = linear(vec3(heat.x)).x;
+  heat.x = decoded(vec3(heat.x)).x;
   vec4 hue = texture(ramp, vec2(remap(heat.x, look.x, look.y), lived));
-  vec3 light = linear(hue.rgb) * brightness;
+  vec3 light = decoded(hue.rgb) * brightness;
   if (glowLook.z > 0.0)
     light += texture(glow, vec2(remap(heat.x, glowLook.x, glowLook.y), lived)).rgb * glowLook.z;
   float alpha = clamp(heat.y * hue.a * look.w, 0.0, 1.0);
-  shine(light * alpha, alpha);
+  shine(encoded(light) * alpha, alpha);
 }`,
 ];
 export const maskShaders = [
@@ -1478,14 +1478,7 @@ float boosterIntensity() {
 vec3 riding(vec3 point, int follows) {
   return follows > 0 ? (placedBy(point * size + centre, follows) - centre) / size : point;
 }
-vec3 encoded(vec3 linear) {
-  linear = max(linear, vec3(1e-35));
-  return mix(pow(linear, vec3(1.0 / 2.4)) * 1.055 - 0.055, linear * 12.92, lessThan(linear, vec3(0.0031308)));
-}
-vec3 decoded(vec3 stored) {
-  return mix(pow((stored + 0.055) / 1.055, vec3(2.4)), stored / 12.92, lessThanEqual(stored, vec3(0.04045)));
-}
-`;
+${storedLight}`;
 export const boosterSpriteShaders = [
     `${common}
 ${boosterLight}

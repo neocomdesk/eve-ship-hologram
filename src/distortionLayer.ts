@@ -5,7 +5,7 @@ import {
   type PackedDistortion,
 } from './distortion.ts';
 import { distortionShaders, warpedShaders } from './distortionShaders.ts';
-import { layerOffsets, warpWeight } from './effects.ts';
+import { layerOffsets, warpWeight, type Flight } from './effects.ts';
 import { createProgram, createTextureMemo, type Program } from './gl.ts';
 
 const FLOAT_BYTES = 4;
@@ -138,9 +138,10 @@ export function createDistortionLayer(gl: WebGL2RenderingContext) {
       time: number,
       strength: number,
       warp = 0,
-      siege = 0
+      siege = 0,
+      flight?: Flight
     ): boolean {
-      const chosen = layers.filter((layer) => warpWeight(layer.warp, warp, siege) > 0);
+      const chosen = layers.filter((layer) => warpWeight(layer.warp, warp, siege, flight) > 0);
       if (chosen.length === 0 || strength <= 0) return false;
       const drawing = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
       const { framebuffer } = targets();
@@ -171,7 +172,7 @@ export function createDistortionLayer(gl: WebGL2RenderingContext) {
         gl.uniform1i(at.part, layer.part);
         gl.uniform4fv(at.transforms, layer.transforms);
         gl.uniform2fv(at.offsets, layerOffsets({ ...layer, clamp: false }, time));
-        const weight = strength * warpWeight(layer.warp, warp, siege);
+        const weight = strength * warpWeight(layer.warp, warp, siege, flight);
         gl.uniform3f(at.factors, amount * weight, chromatic, bumpiness);
         gl.uniform3fv(at.axis, layer.axis);
         gl.uniform3fv(at.fresnel, layer.fresnel);

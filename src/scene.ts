@@ -24,7 +24,7 @@ import { createEmitterLayer } from './emitterLayer.ts';
 import { createGlowLayer } from './glowLayer.ts';
 import { createLightLayer } from './lightLayer.ts';
 import { createSpotlightLayer } from './spotlightLayer.ts';
-import { lightHues, MAX_LIGHTS } from './lights.ts';
+import { lightHues, LITE_LIGHTS, MAX_LIGHTS } from './lights.ts';
 import type { Files } from './load.ts';
 import { createBannerLayer } from './bannerLayer.ts';
 import { bannerShaders } from './bannerShaders.ts';
@@ -108,7 +108,6 @@ function unpackLayer<K extends string>(
 }
 import {
   engineShaders,
-  copyShaders,
   lightShaders,
   shadowShaders,
   skinShaders,
@@ -199,7 +198,6 @@ export const SCENE_SHADERS = [
   engineShaders,
   lightShaders,
   toneShaders,
-  copyShaders,
   planeShaders,
   bannerShaders,
   effectShaders,
@@ -224,7 +222,6 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     engine: createProgram(gl, engineShaders),
     light: createProgram(gl, lightShaders),
     tone: createProgram(gl, toneShaders),
-    copy: createProgram(gl, copyShaders),
   };
   const { light, textures, drawLight } = ghost;
   const planes = createPlaneLayer(gl);
@@ -234,12 +231,12 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
   const distortion = createDistortionLayer(gl);
   const fog = createFogLayer(gl);
   const warpFog = createFogLayer(gl);
-  const flames = createFogLayer(gl, true);
-  const warpFlames = createFogLayer(gl, true);
+  const flames = createFogLayer(gl);
+  const warpFlames = createFogLayer(gl);
   const emitters = createEmitterLayer(gl);
   const warpEmitters = createEmitterLayer(gl);
   const siegeFog = createFogLayer(gl);
-  const siegeFlames = createFogLayer(gl, true);
+  const siegeFlames = createFogLayer(gl);
   const siegeEmitters = createEmitterLayer(gl);
   const events = {
     siege: createEmitterLayer(gl, true),
@@ -721,7 +718,8 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       gl.uniform1f(programs.engine.uniform('mode'), 2);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cones.length);
     }
-    lights.draw(select, time, fill * fill * dip, warping.body(time));
+    const most = lite ? LITE_LIGHTS : MAX_LIGHTS;
+    lights.draw(select, time, fill * fill * dip, warping.body(time), most);
     gl.depthMask(true);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
@@ -736,12 +734,13 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     const warped = warping.body(time);
     const shown = fill * fill * dip;
     const sieged = sieging.at(time);
-    effects.draw(select, scroll, shown, warped, true, sieged);
+    const flight = { speed: warping.engines(time), colour: warping.colour(time) };
+    effects.draw(select, scroll, shown, warped, true, sieged, flight);
     glows.draw(select, live.animating ? glowClock : 0, shown, glowRuns, warped);
     planes.draw(select, scroll, shown, !live.animating);
     banners.draw(select, scroll, shown);
     haze.draw(select, shown, warping.engines(time));
-    effects.draw(select, scroll, shown, warped, false, sieged);
+    effects.draw(select, scroll, shown, warped, false, sieged, flight);
     const left = shedding.left(time);
     const fogFill = fill * fill * left.fog;
     const emitterFill = fill * fill * left.emitters;
@@ -764,18 +763,14 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       events.siegeExit.draw(select, scroll, emitterFill, lite);
       events.warpExit.draw(select, scroll, emitterFill, lite);
     }
-    const bends = !lite && distortion.gather(select, scroll, shown, warped, sieged);
-    light.resolve();
-    gl.disable(gl.DEPTH_TEST);
-    drawLight(programs.tone);
-    gl.enable(gl.DEPTH_TEST);
     drawGlows(select);
-    gl.disable(gl.DEPTH_TEST);
+    const bends = !lite && distortion.gather(select, scroll, shown, warped, sieged, flight);
     light.resolve();
+    gl.disable(gl.DEPTH_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    drawLight(programs.copy);
+    drawLight(programs.tone);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.disable(gl.BLEND);
     if (bends) distortion.apply((gl.canvas as HTMLCanvasElement).clientWidth);
@@ -987,6 +982,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       haze.set(skin.haze, skin.hazeTints);
       glows.set(skin.glows, skin.glowTints);
       effects.set(skinEffects(skin));
+      warping.tune(skin.speed ?? {});
       distortion.set(
         skinEffects(skin).flatMap(({ distortion: bend, warp }) => (bend ? [{ ...bend, warp }] : []))
       );
