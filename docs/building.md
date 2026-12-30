@@ -185,7 +185,7 @@ it; none stops the build.
 - `effects drawn without <part> on N hulls (<three of them>)`: the hulls are drawn, less that part. Expected
   today for the four SoCT hulls: `their flicker, held at its middle value`. Any other part on one of them
   is a regression. `the light they cast on the hull` prints only for a hull named in
-  `POINT_LIGHTS_OFF` (today the Sarathiel, Apostle and Dagon, Lif, Hel, Nyx and Vendetta) or one whose
+  `POINT_LIGHTS_OFF` (today none) or one whose
   point lights could not be read; every other hull's child-file lights arrive under `pointLights` instead.
 - `point lights are switched off for <names>, which no ship flies: check the name` (or `glow decals are
 ...`): a name in `POINT_LIGHTS_OFF` or `GLOW_DECALS_OFF` is not a hull of the game's data, so it switches
@@ -251,9 +251,7 @@ it; none stops the build.
   variable. Each entry is seven numbers a light (place and radius in the hull's normalised space, then the
   colour as the game's shader gets it), brightest first, at most 32 lights, none under a level of 1. In the
   ring the trench around a Hulk's generator domes is lit pale blue and a Covetor's orange. Every hull is
-  built unless it is named in `POINT_LIGHTS_OFF` in `pipeline/build.mjs`, which holds five
-  capital hulls whose long-reach lights flood their plating (`angdn1_t1`, `afaux1_t1`, `mfaux1_t1`, `mca1_t1`,
-  `gca1_t1`); the falloff and the
+  built unless it is named in `POINT_LIGHTS_OFF` in `pipeline/build.mjs`, which is empty; the falloff and the
   one tuned gain are in `decisions/20261211-124108-the-ring-ship-is-lit-by-its-own.md`, the cap,
   the floor and the ceiling in
   `decisions/20261211-180650-point-lights-and-glow-decals-are-built-for.md`. Expected build lines:

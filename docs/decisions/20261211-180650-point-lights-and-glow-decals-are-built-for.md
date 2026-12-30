@@ -2,23 +2,14 @@
 
 _Recorded 2026-12-11 · issues #7319 and #7321._
 
-- **Both lists are gone; every hull in a build gets its point lights and its glow decals, bar five.**
+- **Both lists are gone; every hull in a build gets its point lights and its glow decals.**
   `POINT_LIT_HULLS` and `GLOW_DECAL_HULLS` in `pipeline/build.mjs` are replaced by two lists of
-  hulls to leave out, `POINT_LIGHTS_OFF` (five hulls, below) and `GLOW_DECALS_OFF` (empty). Putting a hull
+  hulls to leave out, `POINT_LIGHTS_OFF` and `GLOW_DECALS_OFF` (both empty). Putting a hull
   name in one drops that hull's key at the next build and nothing else. A name in either list that is no hull
   of the game's data prints a build problem, so a mistyped name cannot leave a hull lit unnoticed; a hull
   outside an `--only` build does not print it. Counted over the 360 hulls with the build's own functions (no
   full build was run): `pointLights` goes from 9 hulls to 121 (153 hull and faction pairs, 702 lights),
   `glows` from 6 hulls to 175 (606 decals).
-- **Five capital hulls get no point lights: Sarathiel (`angdn1_t1`), Apostle and Dagon (`afaux1_t1`), Lif
-  (`mfaux1_t1`), Hel (`mca1_t1`), Nyx and Vendetta (`gca1_t1`).** Their lights of level 600 to 5,080 reach
-  0.17 to 0.5 of the hull's length and flooded the plating in the first renders: the Sarathiel's upper hull
-  copper, the Apostle's spine pale grey, two blocks of the Lif and the stern of the Hel pale orange, the Nyx's
-  bridge pale. Nothing shadows a point light here, and the game's falloff inside the radius is still unknown;
-  a level that grows with the radius in metres may be right for a 42 m barge light and too much for a 900 m
-  one. No in-game frame was compared. The ceiling below stops white, not a flood of colour, so they are off
-  until the falloff is known. They keep their glow decals. The list is by hull, so the Dagon and the Vendetta
-  go with the Apostle and the Nyx.
 - **At most 16 lights a hull, up from 8.** At 8 the cap cut lights on 31 hulls, and on nine of them it cut more
   than half the light (summed level): the Nyx kept 28%, the Vendetta 17%, the Naglfar Fleet Issue 29%, the
   Fenrir and Nomad 42%, the Naglfar 44%, the Iteron Mark V 42%, the Thunderchild 47%, the two Upwell haulers
