@@ -51,6 +51,29 @@ describe('compileAhead', () => {
     const { gl, linkProgram } = fakeGl({ COMPLETION_STATUS_KHR: 2 }, () => false);
     await compileAhead(gl, [shaders], stopped.signal);
     createProgram(gl, shaders);
-    expect(linkProgram).toHaveBeenCalledTimes(2);
+    expect(linkProgram).toHaveBeenCalledTimes(1);
+  });
+
+  it('builds a program once for calls that overlap, and each waits for it', async () => {
+    let done = false;
+    const { gl, linkProgram } = fakeGl({ COMPLETION_STATUS_KHR: 2 }, () => done);
+    const { signal } = new AbortController();
+    let waited = 0;
+    const calls = [1, 2].map(() => compileAhead(gl, [shaders], signal).then(() => (waited += 1)));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(waited).toBe(0);
+    done = true;
+    await Promise.all(calls);
+    createProgram(gl, shaders);
+    expect(linkProgram).toHaveBeenCalledTimes(1);
+  });
+
+  it('finishes a program under way when one is needed at once', async () => {
+    const { gl, linkProgram } = fakeGl({ COMPLETION_STATUS_KHR: 2 });
+    const ahead = compileAhead(gl, [shaders], new AbortController().signal);
+    const made = createProgram(gl, shaders);
+    await ahead;
+    expect(createProgram(gl, shaders)).toBe(made);
+    expect(linkProgram).toHaveBeenCalledTimes(1);
   });
 });
