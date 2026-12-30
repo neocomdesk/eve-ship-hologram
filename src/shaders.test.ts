@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { trailShaders } from './missileShaders.ts';
 import * as shaders from './shaders.ts';
 
-const sources = readdirSync(new URL('.', import.meta.url)).filter((file) => /haders\.ts$/.test(file));
+const sources = readdirSync(new URL('.', import.meta.url)).flatMap(
+  (file) => /^(.*)haders\.ts$/.exec(file)?.[1] ?? []
+);
 const modules = await Promise.all(
-  sources.map(async (file) => [file, (await import(`./${file}`)) as Record<string, unknown>] as const)
+  sources.map(async (file) => [file, (await import(`./${file}haders.ts`)) as Record<string, unknown>] as const)
 );
 const written = modules.flatMap(([file, made]) =>
   Object.entries(made).flatMap(([name, value]) =>
