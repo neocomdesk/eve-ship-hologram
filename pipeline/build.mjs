@@ -97,12 +97,14 @@ import {
 } from './lib/hologramSpotlights.mjs';
 import { occlusionRows } from './lib/hologramOcclusion.mjs';
 import { turretGraphics, turretIndex } from './lib/hologramTurrets.mjs';
+import { firingCycles, isGun, moduleKinds } from './lib/hologramWeapons.mjs';
 import { subsystemEntry, subsystemHulls } from './lib/hologramSubsystems.mjs';
 import { parseHull } from './blackLights.mjs';
 import { BANNER_SHADER_FILE, bannerShader, pickBanners } from './lib/hologramBanners.mjs';
 import { opaqueEntries, opaqueModels } from './lib/hologramOpaques.mjs';
 import { readOpaqueModels } from './opaques.mjs';
 import { readTurretModels } from './turrets.mjs';
+import { weaponTextures, writeWeapons } from './weapons.mjs';
 import { planPaints, writePaints } from './paints.mjs';
 import { hazeEntries } from './lib/hologramHaze.mjs';
 import { lookLightsEntry, lookLightsProblems, pickLookLights } from './lib/hologramLookLights.mjs';
@@ -298,8 +300,14 @@ for (const [hullName, parts] of Object.entries(hullBoneParts)) {
 }
 
 const turretFiles = turretGraphics(tables);
-const { built: turretModels, problems: turretProblems } = await readTurretModels({
+const guns = [...turretFiles.keys()].filter((typeId) => isGun(tables, typeId));
+const {
+  built: turretModels,
+  weapons,
+  problems: turretProblems,
+} = await readTurretModels({
   files: turretFiles,
+  guns: new Set(guns.map((typeId) => turretFiles.get(typeId))),
   open,
   exists,
   readGr2,
@@ -977,6 +985,7 @@ const effectManifest = await textureManifest('effect', [
     ...hullEffectTextures(hullFxPicks),
     ...smartParts.textures,
     ...spotlightTextures(Object.values(spotlightPicks)),
+    ...weaponTextures(weapons),
   ]),
 ]);
 const backdropManifest = [];
@@ -1084,9 +1093,6 @@ for (const [graphic, { set, ...model }] of turretModels) {
     ...(surface ? { surface } : {}),
   });
 }
-const turretText = JSON.stringify(turretIndex(turretFiles, turretModels));
-const turretIndexFile = `index.${createHash('md5').update(turretText).digest('hex').slice(0, 8)}`;
-await writeFile(join(out, 'turrets', `${turretIndexFile}.json`), turretText);
 const decalEntries = {};
 const decalSurfaces = {};
 for (const { name } of decalManifest) {
@@ -1133,6 +1139,15 @@ const {
 } = planeEntries(glowPicks, planeFiles, lookPairs, factionColors, {}, 'glow decal');
 problems.push(...glowProblems);
 const effectFiles = await textureFiles('effect', effectManifest);
+problems.push(
+  ...(await writeWeapons({ weapons, models: turretModels, files: effectFiles, out }))
+);
+const turretText = JSON.stringify({
+  ...turretIndex(turretFiles, turretModels),
+  modules: { ...moduleKinds(tables), cycles: firingCycles(tables, guns) },
+});
+const turretIndexFile = `index.${createHash('md5').update(turretText).digest('hex').slice(0, 8)}`;
+await writeFile(join(out, 'turrets', `${turretIndexFile}.json`), turretText);
 const {
   effects,
   more: effectsMore,

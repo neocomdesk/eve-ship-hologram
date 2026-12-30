@@ -423,6 +423,16 @@ names. `turret <file>: ..., so it is not drawn` in the problems is a model the b
 clone bay today). A client from before these keys ignores them. See
 `decisions/20261214-090000-the-ring-ship-draws-the-fits-turrets.md`.
 
+A gun's model also has `weapon`, which names `turrets/<mesh>-weapon.<hash>.json` (12 to 28 kB), loaded only when the
+gun is switched on: `aim` (the turret file's `sysBone` factors, offsets and ranges, in degrees), `tracking`, `random`,
+`cycle` (`maxCyclingFirePos`, `cyclingFireGroupCount`), `look` (the firing effect: its shader `kind`, its `maps`, and per
+muzzle its delay, quads, constants, muzzle light and curves; a map is a file in `effects/`, or the numbers themselves
+where the game's texture is a row of floats brighter than white) and `rig` (the bones that carry the mesh or a
+muzzle, each with its part in aiming, and the `Active` and `Fire` clips). `modules.propulsion` in the turret index lists
+the afterburners and microwarpdrives, and `modules.cycles` each gun's seconds between shots. `turret <n>: its firing
+effect is not one the viewer draws` is expected for the four Jove turrets. A client from before these keys ignores
+them. See `decisions/20261229-280000-modules-run-from-one-set-of-active-modules.md`.
+
 `opaqueParts.<hull>.<faction>` names `turrets/opaque-<hash>.json`: the solid meshes of the hull's child effect files
 that its faction shows (`opaqueAreas` of an `EveChildMesh`, drawn with the quad shader). A list of
 `{ mesh, set, normal, surface, mounts }`: the mesh (`turrets/<mesh>.hull`, the same format as a turret's) and its
