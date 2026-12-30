@@ -353,7 +353,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         siegeSets,
         areaSets,
         speedSets,
-    ]).then(async ([loaded, ridden, more, warp, siege, areas, speed]) => {
+    ]).then(async ([loaded, ridden, more, warp, siege, areas, flown]) => {
+        const speed = flown && { ...flown, warp: flown.warp ?? flown.fast };
         const sets = [
             ...(loaded ?? []),
             ...(more ?? []),

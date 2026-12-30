@@ -368,7 +368,7 @@ moved, how much is added to its view distance, the span, and the share of the la
 added to the span, all four divided by the hull's size.
 
 `effectsInWarp.<hull>__<faction>` names `effects/speed-<hull>.<hash>.json`, written where the ship's speed or warp
-changes the effects: `fast` and `warp`, two lists of child files drawn in place of the hull's at speed and in warp,
+changes the effects: `fast` and `warp` (left out where it equals `fast`), lists of child files drawn in place of the hull's,
 and `step`, `into` and `outOf`, how far the warp colour has changed each `step` seconds after warp starts and ends.
 
 A file's entry may also carry `alphaLayers`, shaped like `layers` with an `alpha`: the areas the game blends by their

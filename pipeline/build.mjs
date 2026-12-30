@@ -1317,7 +1317,10 @@ for (const key of keysOf(atRest, fast, inWarp)) {
   const colored = JSON.stringify(moving) !== JSON.stringify(warping);
   if (!colored && JSON.stringify(moving) === rested) continue;
   if (colored && !warpTimings.has(key)) warpTimings.set(key, await warpTiming(key));
-  const text = JSON.stringify({ fast: moving, warp: warping, ...warpTimings.get(key) });
+  const text = JSON.stringify({
+    fast: moving,
+    ...(colored ? { warp: warping, ...warpTimings.get(key) } : {}),
+  });
   const name = `speed-${key.split('__')[0]}.${createHash('md5').update(text).digest('hex').slice(0, 8)}`;
   await writeFile(join(out, 'effects', `${name}.json`), text);
   effectsInWarp[key] = name;

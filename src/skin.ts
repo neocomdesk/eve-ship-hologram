@@ -660,7 +660,7 @@ export async function loadSkin(
   const warpSets = effectFile<EffectSet<string>[]>(
     worn('smartLightsInWarp', skins?.smartLightsInWarp?.[own])
   );
-  const speedSets = effectFile<SpeedEffects<string>>(
+  const speedSets = effectFile<Omit<SpeedEffects<string>, 'warp'> & { warp?: EffectSet<string>[] }>(
     worn('effectsInWarp', skins?.effectsInWarp?.[own])
   );
   const siegeSets = effectFile<EffectSet<string>[]>(
@@ -678,7 +678,8 @@ export async function loadSkin(
     areaSets,
     speedSets,
   ]).then(
-    async ([loaded, ridden, more, warp, siege, areas, speed]) => {
+    async ([loaded, ridden, more, warp, siege, areas, flown]) => {
+      const speed = flown && { ...flown, warp: flown.warp ?? flown.fast };
       const sets: EffectSet<string>[] = [
         ...(loaded ?? []),
         ...(more ?? []),
