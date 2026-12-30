@@ -12,8 +12,7 @@ _Recorded 2026-12-14 · neocom-desk issue #7467._
 - **A lamp is taken as the rest state leaves it.** A lamp (a point light with a light profile) that the ship's
   controller steers, or that a colour mixer drives, is settled the way the effect draws are: `restEffect` runs
   first, at the controller's defaults, and the lamp keeps what it wrote. If `restEffect` cannot read the file,
-  the lights are read as before. Other steered or mixer-driven lights are still left out, so no hull lit
-  before changes: on a four-hull build (Perseverance, Hulk, Rifter, Dominix) every key and file other than
+  the lights are read as before. On a four-hull build (Perseverance, Hulk, Rifter, Dominix) every key and file other than
   `pointLights`, `pointCones`, `smartLights` and the Perseverance's effects is byte for byte what it was.
 - **A lamp aims along its rotation × (0, 0, +1),** as found in the client data for the issue. CCP's
   `DynamicLighting.fxh` is not in the client index, so the axis was not checked against the shader. On the
@@ -31,7 +30,6 @@ _Recorded 2026-12-14 · neocom-desk issue #7467._
 - **The data is additive.** `pointCones` sits beside `pointLights`, aligned by index; `pointLights` keeps
   seven numbers a light. A client from before reads the first 16 lights, lamps among them, and lights each all
   round.
-- **Not done.** The beam's `UBER_DEPTH_ON` depth fade is still ignored. The smart light sets' own spot and
-  point lights, effect spot lights, spotlight-item lights and banner lights are not cast.
+- **Not done.** The beam's `UBER_DEPTH_ON` depth fade is still ignored.
 - **Not verified.** The lamp axis against CCP's shader. A phone's frame time with 32 lights. Any hull but the
   four built; no full build was run, so the fleet counts are unknown. Renders were Chromium on Metal.

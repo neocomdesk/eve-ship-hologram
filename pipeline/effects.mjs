@@ -75,48 +75,36 @@ export function createEffectReader(open, readGr2) {
     });
     return (await Promise.all(keys.map((key) => known.get(key)))).flat();
   };
+  const settledFile = async (controllers, item, colors, held) => {
+    const bytes = await open(black(item.redFilePath));
+    const root = parseEffectParts(bytes);
+    const played = await playedAtRest([...controllers, ...referencesOf(root)], held);
+    try {
+      assertDriversRead(root);
+      restEffect(root, played, colors, held);
+      return { root, played, atRest: true };
+    } catch {
+      return { root: parseEffectParts(bytes), played, atRest: false };
+    }
+  };
   return {
     async lights(controllers, item, colors, states, parts, held) {
-      const bytes = await open(black(item.redFilePath));
-      const root = parseEffectParts(bytes);
-      const played = await playedAtRest([...controllers, ...referencesOf(root)], held);
-      const stored = restLights(
-        parseEffectParts(bytes),
-        item,
-        played,
-        colors,
-        states,
-        false,
-        parts,
-        held
-      );
-      try {
-        assertDriversRead(root);
-        restEffect(root, played, colors, held);
-      } catch {
-        return stored;
-      }
-      const settled = restLights(root, item, played, colors, states, true, parts, held);
-      return {
-        lights: [
-          ...stored.lights.filter((light) => !light.profile),
-          ...settled.lights.filter((light) => light.profile),
-        ],
-        skipped: settled.skipped,
-      };
+      const { root, played, atRest } = await settledFile(controllers, item, colors, held);
+      return restLights(root, item, played, colors, states, atRest, parts, held);
     },
     profile(path) {
       if (!profiles.has(path)) profiles.set(path, open(path).then(profileSamples));
       return profiles.get(path);
     },
-    async smartLights(item, locatorSets, colors, states, parts) {
+    async smartLights(controllers, item, locatorSets, colors, states, parts) {
       const bytes = await open(black(item.redFilePath));
       if (!bytes.includes(SMART_LIGHT_SET)) return NO_SMART_LIGHTS;
-      const root = parseEffectParts(bytes);
-      return {
-        ...restSmartLights(root, item, locatorSets, colors, states, parts),
-        warp: restSmartLights(root, item, locatorSets, colors, states, parts, true),
+      const drawn = async (held) => {
+        const { root, atRest } = await settledFile(controllers, item, colors, held);
+        const warping = held !== undefined;
+        return restSmartLights(root, item, locatorSets, colors, states, parts, warping, atRest);
       };
+      return { ...(await drawn()), warp: await drawn(IN_WARP) };
     },
     async draws(controllers, item, colors, states, parts, held) {
       const root = parseEffectParts(await open(black(item.redFilePath)));

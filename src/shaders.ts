@@ -4,7 +4,7 @@ import { cardGlowGlsl } from './cardGlow.ts';
 import { LIGHT_SAMPLES } from './gl.ts';
 import { GLOWS_PER_DRAW } from './glows.ts';
 import {
-  MAX_LIGHT_PROFILES,
+  HELD_PROFILES,
   MAX_POINT_LIGHTS,
   PROFILE_SAMPLES,
 } from './pointLights.ts';
@@ -674,7 +674,7 @@ layout(std140) uniform PointLights {
   vec4 pointSpots[${MAX_POINT_LIGHTS}];
   vec4 pointHues[${MAX_POINT_LIGHTS}];
   vec4 pointAims[${MAX_POINT_LIGHTS}];
-  vec4 pointProfiles[${(MAX_LIGHT_PROFILES * PROFILE_SAMPLES) / 4}];
+  vec4 pointProfiles[${(HELD_PROFILES * PROFILE_SAMPLES) / 4}];
   vec4 pointSpreads[${MAX_POINT_LIGHTS}];
 };
 out vec4 colour;

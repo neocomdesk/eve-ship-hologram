@@ -18,6 +18,5 @@ _Recorded 2026-12-14._
   (5 before). A client from before reads the same `pointLights` entries, first 32, and draws them.
 - **The reader** gives `EveSOFDataPointLightAttachment` its own members, so a sprite item's light decodes; all 8,663
   read whole.
-- **Not done.** Sprite line items carry no light in any hull (0 of 16), so none is cast. Spotlight items cast no
-  light: CCP's are spot lights, which the point-light path does not draw. A smart light's lamp is still not cast
-  (as before). The flash of a blinking sprite does not swell its light.
+- **Not done.** Sprite line items carry no light in any hull (0 of 16), so none is cast. The flash of a
+  blinking sprite does not swell its light.

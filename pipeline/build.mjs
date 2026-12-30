@@ -656,6 +656,7 @@ const {
   pointLights,
   pointCones,
   spotLights,
+  spotCones,
   planeLights,
   lightInners,
   riders: lampRiders,
@@ -1358,18 +1359,21 @@ const changed = (sieged, atRest) =>
     })
   );
 const pointLightsInSiege = changed(siegeLit.pointLights, pointLights);
-const pointConesInSiege = Object.fromEntries(
-  Object.entries(pointLightsInSiege).map(([hull, factions]) => [
-    hull,
-    Object.fromEntries(
-      Object.keys(factions).flatMap((faction) => {
-        const cones = siegeLit.pointCones[hull]?.[faction];
-        return cones ? [[faction, cones]] : [];
-      })
-    ),
-  ])
-);
+const conesOf = (lights, cones) =>
+  Object.fromEntries(
+    Object.entries(lights).map(([hull, factions]) => [
+      hull,
+      Object.fromEntries(
+        Object.keys(factions).flatMap((faction) => {
+          const own = cones[hull]?.[faction];
+          return own ? [[faction, own]] : [];
+        })
+      ),
+    ])
+  );
+const pointConesInSiege = conesOf(pointLightsInSiege, siegeLit.pointCones);
 const spotLightsInSiege = changed(siegeLit.spotLights, spotLights);
+const spotConesInSiege = conesOf(spotLightsInSiege, siegeLit.spotCones);
 const lightInnersInSiege = changed(siegeLit.lightInners, lightInners);
 const riderSets = {};
 for (const [key, entry] of Object.entries(riders)) {
@@ -1446,9 +1450,11 @@ const byHull = {
   pointLights,
   pointCones,
   spotLights,
+  spotCones,
   pointLightsInSiege,
   pointConesInSiege,
   spotLightsInSiege,
+  spotConesInSiege,
   planeLights,
   lightInners,
   lightInnersInSiege,
@@ -1547,6 +1553,7 @@ await writeFile(
     pointLights,
     pointCones,
     spotLights,
+    spotCones,
     planeLights,
     smartLights,
     riderSets,
@@ -1557,6 +1564,7 @@ await writeFile(
     pointLightsInSiege,
     pointConesInSiege,
     spotLightsInSiege,
+    spotConesInSiege,
     lightInners,
     lightInnersInSiege,
     lookLights,

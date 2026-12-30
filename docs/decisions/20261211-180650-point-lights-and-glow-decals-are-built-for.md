@@ -69,13 +69,6 @@ _Recorded 2026-12-11 · issues #7319 and #7321._
   3.3 KB), `glows` and `glowTints` 115.4 KB (28.8 KB gzipped, from 4.0 KB); about 152 KB more JSON, 37 KB
   gzipped. 206 more textures in `planes/`; the 201 of the first rule were 394 KB, the 206 were not converted
   again.
-- **Most hulls with lights are still dark, and why.** 121 hulls get lights; the earlier count of about 292 was of
-  hulls whose files hold a light at all. The build still leaves out a light driven by a curve it cannot read
-  (87 hulls), a light it cannot read (73), a spot light (76), a light the ship's state steers (45), haze lights
-  on a bone (27) or following the engines (24), and lights on a turning part (25). A trial in a scratch script,
-  not shipped: reading two more members, `Tr2PointLight.rotation` and `EveChildContainer.alwaysOn`, would light
-  about 29 more hulls (163 with the five above counted), and four further members 185; their types were guessed from their size and their
-  meaning was not checked, and the class table is being changed by other work.
 - **Not verified.** Renders are headless Chromium on SwiftShader, four views of 44 hulls, before and after; no
   phone was timed. The fleet counts come from the build's functions run over every hull without textures or
   meshes. The 'Prometheus' Fortizar's signs did not show in any of the four views. Nothing was compared with

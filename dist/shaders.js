@@ -3,7 +3,7 @@ import { MAX_ENGINES } from "./engines.js";
 import { cardGlowGlsl } from "./cardGlow.js";
 import { LIGHT_SAMPLES } from "./gl.js";
 import { GLOWS_PER_DRAW } from "./glows.js";
-import { MAX_LIGHT_PROFILES, MAX_POINT_LIGHTS, PROFILE_SAMPLES, } from "./pointLights.js";
+import { HELD_PROFILES, MAX_POINT_LIGHTS, PROFILE_SAMPLES, } from "./pointLights.js";
 import { MAX_BONES, MAX_LIGHT_BONES, MAX_TURRET_BONES } from "./pose.js";
 import { warpLightGlsl } from "./warpMix.js";
 export const BOOSTER_ALWAYS_ON = 0.5;
@@ -664,7 +664,7 @@ layout(std140) uniform PointLights {
   vec4 pointSpots[${MAX_POINT_LIGHTS}];
   vec4 pointHues[${MAX_POINT_LIGHTS}];
   vec4 pointAims[${MAX_POINT_LIGHTS}];
-  vec4 pointProfiles[${(MAX_LIGHT_PROFILES * PROFILE_SAMPLES) / 4}];
+  vec4 pointProfiles[${(HELD_PROFILES * PROFILE_SAMPLES) / 4}];
   vec4 pointSpreads[${MAX_POINT_LIGHTS}];
 };
 out vec4 colour;

@@ -173,10 +173,23 @@ function hermite(from, to, length, along) {
   );
 }
 
+const CYCLE = 1;
+const MIRROR = 2;
+
+function repeated({ keys, extrapolationBefore, extrapolationAfter }, at) {
+  const first = keys[0].time;
+  const length = keys.at(-1).time - first;
+  const mode = at < first ? extrapolationBefore : at > first + length ? extrapolationAfter : 0;
+  if (length <= 0 || (mode !== CYCLE && mode !== MIRROR)) return at;
+  const turns = Math.floor((at - first) / length);
+  const along = at - first - turns * length;
+  return first + (mode === MIRROR && turns % 2 !== 0 ? length - along : along);
+}
+
 export function scalarAt(curve, time) {
   const keys = curve?.keys ?? [];
   if (keys.length === 0) return 0;
-  const at = time / (curve.timeScale ?? 1) - (curve.timeOffset ?? 0);
+  const at = repeated(curve, time / (curve.timeScale ?? 1) - (curve.timeOffset ?? 0));
   if (at <= keys[0].time) return keys[0].value;
   if (at >= keys.at(-1).time) return keys.at(-1).value;
   const next = keys.findIndex((key) => key.time > at);

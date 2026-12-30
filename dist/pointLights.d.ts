@@ -1,6 +1,7 @@
 import type { Posed } from './pose.js';
 export declare const MAX_POINT_LIGHTS = 64;
 export declare const MAX_LIGHT_PROFILES = 4;
+export declare const HELD_PROFILES = 8;
 export declare const PROFILE_SAMPLES = 32;
 export declare const LIGHT_FLOATS = 7;
 export declare const glowShare: (inner?: number) => number;
@@ -21,12 +22,16 @@ export interface PackedPointLights {
     spreads: Float32Array;
     riders: RiderLamp[];
 }
+export interface SpotCones {
+    spots?: unknown;
+    riders?: unknown;
+}
 export interface RiderLamp {
     slot: number;
     part: number;
     spot: number[];
     aim: number[];
 }
-export declare function packPointLights(entry: unknown, cones?: unknown, spotEntry?: unknown, riderEntry?: unknown, planeEntry?: unknown, extraEntry?: unknown, inners?: LightInners): PackedPointLights;
+export declare function packPointLights(entry: unknown, cones?: unknown, spotEntry?: unknown, riderEntry?: unknown, planeEntry?: unknown, extraEntry?: unknown, inners?: LightInners, spotCones?: SpotCones): PackedPointLights;
 export declare function blendPointLights(from: PackedPointLights, to: PackedPointLights, along: number): PackedPointLights;
 export declare function placeRiderLamps({ spots, aims, riders }: PackedPointLights, { turns, shifts }: Pick<Posed, 'turns' | 'shifts'>, centre: ArrayLike<number>, size: number): void;

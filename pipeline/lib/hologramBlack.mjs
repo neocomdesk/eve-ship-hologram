@@ -1,4 +1,4 @@
-const SIZES = { string: 2, wstring: 2, uint: 4, float: 4, bool: 1 };
+const SIZES = { string: 2, wstring: 2, ushort: 2, uint: 4, float: 4, bool: 1 };
 const CLASS_NAME = /^[A-Z]\w*$/;
 
 export function stringTables(bytes) {
@@ -75,6 +75,7 @@ export class BlackReader {
     this.offset += SIZES[kind];
     if (kind === 'float') return this.bytes.readFloatLE(at);
     if (kind === 'uint') return this.bytes.readUInt32LE(at);
+    if (kind === 'ushort') return this.bytes.readUInt16LE(at);
     if (kind === 'bool') return this.bytes[at] !== 0;
     if (kind === 'wstring') return this.wstrings[this.bytes.readUInt16LE(at)];
     return this.strings[this.bytes.readUInt16LE(at)];

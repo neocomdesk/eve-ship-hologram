@@ -350,6 +350,27 @@ const NORMAL = [
   },
 ];
 
+describe('a curve past its keys', () => {
+  const ramp = (over) => ({
+    class: 'Tr2CurveScalar',
+    keys: [
+      { time: 0, value: 0, interpolation: 1 },
+      { time: 2, value: 4, interpolation: 1 },
+    ],
+    ...over,
+  });
+
+  it('holds its end, repeats, or runs back and forth, before its keys as after them', () => {
+    const at = (over, time) => curveValue(ramp(over), time);
+    expect([at({}, -1), at({}, 3)]).toEqual([0, 4]);
+    const cycle = { extrapolationBefore: 1, extrapolationAfter: 1 };
+    expect([at(cycle, -0.5), at(cycle, 2), at(cycle, 2.5)]).toEqual([3, 4, 1]);
+    const mirror = { extrapolationBefore: 2, extrapolationAfter: 2 };
+    expect([at(mirror, -0.5), at(mirror, 2.5), at(mirror, 4.5)]).toEqual([1, 3, 1]);
+    expect(at({ ...cycle, timeOffset: 0.5 }, 0)).toBe(3);
+  });
+});
+
 describe('curveValue of an expression', () => {
   const ramp = scalar('Ramp', [0, 2]);
   const curve = (expression, over = {}) => ({

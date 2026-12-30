@@ -612,6 +612,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
             lightInners,
         riderLamps: siegeRiders?.lamps ?? null,
         riderLampInners: siegeRiders?.lampInners,
+        spotCones: siegeWorn('spotConesInSiege', skins?.spotConesInSiege?.[hull ?? '']?.[faction ?? '']),
+        riderLampCones: siegeRiders?.lampCones,
     };
     const sieged = [siege.effects, siege.fog, siege.flames, siege.emitters].some((part) => part !== null) ||
         Object.values(siegeLights).some((part) => part !== undefined) ||
@@ -723,6 +725,8 @@ export async function loadSkin(source, typeId, partCount, signal, particles = tr
         lightInners,
         riderLamps: riding?.lamps ?? null,
         riderLampInners: riding?.lampInners,
+        spotCones: worn('spotCones', skins?.spotCones?.[hull ?? '']?.[faction ?? '']),
+        riderLampCones: riding?.lampCones,
         opaques: await wantedOpaques,
         occlusion: shadingMap && shadedVertices !== null ? { map: shadingMap, vertices: shadedVertices } : null,
         pattern: (paint?.pattern ?? []).flatMap((layer, i) => {

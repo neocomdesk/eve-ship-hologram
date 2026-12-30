@@ -42,8 +42,7 @@ _Recorded 2026-12-11 · issue #7319._
   not read, and a light a binding with no source writes to (either could drive the light, so it is not baked
   as if steady). Lights in a part of a child file the build does not read (particle
   systems and the like are stepped over by a lenient reader, `parseEffectParts`, and whatever they hold is
-  reported, not guessed); spot lights; lights on a bone or under a transform modifier; a light steered by a
-  controller variable; a haze light with a saturation other than 1 (`Saturate()` is not public). Dark lights
+  reported, not guessed); a haze light with a saturation other than 1 (`Saturate()` is not public). Dark lights
   and lights of no radius are dropped silently.
 - **Assumed, not verified.** That a haze light's brightness is scaled by its radius like a child light's. That
   the lenient reader's test for "an object starts here" (a plausible class name within the enclosing object)

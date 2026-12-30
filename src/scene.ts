@@ -493,13 +493,20 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
         ? skin.decals
         : null;
     const { pointLights, pointCones, spotLights, riderLamps, planeLights, siege } = skin;
+    const spotCones = { spots: skin.spotCones, riders: skin.riderLampCones };
     const engineLamps = skin.boosters ? boosterLamps(skin.boosters, hull.size, BOOSTER_ALWAYS_ON) : [];
     const inners = { ...skin.lightInners, riders: skin.riderLampInners };
     const packedWith = (extra: number[], extraInners: number[]) => ({
-      rest: packPointLights(pointLights, pointCones, spotLights, riderLamps, planeLights, extra, {
-        ...inners,
-        extra: extraInners,
-      }),
+      rest: packPointLights(
+        pointLights,
+        pointCones,
+        spotLights,
+        riderLamps,
+        planeLights,
+        extra,
+        { ...inners, extra: extraInners },
+        spotCones
+      ),
       siege: siege
         ? packPointLights(
             siege.pointLights ?? pointLights,
@@ -514,6 +521,10 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
               planes: inners.planes,
               riders: siege.riderLamps ? siege.riderLampInners : inners.riders,
               extra: extraInners,
+            },
+            {
+              spots: siege.spotLights === undefined ? spotCones.spots : siege.spotCones,
+              riders: siege.riderLamps ? siege.riderLampCones : spotCones.riders,
             }
           )
         : null,
