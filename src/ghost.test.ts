@@ -9,6 +9,7 @@ function fakeGl() {
     {
       get: (_, name: string) => {
         if (name.toUpperCase() === name) return name.length;
+        if (name.startsWith('drawingBuffer')) return 100;
         if (!calls.has(name))
           calls.set(
             name,
@@ -114,5 +115,20 @@ describe('createGhost', () => {
     expect(ghost.shifting()).toBe(false);
     ghost.setBackground(null, false, false);
     expect(called('deleteTexture')).toHaveLength(1);
+  });
+});
+
+describe('createGhost zoom', () => {
+  it('magnifies the ship through the lens and leaves the nebula as it was', () => {
+    const { ghost, called } = shown();
+    ghost.setSky(faces);
+    ghost.draw(eye, 1);
+    ghost.draw(eye, 2);
+    const shape = () => called('uniform2f').map(([, across]) => across);
+    const before = shape().length;
+    ghost.select({ ...eye, lens: 2 })(ghost.hull);
+    expect(shape().at(-1)).toBe(2);
+    ghost.draw({ ...eye, lens: 2 }, 3);
+    expect(shape().slice(before + 1)).toContain(1);
   });
 });

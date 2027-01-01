@@ -61,7 +61,7 @@ void main() {
   vec3 seen = view * (bump.x * across + bump.y * along + bump.z * outward);
   float rim = pow(max(1.0 - clamp(dot(toEye, outward) - fresnel.z, 0.0, 1.0), 1e-7), fresnel.x);
   float edge = fresnel.y < 0.0 ? (1.0 - min(rim, 1.0)) * -fresnel.y : rim * fresnel.y;
-  vec2 bent = seen.xy * texture(mask, mapAt.zw).r * edge * factors.x / far / MOST;
+  vec2 bent = seen.xy * texture(mask, mapAt.zw).r * edge * factors.x * lens / far / MOST;
   colour = taken > 0.0
     ? vec4(bent.x, -bent.y, 0.0, 0.0)
     : vec4(-bent.x, bent.y, 1.0 / 256.0, factors.y);

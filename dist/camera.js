@@ -1,7 +1,7 @@
 import { clamp } from "./math.js";
 const REST_ZOOM = 1.475;
 export const DISTANCE = 2.7 / REST_ZOOM;
-const [NEAREST, FARTHEST] = [Math.log(1 / 6), Math.log(1.96 * 1.35)];
+const [ZOOMED_IN, ZOOMED_OUT] = [Math.log(1 / 6), Math.log(1.96 * 1.35)];
 const [YAW, PITCH] = [0.628, 0.5];
 const STEEPEST = 1.5;
 const SPEED = 0.006;
@@ -11,7 +11,7 @@ export class Camera {
     constructor(reach, glide = true) {
         const rest = Math.log(DISTANCE * reach);
         this.#target = [YAW, PITCH, 0, rest];
-        this.#current = glide ? [YAW + 0.8, PITCH + 0.2, FARTHEST, rest] : this.#target;
+        this.#current = glide ? [YAW + 0.8, PITCH + 0.2, ZOOMED_OUT, rest] : this.#target;
     }
     refit(reach) {
         const [yaw, pitch, zoom] = this.#target;
@@ -19,11 +19,17 @@ export class Camera {
     }
     rotate(yaw, pitch) {
         const [oldYaw, oldPitch, zoom, rest] = this.#target;
-        this.#target = [oldYaw + yaw, clamp(oldPitch + pitch, -STEEPEST, STEEPEST), zoom, rest];
+        const slowed = Math.min(1, Math.exp(zoom));
+        this.#target = [
+            oldYaw + yaw * slowed,
+            clamp(oldPitch + pitch * slowed, -STEEPEST, STEEPEST),
+            zoom,
+            rest,
+        ];
     }
     zoom(factor) {
         const [yaw, pitch, zoom, rest] = this.#target;
-        this.#target = [yaw, pitch, clamp(zoom + Math.log(factor), NEAREST, FARTHEST), rest];
+        this.#target = [yaw, pitch, clamp(zoom + Math.log(factor), ZOOMED_IN, ZOOMED_OUT), rest];
     }
     move(milliseconds) {
         const left = Math.exp(-SPEED * milliseconds);

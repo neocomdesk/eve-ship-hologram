@@ -22,6 +22,16 @@ describe('Camera', () => {
     expect(camera.eye.lens).toBe(lens);
   });
 
+  it('turns more slowly the further it is zoomed in', () => {
+    const camera = new Camera(1, false);
+    const yaw = () => Math.atan2(camera.eye.position[0]!, camera.eye.position[2]!);
+    const start = yaw();
+    camera.zoom(1e-9);
+    camera.rotate(0.6, 0);
+    camera.move(1e7);
+    expect(yaw() - start).toBeCloseTo(0.1, 4);
+  });
+
   it('zooms through the lens, leaving the eye outside the hull', () => {
     const camera = new Camera(1, false);
     const rest = distance(camera);

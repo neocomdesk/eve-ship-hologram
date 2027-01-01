@@ -82,7 +82,7 @@ void main() {
   float level = textureLod(noise, vec2(beat, 0.0), 1.0).r + textureLod(noise, vec2(beat, 1.0), 0.0).r * 0.5;
   vec4 place = clipped(spot);
   float wide = mix(scale.x, scale.y, level * 0.666667) / (abs(place.w * size / blink.z) + 1.0);
-  place.xy += (corner - 0.5) * wide * vec2(1.0, blink.y * aspect) * place.w;
+  place.xy += (corner - 0.5) * wide * lens * vec2(1.0, blink.y * aspect) * place.w;
   uv = corner;
   gl_Position = place;
 }`,
