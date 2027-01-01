@@ -4,7 +4,7 @@ import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
 const [dist = 'dist', out = 'render-check-out'] = process.argv.slice(2);
-const DATA = process.env.DATA_URL ?? 'https://data.neocomdesk.com/hologram-skins/v4/';
+const DATA = process.env.DATA_URL ?? 'https://data.neocomdesk.com/hologram-skins/v7/';
 const HULLS = (process.env.HULLS ?? '621,587,12021').split(',').map(Number);
 const ANGLE = process.env.ANGLE ?? 'd3d11';
 const RENDERER = process.env.RENDERER ?? '';
