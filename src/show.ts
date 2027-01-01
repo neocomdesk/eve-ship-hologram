@@ -87,6 +87,7 @@ const SUPERSAMPLE = 2;
 const LITE_SUPERSAMPLE = 1.5;
 const IDLE_FRAME_MS = 1000 / 30;
 const IDLE_FRAME_JITTER_MS = 4;
+const SLOW_FRAME_MS = 45;
 const MAX_CANVAS = 2048;
 const MAX_PIXELS = 2048 * 1280;
 
@@ -218,9 +219,10 @@ export async function showShip(
   let drawnAt = -Infinity;
   let busy = false;
   const lite = () => compact && !expanded;
-  const slow = slowFrames();
+  const slow = slowFrames(SLOW_FRAME_MS);
   let resting = false;
-  const idling = () => alive && visible && (expanded || (!still && !resting));
+  const idling = (seconds: number) =>
+    alive && visible && (expanded || (!still && !resting) || (scene?.playing(seconds) ?? false));
   const supersample = () => quality.supersample(lite() ? LITE_SUPERSAMPLE : SUPERSAMPLE);
   const ease = () => {
     if (quality.lower(supersample())) resize();
@@ -253,7 +255,7 @@ export async function showShip(
     }
     (scene ?? ghost).draw(camera.eye, now / 1000);
     busy = moving || filling || (scene ?? ghost).shifting(now / 1000);
-    const again = busy || idling();
+    const again = busy || idling(now / 1000);
     last = again ? now : undefined;
     frame = again ? requestAnimationFrame(render) : undefined;
     if (alive && !busy && slow(elapsed)) ease();

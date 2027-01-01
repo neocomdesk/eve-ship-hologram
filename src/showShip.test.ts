@@ -11,6 +11,7 @@ const { scene, ghost, createScene, renew, closeFiles } = vi.hoisted(() => {
     foggy: false,
     draw: vi.fn(),
     shifting: vi.fn(() => false),
+    playing: vi.fn(() => false),
     setTransition: vi.fn(),
     setLite: vi.fn(),
     setStance: vi.fn(),
@@ -115,6 +116,21 @@ describe('idle animation', () => {
     expect(queued).toHaveLength(0);
     view.setExpanded(true);
     await frames(5, 34);
+    expect(queued).toHaveLength(1);
+  });
+
+  it('keeps a still ship drawing while a module effect plays', async () => {
+    scene.playing.mockReturnValue(true);
+    await animated({ still: true });
+    expect(queued).toHaveLength(1);
+    scene.playing.mockReturnValue(false);
+    await frames(3, 34);
+    expect(queued).toHaveLength(0);
+  });
+
+  it('does not call a 75 Hz screen slow', async () => {
+    await animated({});
+    await frames(400, 40.02);
     expect(queued).toHaveLength(1);
   });
 
