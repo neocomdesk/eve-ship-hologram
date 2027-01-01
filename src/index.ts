@@ -1,6 +1,7 @@
 import { loadLogos, logoKinds, type Emblems, type LogoKinds } from './banners.ts';
 import { bodySource, type Body } from './bodies.ts';
 import { closeFiles, loadFaces, loadFiles } from './load.ts';
+import { createQuality } from './quality.ts';
 import { showShip, type BodyLoaders, type ShownShip } from './show.ts';
 import { fetchShipIndex, folders, readHologram, type HologramUrls, type ShipSet } from './ships.ts';
 import {
@@ -62,6 +63,7 @@ export interface ShowOptions {
   siege?: boolean;
   animate?: boolean;
   compact?: boolean;
+  still?: boolean;
   glide?: boolean;
   controls?: HTMLElement | null;
   onLost?: () => void;
@@ -124,6 +126,7 @@ export function createHologram(urls: HologramUrls): Hologram {
   const paints = paintSource(skins);
   const designs = designSource(skins);
   const bodyOf = bodySource(skins);
+  const quality = createQuality();
   let ships: Promise<ShipSet> | null = null;
   const loadShips = () =>
     (ships ??= fetchShipIndex(base).then(
@@ -189,6 +192,7 @@ export function createHologram(urls: HologramUrls): Hologram {
         const draw = () =>
           showShip(canvas, body.ships, typeId, {
             ...rest,
+            quality,
             transparent: background !== 'default',
             signal,
             arms: armsLoader(skins.base, signal),

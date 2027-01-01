@@ -2,6 +2,7 @@ import { Camera } from "./camera.js";
 import { addControls } from "./controls.js";
 import { closeFiles, loadFiles } from "./load.js";
 import { slowFrames } from "./fog.js";
+import { createQuality } from "./quality.js";
 import { createScene, SCENE_SHADERS } from "./scene.js";
 import { createGhost, GHOST_SHADERS } from "./ghost.js";
 import { compileAhead } from "./gl.js";
@@ -15,17 +16,16 @@ import { layerDip, layerLook, layersDue, nextSkinStep, SWITCH_MS, } from "./skin
 import { isStanceKind } from "./stances.js";
 const SUPERSAMPLE = 2;
 const LITE_SUPERSAMPLE = 1.5;
-const LITE_FRAME_MS = 1000 / 30;
-const LITE_FRAME_JITTER_MS = 4;
-const LITE_SLOW_SCALE = 2 / 3;
+const IDLE_FRAME_MS = 1000 / 30;
+const IDLE_FRAME_JITTER_MS = 4;
 const MAX_CANVAS = 2048;
 const MAX_PIXELS = 2048 * 1280;
 export function canvasSize(width, height, supersample = SUPERSAMPLE) {
     const scale = Math.min(supersample, MAX_CANVAS / Math.max(width, height, 1), Math.sqrt(MAX_PIXELS / Math.max(width * height, 1)));
     return [Math.round(width * scale), Math.round(height * scale)];
 }
-export function skipsFrame(lite, busy, now, drawnAt) {
-    return lite && !busy && now - drawnAt < LITE_FRAME_MS - LITE_FRAME_JITTER_MS;
+export function skipsFrame(busy, now, drawnAt) {
+    return !busy && now - drawnAt < IDLE_FRAME_MS - IDLE_FRAME_JITTER_MS;
 }
 export function poseBeforeSkin(pose, signal, scene, posed) {
     return pose.then((idle) => {
@@ -34,7 +34,7 @@ export function poseBeforeSkin(pose, signal, scene, posed) {
         posed(scene.setPose(idle));
     }, () => undefined);
 }
-export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, pose, stances, stance: firstStance, warps, warp: firstWarp = false, sieges, siege: firstSiege = false, highSlots, transparent = false, padding = 0, sun: firstSun = null, dirt: firstDirt = null, skinTransition = 'blocks', turrets, active = {}, arms, modules, }) {
+export async function showShip(canvas, hologram, typeId, { signal, controls = canvas, glide = true, onLost, compact = false, still = false, quality = createQuality(), pose, stances, stance: firstStance, warps, warp: firstWarp = false, sieges, siege: firstSiege = false, highSlots, transparent = false, padding = 0, sun: firstSun = null, dirt: firstDirt = null, skinTransition = 'blocks', turrets, active = {}, arms, modules, }) {
     signal.throwIfAborted();
     const loading = loadFiles(hologram, typeId, signal);
     const dropFiles = () => void loading.then(closeFiles, () => undefined);
@@ -92,8 +92,19 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
     let busy = false;
     const lite = () => compact && !expanded;
     const slow = slowFrames();
+    let resting = false;
+    const idling = () => alive && visible && (expanded || (!still && !resting));
+    const supersample = () => quality.supersample(lite() ? LITE_SUPERSAMPLE : SUPERSAMPLE);
+    const ease = () => {
+        if (quality.lower(supersample()))
+            resize();
+        else if (scene?.foggy)
+            scene.dropFog();
+        else
+            resting = true;
+    };
     const render = (now) => {
-        if (skipsFrame(lite(), busy, now, drawnAt)) {
+        if (skipsFrame(busy, now, drawnAt)) {
             frame = requestAnimationFrame(render);
             return;
         }
@@ -119,22 +130,21 @@ export async function showShip(canvas, hologram, typeId, { signal, controls = ca
                 switching = null;
         }
         (scene ?? ghost).draw(camera.eye, now / 1000);
-        busy = moving || filling;
-        const pace = lite() ? elapsed * LITE_SLOW_SCALE : elapsed;
-        if (alive && !moving && !filling && scene?.foggy && slow(pace))
-            scene.dropFog();
-        const again = moving || filling || (alive && visible) || (scene ?? ghost).shifting(now / 1000);
+        busy = moving || filling || (scene ?? ghost).shifting(now / 1000);
+        const again = busy || idling();
         last = again ? now : undefined;
         frame = again ? requestAnimationFrame(render) : undefined;
+        if (alive && !busy && slow(elapsed))
+            ease();
     };
     const wake = () => {
         frame ??= requestAnimationFrame(render);
     };
-    const resize = () => {
-        [canvas.width, canvas.height] = canvasSize(canvas.clientWidth, canvas.clientHeight, lite() ? LITE_SUPERSAMPLE : SUPERSAMPLE);
+    function resize() {
+        [canvas.width, canvas.height] = canvasSize(canvas.clientWidth, canvas.clientHeight, supersample());
         (scene ?? ghost).draw(camera.eye, performance.now() / 1000);
         wake();
-    };
+    }
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     const visibility = new IntersectionObserver(([entry]) => {

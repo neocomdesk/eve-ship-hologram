@@ -4,6 +4,7 @@ import type { Logos } from './banners.ts';
 import { addControls } from './controls.ts';
 import { closeFiles, loadFiles, type Files } from './load.ts';
 import { slowFrames } from './fog.ts';
+import { createQuality, type Quality } from './quality.ts';
 import { createScene, SCENE_SHADERS } from './scene.ts';
 import { createGhost, GHOST_SHADERS, type Ghost } from './ghost.ts';
 import { compileAhead } from './gl.ts';
@@ -43,6 +44,8 @@ export interface ShowOptions extends BodyLoaders {
   glide?: boolean;
   onLost?: () => void;
   compact?: boolean;
+  still?: boolean;
+  quality?: Quality;
   stance?: string;
   warp?: boolean;
   siege?: boolean;
@@ -82,9 +85,8 @@ export interface ShownShip {
 
 const SUPERSAMPLE = 2;
 const LITE_SUPERSAMPLE = 1.5;
-const LITE_FRAME_MS = 1000 / 30;
-const LITE_FRAME_JITTER_MS = 4;
-const LITE_SLOW_SCALE = 2 / 3;
+const IDLE_FRAME_MS = 1000 / 30;
+const IDLE_FRAME_JITTER_MS = 4;
 const MAX_CANVAS = 2048;
 const MAX_PIXELS = 2048 * 1280;
 
@@ -101,8 +103,8 @@ export function canvasSize(
   return [Math.round(width * scale), Math.round(height * scale)];
 }
 
-export function skipsFrame(lite: boolean, busy: boolean, now: number, drawnAt: number): boolean {
-  return lite && !busy && now - drawnAt < LITE_FRAME_MS - LITE_FRAME_JITTER_MS;
+export function skipsFrame(busy: boolean, now: number, drawnAt: number): boolean {
+  return !busy && now - drawnAt < IDLE_FRAME_MS - IDLE_FRAME_JITTER_MS;
 }
 
 interface PosedScene {
@@ -135,6 +137,8 @@ export async function showShip(
     glide = true,
     onLost,
     compact = false,
+    still = false,
+    quality = createQuality(),
     pose,
     stances,
     stance: firstStance,
@@ -215,8 +219,16 @@ export async function showShip(
   let busy = false;
   const lite = () => compact && !expanded;
   const slow = slowFrames();
+  let resting = false;
+  const idling = () => alive && visible && (expanded || (!still && !resting));
+  const supersample = () => quality.supersample(lite() ? LITE_SUPERSAMPLE : SUPERSAMPLE);
+  const ease = () => {
+    if (quality.lower(supersample())) resize();
+    else if (scene?.foggy) scene.dropFog();
+    else resting = true;
+  };
   const render = (now: number) => {
-    if (skipsFrame(lite(), busy, now, drawnAt)) {
+    if (skipsFrame(busy, now, drawnAt)) {
       frame = requestAnimationFrame(render);
       return;
     }
@@ -240,27 +252,25 @@ export async function showShip(
       if (!filling) switching = null;
     }
     (scene ?? ghost).draw(camera.eye, now / 1000);
-    busy = moving || filling;
-    const pace = lite() ? elapsed * LITE_SLOW_SCALE : elapsed;
-    if (alive && !moving && !filling && scene?.foggy && slow(pace)) scene.dropFog();
-    const again =
-      moving || filling || (alive && visible) || (scene ?? ghost).shifting(now / 1000);
+    busy = moving || filling || (scene ?? ghost).shifting(now / 1000);
+    const again = busy || idling();
     last = again ? now : undefined;
     frame = again ? requestAnimationFrame(render) : undefined;
+    if (alive && !busy && slow(elapsed)) ease();
   };
   const wake = () => {
     frame ??= requestAnimationFrame(render);
   };
 
-  const resize = () => {
+  function resize() {
     [canvas.width, canvas.height] = canvasSize(
       canvas.clientWidth,
       canvas.clientHeight,
-      lite() ? LITE_SUPERSAMPLE : SUPERSAMPLE
+      supersample()
     );
     (scene ?? ghost).draw(camera.eye, performance.now() / 1000);
     wake();
-  };
+  }
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   const visibility = new IntersectionObserver(([entry]) => {

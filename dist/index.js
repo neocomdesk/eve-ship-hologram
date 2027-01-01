@@ -1,6 +1,7 @@
 import { loadLogos, logoKinds } from "./banners.js";
 import { bodySource } from "./bodies.js";
 import { closeFiles, loadFaces, loadFiles } from "./load.js";
+import { createQuality } from "./quality.js";
 import { showShip } from "./show.js";
 import { fetchShipIndex, folders, readHologram } from "./ships.js";
 import { DesignRefused, designReport, designSource, } from "./designs.js";
@@ -26,6 +27,7 @@ export function createHologram(urls) {
     const paints = paintSource(skins);
     const designs = designSource(skins);
     const bodyOf = bodySource(skins);
+    const quality = createQuality();
     let ships = null;
     const loadShips = () => (ships ??= fetchShipIndex(base).then((index) => readHologram(index, resolved), (error) => {
         ships = null;
@@ -73,6 +75,7 @@ export function createHologram(urls) {
                 wanted = body = await bodyOf(set, typeId, subsystems);
                 const draw = () => showShip(canvas, body.ships, typeId, {
                     ...rest,
+                    quality,
                     transparent: background !== 'default',
                     signal,
                     arms: armsLoader(skins.base, signal),
