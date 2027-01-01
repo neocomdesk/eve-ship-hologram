@@ -2,6 +2,7 @@ export declare const DISTANCE: number;
 export interface Eye {
     position: number[];
     view: number[];
+    lens: number;
 }
 export declare class Camera {
     #private;

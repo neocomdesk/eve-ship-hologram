@@ -122,12 +122,12 @@ describe('createScene setPose', () => {
     scene.setStance('propulsion', true, 10);
     expect(scene.shifting(11)).toBe(true);
     const posed = called('uniform4fv').length;
-    scene.draw({ position: [0, 0, 5], view: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, 11);
+    scene.draw({ position: [0, 0, 5], view: [1, 0, 0, 0, 1, 0, 0, 0, 1], lens: 1 }, 11);
     expect(called('uniform4fv').length).toBeGreaterThan(posed);
-    scene.draw({ position: [0, 0, 5], view: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, 12);
+    scene.draw({ position: [0, 0, 5], view: [1, 0, 0, 0, 1, 0, 0, 0, 1], lens: 1 }, 12);
     expect(scene.shifting(12)).toBe(false);
     const settled = called('uniform4fv').length;
-    scene.draw({ position: [0, 0, 5], view: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, 13);
+    scene.draw({ position: [0, 0, 5], view: [1, 0, 0, 0, 1, 0, 0, 0, 1], lens: 1 }, 13);
     expect(called('uniform4fv').length - settled).toBeLessThan(settled - posed);
   });
 });

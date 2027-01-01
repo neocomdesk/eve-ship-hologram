@@ -79,7 +79,7 @@ void main() {
   float level = textureLod(noise, vec2(beat, 0.0), 1.0).r + textureLod(noise, vec2(beat, 1.0), 0.0).r * 0.5;
   vec4 place = clipped(spot);
   float wide = mix(scale.x, scale.y, level * 0.666667) / (abs(place.w * size / blink.z) + 1.0);
-  place.xy += (corner - 0.5) * wide * vec2(1.0, blink.y * aspect) * place.w;
+  place.xy += (corner - 0.5) * wide * lens * vec2(1.0, blink.y * aspect) * place.w;
   uv = corner;
   gl_Position = place;
 }`,
@@ -163,7 +163,7 @@ void main() {
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
   uv = vec2((tile + corner.x * 0.5 + 0.5) / TILES, corner.y * 0.5 + 0.5);
   vec4 hue = aged(pow(share, bend));
-  float seenAt = clamp(reach / max(depth, 0.001) * min(pixels.x, pixels.y) * 0.5, 0.0, 1.0);
+  float seenAt = clamp(reach / max(depth, 0.001) * min(pixels.x, pixels.y) * lens * 0.5, 0.0, 1.0);
   tint = vec4(hue.rgb * hue.a, hue.a) * seenAt;
 }`,
     `${common}

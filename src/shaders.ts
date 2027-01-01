@@ -27,6 +27,7 @@ precision highp int;
 uniform vec3 eye;
 uniform mat3 view;
 uniform vec2 screenShape;
+uniform float lens;
 
 const float FOCAL = 1.762;
 const float SHARPER = -1.0;
