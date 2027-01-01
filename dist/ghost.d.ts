@@ -28,7 +28,7 @@ export declare function createGhost(gl: WebGL2RenderingContext, { hull, normalMa
         grid: WebGLTexture;
     };
     heights: [low: number, high: number];
-    select: ({ position, view }: Eye) => ({ program, uniform }: Program) => void;
+    select: ({ position, view, lens }: Eye) => ({ program, uniform }: Program) => void;
     ground: (on: (program: Program) => void, seconds: number, space: number, solid: boolean) => void;
     drawLight: ({ program }: Program) => void;
     readonly pieces: ShownHull;

@@ -167,7 +167,7 @@ void main() {
   gl_Position = vec4(seen.xy * FOCAL * screenShape, seen.z - 0.1, seen.z);
   uv = vec2((tile + corner.x * 0.5 + 0.5) / TILES, corner.y * 0.5 + 0.5);
   vec4 hue = aged(pow(share, bend));
-  float seenAt = clamp(reach / max(depth, 0.001) * min(pixels.x, pixels.y) * 0.5, 0.0, 1.0);
+  float seenAt = clamp(reach / max(depth, 0.001) * min(pixels.x, pixels.y) * lens * 0.5, 0.0, 1.0);
   tint = vec4(hue.rgb * hue.a, hue.a) * seenAt;
 }`,
   `${common}

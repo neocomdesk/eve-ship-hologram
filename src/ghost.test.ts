@@ -32,7 +32,7 @@ const hull = {
   radius: 3,
 };
 const files = { hull, whole: hull, normalMaps: [], grid: {} } as unknown as Files;
-const eye = { position: [0, 0, 5], view: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
+const eye = { position: [0, 0, 5], view: [1, 0, 0, 0, 1, 0, 0, 0, 1], lens: 1 };
 const faces = [{}, {}, {}, {}, {}, {}] as ImageBitmap[];
 
 function shown() {

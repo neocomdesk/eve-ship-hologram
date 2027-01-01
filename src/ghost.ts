@@ -103,13 +103,15 @@ export function createGhost(
     if (old?.sky) gl.deleteTexture(old.sky);
   };
   const select =
-    ({ position, view }: Eye) =>
+    ({ position, view, lens }: Eye) =>
     ({ program, uniform }: Program) => {
       const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
       gl.useProgram(program);
       gl.uniform3fv(uniform('eye'), position);
       gl.uniformMatrix3fv(uniform('view'), false, view);
-      gl.uniform2f(uniform('screenShape'), ...screenShape(width, height, padding));
+      const [across, up] = screenShape(width, height, padding);
+      gl.uniform2f(uniform('screenShape'), across * lens, up * lens);
+      gl.uniform1f(uniform('lens'), lens);
     };
   const drawLight = ({ program }: Program) => {
     gl.useProgram(program);
@@ -150,6 +152,10 @@ export function createGhost(
       if (shown.clear || weight <= 0 || (shown.sky === null && !skyReady)) continue;
       backdropWeight += weight;
       on(programs.nebula);
+      gl.uniform2f(
+        programs.nebula.uniform('screenShape'),
+        ...screenShape(gl.drawingBufferWidth, gl.drawingBufferHeight, padding)
+      );
       gl.uniform1f(programs.nebula.uniform('space'), space);
       gl.uniform1f(programs.nebula.uniform('weight'), weight);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, shown.sky ?? textures.nebula);

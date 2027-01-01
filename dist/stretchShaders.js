@@ -53,7 +53,7 @@ float facingEye(vec3 way) {
 }
 
 float leastWidth(vec4 place) {
-  return 4.0 / FOCAL * place.w / shortSide;
+  return 4.0 / FOCAL * place.w / (shortSide * lens);
 }
 
 vec4 ribbon(vec3 a, vec3 b, vec2 corner, float width, bool held) {
