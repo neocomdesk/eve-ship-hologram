@@ -22,6 +22,7 @@ export interface ShowOptions {
     siege?: boolean;
     animate?: boolean;
     compact?: boolean;
+    still?: boolean;
     glide?: boolean;
     controls?: HTMLElement | null;
     onLost?: () => void;

@@ -153,6 +153,7 @@ const SAILED = 1;
 const DETAILED = 2;
 const FOG_FADE_SECONDS = 1.2;
 const THROTTLE_SECONDS = 2;
+const BURST_SECONDS = 10;
 const LONGEST_STEP = 0.1;
 const GUN_SHADOW_SECONDS = 0.1;
 const CHILDREN_SHOWN = 0.5;
@@ -287,6 +288,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
     },
   });
   let lite = false;
+  let burstsEnd = 0;
   const glows = createGlowLayer(gl, hull);
   const lights = createLightLayer(gl, programs.light);
   const spotlights = createSpotlightLayer(gl);
@@ -960,6 +962,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       if (kind === 'warp') warpEmitters.restart(starts);
       else emitters.restart(starts);
       events.warpExit.restart(kind === 'rest' ? starts : null);
+      burstsEnd = starts + BURST_SECONDS;
     }
     requestClip(warpLayer, kind, animate, starts, seconds);
     if (kind === 'warp' && !animate) arsenal.stow();
@@ -976,6 +979,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       if (on) siegeEmitters.restart(starts);
       events.siege.restart(on ? starts : null);
       events.siegeExit.restart(on ? null : starts);
+      burstsEnd = starts + BURST_SECONDS;
     }
     requestClip(siegeLayer, on ? 'warp' : 'rest', animate, starts, now);
   };
@@ -1088,6 +1092,7 @@ export function createScene(gl: WebGL2RenderingContext, { hull, whole }: Files, 
       }
       moveToWarp(kind, animate, seconds, after);
     },
+    playing: (seconds: number) => fitted.busy || arsenal.busy || seconds < burstsEnd,
     shifting(seconds: number) {
       return (
         ghost.shifting() ||

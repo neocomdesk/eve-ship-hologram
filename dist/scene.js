@@ -64,6 +64,7 @@ const SAILED = 1;
 const DETAILED = 2;
 const FOG_FADE_SECONDS = 1.2;
 const THROTTLE_SECONDS = 2;
+const BURST_SECONDS = 10;
 const LONGEST_STEP = 0.1;
 const GUN_SHADOW_SECONDS = 0.1;
 const CHILDREN_SHOWN = 0.5;
@@ -159,6 +160,7 @@ export function createScene(gl, { hull, whole }, ghost) {
         },
     });
     let lite = false;
+    let burstsEnd = 0;
     const glows = createGlowLayer(gl, hull);
     const lights = createLightLayer(gl, programs.light);
     const spotlights = createSpotlightLayer(gl);
@@ -827,6 +829,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             else
                 emitters.restart(starts);
             events.warpExit.restart(kind === 'rest' ? starts : null);
+            burstsEnd = starts + BURST_SECONDS;
         }
         requestClip(warpLayer, kind, animate, starts, seconds);
         if (kind === 'warp' && !animate)
@@ -845,6 +848,7 @@ export function createScene(gl, { hull, whole }, ghost) {
                 siegeEmitters.restart(starts);
             events.siege.restart(on ? starts : null);
             events.siegeExit.restart(on ? null : starts);
+            burstsEnd = starts + BURST_SECONDS;
         }
         requestClip(siegeLayer, on ? 'warp' : 'rest', animate, starts, now);
     };
@@ -952,6 +956,7 @@ export function createScene(gl, { hull, whole }, ghost) {
             }
             moveToWarp(kind, animate, seconds, after);
         },
+        playing: (seconds) => fitted.busy || arsenal.busy || seconds < burstsEnd,
         shifting(seconds) {
             return (ghost.shifting() ||
                 clipsPending ||

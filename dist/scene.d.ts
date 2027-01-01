@@ -67,6 +67,7 @@ export declare function createScene(gl: WebGL2RenderingContext, { hull, whole }:
     setWarps: (entry: StanceEntry | null) => number | null;
     setStance: (kind: StanceKind, animate: boolean, seconds: number) => void;
     setWarp: (kind: WarpKind, animate: boolean, seconds: number) => void;
+    playing: (seconds: number) => boolean;
     shifting(seconds: number): boolean;
     setSkin(skin: Skin, turns: boolean, keep?: boolean): number;
     setLayers(skin: Skin): void;

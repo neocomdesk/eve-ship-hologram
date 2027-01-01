@@ -1,6 +1,7 @@
 import type { ShipSet } from './ships.js';
 import type { Logos } from './banners.js';
 import { type Files } from './load.js';
+import { type Quality } from './quality.js';
 import type { ActiveModules, Arms } from './modules.js';
 import type { ActiveModule } from './moduleLooks.js';
 import { type IdlePose, type Skin } from './skin.js';
@@ -23,6 +24,8 @@ export interface ShowOptions extends BodyLoaders {
     glide?: boolean;
     onLost?: () => void;
     compact?: boolean;
+    still?: boolean;
+    quality?: Quality;
     stance?: string;
     warp?: boolean;
     siege?: boolean;
@@ -53,11 +56,11 @@ export interface ShownShip {
     partCount: number;
 }
 export declare function canvasSize(width: number, height: number, supersample?: number): [number, number];
-export declare function skipsFrame(lite: boolean, busy: boolean, now: number, drawnAt: number): boolean;
+export declare function skipsFrame(busy: boolean, now: number, drawnAt: number): boolean;
 interface PosedScene {
     readonly skinned: boolean;
     setPose(idle: IdlePose): number;
 }
 export declare function poseBeforeSkin(pose: Promise<IdlePose | null>, signal: AbortSignal, scene: PosedScene, posed: (reach: number) => void): Promise<void>;
-export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, pose, stances, stance: firstStance, warps, warp: firstWarp, sieges, siege: firstSiege, highSlots, transparent, padding, sun: firstSun, dirt: firstDirt, skinTransition, turrets, active, arms, modules, }: ShowOptions): Promise<ShownShip>;
+export declare function showShip(canvas: HTMLCanvasElement, hologram: ShipSet, typeId: number, { signal, controls, glide, onLost, compact, still, quality, pose, stances, stance: firstStance, warps, warp: firstWarp, sieges, siege: firstSiege, highSlots, transparent, padding, sun: firstSun, dirt: firstDirt, skinTransition, turrets, active, arms, modules, }: ShowOptions): Promise<ShownShip>;
 export {};

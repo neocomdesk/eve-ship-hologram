@@ -144,11 +144,12 @@ file cannot be loaded. Options:
 | `stance`   | none      | `'defense'`, `'propulsion'` or `'sharpshooter'`: the form of a T3 destroyer; other values do nothing |
 | `warp`     | `false`   | start in the warp pose, for a ship that has one (see `hasWarp`)                                  |
 | `animate`  | `true`    | fade the skin in and run the idle animation; pass `false` for reduced motion                      |
-| `compact`  | `false`   | small view: draws at 1.5x not 2x and at 30 frames a second until `setExpanded(true)`; still animates. It loads no heat-haze (distortion) maps, and no siege look until `siege`, `setSiege(true)` or `setExpanded(true)` asks for it |
+| `compact`  | `false`   | small view: draws at 1.5x not 2x until `setExpanded(true)`; still animates. It loads no heat-haze (distortion) maps, and no siege look until `siege`, `setSiege(true)` or `setExpanded(true)` asks for it |
+| `still`    | `false`   | no idle animation until `setExpanded(true)`; dragging and state changes still move. |
 | `glide`    | `true`    | the camera glides in from a wider angle as the ship appears                                       |
 | `controls` | the canvas | the element that takes drag, wheel and pinch input; `null` for none                              |
 | `onLost`   | none      | called when the browser loses the WebGL context (a phone under memory pressure): show a fallback |
-| `particles` | `true`   | draw the ship's fog, flames and particle emitters; `false` skips them and their textures. When frames run slow the viewer drops the particle emitters first, then the fog and flames; a `compact` view draws half the emitter particles until `setExpanded(true)` |
+| `particles` | `true`   | draw the ship's fog, flames and particle emitters; `false` skips them and their textures. When frames run slow (see below) the viewer drops the particle emitters first, then the fog and flames; a `compact` view draws half the emitter particles until `setExpanded(true)` |
 | `highSlots` | none     | the fit's high slots, in order: a module's type ID, or `null` for an empty slot. Each module with a turret model is drawn on the hull's mounts for that slot (see `setHighSlots`) |
 | `subsystems` | none    | a strategic cruiser's four fitted subsystems, as type IDs (core, defensive, offensive, propulsion), in any order. With all four the ship is drawn with the body they make; without them it has its standard body, with next to no high slot modules (see `setSubsystems`) |
 | `active`   | none      | the fitted modules that are already running when the ship appears, with no start: a cloaked ship opens cloaked (see `setActive`) |
@@ -158,6 +159,8 @@ file cannot be loaded. Options:
 | `sun`      | `null`    | `{ direction, height }` in degrees: where the sun stands; `null` is the game's fitting scene (see `setSun`) |
 | `dirt`     | `null`    | How dirty the hull is, from -2 (just cleaned) to 0.7 (the game's most); `null` is 0, as the fitting window shows it (see `setDirt`) |
 | `skinTransition` | `'blocks'` | how `setSkin` replaces one paint with another: see [SKIN transitions](#skin-transitions) |
+
+A view that is not moving draws at 30 frames a second. When idle frames stay slower than 25 a second, the viewer lowers the resolution (to 1.5x, then 1x, remembered for the next ship), then drops particles, and last stops the small view's idle animation. The full view keeps animating.
 
 ### SKIN transitions
 

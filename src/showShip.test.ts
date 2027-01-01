@@ -11,6 +11,7 @@ const { scene, ghost, createScene, renew, closeFiles } = vi.hoisted(() => {
     foggy: false,
     draw: vi.fn(),
     shifting: vi.fn(() => false),
+    playing: vi.fn(() => false),
     setTransition: vi.fn(),
     setLite: vi.fn(),
     setStance: vi.fn(),
@@ -38,6 +39,10 @@ vi.mock('./scene.ts', () => ({ createScene, SCENE_SHADERS: [] }));
 vi.mock('./ghost.ts', () => ({ createGhost: () => ghost, GHOST_SHADERS: [] }));
 vi.mock('./gl.ts', () => ({ compileAhead: () => Promise.resolve(), LIGHT_SAMPLES: 4 }));
 vi.mock('./skin.ts', () => ({ skinBitmaps: () => [] }));
+vi.mock('./skinSwitch.ts', async (original) => ({
+  ...(await original<typeof import('./skinSwitch.ts')>()),
+  layerLook: () => '',
+}));
 vi.mock('./renew.ts', () => ({ trackResources: () => renew }));
 vi.mock('./load.ts', () => ({
   closeFiles,
@@ -57,6 +62,84 @@ const canvas = () => {
   made.toBlob = (done) => done(new Blob());
   return made;
 };
+
+describe('idle animation', () => {
+  let queued: ((now: number) => void)[] = [];
+  beforeEach(() => {
+    vi.clearAllMocks();
+    queued = [];
+    now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    class Observer {
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', Observer);
+    vi.stubGlobal('IntersectionObserver', Observer);
+    vi.stubGlobal('requestAnimationFrame', (run: (now: number) => void) => queued.push(run));
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  let now = 0;
+  const frames = async (count: number, every: number) => {
+    for (let i = 0; i < count; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      now += every;
+      queued.splice(0).forEach((run) => run(now));
+    }
+  };
+  const animated = async (more: Partial<Parameters<typeof showShip>[3]>) => {
+    const view = await showShip(canvas(), {} as ShipSet, 587, {
+      signal: new AbortController().signal,
+      controls: null,
+      compact: true,
+      ...more,
+    });
+    await frames(8, 34);
+    Object.assign(scene, { setSkin: () => 1, setOpaques() {}, setLayers() {}, setSweep() {}, setFill() {}, setAlive() {} });
+    await view.applySkin({} as never, true);
+    await frames(60, 34);
+    return view;
+  };
+
+  it('keeps drawing an animated ship', async () => {
+    await animated({});
+    expect(queued).toHaveLength(1);
+  });
+
+  it('rests a still ship in the small view, and animates it in the full one', async () => {
+    const view = await animated({ still: true });
+    expect(queued).toHaveLength(0);
+    view.setExpanded(true);
+    await frames(5, 34);
+    expect(queued).toHaveLength(1);
+  });
+
+  it('keeps a still ship drawing while a module effect plays', async () => {
+    scene.playing.mockReturnValue(true);
+    await animated({ still: true });
+    expect(queued).toHaveLength(1);
+    scene.playing.mockReturnValue(false);
+    await frames(3, 34);
+    expect(queued).toHaveLength(0);
+  });
+
+  it('does not call a 75 Hz screen slow', async () => {
+    await animated({});
+    await frames(400, 40.02);
+    expect(queued).toHaveLength(1);
+  });
+
+  it('rests the small view once it stays slow at the lowest resolution', async () => {
+    await animated({});
+    await frames(400, 80);
+    expect(queued).toHaveLength(0);
+  });
+});
 
 describe('showShip before the full scene exists', () => {
   beforeEach(() => {

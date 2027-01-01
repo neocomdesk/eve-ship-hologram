@@ -83,13 +83,12 @@ describe('the small view', () => {
     expect(canvasSize(300, 300, 1.5)).toEqual([450, 450]);
   });
 
-  it('holds back a frame that comes too soon after the last, at 30 frames a second', () => {
-    expect(skipsFrame(true, false, 16.7, 0)).toBe(true);
-    expect(skipsFrame(true, false, 33.4, 0)).toBe(false);
+  it('holds back an idle frame that comes too soon after the last, at 30 frames a second', () => {
+    expect(skipsFrame(false, 16.7, 0)).toBe(true);
+    expect(skipsFrame(false, 33.4, 0)).toBe(false);
   });
 
-  it('never holds back the full view, or a view that is moving or filling', () => {
-    expect(skipsFrame(false, false, 16.7, 0)).toBe(false);
-    expect(skipsFrame(true, true, 16.7, 0)).toBe(false);
+  it('never holds back a view that is moving, filling or shifting', () => {
+    expect(skipsFrame(true, 16.7, 0)).toBe(false);
   });
 });
